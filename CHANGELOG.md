@@ -4,10 +4,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Transfers started by dragging from a server to Finder on macOS show their destination and can
+  be paused, resumed, and retried.
+
+### Security
+
+- SFTP key exchange and signature verification on x86-64 processors with AVX-512 use the fixed
+  Curve25519 implementation.
+
 ### Fixed
 
+- Uploading files on macOS and Linux no longer fails with "The file changed while it was
+  uploading" when only file metadata changes while the contents stay intact.
+- Files dragged to Finder or the Desktop on macOS follow the Desktop grid instead of lining up
+  diagonally.
+- Stopping or pausing a drag-out download on macOS no longer shows a Finder error dialog, and
+  failed drag-out downloads report the actual transfer error.
 - Status-bar item counts and pane selections follow the visible list when hidden files are off or
   a search filter is active.
+- "Default folder for Computer" and "Log folder" in Settings stay on one line with their labels
+  on macOS.
+- Sliders in Settings keep a fixed track width when moved to shorter values on macOS.
 
 ## [0.7.0] - 2026-11-26
 

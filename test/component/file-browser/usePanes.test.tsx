@@ -80,6 +80,7 @@ async function open() {
     ftpActiveMode: false,
     saveSessionOnExit: false,
     defaultLocalPath: 'C:\\home',
+    showHiddenFiles: true,
     onVaultUnlockRequired: vi.fn(),
     stopTransfersForConnection: vi.fn().mockResolvedValue(undefined),
   };
@@ -455,4 +456,33 @@ test('a connect sends the timeout and FTP mode of the latest render, and a bookm
   );
   expect(client.session.list).toHaveBeenCalledWith(result.current.panes.b.connectionId, '/start');
   expect(result.current.panes.b.path).toBe('/start');
+});
+
+test('turning off hidden files drops hidden selections across tabs while keeping visible ones', async () => {
+  const { result, rerender, options } = await open();
+  const firstTabId = result.current.activeTabId;
+  act(() =>
+    result.current.updatePane('a', {
+      entries: [
+        { name: 'Users', isDirectory: true, isHidden: false },
+        { name: 'private', isDirectory: true, isHidden: true },
+        { name: '.env', isDirectory: false },
+      ],
+      selected: new Set(['Users', 'private', '.env']),
+    }),
+  );
+  act(() => result.current.openNewTab());
+  act(() =>
+    result.current.updatePane('a', {
+      entries: [{ name: '.secret', isDirectory: false }],
+      selected: new Set(['.secret']),
+    }),
+  );
+
+  options.showHiddenFiles = false;
+  rerender();
+
+  expect([...result.current.panes.a.selected]).toEqual([]);
+  const firstTab = result.current.tabs.find((tab) => tab.id === firstTabId);
+  expect([...(firstTab?.panes.a.selected ?? [])]).toEqual(['Users']);
 });

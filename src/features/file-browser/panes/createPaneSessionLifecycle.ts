@@ -111,6 +111,8 @@ export function createPaneSessionLifecycle({
         siteId: null,
         path: '/',
         entries: [],
+        selected: new Set(),
+        filterText: '',
         history: [],
         future: [],
         refreshedAt: null,
@@ -140,6 +142,9 @@ export function createPaneSessionLifecycle({
       errorMessage: '',
       siteId: null,
       path: targetPath || '',
+      ...(!staysLocal || previousPath !== (targetPath || '')
+        ? { selected: new Set<string>(), filterText: '' }
+        : {}),
       history:
         staysLocal && previousPath && previousPath !== (targetPath || '')
           ? [...pane.history, previousPath]
@@ -203,6 +208,7 @@ export function createPaneSessionLifecycle({
           path: '/',
           entries: [],
           selected: new Set(),
+          filterText: '',
           history: [],
           future: [],
           refreshedAt: null,
@@ -323,6 +329,8 @@ export function createPaneSessionLifecycle({
       {
         status: 'idle',
         entries: [],
+        selected: new Set(),
+        filterText: '',
         path: '/',
         history: [],
         future: [],

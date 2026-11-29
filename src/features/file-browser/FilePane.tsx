@@ -106,6 +106,8 @@ export interface FilePaneProps {
   columnWidths: Record<string, number>;
   onColumnWidthsChange?: ((widths: Record<string, number>) => void) | undefined;
   searchInputRef?: MutableRefObject<FileSearchHandle | null> | null | undefined;
+  filterText?: string | undefined;
+  onFilterTextChange?: ((filterText: string) => void) | undefined;
   keyboardShortcuts?: ShortcutOverrides | null | undefined;
   fileListScale?: number | undefined;
   dockedTerminalSlot?: ReactNode | undefined;
@@ -163,6 +165,8 @@ function FilePane({
   columnWidths,
   onColumnWidthsChange,
   searchInputRef,
+  filterText: controlledFilterText,
+  onFilterTextChange,
   keyboardShortcuts,
   fileListScale = FILE_LIST_SCALE_DEFAULT,
   dockedTerminalSlot,
@@ -264,7 +268,12 @@ function FilePane({
     [t],
   );
   const currentFullPath = crumbs.at(-1)?.path ?? '';
-  const search = useFileSearch({ currentPath: currentFullPath, externalRef: searchInputRef });
+  const search = useFileSearch({
+    currentPath: currentFullPath,
+    externalRef: searchInputRef,
+    value: controlledFilterText,
+    onChange: onFilterTextChange,
+  });
   const { text: filterText } = search;
   const { sourceRef, paneStyle } = usePaneSourceMinWidth({ disconnected, style });
   const rename = useRenameWorkflow(onRename);

@@ -1,5 +1,5 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import type { MutableRefObject, RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface FileSearchHandle {
   focus: () => void;
@@ -8,13 +8,15 @@ export interface FileSearchHandle {
 interface FileSearchOptions {
   currentPath: string;
   externalRef?: MutableRefObject<FileSearchHandle | null> | null | undefined;
+  value?: string | undefined;
+  onChange?: ((value: string) => void) | undefined;
 }
 
 export interface FileSearchModel {
   text: string;
-  setText: Dispatch<SetStateAction<string>>;
+  setText: (value: string) => void;
   open: boolean;
-  setOpen: Dispatch<SetStateAction<boolean>>;
+  setOpen: (open: boolean) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   close: () => void;
 }
@@ -22,9 +24,22 @@ export interface FileSearchModel {
 export default function useFileSearch({
   currentPath,
   externalRef,
+  value,
+  onChange,
 }: FileSearchOptions): FileSearchModel {
-  const [text, setText] = useState('');
-  const [open, setOpen] = useState(false);
+  const [localText, setLocalText] = useState('');
+  const controlled = value !== undefined && onChange !== undefined;
+  const text = controlled ? value : localText;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const setText = useCallback(
+    (next: string) => {
+      if (controlled) onChangeRef.current?.(next);
+      else setLocalText(next);
+    },
+    [controlled],
+  );
+  const [open, setOpen] = useState(() => Boolean(value));
   const inputRef = useRef<HTMLInputElement>(null);
   const close = () => {
     setOpen(false);
@@ -43,7 +58,12 @@ export default function useFileSearch({
     };
   }, [externalRef, open]);
 
-  useEffect(() => setText(''), [currentPath]);
+  const previousPathRef = useRef(currentPath);
+  useEffect(() => {
+    if (previousPathRef.current === currentPath) return;
+    previousPathRef.current = currentPath;
+    setText('');
+  }, [currentPath, setText]);
 
   return { text, setText, open, setOpen, inputRef, close };
 }

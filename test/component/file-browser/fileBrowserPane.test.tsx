@@ -51,6 +51,7 @@ function makeProps(paneA: PaneState): FileBrowserPaneProps {
     chooseLocalDir: returnsFn,
     connectPane: returnsFn,
     paneJoin: (pane: PaneState, name: string) => `${pane.path}${name}`,
+    updatePane: vi.fn(),
   };
   return {
     id: 'a',
@@ -164,5 +165,29 @@ describe('FileBrowserPane new-file availability', () => {
       render(<FileBrowserPane {...makeProps(connected(protocol))} />);
       expect(lastFilePaneProps?.onNewFile).toBeTypeOf('function');
     }
+  });
+});
+
+describe('FileBrowserPane search filter selection pruning', () => {
+  test('updating the search filter stores filterText and drops filtered-out selections', () => {
+    const pane = makePane({
+      entries: [
+        { name: 'Alpha', isDirectory: true },
+        { name: 'beta.txt', isDirectory: false, size: 10 },
+      ],
+      selected: new Set(['Alpha', 'beta.txt']),
+    });
+    const props = makeProps(pane);
+    render(<FileBrowserPane {...props} />);
+
+    lastFilePaneProps?.onFilterTextChange?.('alp');
+
+    expect(props.browser.updatePane).toHaveBeenCalledOnce();
+    const [paneId, patch] = (props.browser.updatePane as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(paneId).toBe('a');
+    expect(typeof patch).toBe('function');
+    const next = (patch as (_current: PaneState) => Partial<PaneState>)(pane);
+    expect(next.filterText).toBe('alp');
+    expect([...(next.selected ?? [])]).toEqual(['Alpha']);
   });
 });

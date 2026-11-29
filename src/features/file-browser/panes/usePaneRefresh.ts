@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { CommandResult } from '../../../platform/ipcContracts.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
 import { commandResultError, friendlyError } from '../../../shared/errorMessages.ts';
+import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
 import { isConnectionDead, retainConnectionRequest } from '../../transfers/index.ts';
 import { backendFor } from './paneBackend.ts';
 import { isLostConnection, lostConnectionPane } from './paneModel.ts';
@@ -21,6 +22,7 @@ interface UsePaneRefreshOptions {
   reportError: (error: FriendlyErrorInput, owner?: string) => unknown;
   withdrawError?: (error: FriendlyErrorInput, owner: string) => unknown;
   defaultLocalPath: string;
+  showHiddenFiles?: boolean;
 }
 
 export type PaneRequestIds = Record<string, Record<PaneId, number>>;
@@ -59,7 +61,10 @@ export function usePaneRefresh({
   reportError,
   withdrawError = () => undefined,
   defaultLocalPath,
+  showHiddenFiles = true,
 }: UsePaneRefreshOptions): PaneRefreshModel {
+  const showHiddenFilesRef = useRef(showHiddenFiles);
+  showHiddenFilesRef.current = showHiddenFiles;
   const requestIdsRef = useRef<PaneRequestIds>({});
   const inFlightRefreshesRef = useRef<PaneRefreshes>({});
   const localRequests = useRef(
@@ -164,14 +169,16 @@ export function usePaneRefresh({
               loading: false,
               ...(nextPath === undefined ? {} : { path: nextPath }),
               entries: result.entries,
-              selected:
-                (nextPath ?? current.path) === current.path
-                  ? new Set(
-                      result.entries
-                        .map((entry) => entry.name)
-                        .filter((name) => current.selected.has(name)),
-                    )
-                  : new Set(),
+              ...((nextPath ?? current.path) === current.path
+                ? {
+                    selected: pruneInvisibleSelection(
+                      result.entries,
+                      current.selected,
+                      showHiddenFilesRef.current,
+                      current.filterText,
+                    ),
+                  }
+                : { selected: new Set<string>(), filterText: '' }),
               refreshedAt: Date.now(),
             }),
             tabId,

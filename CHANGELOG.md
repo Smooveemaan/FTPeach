@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Status-bar item counts and pane selections follow the visible list when hidden files are off or
+  a search filter is active.
+
 ## [0.7.0] - 2026-11-26
 
 ### Added

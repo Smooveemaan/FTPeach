@@ -27,7 +27,11 @@ import { connectionLabel } from '../../shared/siteContracts.ts';
 import type { ConnectionForm, PaneId, PaneState, PaneStatus, TabState } from './panes/paneModel.ts';
 import { PANE_IDS, makeTab } from './panes/paneModel.ts';
 import { usePaneRefresh } from './panes/usePaneRefresh.ts';
-import { useClearPaneSelection, useTransferConnectionLoss } from './panes/usePaneRuntimeEffects.ts';
+import {
+  useClearPaneSelection,
+  usePruneHiddenSelection,
+  useTransferConnectionLoss,
+} from './panes/usePaneRuntimeEffects.ts';
 import { usePaneSessionPersistence } from './panes/usePaneSessionPersistence.ts';
 import { usePaneTabs } from './panes/usePaneTabs.ts';
 import { useRecentSites } from './panes/useRecentSites.ts';
@@ -45,6 +49,7 @@ interface UsePanesOptions {
   ftpActiveMode: boolean;
   saveSessionOnExit: boolean;
   defaultLocalPath: string;
+  showHiddenFiles?: boolean;
   onVaultUnlockRequired: (retry: () => unknown) => void;
   stopTransfersForConnection: (connectionId: string) => Promise<unknown>;
 }
@@ -139,6 +144,7 @@ export function usePanes({
   ftpActiveMode,
   saveSessionOnExit,
   defaultLocalPath,
+  showHiddenFiles = false,
   onVaultUnlockRequired,
   stopTransfersForConnection,
 }: UsePanesOptions): PanesModel {
@@ -158,6 +164,7 @@ export function usePanes({
   } = usePaneTabs();
   useTransferConnectionLoss(setTabs, t('errors.connectionReset'));
   useClearPaneSelection(activeTabId, setTabs);
+  usePruneHiddenSelection(showHiddenFiles, setTabs);
   const { recentSiteIds, pushRecentSite } = useRecentSites();
 
   const syncAnchorsRef = useRef<Record<string, Record<PaneId, string>>>({});
@@ -171,6 +178,7 @@ export function usePanes({
       reportError,
       withdrawError,
       defaultLocalPath,
+      showHiddenFiles,
     });
 
   const {

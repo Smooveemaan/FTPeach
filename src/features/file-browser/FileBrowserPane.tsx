@@ -9,6 +9,7 @@ import PaneToolbar from './components/PaneToolbar.tsx';
 import { otherPaneId } from './panes/paneModel.ts';
 import type { PaneId } from './panes/paneModel.ts';
 import { FILE_LIST_SCALE_DEFAULT } from '../../shared/contentZoom.ts';
+import { isHiddenEntry, pruneInvisibleSelection } from '../../shared/paneContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { FileSearchHandle } from './components/useFileSearch.ts';
 import { isColumnKey } from './components/fileListModel.ts';
@@ -141,10 +142,7 @@ function FileBrowserPane({
   const otherSourceLabel = otherPane.siteLabel || otherPane.form.host || undefined;
   const showHiddenFiles = layout.showHiddenFiles;
   const entries = useMemo(
-    () =>
-      showHiddenFiles
-        ? pane.entries
-        : pane.entries.filter((entry) => !entry.isHidden && !entry.name.startsWith('.')),
+    () => (showHiddenFiles ? pane.entries : pane.entries.filter((entry) => !isHiddenEntry(entry))),
     [pane.entries, showHiddenFiles],
   );
   const copySelected = () =>
@@ -165,6 +163,18 @@ function FileBrowserPane({
       disconnected={disconnected}
       onActivate={() => browser.activatePane(dockedFromOther ? otherId : id)}
       searchInputRef={searchInputRef}
+      filterText={pane.filterText}
+      onFilterTextChange={(filterText) =>
+        browser.updatePane(id, (current) => ({
+          filterText,
+          selected: pruneInvisibleSelection(
+            current.entries,
+            current.selected,
+            showHiddenFiles,
+            filterText,
+          ),
+        }))
+      }
       titleSlot={
         <PaneSourceSwitcher
           pane={pane}

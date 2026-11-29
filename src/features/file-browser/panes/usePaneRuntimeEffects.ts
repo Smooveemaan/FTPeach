@@ -1,8 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useEffect } from 'react';
 import { api } from '../../../platform/api/index.ts';
+import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
 import { markConnectionDead, transferForAttempt } from '../../transfers/index.ts';
-import type { TabState } from './paneModel.ts';
+import type { PaneState, TabState } from './paneModel.ts';
 import { isLostConnection, lostConnectionPane } from './paneModel.ts';
 
 type SetTabs = Dispatch<SetStateAction<TabState[]>>;
@@ -71,4 +72,28 @@ export function useClearPaneSelection(activeTabId: string, setTabs: SetTabs): vo
     document.addEventListener('mousedown', clearSelectionOutside);
     return () => document.removeEventListener('mousedown', clearSelectionOutside);
   }, [activeTabId, setTabs]);
+}
+
+function prunePaneHiddenSelection(pane: PaneState): PaneState {
+  const selected = pruneInvisibleSelection(pane.entries, pane.selected, false, pane.filterText);
+  return selected === pane.selected ? pane : { ...pane, selected };
+}
+
+/** Drops hidden entries from every tab's selection once hidden files are turned off. */
+export function usePruneHiddenSelection(showHiddenFiles: boolean, setTabs: SetTabs): void {
+  useEffect(() => {
+    if (showHiddenFiles) return;
+    setTabs((previous) => {
+      let next: TabState[] | null = null;
+      for (let i = 0; i < previous.length; i += 1) {
+        const tab = previous[i]!;
+        const a = prunePaneHiddenSelection(tab.panes.a);
+        const b = prunePaneHiddenSelection(tab.panes.b);
+        if (a === tab.panes.a && b === tab.panes.b) continue;
+        next ??= [...previous];
+        next[i] = { ...tab, panes: { a, b } };
+      }
+      return next ?? previous;
+    });
+  }, [showHiddenFiles, setTabs]);
 }

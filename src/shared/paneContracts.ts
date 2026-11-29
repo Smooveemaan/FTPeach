@@ -21,3 +21,26 @@ export interface FileEntry {
   group?: string | null;
   path?: string;
 }
+
+export function isHiddenEntry(entry: Pick<FileEntry, 'name' | 'isHidden'>): boolean {
+  return Boolean(entry.isHidden || entry.name.startsWith('.'));
+}
+
+/** Keeps only selected names that stay visible under the current hidden-file and search filters. */
+export function pruneInvisibleSelection(
+  entries: readonly Pick<FileEntry, 'name' | 'isHidden'>[],
+  selected: Set<string>,
+  showHiddenFiles: boolean,
+  filterText = '',
+): Set<string> {
+  if (selected.size === 0) return selected;
+  const needle = filterText.toLowerCase();
+  const next = new Set<string>();
+  for (const entry of entries) {
+    if (!selected.has(entry.name)) continue;
+    if (!showHiddenFiles && isHiddenEntry(entry)) continue;
+    if (needle && !entry.name.toLowerCase().includes(needle)) continue;
+    next.add(entry.name);
+  }
+  return next.size === selected.size ? selected : next;
+}

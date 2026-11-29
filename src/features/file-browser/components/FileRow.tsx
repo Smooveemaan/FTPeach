@@ -4,6 +4,7 @@ import Icon from '../../../components/Icon.tsx';
 import { COLUMN_DEFS, fileIconName } from './fileListModel.ts';
 import { isolate } from '../../../shared/bidi.ts';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { isHiddenEntry } from '../../../shared/paneContracts.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { PaneId } from '../panes/paneModel.ts';
 import type { ColumnKey, Translate } from './fileListModel.ts';
@@ -96,7 +97,7 @@ function FileRow({
         if (hostPlatform() === 'macos' && e.ctrlKey && !e.metaKey && e.button === 0) return;
         onRowMouseDown?.(entry, e);
       }}
-      className={`row ${entry.isDirectory ? 'is-dir' : ''} ${selected ? 'selected' : ''} ${entry.isHidden || entry.name.startsWith('.') ? 'is-hidden' : ''} ${dragTarget ? 'drag-target' : ''} ${cut ? 'is-cut' : ''}`}
+      className={`row ${entry.isDirectory ? 'is-dir' : ''} ${selected ? 'selected' : ''} ${isHiddenEntry(entry) ? 'is-hidden' : ''} ${dragTarget ? 'drag-target' : ''} ${cut ? 'is-cut' : ''}`}
       style={
         {
           ...style,

@@ -20,6 +20,7 @@ export interface PaneState {
   entries: FileEntry[];
   loading: boolean;
   selected: Set<string>;
+  filterText: string;
   history: string[];
   future: string[];
   refreshedAt: number | null;
@@ -91,6 +92,7 @@ export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => 
   errorMessage,
   entries: [],
   selected: new Set(),
+  filterText: '',
   refreshedAt: null,
 });
 
@@ -109,6 +111,7 @@ export function makePane(id: PaneId, kind: PaneKind): PaneState {
     entries: [],
     loading: false,
     selected: new Set(),
+    filterText: '',
     history: [],
     future: [],
     refreshedAt: null,

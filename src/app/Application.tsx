@@ -240,6 +240,7 @@ export default function Application() {
     ftpActiveMode: settings.connection.ftpActiveMode,
     saveSessionOnExit: settings.connection.saveSessionOnExit,
     defaultLocalPath: settings.interface.defaultLocalPath,
+    showHiddenFiles: layout.showHiddenFiles,
     onVaultUnlockRequired: handler(handleVaultUnlockRequired),
     stopTransfersForConnection,
   });
@@ -482,6 +483,7 @@ export default function Application() {
       formatTime: formatLogTime,
     },
     panes,
+    showHiddenFiles: layout.showHiddenFiles,
     status: {
       status: browser.aggregateStatus,
       paneOrientation: effectivePaneOrientation,

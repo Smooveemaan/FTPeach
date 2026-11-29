@@ -4,6 +4,7 @@
   "description": "Isolated permissions for the trusted sensitive-operation confirmation window",
   "windows": ["security-confirmation-*"],
   "permissions": [
+    "core:window:allow-close",
     "core:window:allow-set-size",
     "sensitive:allow-sensitive-confirmation-prompt",
     "sensitive:allow-sensitive-confirmation-ready",

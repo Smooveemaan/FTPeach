@@ -10,9 +10,12 @@ pub mod known_hosts;
 mod remote_path;
 mod set_aside;
 pub use remote_path::{MAX_REMOTE_PATH_LEN, validate_remote_path, validate_remote_relationship};
+#[cfg(test)]
+pub(crate) use set_aside::StrandedEntry;
 pub use set_aside::keep_stranded_in;
 pub(crate) use set_aside::{
-    put_back_set_aside, remove_set_aside, replace_by_setting_aside, strand_set_aside, stranded_on,
+    put_back_set_aside, remove_set_aside, replace_by_setting_aside, strand_direct_rename,
+    strand_set_aside, stranded_on,
 };
 mod list_parse;
 mod proxy;
@@ -447,6 +450,12 @@ pub trait ProtocolBackend: Send {
     async fn connect(&mut self, config: &config::ConnectionConfig) -> BackendResult<()>;
     async fn disconnect(&mut self) -> BackendResult<()>;
     fn is_connected(&self) -> bool;
+    /// The server this connection talks to, matching
+    /// [`config::ConnectionConfig::server`]. Used to scope set-aside
+    /// replacement records so identical paths on different servers never mix.
+    fn server(&self) -> &str {
+        ""
+    }
     /// The verified SSH host key of this connection, when the protocol has one.
     fn ssh_fingerprint(&self) -> Option<String> {
         None

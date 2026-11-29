@@ -20,6 +20,12 @@ pub(crate) struct Remote {
     /// Disconnecting and removing never finish.
     pub(crate) stall_cleanup: bool,
     pub(crate) reject_rename: bool,
+    /// Forces `rename` through `replace_by_setting_aside` and stalls right
+    /// after setting the existing target aside, signalling `set_aside_ready`.
+    pub(crate) set_aside_stall: AtomicBool,
+    pub(crate) set_aside_ready: tokio::sync::Notify,
+    /// Simulates a dead link during `rename_no_replace` recovery.
+    pub(crate) reject_restore: AtomicBool,
     /// Mirrors a protocol with no ranged read, which must never be resumed.
     pub(crate) refuse_ranged_read: bool,
     /// Saves over the local source at its own length while it uploads.
@@ -39,14 +45,16 @@ pub(crate) struct Remote {
 
 pub(crate) struct MemoryBackend {
     remote: Arc<Remote>,
+    server: String,
     connected: bool,
 }
 
 impl MemoryBackend {
-    /// A connected backend over `remote`.
-    pub(crate) fn over(remote: Arc<Remote>) -> Self {
+    /// A connected backend over `remote` scoped to `server`.
+    pub(crate) fn over_server(remote: Arc<Remote>, server: impl Into<String>) -> Self {
         Self {
             remote,
+            server: server.into(),
             connected: true,
         }
     }
@@ -69,6 +77,9 @@ impl ProtocolBackend for MemoryBackend {
     }
     fn is_connected(&self) -> bool {
         self.connected
+    }
+    fn server(&self) -> &str {
+        &self.server
     }
     fn set_log_sink(
         &mut self,
@@ -102,12 +113,42 @@ impl ProtocolBackend for MemoryBackend {
         Ok(())
     }
     async fn rename(&mut self, old: &str, new: &str) -> BackendResult<()> {
+        if self.remote.set_aside_stall.load(SeqCst) {
+            return crate::protocol::replace_by_setting_aside(self, old, new).await;
+        }
         anyhow::ensure!(
             !self.remote.reject_rename,
             "Server cannot replace via rename"
         );
         let mut files = self.remote.files.lock().unwrap();
         let bytes = files.remove(old).unwrap();
+        files.insert(new.into(), bytes);
+        Ok(())
+    }
+    async fn rename_no_replace(&mut self, old: &str, new: &str) -> BackendResult<()> {
+        if self.remote.set_aside_stall.load(SeqCst) && !new.ends_with(".old") {
+            self.remote.set_aside_ready.notify_one();
+            std::future::pending::<()>().await;
+        }
+        if self.remote.reject_restore.load(SeqCst) {
+            return Err(crate::protocol::fail(
+                ErrorCode::ConnectionLost,
+                "connection lost during rename",
+            ));
+        }
+        let mut files = self.remote.files.lock().unwrap();
+        if files.contains_key(new) {
+            return Err(crate::protocol::fail(
+                ErrorCode::AlreadyExists,
+                format!("{new} already exists"),
+            ));
+        }
+        let Some(bytes) = files.remove(old) else {
+            return Err(crate::protocol::fail(
+                ErrorCode::NotFound,
+                format!("{old} not found"),
+            ));
+        };
         files.insert(new.into(), bytes);
         Ok(())
     }

@@ -81,6 +81,13 @@ pub(crate) fn refocus_main(_: &tauri::AppHandle) {}
 /// What every confirmation window's label starts with; the request id follows.
 pub(crate) const LABEL_PREFIX: &str = "security-confirmation-";
 
+/// Closes one confirmation window if it is still open.
+pub(crate) fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.close();
+    }
+}
+
 /// Closes every open confirmation, which refuses each request. A window gone
 /// to the tray asks nothing: its question would stay on screen over nothing
 /// and an answer would act for a window nobody is looking at.
@@ -89,6 +96,19 @@ pub(crate) fn close_all<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         if label.starts_with(LABEL_PREFIX) {
             let _ = window.close();
         }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn restore_main_if_last(app: &tauri::AppHandle, closing_label: &str) {
+    let others = app
+        .webview_windows()
+        .into_keys()
+        .any(|label| label.starts_with(LABEL_PREFIX) && label != closing_label);
+    if let (false, Some(main)) = (others, app.get_webview_window("main"))
+        && let Err(error) = enable_main(&main, true)
+    {
+        log::error!("Could not restore main window input: {error}");
     }
 }
 
@@ -109,27 +129,39 @@ pub(crate) fn show(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
         #[cfg(target_os = "macos")]
         {
             let ready = window.clone();
-            window
+            if window
                 .run_on_main_thread(move || {
                     if let Ok(handle) = ready.ns_window() {
                         // SAFETY: the live NSWindow is accessed on AppKit's main thread.
                         unsafe { (&*handle.cast::<objc2_app_kit::NSWindow>()).setAlphaValue(1.0) };
                     }
                 })
-                .map_err(|_| "Confirmation could not be displayed")?;
+                .is_err()
+            {
+                let _ = window.close();
+                return Err("Confirmation could not be displayed");
+            }
         }
         super::e2e_browser::show_without_focus(window);
         return Ok(());
     }
     #[cfg(target_os = "macos")]
-    set_sheet(window, true).map_err(|_| "Confirmation could not be displayed")?;
+    if set_sheet(window, true).is_err() {
+        let _ = window.close();
+        return Err("Confirmation could not be displayed");
+    }
     #[cfg(not(target_os = "macos"))]
-    window
-        .show()
-        .map_err(|_| "Confirmation could not be displayed")?;
-    window
-        .set_focus()
-        .map_err(|_| "Confirmation could not be focused")
+    if window.show().is_err() {
+        restore_main_if_last(window.app_handle(), window.label());
+        let _ = window.close();
+        return Err("Confirmation could not be displayed");
+    }
+    // Windows may refuse SetForegroundWindow when another app owns the
+    // foreground; the confirmation is already visible and interactive.
+    if let Err(error) = window.set_focus() {
+        log::warn!("Could not focus confirmation window: {error}");
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -515,16 +547,7 @@ pub(crate) fn create(
         }
         #[cfg(not(target_os = "macos"))]
         tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
-            let app = rescaled.app_handle();
-            let others = app
-                .webview_windows()
-                .into_keys()
-                .any(|label| label.starts_with(LABEL_PREFIX) && label != rescaled.label());
-            if let (false, Some(main)) = (others, app.get_webview_window("main"))
-                && let Err(error) = enable_main(&main, true)
-            {
-                log::error!("Could not restore main window input: {error}");
-            }
+            restore_main_if_last(rescaled.app_handle(), rescaled.label());
         }
         _ => {}
     });

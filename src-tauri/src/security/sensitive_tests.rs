@@ -852,6 +852,45 @@ fn a_rejected_confirmation_answers_no_and_is_forgotten() {
     reject_pending(&state, "request");
 }
 
+#[tokio::test]
+async fn cancelling_the_confirmation_wait_clears_pending_and_closes_window() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let state = Arc::new(AuthorizationState::default());
+    let closed = Arc::new(AtomicUsize::new(0));
+    let mut answer = waiting(&state, "request-cancel", "confirmation-cancel");
+    let wait_state = state.clone();
+    let wait_closed = closed.clone();
+    let handle = tokio::spawn(async move {
+        let _guard =
+            PendingConfirmationGuard::new(&wait_state, "request-cancel".into(), move || {
+                wait_closed.fetch_add(1, Ordering::SeqCst);
+            });
+        std::future::pending::<()>().await;
+    });
+    tokio::task::yield_now().await;
+    handle.abort();
+    let _ = handle.await;
+
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+    assert!(state.pending.lock().unwrap().is_empty());
+    assert_eq!(answer.try_recv(), Ok(false));
+
+    // Once answered normally, disarming prevents duplicate window close.
+    let _answered = waiting(&state, "request-done", "confirmation-done");
+    let mut guard = PendingConfirmationGuard::new(&state, "request-done".into(), {
+        let closed = closed.clone();
+        move || {
+            closed.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    guard.disarm();
+    drop(guard);
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+    assert_eq!(state.pending.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn an_operation_is_named_by_its_command_and_nothing_else_parses() {
     for operation in SensitiveOperation::ALL {

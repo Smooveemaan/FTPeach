@@ -633,13 +633,17 @@ mod transfer_tests {
     /// lost once the old file is set aside: neither rename that follows
     /// reaches the server until the refusals are cleared. Returns the hidden
     /// name the old file was given.
-    async fn cut_between_renames(dir: &str) -> (Arc<StdMutex<Disk>>, SftpBackend, String) {
+    async fn cut_between_renames(
+        dir: &str,
+        server: &str,
+    ) -> (Arc<StdMutex<Disk>>, SftpBackend, String) {
         let disk = Arc::new(StdMutex::new(Disk {
             names: names(&[&format!("{dir}/staging"), &format!("{dir}/file")]),
             refused_sources: vec![format!("{dir}/staging"), format!("{dir}/.ftpeach-")],
             ..Default::default()
         }));
         let mut backend = backend(disk.clone()).await;
+        backend.server = server.to_owned();
         backend
             .rename(&format!("{dir}/staging"), &format!("{dir}/file"))
             .await
@@ -650,15 +654,21 @@ mod transfer_tests {
 
     #[tokio::test]
     async fn a_file_left_aside_is_put_back_before_its_staging_file_goes() {
-        let (disk, mut backend, aside) = cut_between_renames("/cut").await;
+        let (disk, mut backend, aside) = cut_between_renames("/cut", "cut server").await;
         let staging = "/cut/staging";
 
         // Failing, it keeps the staging file, since the new version may be
-        // there only, and the record, for the next connection to the server.
+        // there only, and immediately strands the record for the next connection.
         assert!(!crate::protocol::put_back_set_aside(&mut backend, staging).await);
         assert_eq!(disk.lock().unwrap().names, names(&[staging, &aside]));
+        assert_eq!(
+            crate::protocol::stranded_on("cut server"),
+            [crate::protocol::StrandedEntry {
+                key: staging.to_owned(),
+                delete_staging: true,
+            }]
+        );
         assert!(crate::protocol::strand_set_aside(staging, "cut server"));
-        assert_eq!(crate::protocol::stranded_on("cut server"), [staging]);
         assert!(crate::protocol::stranded_on("another server").is_empty());
 
         disk.lock().unwrap().refused_sources.clear();
@@ -671,7 +681,7 @@ mod transfer_tests {
 
     #[tokio::test]
     async fn a_resumed_upload_that_takes_the_name_removes_the_file_its_pause_left_aside() {
-        let (disk, mut backend, aside) = cut_between_renames("/paused").await;
+        let (disk, mut backend, aside) = cut_between_renames("/paused", "paused server").await;
         disk.lock().unwrap().refused_sources.clear();
 
         // The resumed attempt finds the name free and takes it.

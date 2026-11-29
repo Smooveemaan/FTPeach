@@ -267,6 +267,17 @@ test('with Windows Hello on, Hello is asked alone and the password is the fallba
   expect(mocks.respond).toHaveBeenCalledTimes(3);
 });
 
+test('retrying Windows Hello surfaces an unreadable vault instead of a generic Hello refusal', async () => {
+  mocks.respond.mockRejectedValueOnce(new Error('cancelled'));
+  await open({ requiresReauthentication: true, systemUnlock: true });
+  await screen.findByText(/^securityConfirmation.systemUnlockFailed/);
+
+  mocks.respond.mockRejectedValueOnce({ code: 'vaultUnreadable', message: 'damaged vault' });
+  fireEvent.click(screen.getByRole('button', { name: 'settings.security.unlockWithSystem' }));
+  await screen.findByText('errors.vaultUnreadable');
+  expect(screen.queryByText(/^securityConfirmation.systemUnlockFailed/)).toBeNull();
+});
+
 test.each([
   ['a phrase to type', { confirmationPhrase: 'RESET' }],
   ['weakened protections to read', { securityChanges: { strictHostKeyCheck: false } }],
@@ -329,11 +340,34 @@ test.each([0, 1])(
   },
 );
 
-test('a failed response without reauthentication closes the window', async () => {
+test('Escape cancels the confirmation without sending a typed password', async () => {
+  await open({ requiresReauthentication: true, confirmationPhrase: 'RESET' });
+  fireEvent.change(screen.getByLabelText('settings.security.masterPassword'), {
+    target: { value: 'secret' },
+  });
+  fireEvent.keyDown(window, { key: 'Escape' });
+  await waitFor(() =>
+    expect(mocks.respond).toHaveBeenCalledWith({
+      requestId: 'request-1',
+      approved: false,
+      masterPassword: null,
+      useSystemUnlock: false,
+    }),
+  );
+});
+
+test('approve button receives focus when enabled without a text input', async () => {
+  await open({ kind: 'executeLocalFile', target: 'C:\\safe\\tool.exe' });
+  expect(document.activeElement).toBe(approve());
+});
+
+test('a failed response without reauthentication closes the window and unlocks buttons if close fails', async () => {
   mocks.respond.mockRejectedValueOnce(new Error('expired'));
+  mocks.close.mockRejectedValueOnce(new Error('window.close denied'));
   await open();
   fireEvent.click(approve());
   await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+  await waitFor(() => expect(approve().disabled).toBe(false));
 });
 
 test('host-key confirmation shows the actual and pinned fingerprints', async () => {

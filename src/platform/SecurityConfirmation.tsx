@@ -80,6 +80,16 @@ interface SecurityConfirmationProps {
   requestId: string;
 }
 
+const closeWindowQuietly = () =>
+  getCurrentWindow()
+    .close()
+    .catch(() => undefined);
+
+const errorCodeOf = (error: unknown): string | undefined => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+};
+
 export default function SecurityConfirmation({ requestId }: SecurityConfirmationProps) {
   const { t, i18n } = useTranslation();
   const [prompt, setPrompt] = useState<ConfirmationPrompt | null>(null);
@@ -94,6 +104,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
   const [attempt, setAttempt] = useState(0);
   const helloAskedRef = useRef(false);
   const contentRef = useRef<HTMLElement>(null);
+  const approveButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     void invoke<ConfirmationPrompt>('plugin:sensitive|sensitive_confirmation_prompt', {
@@ -104,7 +115,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
         await changeLanguage(locale);
         setPrompt(nextPrompt);
       })
-      .catch(() => getCurrentWindow().close());
+      .catch(closeWindowQuietly);
   }, [i18n, requestId]);
 
   const translationKey = prompt
@@ -188,18 +199,18 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           // Set by this effect's cleanup, which the compiler does not model.
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (cancelled) return;
-          await invoke('plugin:sensitive|sensitive_confirmation_ready', { requestId }).catch(() =>
-            getCurrentWindow().close(),
+          await invoke('plugin:sensitive|sensitive_confirmation_ready', { requestId }).catch(
+            closeWindowQuietly,
           );
           if (modal && hostPlatform() === 'linux') {
             // GTK may allocate more than the requested size; fill its actual viewport.
             modal.style.width = '';
             modal.style.height = '';
           }
-        })().catch(() => getCurrentWindow().close());
+        })().catch(closeWindowQuietly);
       });
     };
-    void resizeToContent().catch(() => getCurrentWindow().close());
+    void resizeToContent().catch(closeWindowQuietly);
     return () => {
       cancelled = true;
     };
@@ -215,12 +226,14 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
     !prompt ||
     (!!prompt.confirmationPhrase && confirmation !== prompt.confirmationPhrase) ||
     (prompt.requiresReauthentication && !masterPassword && !useHello);
+  const hasInputField =
+    !!prompt?.confirmationPhrase || (!!prompt?.requiresReauthentication && !useHello);
 
   // A refusal reads the same whatever caused it; any other failure says what broke.
   const attemptFailure = (error: unknown) => {
-    const code = (error as { code?: unknown } | null)?.code;
+    const code = errorCodeOf(error);
     const message = (error as { message?: unknown } | null)?.message;
-    return typeof code === 'string' && code !== 'permissionDenied'
+    return code && code !== 'permissionDenied'
       ? friendlyError({ code, message: typeof message === 'string' ? message : undefined }) ||
           t('settings.security.unlockRefused')
       : t('settings.security.unlockRefused');
@@ -241,12 +254,25 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
       if (approved && prompt?.requiresReauthentication) {
         setMasterPassword('');
         setAttempt((n) => n + 1);
-        if (useHello) setHelloFailed(true);
-        else setAuthenticationError(attemptFailure(error));
+        if (useHello) {
+          setHelloFailed(true);
+          const code = errorCodeOf(error);
+          if (code && code !== 'permissionDenied') {
+            setAuthenticationError(attemptFailure(error));
+          }
+        } else {
+          setAuthenticationError(attemptFailure(error));
+        }
         setBusy(false);
         return;
       }
-      await getCurrentWindow().close();
+      try {
+        await getCurrentWindow().close();
+      } catch {
+        // Leave the buttons usable if closing the window itself failed.
+      } finally {
+        setBusy(false);
+      }
     }
   };
 
@@ -264,11 +290,36 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
         masterPassword: null,
         useSystemUnlock: true,
       });
-    } catch {
+    } catch (error) {
+      const code = errorCodeOf(error);
+      if (code && code !== 'permissionDenied') {
+        setAuthenticationError(attemptFailure(error));
+      }
       setAttempt((n) => n + 1);
       setBusy(false);
     }
   };
+
+  const respondRef = useRef(respond);
+  respondRef.current = respond;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        void respondRef.current(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // The approve button mounts disabled while the prompt is loading, so
+  // autoFocus has no effect until the button becomes enabled.
+  useEffect(() => {
+    if (!prompt || busy || approvalBlocked || hasInputField || askHelloAtOnce) return;
+    approveButtonRef.current?.focus();
+  }, [approvalBlocked, askHelloAtOnce, busy, hasInputField, prompt]);
 
   useTooltip();
 
@@ -459,6 +510,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           {cancelLabel}
         </button>
         <button
+          ref={approveButtonRef}
           type="button"
           className="btn btn-primary"
           disabled={busy || approvalBlocked}

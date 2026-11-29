@@ -1,4 +1,5 @@
 use crate::ipc::{CommandError, CommandResult, ErrorCode};
+use crate::local_fs::local_open::ApprovedLocalPaths;
 use crate::local_fs::open_with::OpenWithWatchers;
 use crate::runtime::app_log;
 use crate::runtime::log_emitter::{LogEmitter, LogRecord};
@@ -50,10 +51,13 @@ struct RuntimeSnapshot {
 pub async fn log_open_folder(
     app: AppHandle,
     store: State<'_, Store>,
+    approved_paths: State<'_, ApprovedLocalPaths>,
     folder: String,
 ) -> CommandResult<()> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = crate::runtime::settings_apply::log_folder(&folder, &store);
+    let dir =
+        crate::security::security_policy::validated_log_folder(&folder, &store, &approved_paths)
+            .await?;
     tokio::fs::create_dir_all(&dir)
         .await
         .map_err(|error| CommandError::from_anyhow(&error.into()))?;

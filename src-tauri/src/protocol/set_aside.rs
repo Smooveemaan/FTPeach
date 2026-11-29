@@ -26,15 +26,17 @@ pub(crate) async fn replace_by_setting_aside<B: ProtocolBackend + ?Sized>(
     if let Err(error) = backend.rename_no_replace(new_path, &aside).await {
         return Err(refused_replacement(error, new_path));
     }
+    let server = backend.server().to_owned();
     SET_ASIDE.lock().unwrap().insert(
-        old_path.to_owned(),
+        (server.clone(), old_path.to_owned()),
         SetAside {
             aside: aside.clone(),
             name: new_path.to_owned(),
-            stranded_on: None,
+            delete_staging: true,
+            stranded: false,
         },
     );
-    let settled = || settle(old_path);
+    let settled = || settle(&server, old_path);
     let Err(error) = backend.rename_no_replace(old_path, new_path).await else {
         settled();
         if let Err(error) = backend.remove(&aside, false).await {
@@ -54,23 +56,35 @@ pub(crate) async fn replace_by_setting_aside<B: ProtocolBackend + ?Sized>(
     Err(refused_replacement(error, new_path))
 }
 
-/// A replacement that stopped between its two renames, by the file that was to
-/// take the name.
+/// A replacement that stopped between its two renames, keyed by `(server, key)`
+/// where `key` is either the staging path (for staged uploads) or `aside` (for
+/// stranded direct renames).
 struct SetAside {
     /// The hidden name the old file was given.
     aside: String,
     /// The name it is to go back to.
     name: String,
-    /// The server, once no connection there could put it back: the next one
-    /// to it does.
-    stranded_on: Option<String>,
+    /// Whether `key` is an FTPeach staging file that may be deleted once
+    /// `aside` has been put back. Direct renames keep `false` so the user's
+    /// source file is never deleted on reconnect.
+    delete_staging: bool,
+    /// True once no live attempt owns this entry and the next connection to
+    /// the same server should restore it.
+    stranded: bool,
 }
 
-// ponytail: process-wide map keyed by remote path. Only stranded entries are
-// kept on disk; a crash between the two renames themselves still leaves the
-// old file under its hidden name.
+/// A stranded entry awaiting recovery on reconnect to its server.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct StrandedEntry {
+    pub(crate) key: String,
+    pub(crate) delete_staging: bool,
+}
+
+// ponytail: process-wide map keyed by `(server, remote path)`. Only stranded
+// entries are kept on disk; a crash between the two renames themselves still
+// leaves the old file under its hidden name.
 static SET_ASIDE: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<String, SetAside>>,
+    std::sync::Mutex<std::collections::HashMap<(String, String), SetAside>>,
 > = std::sync::LazyLock::new(Default::default);
 
 /// Where stranded replacements are kept while FTPeach is closed.
@@ -89,10 +103,11 @@ struct Stranded {
 }
 
 impl Stranded {
-    /// Only what a replacement itself would have written: a staging file and
-    /// a set-aside file of FTPeach's own naming, both beside the name. A record
-    /// that names anything else would rename or delete a file FTPeach did not
-    /// make.
+    /// Only what a replacement itself would have written: a set-aside file of
+    /// FTPeach's own naming beside `name`, and either an empty `staging` (for
+    /// direct `session_rename(..., overwrite=true)`) or a staging `.part` file
+    /// of FTPeach's own naming beside `name`. Any other record would rename or
+    /// delete a file FTPeach did not make.
     fn is_own(&self) -> bool {
         let split = |path: &str| {
             path.rsplit_once('/')
@@ -103,15 +118,21 @@ impl Stranded {
                 .and_then(|rest| rest.strip_suffix(suffix))
                 .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
         };
-        let (Some((parent, _)), Some((staging_parent, staging)), Some((aside_parent, aside))) =
-            (split(&self.name), split(&self.staging), split(&self.aside))
+        let (Some((parent, _)), Some((aside_parent, aside))) =
+            (split(&self.name), split(&self.aside))
         else {
             return false;
         };
-        parent == staging_parent
-            && parent == aside_parent
-            && own(&staging, ".part")
-            && own(&aside, ".old")
+        if parent != aside_parent || !own(&aside, ".old") {
+            return false;
+        }
+        if self.staging.is_empty() {
+            return true;
+        }
+        let Some((staging_parent, staging)) = split(&self.staging) else {
+            return false;
+        };
+        parent == staging_parent && own(&staging, ".part")
     }
 }
 
@@ -148,10 +169,17 @@ fn load_stranded(path: &Path) {
             );
             continue;
         }
-        map.entry(record.staging).or_insert(SetAside {
+        let delete_staging = !record.staging.is_empty();
+        let key = if delete_staging {
+            record.staging
+        } else {
+            record.aside.clone()
+        };
+        map.entry((record.server, key)).or_insert(SetAside {
             aside: record.aside,
             name: record.name,
-            stranded_on: Some(record.server),
+            delete_staging,
+            stranded: true,
         });
     }
 }
@@ -161,10 +189,17 @@ fn write_stranded(path: &Path) -> std::io::Result<()> {
         .lock()
         .unwrap()
         .iter()
-        .filter_map(|(staging, entry)| {
+        .filter_map(|((server, key), entry)| {
+            if !entry.stranded {
+                return None;
+            }
             Some(Stranded {
-                server: entry.stranded_on.clone()?,
-                staging: staging.clone(),
+                server: server.clone(),
+                staging: if entry.delete_staging {
+                    key.clone()
+                } else {
+                    String::new()
+                },
                 aside: entry.aside.clone(),
                 name: entry.name.clone(),
             })
@@ -197,32 +232,40 @@ fn save_stranded() {
     }
 }
 
-/// Forgets the replacement by `staging`, on disk too when it was stranded.
-fn settle(staging: &str) -> Option<SetAside> {
-    let entry = SET_ASIDE.lock().unwrap().remove(staging);
-    if entry
-        .as_ref()
-        .is_some_and(|entry| entry.stranded_on.is_some())
-    {
+/// Forgets the replacement for `(server, key)`, on disk too when it was stranded.
+fn settle(server: &str, key: &str) -> Option<SetAside> {
+    let entry = SET_ASIDE
+        .lock()
+        .unwrap()
+        .remove(&(server.to_owned(), key.to_owned()));
+    if entry.as_ref().is_some_and(|entry| entry.stranded) {
         save_stranded();
     }
     entry
 }
 
-/// Before `staging` is deleted: puts back the file a replacement by it set
-/// aside and did not get to put back itself, over a connection that still
-/// works. False when that failed: the staging file has to stay, since it may be
-/// the only copy of the new version while the old one is still hidden. The
-/// record stays for another try, unless something else has taken the name.
+/// Before `key` is deleted (or during reconnect recovery): puts back the file
+/// a replacement set aside and did not get to put back itself, over a
+/// connection that still works. False when that failed: any staging file has
+/// to stay, since it may be the only copy of the new version while the old one
+/// is still hidden. On transient errors or timeouts the record is immediately
+/// marked stranded for the next connection to the same server.
 pub(crate) async fn put_back_set_aside<B: ProtocolBackend + ?Sized>(
     backend: &mut B,
-    staging: &str,
+    key: &str,
 ) -> bool {
-    let Some((aside, name)) = SET_ASIDE
+    let server = backend.server().to_owned();
+    let Some((aside, name, delete_staging)) = SET_ASIDE
         .lock()
         .unwrap()
-        .get(staging)
-        .map(|entry| (entry.aside.clone(), entry.name.clone()))
+        .get(&(server.clone(), key.to_owned()))
+        .map(|entry| {
+            (
+                entry.aside.clone(),
+                entry.name.clone(),
+                entry.delete_staging,
+            )
+        })
     else {
         return true;
     };
@@ -233,65 +276,101 @@ pub(crate) async fn put_back_set_aside<B: ProtocolBackend + ?Sized>(
     .await;
     match put_back {
         Ok(Ok(())) => {
-            settle(staging);
-            log::warn!("Put {aside} back as {name}: replacing it with {staging} was cut off");
+            settle(&server, key);
+            if delete_staging {
+                log::warn!("Put {aside} back as {name}: replacing it with {key} was cut off");
+            } else {
+                log::warn!("Put {aside} back as {name}: replacing it was cut off");
+            }
             return true;
         }
         Ok(Err(error))
             if crate::ipc::CommandError::from_anyhow(&error).code
                 == crate::ipc::ErrorCode::AlreadyExists =>
         {
-            settle(staging);
-            log::error!("{name} is taken again; kept its previous version {aside} and {staging}");
+            settle(&server, key);
+            log::error!("{name} is taken again; kept its previous version {aside} and {key}");
         }
         Ok(Err(error))
             if crate::ipc::CommandError::from_anyhow(&error).code
                 == crate::ipc::ErrorCode::NotFound =>
         {
-            settle(staging);
-            log::error!(
-                "{aside} is gone, so there is nothing to put back as {name}; kept {staging}"
-            );
+            settle(&server, key);
+            log::error!("{aside} is gone, so there is nothing to put back as {name}; kept {key}");
         }
         Ok(Err(error)) => {
-            log::error!("Could not put {aside} back as {name}, kept it and {staging}: {error:#}");
+            strand_set_aside(key, &server);
+            log::error!("Could not put {aside} back as {name}, kept it and {key}: {error:#}");
         }
-        Err(_) => log::error!("Timed out putting {aside} back as {name}, kept it and {staging}"),
+        Err(_) => {
+            strand_set_aside(key, &server);
+            log::error!("Timed out putting {aside} back as {name}, kept it and {key}");
+        }
     }
     false
 }
 
-/// Once cleanup has had its try: marks a file `staging` set aside that is
-/// still waiting to be put back as left on `server`, for the next connection
-/// there. Says whether there is one.
+/// Marks a staged replacement on `server` whose old file is still waiting to
+/// be put back as stranded for the next connection there. Says whether there
+/// is one.
 pub(crate) fn strand_set_aside(staging: &str, server: &str) -> bool {
-    let stranded = SET_ASIDE
-        .lock()
-        .unwrap()
-        .get_mut(staging)
-        .map(|entry| entry.stranded_on = Some(server.to_owned()))
-        .is_some();
+    let (found, changed) = {
+        let mut map = SET_ASIDE.lock().unwrap();
+        match map.get_mut(&(server.to_owned(), staging.to_owned())) {
+            Some(entry) => {
+                let changed = !entry.stranded;
+                entry.stranded = true;
+                (true, changed)
+            }
+            None => (false, false),
+        }
+    };
+    if changed {
+        save_stranded();
+    }
+    found
+}
+
+/// Marks an interrupted direct `session_rename(..., overwrite=true)` on
+/// `server` as stranded. Re-keys the record by its hidden `aside` name with
+/// `delete_staging = false` so reconnect puts the previous version back
+/// without ever deleting the user's `old_path`.
+pub(crate) fn strand_direct_rename(server: &str, old_path: &str) -> bool {
+    let stranded = {
+        let mut map = SET_ASIDE.lock().unwrap();
+        let Some(mut entry) = map.remove(&(server.to_owned(), old_path.to_owned())) else {
+            return false;
+        };
+        entry.delete_staging = false;
+        entry.stranded = true;
+        let aside_key = entry.aside.clone();
+        map.insert((server.to_owned(), aside_key), entry);
+        true
+    };
     if stranded {
         save_stranded();
     }
     stranded
 }
 
-/// The staging files whose set-aside file waits on `server` to be put back.
-pub(crate) fn stranded_on(server: &str) -> Vec<String> {
+/// The stranded replacements waiting on `server` to be put back.
+pub(crate) fn stranded_on(server: &str) -> Vec<StrandedEntry> {
     SET_ASIDE
         .lock()
         .unwrap()
         .iter()
-        .filter(|(_, entry)| entry.stranded_on.as_deref() == Some(server))
-        .map(|(staging, _)| staging.clone())
+        .filter(|((entry_server, _), entry)| entry_server == server && entry.stranded)
+        .map(|((_, key), entry)| StrandedEntry {
+            key: key.clone(),
+            delete_staging: entry.delete_staging,
+        })
         .collect()
 }
 
 /// After `staging` has taken its name: removes the file it replaced that an
 /// earlier attempt set aside, when a pause came between the two renames.
 pub(crate) async fn remove_set_aside<B: ProtocolBackend + ?Sized>(backend: &mut B, staging: &str) {
-    let Some(entry) = settle(staging) else {
+    let Some(entry) = settle(backend.server(), staging) else {
         return;
     };
     if let Err(error) = backend.remove(&entry.aside, false).await {
@@ -327,38 +406,136 @@ mod tests {
         let staging = format!("/up/.ftpeach-{}.part", uuid::Uuid::new_v4());
         let aside = format!("/up/.ftpeach-{}.old", uuid::Uuid::new_v4());
         SET_ASIDE.lock().unwrap().insert(
-            staging.clone(),
+            (server.clone(), staging.clone()),
             SetAside {
                 aside: aside.clone(),
                 name: "/up/file".into(),
-                stranded_on: None,
+                delete_staging: true,
+                stranded: false,
             },
         );
         assert!(strand_set_aside(&staging, &server));
         write_stranded(&path).unwrap();
 
         // The next run starts with an empty map.
-        SET_ASIDE.lock().unwrap().remove(&staging);
+        SET_ASIDE
+            .lock()
+            .unwrap()
+            .remove(&(server.clone(), staging.clone()));
         load_stranded(&path);
-        assert_eq!(stranded_on(&server), std::slice::from_ref(&staging));
-        assert_eq!(SET_ASIDE.lock().unwrap()[&staging].aside, aside);
+        assert_eq!(
+            stranded_on(&server),
+            vec![StrandedEntry {
+                key: staging.clone(),
+                delete_staging: true,
+            }]
+        );
+        assert_eq!(
+            SET_ASIDE.lock().unwrap()[&(server.clone(), staging.clone())].aside,
+            aside
+        );
 
         // Settled, it leaves the file; the last one takes the file with it.
-        SET_ASIDE.lock().unwrap().remove(&staging);
+        SET_ASIDE
+            .lock()
+            .unwrap()
+            .remove(&(server.clone(), staging.clone()));
         write_stranded(&path).unwrap();
         let left: Vec<Stranded> = std::fs::read(&path)
             .map(|bytes| serde_json::from_slice(&bytes).unwrap())
             .unwrap_or_default();
         assert!(left.iter().all(|record| record.staging != staging));
 
+        // Direct rename records (empty staging + valid .old) survive restart with delete_staging=false.
+        let direct_aside = format!("/up/.ftpeach-{}.old", uuid::Uuid::new_v4());
+        SET_ASIDE.lock().unwrap().insert(
+            (server.clone(), "/up/user-source.txt".into()),
+            SetAside {
+                aside: direct_aside.clone(),
+                name: "/up/file".into(),
+                delete_staging: true,
+                stranded: false,
+            },
+        );
+        assert!(strand_direct_rename(&server, "/up/user-source.txt"));
+        write_stranded(&path).unwrap();
+        SET_ASIDE
+            .lock()
+            .unwrap()
+            .remove(&(server.clone(), direct_aside.clone()));
+        load_stranded(&path);
+        assert_eq!(
+            stranded_on(&server),
+            vec![StrandedEntry {
+                key: direct_aside.clone(),
+                delete_staging: false,
+            }]
+        );
+        SET_ASIDE
+            .lock()
+            .unwrap()
+            .remove(&(server.clone(), direct_aside));
+
         // A record that would rename or delete someone else's file is dropped.
         let foreign = serde_json::json!([
             { "server": server, "staging": "/up/report.pdf", "aside": aside, "name": "/up/file" },
             { "server": server, "staging": staging, "aside": "/other/.ftpeach-x.old", "name": "/up/file" },
+            { "server": server, "staging": "", "aside": "/up/report.pdf", "name": "/up/file" },
         ]);
         std::fs::write(&path, foreign.to_string()).unwrap();
         load_stranded(&path);
         assert!(stranded_on(&server).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn set_aside_entries_are_isolated_by_server_for_identical_paths() {
+        let server_a = format!("server-a-{}", uuid::Uuid::new_v4());
+        let server_b = format!("server-b-{}", uuid::Uuid::new_v4());
+        let staging = format!("/same/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        let aside_a = format!("/same/.ftpeach-{}.old", uuid::Uuid::new_v4());
+        let aside_b = format!("/same/.ftpeach-{}.old", uuid::Uuid::new_v4());
+
+        {
+            let mut map = SET_ASIDE.lock().unwrap();
+            map.insert(
+                (server_a.clone(), staging.clone()),
+                SetAside {
+                    aside: aside_a,
+                    name: "/same/target".into(),
+                    delete_staging: true,
+                    stranded: false,
+                },
+            );
+            map.insert(
+                (server_b.clone(), staging.clone()),
+                SetAside {
+                    aside: aside_b.clone(),
+                    name: "/same/target".into(),
+                    delete_staging: true,
+                    stranded: false,
+                },
+            );
+        }
+
+        assert!(strand_set_aside(&staging, &server_a));
+        assert_eq!(
+            stranded_on(&server_a),
+            vec![StrandedEntry {
+                key: staging.clone(),
+                delete_staging: true,
+            }]
+        );
+        assert!(stranded_on(&server_b).is_empty());
+
+        // Settling server A leaves server B intact.
+        assert!(settle(&server_a, &staging).is_some());
+        assert!(stranded_on(&server_a).is_empty());
+        assert!(strand_set_aside(&staging, &server_b));
+        assert_eq!(
+            SET_ASIDE.lock().unwrap()[&(server_b.clone(), staging.clone())].aside,
+            aside_b
+        );
+        assert!(settle(&server_b, &staging).is_some());
     }
 }

@@ -213,6 +213,7 @@ pub struct FtpBackend {
     keep_alive_handle: Option<tokio::task::JoinHandle<()>>,
     logger: BackendLogger,
     endpoint: String,
+    server: String,
     /// Scheme and host, for the Mark of the Web a download carries. Never
     /// the account: the mark is a file attribute any program can read.
     origin_base: String,
@@ -238,6 +239,7 @@ impl Default for FtpBackend {
             keep_alive_handle: None,
             logger: BackendLogger::default(),
             endpoint: String::new(),
+            server: String::new(),
             origin_base: String::new(),
         }
     }
@@ -456,7 +458,9 @@ impl ProtocolBackend for FtpBackend {
         &mut self,
         config: &crate::protocol::config::ConnectionConfig,
     ) -> BackendResult<()> {
-        self.open(config).await
+        self.open(config).await?;
+        self.server = config.server();
+        Ok(())
     }
 
     async fn disconnect(&mut self) -> BackendResult<()> {
@@ -474,6 +478,10 @@ impl ProtocolBackend for FtpBackend {
 
     fn is_connected(&self) -> bool {
         self.connected.load(Ordering::SeqCst)
+    }
+
+    fn server(&self) -> &str {
+        &self.server
     }
 
     fn set_log_sink(&mut self, sink: Option<LogSink>) {

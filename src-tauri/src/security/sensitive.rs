@@ -145,6 +145,43 @@ struct PendingConfirmation {
     response: tokio::sync::oneshot::Sender<bool>,
 }
 
+/// Drops a pending confirmation and closes its window if `authorize_sensitive`
+/// is cancelled or times out before the user answers.
+struct PendingConfirmationGuard<'a, F: FnOnce()> {
+    state: &'a AuthorizationState,
+    request_id: String,
+    close_window: Option<F>,
+    active: bool,
+}
+
+impl<'a, F: FnOnce()> PendingConfirmationGuard<'a, F> {
+    fn new(state: &'a AuthorizationState, request_id: String, close_window: F) -> Self {
+        Self {
+            state,
+            request_id,
+            close_window: Some(close_window),
+            active: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+        self.close_window = None;
+    }
+}
+
+impl<F: FnOnce()> Drop for PendingConfirmationGuard<'_, F> {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        reject_pending(self.state, &self.request_id);
+        if let Some(close_window) = self.close_window.take() {
+            close_window();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct AuthorizationState {
     grants: Mutex<HashMap<String, Grant>>,
@@ -656,11 +693,15 @@ pub async fn authorize_sensitive(
             response: tx,
         },
     )?;
+    let mut pending_guard = PendingConfirmationGuard::new(&state, request_id.clone(), {
+        let app = app.clone();
+        let label = confirmation_label.clone();
+        move || crate::runtime::confirmation_window::close(&app, &label)
+    });
     let confirmation =
         match crate::runtime::confirmation_window::create(&app, &confirmation_label, &request_id) {
             Ok(window) => window,
             Err(_) => {
-                reject_pending(&state, &request_id);
                 return Err(denied("Confirmation could not be displayed"));
             }
         };
@@ -672,13 +713,13 @@ pub async fn authorize_sensitive(
         }
     });
     let confirmed = match tokio::time::timeout(Duration::from_secs(300), rx).await {
-        Ok(Ok(value)) => value,
-        _ => {
-            reject_pending(&state, &request_id);
-            let _ = confirmation.close();
-            false
+        Ok(Ok(value)) => {
+            pending_guard.disarm();
+            value
         }
+        _ => false,
     };
+    drop(pending_guard);
     if !confirmed {
         return Err(CommandError::new(
             ErrorCode::Cancelled,

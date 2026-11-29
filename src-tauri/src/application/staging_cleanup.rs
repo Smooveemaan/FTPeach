@@ -31,20 +31,25 @@ pub(crate) enum Cleanup {
 /// the final destination. Retries use a fresh staging file and restart upload.
 ///
 /// Without a session the file is left to the connection's teardown, which is
-/// what took the session away. A cleanup that outlasts [`SETTLE_BUDGET`] goes
-/// on behind the caller and logs how it ended.
+/// what took the session away, and any set-aside replacement is stranded for
+/// the next connection to `server`. A cleanup that outlasts [`SETTLE_BUDGET`]
+/// goes on behind the caller and logs how it ended.
 pub(crate) async fn cleanup_remote_partial(
     sessions: &Sessions,
     connection_id: &str,
+    server: &str,
     partial: &str,
 ) -> Cleanup {
-    let (sessions, connection_id, owned) = (
+    let (sessions, connection_id, server, owned) = (
         sessions.clone(),
         connection_id.to_owned(),
+        server.to_owned(),
         partial.to_owned(),
     );
     let cleanup =
-        tokio::spawn(async move { clean_staging(&sessions, &connection_id, &owned).await });
+        tokio::spawn(
+            async move { clean_staging(&sessions, &connection_id, &server, &owned).await },
+        );
     match tokio::time::timeout(SETTLE_BUDGET, cleanup).await {
         Ok(ended) => ended.unwrap_or(Cleanup::NoSession),
         Err(_) => {
@@ -60,7 +65,12 @@ pub(crate) async fn cleanup_remote_partial(
     }
 }
 
-async fn clean_staging(sessions: &Sessions, connection_id: &str, partial: &str) -> Cleanup {
+async fn clean_staging(
+    sessions: &Sessions,
+    connection_id: &str,
+    server: &str,
+    partial: &str,
+) -> Cleanup {
     // Only the wait for the browsing connection is kept short. A removal cut
     // off mid-reply would cost FTP that connection, and the pane its listing
     // with it, so once started it gets as long as a server that still answers
@@ -75,6 +85,7 @@ async fn clean_staging(sessions: &Sessions, connection_id: &str, partial: &str) 
                 };
                 let Some(session) = guard.as_mut() else {
                     log::warn!("No session to clean transfer staging file {partial}");
+                    crate::protocol::strand_set_aside(partial, server);
                     return Ok(Cleanup::NoSession);
                 };
                 if attempt == 1
@@ -170,6 +181,7 @@ async fn clean_staging(sessions: &Sessions, connection_id: &str, partial: &str) 
     };
     match tokio::time::timeout(std::time::Duration::from_secs(30), retry).await {
         Ok(Some(Err(error))) => {
+            crate::protocol::strand_set_aside(partial, server);
             log::warn!("Could not clean transfer staging file {partial}: {error}");
             app_log::record_event(
                 "transfer",
@@ -181,11 +193,13 @@ async fn clean_staging(sessions: &Sessions, connection_id: &str, partial: &str) 
             Cleanup::Left
         }
         Err(_) => {
+            crate::protocol::strand_set_aside(partial, server);
             log::warn!("Timed out cleaning transfer staging file {partial}");
             app_log::record_event("transfer", "remote .part cleanup fallback timed out");
             Cleanup::Left
         }
         Ok(None) => {
+            crate::protocol::strand_set_aside(partial, server);
             log::warn!("No session to clean transfer staging file {partial}");
             Cleanup::NoSession
         }

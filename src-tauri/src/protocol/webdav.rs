@@ -140,6 +140,7 @@ pub struct WebDavBackend {
     upload_client: Option<Client>,
     idle_timeout: Duration,
     base_url: String,
+    server: String,
     user: String,
     password: super::SensitiveString,
     /// Whether this connection earned the right to carry the password: it is
@@ -379,7 +380,9 @@ impl ProtocolBackend for WebDavBackend {
         &mut self,
         config: &crate::protocol::config::ConnectionConfig,
     ) -> BackendResult<()> {
-        self.open(config).await
+        self.open(config).await?;
+        self.server = config.server();
+        Ok(())
     }
 
     async fn disconnect(&mut self) -> BackendResult<()> {
@@ -397,6 +400,10 @@ impl ProtocolBackend for WebDavBackend {
 
     fn is_connected(&self) -> bool {
         self.connected
+    }
+
+    fn server(&self) -> &str {
+        &self.server
     }
 
     fn set_log_sink(&mut self, sink: Option<LogSink>) {

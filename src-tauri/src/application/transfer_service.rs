@@ -308,7 +308,7 @@ pub async fn transfer_upload(
     let partial_for_task = partial.clone();
     // Recorded before the attempt runs, so a disconnect that overtakes it
     // still finds the file to delete.
-    crate::transfer::upload_staging::begin(&transfer_id, key, partial.clone());
+    crate::transfer::upload_staging::begin(&transfer_id, key, partial.clone(), server.clone());
     let local_for_resume = local.to_string_lossy().into_owned();
     let cleanup_connection = connection_id.clone();
     let target = remote_path.clone();
@@ -373,6 +373,7 @@ pub async fn transfer_upload(
         &transfer_id,
         &cleanup_connection,
         &server,
+        &partial,
         result,
         resumed || started.load(std::sync::atomic::Ordering::SeqCst),
         (
@@ -393,11 +394,13 @@ pub async fn transfer_upload(
 
 /// Hands the attempt's staging file on: to the next attempt after a pause,
 /// to the cleanup after any other unfinished ending.
+#[allow(clippy::too_many_arguments)]
 async fn settle_upload(
     sessions: &Sessions,
     transfer_id: &str,
     cleanup_connection: &str,
     server: &str,
+    partial_path: &str,
     result: CommandResult<()>,
     staging_made: bool,
     (local_for_resume, pin, staged): (String, crate::transfer::upload_staging::SourcePin, u64),
@@ -419,9 +422,12 @@ async fn settle_upload(
         pin,
         staged,
     ) else {
+        if unfinished && !live {
+            return result.map_err(|error| interrupted_replacement(error, partial_path, server));
+        }
         return result;
     };
-    let cleanup = cleanup_remote_partial(sessions, cleanup_connection, &partial).await;
+    let cleanup = cleanup_remote_partial(sessions, cleanup_connection, server, &partial).await;
     if cleanup != Cleanup::NoSession {
         // Only now: a disconnect before the deletion reached the server
         // still finds the file through its record.
@@ -562,8 +568,8 @@ pub async fn transfer_cancel(
         if let Some(destination) = kept.0 {
             crate::protocol::transfer_file::discard(&destination).await;
         }
-        if let Some((key, staging_path)) = kept.1 {
-            cleanup_remote_partial(sessions, &key.connection_id, &staging_path).await;
+        if let Some((key, staging_path, server)) = kept.1 {
+            cleanup_remote_partial(sessions, &key.connection_id, &server, &staging_path).await;
         }
     }
     let Some(pool) = sessions.pool_for(&connection_id).await else {
@@ -673,6 +679,7 @@ pub async fn transfer_remote_copy(
             remote_path: target_path.clone(),
         },
         partial.clone(),
+        target_server.clone(),
     );
     let partial_for_task = partial.clone();
     let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -744,7 +751,8 @@ pub async fn transfer_remote_copy(
             .await
             .is_some_and(|pool| !pool.is_closed());
         if live
-            && cleanup_remote_partial(sessions, &dispatch_connection_id, &partial).await
+            && cleanup_remote_partial(sessions, &dispatch_connection_id, &target_server, &partial)
+                .await
                 != Cleanup::NoSession
         {
             crate::transfer::upload_staging::release(&transfer_id);

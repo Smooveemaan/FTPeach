@@ -5,6 +5,7 @@
 //! save and a settings import.
 
 use crate::runtime::log_emitter::LogEmitter;
+use crate::security::security_policy::chosen_log_folder;
 use crate::store::{JsonMap, Store};
 
 /// Brings the process in line with `settings`. Every setter is cheap and
@@ -42,23 +43,6 @@ fn apply_log_folder(settings: &JsonMap, store: &Store, log_emitter: &LogEmitter)
 /// own logs folder when it is empty or not a usable path.
 pub fn log_folder(folder: &str, store: &Store) -> std::path::PathBuf {
     chosen_log_folder(folder, crate::local_fs::portable::root()).unwrap_or_else(|| store.logs_dir())
-}
-
-/// The folder the user chose, if any. A portable copy keeps one inside it
-/// relative, so it moves with the copy; anything else must be absolute.
-fn chosen_log_folder(
-    folder: &str,
-    portable_root: Option<&std::path::Path>,
-) -> Option<std::path::PathBuf> {
-    Some(folder.trim())
-        .filter(|folder| !folder.is_empty())
-        .map(|folder| {
-            std::path::PathBuf::from(crate::local_fs::portable::resolved_path(
-                folder,
-                portable_root,
-            ))
-        })
-        .filter(|folder| folder.is_absolute())
 }
 
 fn apply_log_date_format(settings: &JsonMap, log_emitter: &LogEmitter) {

@@ -52,6 +52,7 @@ pub async fn pin(local_path: &Path) -> Option<SourcePin> {
 
 pub(crate) struct Paused {
     pub(crate) staging_path: String,
+    pub(crate) server: String,
     pub(crate) local_path: String,
     pub(crate) pin: SourcePin,
     /// How far the paused attempt last reported, for showing before the next
@@ -61,13 +62,19 @@ pub(crate) struct Paused {
     attempt: String,
 }
 
+struct Active {
+    key: Key,
+    staging_path: String,
+    server: String,
+}
+
 #[derive(Default)]
 struct State {
     paused: HashMap<Key, Paused>,
     marks: Vec<String>,
     /// Staging files of attempts still running, so a disconnect that overtakes
     /// one can delete its file while the connection still reaches it.
-    active: HashMap<String, (Key, String)>,
+    active: HashMap<String, Active>,
 }
 
 /// How often, and how far apart, a refused staging removal is tried again:
@@ -108,10 +115,24 @@ fn take_mark(state: &mut State, transfer_id: &str) -> bool {
 
 #[cfg(test)]
 pub fn remember(key: Key, staging_path: String, local_path: String, pin: SourcePin, staged: u64) {
+    let server = key.connection_id.clone();
+    remember_on_server(key, staging_path, server, local_path, pin, staged);
+}
+
+#[cfg(test)]
+pub fn remember_on_server(
+    key: Key,
+    staging_path: String,
+    server: String,
+    local_path: String,
+    pin: SourcePin,
+    staged: u64,
+) {
     state().lock().unwrap().paused.insert(
         key,
         Paused {
             staging_path,
+            server,
             local_path,
             pin,
             staged,
@@ -121,12 +142,15 @@ pub fn remember(key: Key, staging_path: String, local_path: String, pin: SourceP
 }
 
 /// Records the staging file an attempt is about to write, before it starts.
-pub(crate) fn begin(transfer_id: &str, key: Key, staging_path: String) {
-    state()
-        .lock()
-        .unwrap()
-        .active
-        .insert(transfer_id.to_owned(), (key, staging_path));
+pub(crate) fn begin(transfer_id: &str, key: Key, staging_path: String, server: String) {
+    state().lock().unwrap().active.insert(
+        transfer_id.to_owned(),
+        Active {
+            key,
+            staging_path,
+            server,
+        },
+    );
 }
 
 /// Settles an attempt's staging file. Under one lock with its pause mark, so
@@ -149,27 +173,29 @@ pub(crate) fn end_attempt(
 ) -> Option<String> {
     let mut state = state().lock().unwrap();
     let paused = take_mark(&mut state, transfer_id);
-    let (key, staging_path) = state.active.get(transfer_id)?;
+    let active = state.active.get(transfer_id)?;
     if !unfinished {
         state.active.remove(transfer_id);
         return None;
     }
     if !live {
         log::info!(
-            "Staging file {staging_path} left to the cleanup of closing {}",
-            key.connection_id
+            "Staging file {} left to the cleanup of closing {}",
+            active.staging_path,
+            active.key.connection_id
         );
         return None;
     }
     if !paused {
-        return Some(staging_path.clone());
+        return Some(active.staging_path.clone());
     }
-    let (key, staging_path) = state.active.remove(transfer_id)?;
+    let active = state.active.remove(transfer_id)?;
     let attempt = transfer_id.to_owned();
     state.paused.insert(
-        key,
+        active.key,
         Paused {
-            staging_path,
+            staging_path: active.staging_path,
+            server: active.server,
             local_path,
             pin,
             staged,
@@ -186,7 +212,7 @@ pub(crate) fn release(transfer_id: &str) {
 
 /// A Stop for this attempt: a pause it overtakes, still unwinding, becomes a
 /// stop, and what a finished pause kept is handed to the caller to delete.
-pub(crate) fn stop(transfer_id: &str) -> Option<(Key, String)> {
+pub(crate) fn stop(transfer_id: &str) -> Option<(Key, String, String)> {
     let mut state = state().lock().unwrap();
     take_mark(&mut state, transfer_id);
     let key = state
@@ -195,7 +221,7 @@ pub(crate) fn stop(transfer_id: &str) -> Option<(Key, String)> {
         .find(|(_, entry)| entry.attempt == transfer_id)
         .map(|(key, _)| key.clone())?;
     let entry = state.paused.remove(&key)?;
-    Some((key, entry.staging_path))
+    Some((key, entry.staging_path, entry.server))
 }
 
 /// How much of this destination a paused upload reported sent, if one is
@@ -217,18 +243,16 @@ pub(crate) fn staged_path(key: &Key) -> Option<String> {
 
 /// Drops the record of this exact staging file, so disconnect will not delete
 /// it later, without consuming a newer upload's record for the same
-/// destination. Says whether the record was this one: only then does the
-/// caller own the file.
-pub(crate) fn forget_retained(key: &Key, staging_path: &str) -> bool {
+/// destination. Returns the server name when the record was this one: only
+/// then does the caller own the file.
+pub(crate) fn forget_retained(key: &Key, staging_path: &str) -> Option<String> {
     let mut state = state().lock().unwrap();
     let ours = state
         .paused
         .get(key)
         .is_some_and(|entry| entry.staging_path == staging_path);
-    if ours {
-        state.paused.remove(key);
-    }
-    ours
+    ours.then(|| state.paused.remove(key).map(|entry| entry.server))
+        .flatten()
 }
 
 /// Claiming an entry removes it: from here on the caller owns that staging file
@@ -291,10 +315,27 @@ pub(crate) fn log_staging_left(
 
 /// On a new connection to `server`: puts back the files replacements there set
 /// aside and no connection could put back when they were cut off, and removes
-/// their staging files.
+/// any staging files that belonged to uploads (never user source files from a
+/// direct rename).
 pub async fn put_back_stranded(browse: &mut (dyn ProtocolBackend + Send), server: &str) {
-    for staging_path in crate::protocol::stranded_on(server) {
-        remove_staging_on(browse, &staging_path, 1).await;
+    for entry in crate::protocol::stranded_on(server) {
+        if entry.delete_staging {
+            remove_staging_on(browse, &entry.key, 1).await;
+        } else {
+            let _ = crate::protocol::put_back_set_aside(browse, &entry.key).await;
+        }
+    }
+}
+
+/// Strands any unfinished set-aside replacements if teardown is cancelled
+/// mid-loop (e.g. when `TEARDOWN_DEADLINE` expires).
+struct StrandRemaining(Vec<(String, String)>);
+
+impl Drop for StrandRemaining {
+    fn drop(&mut self) {
+        for (staging_path, server) in self.0.drain(..) {
+            crate::protocol::strand_set_aside(&staging_path, &server);
+        }
     }
 }
 
@@ -306,7 +347,7 @@ pub async fn discard_for_connection(
     browse: &mut (dyn ProtocolBackend + Send),
     connection_id: &str,
 ) {
-    let abandoned: Vec<String> = {
+    let abandoned: Vec<(String, String)> = {
         let mut state = state().lock().unwrap();
         let keys: Vec<Key> = state
             .paused
@@ -314,49 +355,73 @@ pub async fn discard_for_connection(
             .filter(|key| key.connection_id == connection_id)
             .cloned()
             .collect();
-        let mut abandoned: Vec<String> = keys
+        let mut abandoned: Vec<(String, String)> = keys
             .iter()
             .filter_map(|key| state.paused.remove(key))
-            .map(|entry| entry.staging_path)
+            .map(|entry| (entry.staging_path, entry.server))
             .collect();
         // Uploads the disconnect cut off: their own cleanup finds no session.
-        state.active.retain(|_, (key, staging_path)| {
-            if key.connection_id != connection_id {
+        state.active.retain(|_, active| {
+            if active.key.connection_id != connection_id {
                 return true;
             }
-            abandoned.push(std::mem::take(staging_path));
+            abandoned.push((
+                std::mem::take(&mut active.staging_path),
+                std::mem::take(&mut active.server),
+            ));
             false
         });
         abandoned
     };
-    for staging_path in &abandoned {
+    for (staging_path, _) in &abandoned {
         // Log before awaiting: cancellation of teardown must not lose paths.
         log::warn!("Disconnect cleanup pending for {connection_id}: {staging_path}");
     }
-    for staging_path in abandoned {
+    let mut guard = StrandRemaining(abandoned);
+    while let Some((staging_path, _)) = guard.0.last().cloned() {
         remove_staging_on(browse, &staging_path, REMOVE_ATTEMPTS).await;
+        guard.0.pop();
     }
 }
 
-/// Release RAM even when shutdown exhausted its network budget. Server files
-/// remain for manual cleanup; diagnostics retain the exact paths.
+/// Release RAM even when shutdown exhausted its network budget. Any set-aside
+/// replacements for those staging files are persisted to disk so the next
+/// connection to the server puts the original files back.
 pub fn retain_for_connection(connection_id: &str) {
-    let mut state = state().lock().unwrap();
-    state.paused.retain(|key, entry| {
-        if key.connection_id != connection_id {
-            return true;
-        }
-        log::warn!(
-            "Disconnected staging retained for {connection_id}: {}",
-            entry.staging_path
-        );
-        false
-    });
-    state.active.retain(|_, (key, staging_path)| {
-        if key.connection_id != connection_id {
-            return true;
-        }
-        log::warn!("Disconnected staging retained for {connection_id}: {staging_path}");
-        false
-    });
+    let retained: Vec<(String, String)> = {
+        let mut state = state().lock().unwrap();
+        let mut retained = Vec::new();
+        state.paused.retain(|key, entry| {
+            if key.connection_id != connection_id {
+                return true;
+            }
+            log::warn!(
+                "Disconnected staging retained for {connection_id}: {}",
+                entry.staging_path
+            );
+            retained.push((
+                std::mem::take(&mut entry.staging_path),
+                std::mem::take(&mut entry.server),
+            ));
+            false
+        });
+        state.active.retain(|_, active| {
+            if active.key.connection_id != connection_id {
+                return true;
+            }
+            log::warn!(
+                "Disconnected staging retained for {connection_id}: {}",
+                active.staging_path
+            );
+            retained.push((
+                std::mem::take(&mut active.staging_path),
+                std::mem::take(&mut active.server),
+            ));
+            false
+        });
+        retained
+    };
+    for (staging_path, server) in retained {
+        crate::protocol::strand_set_aside(&staging_path, &server);
+    }
 }

@@ -1,18 +1,34 @@
 //! Transfer IPC adapters. Workflows live in the application layer.
 use crate::ipc::CommandResult;
+use crate::local_fs::local_open::ApprovedLocalPaths;
 use crate::session::Sessions;
 use crate::transfer::progress::ProgressEmitter;
+use std::path::Path;
 use tauri::State;
+
+fn preflight_recursive_intent(
+    approved_paths: &ApprovedLocalPaths,
+    intent: &crate::application::recursive_transfer::Intent,
+) -> CommandResult<()> {
+    for endpoint in [&intent.source, &intent.target] {
+        if let crate::application::recursive_transfer::Endpoint::Local { path } = endpoint {
+            approved_paths.preflight(Path::new(path))?;
+        }
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub async fn transfer_recursive(
     window: tauri::WebviewWindow,
     authorization: State<'_, crate::security::sensitive::AuthorizationState>,
+    approved_paths: State<'_, ApprovedLocalPaths>,
     sessions: State<'_, Sessions>,
     progress: State<'_, ProgressEmitter>,
     intent: crate::application::recursive_transfer::Intent,
     authorization_token: Option<String>,
 ) -> CommandResult<crate::application::recursive_transfer::Report> {
+    preflight_recursive_intent(&approved_paths, &intent)?;
     if intent.moving
         && let crate::application::recursive_transfer::Endpoint::Local { path } = &intent.source
     {
@@ -67,6 +83,7 @@ pub fn transfer_validate_remote_copy(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn transfer_upload(
+    approved_paths: State<'_, ApprovedLocalPaths>,
     sessions: State<'_, Sessions>,
     progress: State<'_, ProgressEmitter>,
     connection_id: String,
@@ -76,6 +93,7 @@ pub async fn transfer_upload(
     resume: bool,
     overwrite: Option<bool>,
 ) -> CommandResult<()> {
+    approved_paths.preflight(Path::new(&local_path))?;
     crate::application::transfer_service::transfer_upload(
         &sessions,
         &progress,
@@ -92,6 +110,7 @@ pub async fn transfer_upload(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn transfer_download(
+    approved_paths: State<'_, ApprovedLocalPaths>,
     sessions: State<'_, Sessions>,
     progress: State<'_, ProgressEmitter>,
     connection_id: String,
@@ -101,6 +120,7 @@ pub async fn transfer_download(
     resume: bool,
     overwrite: Option<bool>,
 ) -> CommandResult<()> {
+    approved_paths.preflight(Path::new(&local_path))?;
     crate::application::transfer_service::transfer_download(
         &sessions,
         &progress,
@@ -172,4 +192,55 @@ pub async fn transfer_cancel_remote_copy(
         transfer_id,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::recursive_transfer::{Endpoint, Intent};
+    use crate::ipc::ErrorCode;
+
+    #[test]
+    fn recursive_transfer_preflight_blocks_unapproved_network_source_and_target() {
+        let approved = ApprovedLocalPaths::default();
+        let make_intent = |source, target| Intent {
+            id: "t1".into(),
+            source,
+            target,
+            moving: false,
+            overwrite: false,
+            skip_existing: false,
+            resume_from: None,
+        };
+
+        let remote_ep = Endpoint::Remote {
+            connection_id: "c1".into(),
+            path: "/remote".into(),
+        };
+        let unc_source = make_intent(
+            Endpoint::Local {
+                path: r"\\evil.example\share\src".into(),
+            },
+            remote_ep.clone(),
+        );
+        assert_eq!(
+            preflight_recursive_intent(&approved, &unc_source)
+                .unwrap_err()
+                .code,
+            ErrorCode::NetworkPathNotChosen
+        );
+
+        let unc_target = make_intent(
+            remote_ep,
+            Endpoint::Local {
+                path: r"\\evil.example\share\dst".into(),
+            },
+        );
+        assert_eq!(
+            preflight_recursive_intent(&approved, &unc_target)
+                .unwrap_err()
+                .code,
+            ErrorCode::NetworkPathNotChosen
+        );
+    }
 }

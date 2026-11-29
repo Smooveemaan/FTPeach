@@ -6,7 +6,10 @@ use std::sync::atomic::Ordering::SeqCst;
 use tokio::io::AsyncWriteExt;
 
 fn backend(remote: &Arc<Remote>) -> BoxBackend {
-    Box::new(Backend::over(remote.clone()))
+    Box::new(Backend::over_server(remote.clone(), "test"))
+}
+fn backend_on(remote: &Arc<Remote>, server: &str) -> BoxBackend {
+    Box::new(Backend::over_server(remote.clone(), server))
 }
 fn fixture(stall: bool, reject_rename: bool) -> Arc<Remote> {
     let remote = Arc::new(Remote {
@@ -23,11 +26,16 @@ fn fixture(stall: bool, reject_rename: bool) -> Arc<Remote> {
 }
 /// A pool of one connection to `remote`.
 fn one_connection_pool(remote: &Arc<Remote>) -> TransferPool {
+    one_connection_pool_on(remote, "test")
+}
+fn one_connection_pool_on(remote: &Arc<Remote>, server: &str) -> TransferPool {
     let remote = remote.clone();
+    let server = server.to_owned();
     TransferPool::new(
         Arc::new(move || {
             let remote = remote.clone();
-            Box::pin(async move { Ok(backend(&remote)) })
+            let server = server.clone();
+            Box::pin(async move { Ok(backend_on(&remote, &server)) })
         }),
         PoolSize::Fixed(1),
     )
@@ -189,7 +197,7 @@ async fn queued_and_active_upload_cancellation_preserve_old_target_and_cleanup_o
         );
         assert_old(&remote);
         let sessions = sessions_with(&remote, &pool).await;
-        cleanup_remote_partial(&sessions, "test", &partial).await;
+        cleanup_remote_partial(&sessions, "test", "test", &partial).await;
         assert_eq!(remote.files.lock().unwrap().len(), 1);
         assert_old(&remote);
         pool.destroy().await;
@@ -209,11 +217,116 @@ async fn staging_cleanup_outlasts_a_server_still_holding_the_stopped_upload() {
     let pool = one_connection_pool(&remote);
     let sessions = sessions_with(&remote, &pool).await;
 
-    cleanup_remote_partial(&sessions, "test", &partial).await;
+    cleanup_remote_partial(&sessions, "test", "test", &partial).await;
 
     assert!(!remote.files.lock().unwrap().contains_key(&partial));
     assert_old(&remote);
     pool.destroy().await;
+}
+
+#[tokio::test]
+async fn pause_during_finalize_then_connection_loss_strands_and_recovers_on_reconnect() {
+    for via_disconnect in [false, true] {
+        let server = format!("pause-finalize-{}", uuid::Uuid::new_v4());
+        let connection_id = format!("conn-{}", uuid::Uuid::new_v4());
+        let transfer_id = format!("xfer-{}", uuid::Uuid::new_v4());
+        let remote = fixture(false, false);
+        remote.set_aside_stall.store(true, SeqCst);
+        let pool = one_connection_pool_on(&remote, &server);
+        let sessions = Sessions::default();
+        let slot = sessions.slot_for(&connection_id);
+        assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
+        *slot.lock().await = Some(crate::session::Session {
+            browse_client: backend_on(&remote, &server),
+            server: server.clone(),
+            origin_base: String::new(),
+            transfer_pool: pool.clone(),
+            browse_timeout_ms: 1000,
+        });
+        let source = Source::new();
+        let progress = ProgressEmitter::for_tests(|_| {});
+        let upload_sessions = sessions.clone();
+        let upload_conn = connection_id.clone();
+        let upload_xfer = transfer_id.clone();
+        let upload_local = source.0.to_string_lossy().into_owned();
+        let upload = tokio::spawn(async move {
+            transfer_upload(
+                &upload_sessions,
+                &progress,
+                upload_conn,
+                upload_xfer,
+                upload_local,
+                "/target".into(),
+                false,
+                Some(true),
+            )
+            .await
+        });
+
+        // Wait until the original target is renamed aside and the second rename stalls.
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            remote.set_aside_ready.notified(),
+        )
+        .await
+        .unwrap();
+
+        // Pause the upload mid-finalize.
+        transfer_cancel(
+            &sessions,
+            connection_id.clone(),
+            transfer_id.clone(),
+            CancelIntent::Pause,
+        )
+        .await
+        .unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(2), upload)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_err()
+        );
+        // Original file is currently under its hidden .old name.
+        assert!(!remote.files.lock().unwrap().contains_key("/target"));
+
+        // Now the link dies and the user either stops after session loss or disconnects.
+        remote.set_aside_stall.store(false, SeqCst);
+        remote.reject_restore.store(true, SeqCst);
+        if via_disconnect {
+            crate::application::session_service::disconnect(
+                &sessions,
+                &crate::session::ConnectingClients::default(),
+                &crate::terminal::Terminals::default(),
+                &connection_id,
+            )
+            .await;
+        } else {
+            sessions.remove(&connection_id);
+            let _ = transfer_cancel(
+                &sessions,
+                connection_id.clone(),
+                transfer_id.clone(),
+                CancelIntent::Stop,
+            )
+            .await;
+        }
+
+        // The set-aside replacement must now be stranded for reconnect recovery.
+        let stranded = crate::protocol::stranded_on(&server);
+        assert_eq!(stranded.len(), 1);
+        assert!(stranded[0].delete_staging);
+
+        // Next connection to the same server puts /target back and removes the staging file.
+        remote.reject_restore.store(false, SeqCst);
+        let mut reconnected = Backend::over_server(remote.clone(), &server);
+        crate::transfer::upload_staging::put_back_stranded(&mut reconnected, &server).await;
+
+        assert!(crate::protocol::stranded_on(&server).is_empty());
+        assert_eq!(remote.files.lock().unwrap().len(), 1);
+        assert_old(&remote);
+        pool.destroy().await;
+    }
 }
 
 #[tokio::test]
@@ -261,7 +374,7 @@ async fn a_file_copied_between_servers_keeps_writers_off_its_source() {
     let (source_pool, target_pool) = (one_connection_pool(&source), one_connection_pool(&target));
     let sessions = sessions_with(&source, &source_pool).await;
     *sessions.slot_for("target").lock().await = Some(crate::session::Session {
-        browse_client: backend(&target),
+        browse_client: backend_on(&target, "target"),
         server: "target".into(),
         origin_base: String::new(),
         transfer_pool: target_pool.clone(),

@@ -35,6 +35,8 @@ rules:
               - pattern: std::fs::File::open($PATH)
               - pattern: std::fs::File::create($PATH)
               - pattern: std::fs::read_dir($PATH)
+              - pattern: std::fs::create_dir($PATH)
+              - pattern: std::fs::create_dir_all($PATH)
               - pattern: std::fs::remove_dir_all($PATH)
               - pattern: std::fs::hard_link($PATH, ...)
               - pattern: std::fs::hard_link(..., $PATH)
@@ -55,6 +57,8 @@ rules:
               - pattern: tokio::fs::File::open($PATH)
               - pattern: tokio::fs::File::create($PATH)
               - pattern: tokio::fs::read_dir($PATH)
+              - pattern: tokio::fs::create_dir($PATH)
+              - pattern: tokio::fs::create_dir_all($PATH)
               - pattern: tokio::fs::remove_dir_all($PATH)
               - pattern: tokio::fs::hard_link($PATH, ...)
               - pattern: tokio::fs::hard_link(..., $PATH)
@@ -71,6 +75,9 @@ rules:
       - pattern: safe_temp_name(...)
       # OpenWithIntent derives only local_name with safe_temp_name.
       - pattern: $INTENT.local_name
+      # security/security_policy.rs validates absolute, approved, non-reparse, non-app-owned log folders.
+      - pattern: validated_log_folder(...)
+      - pattern: crate::security::security_policy::validated_log_folder(...)
   - id: rust-disabled-tls-verification
     languages: [rust]
     severity: ERROR

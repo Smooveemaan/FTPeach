@@ -1,5 +1,6 @@
 use crate::domain::AppSettings;
 use crate::ipc::{CommandError, CommandResult, ErrorCode};
+use crate::local_fs::local_open::ApprovedLocalPaths;
 use crate::runtime::log_emitter::LogEmitter;
 use crate::runtime::vault_auto_lock::apply_idle_timeout;
 use crate::security::auto_lock::AutoLock;
@@ -62,6 +63,7 @@ pub async fn settings_set(
     store: State<'_, Store>,
     vault: State<'_, Vault>,
     log_emitter: State<'_, LogEmitter>,
+    approved_paths: State<'_, ApprovedLocalPaths>,
     patch: AppSettings,
 ) -> CommandResult<AppSettings> {
     let mut patch = patch.0;
@@ -70,6 +72,20 @@ pub async fn settings_set(
             ErrorCode::PermissionDenied,
             "Relaxing protection or moving the proxy password needs settings_set_security",
         ));
+    }
+    if let Some(value) = patch.get("logFolder") {
+        match value {
+            Value::String(folder) => {
+                security_policy::validated_log_folder(folder, &store, &approved_paths).await?;
+            }
+            Value::Null => {}
+            _ => {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "Invalid log folder",
+                ));
+            }
+        }
     }
     // A log folder inside a portable copy is kept relative, so it moves with the copy.
     if let Some(Value::String(folder)) = patch.get_mut("logFolder") {

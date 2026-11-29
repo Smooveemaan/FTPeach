@@ -8,8 +8,10 @@
 //! stronger needs no confirmation. The same command carries the proxy's
 //! address and password, so a saved proxy password follows a new proxy
 //! only after the user confirmed that move (see `credential_scope`).
+use crate::ipc::{CommandError, CommandResult, ErrorCode};
+use crate::local_fs::local_open::ApprovedLocalPaths;
 use crate::security::credential_scope::{PROXY_SCOPE_KEYS, proxy_transfer, sets_secret};
-use crate::store::JsonMap;
+use crate::store::{JsonMap, Store};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -113,9 +115,9 @@ pub fn needs_confirmation_path(current: &JsonMap, patch: &JsonMap) -> bool {
     !weakening(current, patch).is_empty() || proxy_transfer(current, patch).is_some()
 }
 
-/// `patch` without what would weaken protection or send the saved proxy
-/// password to a new proxy. An import applies settings in bulk, so it keeps
-/// the current values instead.
+/// `patch` without what would weaken protection, send the saved proxy
+/// password to a new proxy, or redirect logs to an unconfirmed path.
+/// An import applies settings in bulk, so it keeps the current values instead.
 pub fn without_unconfirmed_changes(current: &JsonMap, patch: JsonMap) -> JsonMap {
     let mut patch = without_weakening(current, patch);
     if proxy_transfer(current, &patch).is_some() {
@@ -123,7 +125,63 @@ pub fn without_unconfirmed_changes(current: &JsonMap, patch: JsonMap) -> JsonMap
             patch.remove(key);
         }
     }
+    if patch
+        .get("logFolder")
+        .is_some_and(|value| !matches!(value, Value::String(folder) if folder.trim().is_empty()))
+    {
+        patch.remove("logFolder");
+    }
     patch
+}
+
+/// The folder the user chose, if any. A portable copy keeps one inside it
+/// relative, so it moves with the copy; anything else must be absolute.
+pub fn chosen_log_folder(
+    folder: &str,
+    portable_root: Option<&std::path::Path>,
+) -> Option<std::path::PathBuf> {
+    Some(folder.trim())
+        .filter(|folder| !folder.is_empty())
+        .map(|folder| {
+            std::path::PathBuf::from(crate::local_fs::portable::resolved_path(
+                folder,
+                portable_root,
+            ))
+        })
+        .filter(|folder| folder.is_absolute())
+}
+
+/// Validates a renderer-supplied "Log folder" value before saving or creating it:
+/// empty resolves to FTPeach's own logs folder; any other value must be absolute,
+/// pass `ApprovedLocalPaths::preflight`, avoid reparse points, and stay outside
+/// protected application/data directories (except inside `store.logs_dir()`).
+pub async fn validated_log_folder(
+    folder: &str,
+    store: &Store,
+    approved_paths: &ApprovedLocalPaths,
+) -> CommandResult<std::path::PathBuf> {
+    let trimmed = folder.trim();
+    if trimmed.is_empty() {
+        return Ok(store.logs_dir());
+    }
+    let candidate =
+        chosen_log_folder(trimmed, crate::local_fs::portable::root()).ok_or_else(|| {
+            CommandError::new(
+                ErrorCode::InvalidInput,
+                "Log folder must be an absolute path",
+            )
+        })?;
+    approved_paths.preflight(&candidate)?;
+    let resolved = crate::local_fs::filesystem_safety::resolved_path(&candidate)
+        .map_err(|error| CommandError::from_anyhow(&error))?;
+    let inside_default_logs = crate::local_fs::filesystem_safety::resolved_path(&store.logs_dir())
+        .is_ok_and(|logs| crate::local_fs::filesystem_safety::path_starts_with(&resolved, &logs));
+    if !inside_default_logs {
+        crate::local_fs::filesystem_safety::validate_write_destination(&candidate)
+            .await
+            .map_err(|error| CommandError::from_anyhow(&error))?;
+    }
+    Ok(candidate)
 }
 
 /// The value a grant for `settings_set_security` is bound to. A new proxy
@@ -275,5 +333,88 @@ mod tests {
             ),
             map(serde_json::json!({ "theme": "x" }))
         );
+    }
+
+    #[test]
+    fn bulk_import_strips_non_empty_log_folder_paths() {
+        let current = JsonMap::new();
+        let imported = map(serde_json::json!({
+            "logToFile": true,
+            "logFolder": r"\\evil.example\share\logs",
+            "theme": "dark"
+        }));
+        assert_eq!(
+            without_unconfirmed_changes(&current, imported),
+            map(serde_json::json!({ "logToFile": true, "theme": "dark" }))
+        );
+        // Resetting to the default empty folder stays allowed.
+        let reset = map(serde_json::json!({ "logFolder": "" }));
+        assert_eq!(
+            without_unconfirmed_changes(&current, reset),
+            map(serde_json::json!({ "logFolder": "" }))
+        );
+    }
+
+    #[tokio::test]
+    async fn validated_log_folder_rejects_relative_network_device_and_app_data_paths() {
+        let root = std::env::temp_dir().join(format!("ftpeach-logdir-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = Store::new_at(root.clone());
+        let approved = ApprovedLocalPaths::default();
+
+        assert_eq!(
+            validated_log_folder("", &store, &approved).await.unwrap(),
+            store.logs_dir()
+        );
+        assert_eq!(
+            validated_log_folder("relative/logs", &store, &approved)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(
+            validated_log_folder(r"\\evil.example\share\logs", &store, &approved)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::NetworkPathNotChosen
+        );
+        assert_eq!(
+            validated_log_folder(r"\\.\PhysicalDrive0", &store, &approved)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        let app_data = crate::store::Store::default_dir().unwrap();
+        assert_eq!(
+            validated_log_folder(&app_data.to_string_lossy(), &store, &approved)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        // The store's own logs subdirectory remains allowed even when under default_dir.
+        let default_store = Store::new_at(app_data.clone());
+        assert_eq!(
+            validated_log_folder(
+                &default_store.logs_dir().to_string_lossy(),
+                &default_store,
+                &approved
+            )
+            .await
+            .unwrap(),
+            default_store.logs_dir()
+        );
+        // A regular local directory outside app-owned paths succeeds.
+        let custom = root.join("custom-logs");
+        assert_eq!(
+            validated_log_folder(&custom.to_string_lossy(), &store, &approved)
+                .await
+                .unwrap(),
+            custom
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

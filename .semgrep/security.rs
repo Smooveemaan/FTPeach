@@ -144,6 +144,14 @@ fn std_filesystem_sinks(path: String) {
     // ok: rust-ipc-path-traversal
     std::fs::read_dir("fixed-directory");
     // ruleid: rust-ipc-path-traversal
+    std::fs::create_dir(&path);
+    // ok: rust-ipc-path-traversal
+    std::fs::create_dir("fixed-directory");
+    // ruleid: rust-ipc-path-traversal
+    std::fs::create_dir_all(&path);
+    // ok: rust-ipc-path-traversal
+    std::fs::create_dir_all("fixed-directory");
+    // ruleid: rust-ipc-path-traversal
     std::fs::remove_dir_all(&path);
     // ok: rust-ipc-path-traversal
     std::fs::remove_dir_all("fixed-directory");
@@ -221,6 +229,14 @@ async fn tokio_filesystem_sinks(path: String) {
     // ok: rust-ipc-path-traversal
     tokio::fs::read_dir("fixed-directory").await;
     // ruleid: rust-ipc-path-traversal
+    tokio::fs::create_dir(&path).await;
+    // ok: rust-ipc-path-traversal
+    tokio::fs::create_dir("fixed-directory").await;
+    // ruleid: rust-ipc-path-traversal
+    tokio::fs::create_dir_all(&path).await;
+    // ok: rust-ipc-path-traversal
+    tokio::fs::create_dir_all("fixed-directory").await;
+    // ruleid: rust-ipc-path-traversal
     tokio::fs::remove_dir_all(&path).await;
     // ok: rust-ipc-path-traversal
     tokio::fs::remove_dir_all("fixed-directory").await;
@@ -248,6 +264,30 @@ async fn tokio_filesystem_sinks(path: String) {
     tokio::fs::symlink_dir("fixed-directory", &path).await;
     // ok: rust-ipc-path-traversal
     tokio::fs::symlink_dir("fixed-directory", "other-directory").await;
+}
+
+#[tauri::command]
+async fn log_folder_sinks(
+    store: State<'_, Store>,
+    approved_paths: State<'_, ApprovedLocalPaths>,
+    folder: String,
+    subpath: String,
+) {
+    let raw = crate::runtime::settings_apply::log_folder(&folder, &store);
+    // ruleid: rust-ipc-path-traversal
+    tokio::fs::create_dir_all(&raw).await;
+    let dir = crate::security::security_policy::validated_log_folder(
+        &folder,
+        &store,
+        &approved_paths,
+    )
+    .await
+    .unwrap();
+    // ok: rust-ipc-path-traversal
+    tokio::fs::create_dir_all(&dir).await;
+    let untrusted_child = dir.join(&subpath);
+    // ruleid: rust-ipc-path-traversal
+    tokio::fs::create_dir_all(&untrusted_child).await;
 }
 
 #[tauri::command]

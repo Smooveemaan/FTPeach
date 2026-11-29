@@ -12,11 +12,14 @@ async fn session_for(remote: &Arc<Remote>) -> (Sessions, String) {
     let sessions = Sessions::default();
     let connection_id = uuid::Uuid::new_v4().to_string();
     let factory_remote = remote.clone();
+    let factory_server = connection_id.clone();
     let pool = TransferPool::new(
         Arc::new(move || {
             let remote = factory_remote.clone();
+            let server = factory_server.clone();
             Box::pin(async move {
-                Ok(Box::new(Backend::over(remote)) as crate::transfer::transfer_pool::BoxBackend)
+                Ok(Box::new(Backend::over_server(remote, server))
+                    as crate::transfer::transfer_pool::BoxBackend)
             })
         }),
         PoolSize::Fixed(1),
@@ -24,7 +27,7 @@ async fn session_for(remote: &Arc<Remote>) -> (Sessions, String) {
     let slot = sessions.slot_for(&connection_id);
     assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
     *slot.lock().await = Some(Session {
-        browse_client: Box::new(Backend::over(remote.clone())),
+        browse_client: Box::new(Backend::over_server(remote.clone(), connection_id.clone())),
         server: connection_id.clone(),
         origin_base: String::new(),
         transfer_pool: pool,
@@ -358,7 +361,7 @@ async fn discarding_a_destination_deletes_the_staging_it_held() {
 #[tokio::test]
 async fn tearing_down_a_connection_deletes_every_staging_it_held() {
     let fixture = Fixture::new(b"hello world", b"hello", false).await;
-    let mut browse = Backend::over(fixture.remote.clone());
+    let mut browse = Backend::over_server(fixture.remote.clone(), &fixture.key.connection_id);
 
     discard_for_connection(&mut browse, &fixture.key.connection_id).await;
 

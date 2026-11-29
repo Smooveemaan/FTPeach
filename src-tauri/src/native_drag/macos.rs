@@ -62,7 +62,7 @@ pub fn clean_file_name(name: &str) -> String {
 #[cfg(target_os = "macos")]
 mod macos_impl {
     use super::*;
-    use crate::ipc::{CommandError, ErrorCode};
+    use crate::ipc::CommandError;
     use crate::transfer::progress::{FolderFile, ProgressInfo};
     use crate::transfer::transfer_pool::TaskFn;
     use anyhow::{Context, Result, bail};
@@ -74,6 +74,7 @@ mod macos_impl {
     use tokio::sync::oneshot;
 
     const OBJC_ASSOCIATION_ASSIGN: usize = 0;
+    const OBJC_ASSOCIATION_RETAIN: usize = 0x301;
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x08000100;
     const K_CFURL_POSIX_PATH_STYLE: isize = 0;
 
@@ -84,6 +85,7 @@ mod macos_impl {
         fn objc_getClass(name: *const c_char) -> *const c_void;
         fn sel_registerName(name: *const c_char) -> *const c_void;
         fn objc_msgSend();
+        fn objc_msgSendSuper();
         fn objc_allocateClassPair(
             superclass: *const c_void,
             name: *const c_char,
@@ -128,6 +130,45 @@ mod macos_impl {
 
         fn _Block_copy(block: *const c_void) -> *const c_void;
         fn _Block_release(block: *const c_void);
+    }
+
+    #[repr(C)]
+    struct ObjcSuper {
+        receiver: *const c_void,
+        super_class: *const c_void,
+    }
+
+    /// Owns a `+1` retained Objective-C object (`alloc`/`init`) and sends `release` on drop.
+    struct ObjcOwned(*const c_void);
+
+    impl ObjcOwned {
+        fn as_ptr(&self) -> *const c_void {
+            self.0
+        }
+    }
+
+    impl Drop for ObjcOwned {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    let release: unsafe extern "C" fn(*const c_void, *const c_void) =
+                        std::mem::transmute(objc_msgSend as *const ());
+                    release(self.0, sel_registerName(c"release".as_ptr()));
+                }
+            }
+        }
+    }
+
+    unsafe fn send_super_dealloc(this: *const c_void) {
+        unsafe {
+            let sup = ObjcSuper {
+                receiver: this,
+                super_class: objc_getClass(c"NSObject".as_ptr()),
+            };
+            let msg_send_super: unsafe extern "C" fn(*const ObjcSuper, *const c_void) =
+                std::mem::transmute(objc_msgSendSuper as *const ());
+            msg_send_super(&sup, sel_registerName(c"dealloc".as_ptr()));
+        }
     }
 
     #[repr(C)]
@@ -323,6 +364,7 @@ mod macos_impl {
 
     static DRAG_SOURCE_KEY: u8 = 0;
     static PROMISE_CONTEXT_KEY: u8 = 0;
+    static PROMISE_DELEGATE_KEY: u8 = 0;
     static REGISTER_CLASSES: Once = Once::new();
 
     struct DragSourceContext {
@@ -401,6 +443,39 @@ mod macos_impl {
         }
     }
 
+    extern "C" fn drag_source_dealloc(this: *const c_void, _sel: *const c_void) {
+        unsafe {
+            let ptr = objc_getAssociatedObject(this, &DRAG_SOURCE_KEY as *const _ as *const c_void);
+            if !ptr.is_null() {
+                objc_setAssociatedObject(
+                    this,
+                    &DRAG_SOURCE_KEY as *const _ as *const c_void,
+                    std::ptr::null(),
+                    OBJC_ASSOCIATION_ASSIGN,
+                );
+                drop(Arc::from_raw(ptr as *const DragSourceContext));
+            }
+            send_super_dealloc(this);
+        }
+    }
+
+    extern "C" fn promise_delegate_dealloc(this: *const c_void, _sel: *const c_void) {
+        unsafe {
+            let ptr =
+                objc_getAssociatedObject(this, &PROMISE_CONTEXT_KEY as *const _ as *const c_void);
+            if !ptr.is_null() {
+                objc_setAssociatedObject(
+                    this,
+                    &PROMISE_CONTEXT_KEY as *const _ as *const c_void,
+                    std::ptr::null(),
+                    OBJC_ASSOCIATION_ASSIGN,
+                );
+                drop(Arc::from_raw(ptr as *const PromiseContext));
+            }
+            send_super_dealloc(this);
+        }
+    }
+
     extern "C" fn promise_file_name(
         this: *const c_void,
         _sel: *const c_void,
@@ -419,7 +494,11 @@ mod macos_impl {
             cf.map_or(std::ptr::null(), |s| {
                 let p = s.0;
                 std::mem::forget(s);
-                p
+                let autorelease: unsafe extern "C" fn(
+                    *const c_void,
+                    *const c_void,
+                ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+                autorelease(p, sel_registerName(c"autorelease".as_ptr()))
             })
         }
     }
@@ -586,7 +665,7 @@ mod macos_impl {
             }
             Err(err) => {
                 drop(stage);
-                let cmd_err = CommandError::new(ErrorCode::Cancelled, err.to_string());
+                let cmd_err = CommandError::from_anyhow(&err);
                 ctx.reporter.error(&transfer_id, cmd_err);
                 Err(err)
             }
@@ -729,7 +808,7 @@ mod macos_impl {
                 Ok(())
             }
             Err(err) => {
-                let cmd_err = CommandError::new(ErrorCode::Cancelled, err.to_string());
+                let cmd_err = CommandError::from_anyhow(&err);
                 ctx.reporter.error(&transfer_id, cmd_err);
                 Err(err)
             }
@@ -743,6 +822,7 @@ mod macos_impl {
                 if super_cls.is_null() {
                     return;
                 }
+                let sel_dealloc = sel_registerName(c"dealloc".as_ptr());
 
                 // Register FTPeachDragSource
                 let source_name = c"FTPeachDragSource";
@@ -753,7 +833,7 @@ mod macos_impl {
                     );
                     class_addMethod(
                         drag_source_cls,
-                        sel_mask as *const _,
+                        sel_mask,
                         drag_source_mask as *const (),
                         c"Q@:@q".as_ptr(),
                     );
@@ -768,9 +848,15 @@ mod macos_impl {
                         sel_registerName(c"draggingSession:endedAtPoint:operation:".as_ptr());
                     class_addMethod(
                         drag_source_cls,
-                        sel_ended as *const _,
+                        sel_ended,
                         drag_source_ended as *const (),
                         c"v@:@{CGPoint=dd}Q".as_ptr(),
+                    );
+                    class_addMethod(
+                        drag_source_cls,
+                        sel_dealloc,
+                        drag_source_dealloc as *const (),
+                        c"v@:".as_ptr(),
                     );
 
                     objc_registerClassPair(drag_source_cls);
@@ -784,7 +870,7 @@ mod macos_impl {
                         sel_registerName(c"filePromiseProvider:fileNameForType:".as_ptr());
                     class_addMethod(
                         delegate_cls,
-                        sel_file_name as *const _,
+                        sel_file_name,
                         promise_file_name as *const (),
                         c"@@:@@".as_ptr(),
                     );
@@ -794,9 +880,15 @@ mod macos_impl {
                     );
                     class_addMethod(
                         delegate_cls,
-                        sel_write as *const _,
+                        sel_write,
                         promise_write as *const (),
                         c"v@:@@@?".as_ptr(),
+                    );
+                    class_addMethod(
+                        delegate_cls,
+                        sel_dealloc,
+                        promise_delegate_dealloc as *const (),
+                        c"v@:".as_ptr(),
                     );
 
                     objc_registerClassPair(delegate_cls);
@@ -856,13 +948,19 @@ mod macos_impl {
                     let sel_alloc = sel_registerName(c"alloc".as_ptr());
                     let sel_init = sel_registerName(c"init".as_ptr());
 
-                    // Instantiate FTPeachDragSource
-                    let source = msg_send_alloc(cls_source, sel_alloc);
-                    let source = msg_send_init(source, sel_init);
+                    // Instantiate FTPeachDragSource; transfer one strong Arc ref
+                    // released by `drag_source_dealloc` once AppKit releases `source`.
+                    let source = ObjcOwned(msg_send_init(
+                        msg_send_alloc(cls_source, sel_alloc),
+                        sel_init,
+                    ));
+                    if source.as_ptr().is_null() {
+                        bail!("Failed to allocate FTPeachDragSource");
+                    }
                     objc_setAssociatedObject(
-                        source,
+                        source.as_ptr(),
                         &DRAG_SOURCE_KEY as *const _ as *const c_void,
-                        Arc::as_ptr(&context_for_drag) as *const c_void,
+                        Arc::into_raw(context_for_drag.clone()) as *const c_void,
                         OBJC_ASSOCIATION_ASSIGN,
                     );
 
@@ -899,17 +997,21 @@ mod macos_impl {
                         .map(|file| uti_for_file(&file.name, file.is_directory))
                         .collect();
                     for file in files_for_drag {
+                        let delegate = ObjcOwned(msg_send_init(
+                            msg_send_alloc(cls_delegate, sel_alloc),
+                            sel_init,
+                        ));
+                        if delegate.as_ptr().is_null() {
+                            bail!("Failed to allocate FTPeachFilePromiseDelegate");
+                        }
                         let promise_ctx = Arc::new(PromiseContext {
                             file: file.clone(),
                             reporter: reporter_for_drag.clone(),
                             pool: pool_for_drag.clone(),
                             origin_base: origin_for_drag.clone(),
                         });
-
-                        let delegate = msg_send_alloc(cls_delegate, sel_alloc);
-                        let delegate = msg_send_init(delegate, sel_init);
                         objc_setAssociatedObject(
-                            delegate,
+                            delegate.as_ptr(),
                             &PROMISE_CONTEXT_KEY as *const _ as *const c_void,
                             Arc::into_raw(promise_ctx) as *const c_void,
                             OBJC_ASSOCIATION_ASSIGN,
@@ -918,13 +1020,33 @@ mod macos_impl {
                         let uti = uti_for_file(&file.name, file.is_directory);
                         let uti_cf = cf_string(uti).context("failed to allocate UTI string")?;
 
-                        let provider = msg_send_alloc(cls_provider, sel_alloc);
-                        let provider =
-                            msg_send_init_provider(provider, sel_init_provider, uti_cf.0, delegate);
+                        let provider = ObjcOwned(msg_send_init_provider(
+                            msg_send_alloc(cls_provider, sel_alloc),
+                            sel_init_provider,
+                            uti_cf.0,
+                            delegate.as_ptr(),
+                        ));
+                        if provider.as_ptr().is_null() {
+                            bail!("Failed to allocate NSFilePromiseProvider");
+                        }
+                        // `NSFilePromiseProvider.delegate` is weak in AppKit; retain
+                        // the delegate on the provider until AppKit releases it.
+                        objc_setAssociatedObject(
+                            provider.as_ptr(),
+                            &PROMISE_DELEGATE_KEY as *const _ as *const c_void,
+                            delegate.as_ptr(),
+                            OBJC_ASSOCIATION_RETAIN,
+                        );
 
-                        let item = msg_send_alloc(cls_item, sel_alloc);
-                        let item = msg_send_init_item(item, sel_init_item, provider);
-                        msg_send_add(items_array, sel_add_object, item);
+                        let item = ObjcOwned(msg_send_init_item(
+                            msg_send_alloc(cls_item, sel_alloc),
+                            sel_init_item,
+                            provider.as_ptr(),
+                        ));
+                        if item.as_ptr().is_null() {
+                            bail!("Failed to allocate NSDraggingItem");
+                        }
+                        msg_send_add(items_array, sel_add_object, item.as_ptr());
                     }
 
                     // Get NSView and current NSEvent
@@ -967,7 +1089,7 @@ mod macos_impl {
                         sel_begin_drag,
                         items_array,
                         current_event,
-                        source,
+                        source.as_ptr(),
                     );
                     if session.is_null() {
                         bail!("beginDraggingSessionWithItems failed to start");
@@ -1021,12 +1143,17 @@ mod macos_impl {
                     let sel_alloc = sel_registerName(c"alloc".as_ptr());
                     let sel_init = sel_registerName(c"init".as_ptr());
 
-                    let source = msg_send_alloc(cls_source, sel_alloc);
-                    let source = msg_send_init(source, sel_init);
+                    let source = ObjcOwned(msg_send_init(
+                        msg_send_alloc(cls_source, sel_alloc),
+                        sel_init,
+                    ));
+                    if source.as_ptr().is_null() {
+                        bail!("Failed to allocate FTPeachDragSource");
+                    }
                     objc_setAssociatedObject(
-                        source,
+                        source.as_ptr(),
                         &DRAG_SOURCE_KEY as *const _ as *const c_void,
-                        Arc::as_ptr(&context_for_drag) as *const c_void,
+                        Arc::into_raw(context_for_drag.clone()) as *const c_void,
                         OBJC_ASSOCIATION_ASSIGN,
                     );
 
@@ -1065,9 +1192,15 @@ mod macos_impl {
                         if ns_url.is_null() {
                             continue;
                         }
-                        let item = msg_send_alloc(cls_item, sel_alloc);
-                        let item = msg_send_init_item(item, sel_init_item, ns_url);
-                        msg_send_add(items_array, sel_add_object, item);
+                        let item = ObjcOwned(msg_send_init_item(
+                            msg_send_alloc(cls_item, sel_alloc),
+                            sel_init_item,
+                            ns_url,
+                        ));
+                        if item.as_ptr().is_null() {
+                            bail!("Failed to allocate NSDraggingItem");
+                        }
+                        msg_send_add(items_array, sel_add_object, item.as_ptr());
                     }
 
                     let sel_shared_app = sel_registerName(c"sharedApplication".as_ptr());
@@ -1109,7 +1242,7 @@ mod macos_impl {
                         sel_begin_drag,
                         items_array,
                         current_event,
-                        source,
+                        source.as_ptr(),
                     );
                     if session.is_null() {
                         bail!("beginDraggingSessionWithItems failed for local drag");
@@ -1145,6 +1278,81 @@ mod macos_impl {
                 receiver.try_recv().unwrap().unwrap_err().to_string(),
                 "drag could not start"
             );
+        }
+
+        #[test]
+        fn drag_source_owns_context_until_dealloc_and_provider_retains_delegate() {
+            ensure_classes_registered();
+            let (sender, _receiver) = oneshot::channel();
+            let context = Arc::new(DragSourceContext {
+                sender: Mutex::new(Some(sender)),
+                window: None,
+            });
+            let weak_context = Arc::downgrade(&context);
+
+            unsafe {
+                let send: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                    std::mem::transmute(objc_msgSend as *const ());
+                let init_provider: unsafe extern "C" fn(
+                    *const c_void,
+                    *const c_void,
+                    *const c_void,
+                    *const c_void,
+                ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+                let sel_alloc = sel_registerName(c"alloc".as_ptr());
+                let sel_init = sel_registerName(c"init".as_ptr());
+
+                let source = ObjcOwned(send(
+                    send(objc_getClass(c"FTPeachDragSource".as_ptr()), sel_alloc),
+                    sel_init,
+                ));
+                assert!(!source.as_ptr().is_null());
+                objc_setAssociatedObject(
+                    source.as_ptr(),
+                    &DRAG_SOURCE_KEY as *const _ as *const c_void,
+                    Arc::into_raw(context) as *const c_void,
+                    OBJC_ASSOCIATION_ASSIGN,
+                );
+                assert!(
+                    weak_context.upgrade().is_some(),
+                    "drag source retains DragSourceContext after caller drops its Arc"
+                );
+                drop(source);
+                assert!(
+                    weak_context.upgrade().is_none(),
+                    "drag source dealloc drops owned DragSourceContext"
+                );
+
+                // NSFilePromiseProvider.delegate is weak; retaining the delegate
+                // as an associated object keeps it alive until provider dealloc.
+                let delegate = ObjcOwned(send(
+                    send(
+                        objc_getClass(c"FTPeachFilePromiseDelegate".as_ptr()),
+                        sel_alloc,
+                    ),
+                    sel_init,
+                ));
+                assert!(!delegate.as_ptr().is_null());
+                let uti = cf_string("public.data").unwrap();
+                let provider = ObjcOwned(init_provider(
+                    send(objc_getClass(c"NSFilePromiseProvider".as_ptr()), sel_alloc),
+                    sel_registerName(c"initWithFileType:delegate:".as_ptr()),
+                    uti.0,
+                    delegate.as_ptr(),
+                ));
+                assert!(!provider.as_ptr().is_null());
+                objc_setAssociatedObject(
+                    provider.as_ptr(),
+                    &PROMISE_DELEGATE_KEY as *const _ as *const c_void,
+                    delegate.as_ptr(),
+                    OBJC_ASSOCIATION_RETAIN,
+                );
+                let delegate_ptr = delegate.as_ptr();
+                drop(delegate);
+                let live_delegate = send(provider.as_ptr(), sel_registerName(c"delegate".as_ptr()));
+                assert_eq!(live_delegate, delegate_ptr);
+                drop(provider);
+            }
         }
 
         #[test]

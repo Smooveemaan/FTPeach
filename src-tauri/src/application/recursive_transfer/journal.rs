@@ -185,10 +185,11 @@ pub(super) async fn take_back(
                 remote_path: target.path(relative),
             };
             for path in &journal.staging {
-                if crate::transfer::upload_staging::forget_retained(&key, path) {
+                if let Some(server) = crate::transfer::upload_staging::forget_retained(&key, path) {
                     crate::application::transfer_service::cleanup_remote_partial(
                         sessions,
                         connection_id,
+                        &server,
                         path,
                     )
                     .await;

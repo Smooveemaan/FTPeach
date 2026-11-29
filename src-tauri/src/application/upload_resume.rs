@@ -46,10 +46,16 @@ const VERIFY_WINDOW: u64 = 8 * 1024;
 
 /// The record is already taken, so this is the last that knows the file: it
 /// goes the way every abandoned staging file goes.
-async fn remove_staging(sessions: &Sessions, connection_id: &str, staging_path: &str) {
+async fn remove_staging(
+    sessions: &Sessions,
+    connection_id: &str,
+    server: &str,
+    staging_path: &str,
+) {
     crate::application::staging_cleanup::cleanup_remote_partial(
         sessions,
         connection_id,
+        server,
         staging_path,
     )
     .await;
@@ -58,7 +64,13 @@ async fn remove_staging(sessions: &Sessions, connection_id: &str, staging_path: 
 /// Abandons any staging held for this destination, deleting it server-side.
 pub async fn discard(sessions: &Sessions, key: &Key) {
     if let Some(entry) = take(key) {
-        remove_staging(sessions, &key.connection_id, &entry.staging_path).await;
+        remove_staging(
+            sessions,
+            &key.connection_id,
+            &entry.server,
+            &entry.staging_path,
+        )
+        .await;
     }
 }
 
@@ -121,7 +133,13 @@ pub async fn resolve(
             Ok(Some(0)) => {
                 // Starting over is all there is to do; an empty staging file goes.
                 log::debug!("upload: staging file empty, restarting from offset=0");
-                remove_staging(sessions, &key.connection_id, &entry.staging_path).await;
+                remove_staging(
+                    sessions,
+                    &key.connection_id,
+                    &entry.server,
+                    &entry.staging_path,
+                )
+                .await;
                 return None;
             }
             Ok(Some(offset)) => {
@@ -165,7 +183,13 @@ pub async fn resolve(
             LogKind::Status,
         );
     }
-    remove_staging(sessions, &key.connection_id, &entry.staging_path).await;
+    remove_staging(
+        sessions,
+        &key.connection_id,
+        &entry.server,
+        &entry.staging_path,
+    )
+    .await;
     None
 }
 

@@ -78,6 +78,7 @@ assert.deepEqual(
 // The confirmation window exists to answer one prompt. Anything beyond that,
 // including the sensitive commands the prompt is protecting, has to stay out.
 const allowedConfirmationPermissions = [
+  'core:window:allow-close',
   'core:window:allow-set-size',
   'sensitive:allow-sensitive-confirmation-prompt',
   'sensitive:allow-sensitive-confirmation-ready',

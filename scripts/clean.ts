@@ -2,40 +2,77 @@
 //   npm run clean [-- --dry-run] [-- --artifacts-only]
 // --artifacts-only keeps the native compilation caches. Deliberately kept
 // always: .local and node_modules.
-import { lstatSync, rmSync } from 'node:fs';
+import { lstatSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-interface Target {
+export interface Target {
   label: string;
   path: string;
   /** A Cargo target directory, kept by --artifacts-only. */
   native?: boolean;
+  /** Remove only entries inside the directory, keeping the directory itself. */
+  contentsOnly?: boolean;
+  /** Try removing the parent directory afterwards if it became empty. */
+  pruneParent?: boolean;
+}
+
+export function entrySize(entryPath: string): number {
+  let stat;
+  try {
+    stat = lstatSync(entryPath);
+  } catch {
+    return 0;
+  }
+  if (stat.isSymbolicLink()) return 0;
+  if (!stat.isDirectory()) return stat.size;
+  let total = 0;
+  try {
+    for (const name of readdirSync(entryPath)) {
+      total += entrySize(path.join(entryPath, name));
+    }
+  } catch {
+    return total;
+  }
+  return total;
+}
+
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return unit === 0 ? `${value} B` : `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unit]}`;
 }
 
 export function cleanTargets(root: string, localAppData = process.env.LOCALAPPDATA): Target[] {
-  const at = (label: string, native = false): Target => ({
+  const at = (label: string, options: Pick<Target, 'native' | 'pruneParent'> = {}): Target => ({
     label,
     path: path.join(root, ...label.split('/')),
-    native,
+    ...options,
   });
   const targets = [
     // Default Cargo target directory (dev, check, test, clippy).
-    at('src-tauri/target', true),
-    at('src-tauri/fuzz/target', true),
+    at('src-tauri/target', { native: true }),
+    at('src-tauri/fuzz/target', { native: true }),
     // Cargo target directories of `smoke-build` and `test-installers` (scripts/cargo.ts).
-    at('.tools/smoke-target', true),
-    at('.tools/installer-target', true),
-    // Signed test installers of scripts/release/test-installers.ts.
-    at('.tools/installer-test'),
+    at('.tools/smoke-target', { native: true, pruneParent: true }),
+    at('.tools/installer-target', { native: true, pruneParent: true }),
+    // Signed test installers and portable release-acceptance unpacks.
+    at('.tools/installer-test', { pruneParent: true }),
+    at('.tools/release-acceptance', { pruneParent: true }),
     // Incremental TypeScript build cache (tsconfig.json).
-    at('.tmp/tsconfig.tsbuildinfo'),
+    at('.tmp/tsconfig.tsbuildinfo', { pruneParent: true }),
     // Vite output checked by scripts/checks/check-bundle-budget.ts.
     at('dist'),
     // The website of scripts/site/build.ts.
     at('dist-site'),
-    // SBOM output of scripts/release/generate-sbom.ts.
+    // SBOM output of scripts/release/generate-sbom.ts and downloaded release candidates.
     at('release'),
+    at('release-candidate'),
     // Playwright output (playwright.config.ts).
     at('test-results'),
     at('playwright-report'),
@@ -57,26 +94,80 @@ export function cleanTargets(root: string, localAppData = process.env.LOCALAPPDA
   return targets;
 }
 
-export function clean(targets: Target[], options: { artifactsOnly: boolean; dryRun: boolean }) {
+function assertNotLink(targetPath: string): boolean {
+  let stat;
+  try {
+    stat = lstatSync(targetPath);
+  } catch {
+    return false;
+  }
+  // Node reports Windows junctions as symbolic links too.
+  if (stat.isSymbolicLink()) {
+    throw new Error(`Cleanup target must not be a symbolic link or junction: ${targetPath}`);
+  }
+  return true;
+}
+
+export function clean(
+  targets: Target[],
+  options: { artifactsOnly: boolean; dryRun: boolean },
+): number {
+  let totalBytes = 0;
+  const parentsToPrune = new Set<string>();
+
   for (const target of targets) {
     if (options.artifactsOnly && target.native) continue;
-    let isLink: boolean;
-    try {
-      isLink = lstatSync(target.path).isSymbolicLink();
-    } catch {
+    if (!assertNotLink(target.path)) {
       console.log(`skip    ${target.label} (not present)`);
       continue;
     }
-    // Node reports Windows junctions as symbolic links too.
-    if (isLink)
-      throw new Error(`Cleanup target must not be a symbolic link or junction: ${target.path}`);
+
+    if (target.contentsOnly) {
+      const entries = readdirSync(target.path);
+      if (entries.length === 0) {
+        console.log(`skip    ${target.label} (empty)`);
+        continue;
+      }
+      const children = entries.map((name) => path.join(target.path, name));
+      for (const child of children) assertNotLink(child);
+      const bytes = children.reduce((sum, child) => sum + entrySize(child), 0);
+      if (options.dryRun) {
+        totalBytes += bytes;
+        console.log(`would clear   ${target.label} (${formatBytes(bytes)})`);
+        continue;
+      }
+      let cleared = 0;
+      let failed = 0;
+      for (const child of children) {
+        const childBytes = entrySize(child);
+        try {
+          rmSync(child, { recursive: true, force: true, maxRetries: 2 });
+          cleared += childBytes;
+        } catch (error) {
+          failed += 1;
+          console.warn(
+            `${target.label}/${path.basename(child)}: left behind by locked files (${(error as Error).message}).`,
+          );
+        }
+      }
+      totalBytes += cleared;
+      console.log(
+        `cleared ${target.label} (${formatBytes(cleared)}${failed > 0 ? `, ${failed} locked` : ''})`,
+      );
+      continue;
+    }
+
+    const bytes = entrySize(target.path);
     if (options.dryRun) {
-      console.log(`would remove ${target.label}`);
+      totalBytes += bytes;
+      console.log(`would remove  ${target.label} (${formatBytes(bytes)})`);
       continue;
     }
     try {
       rmSync(target.path, { recursive: true, force: true, maxRetries: 2 });
-      console.log(`removed ${target.label}`);
+      totalBytes += bytes;
+      console.log(`removed ${target.label} (${formatBytes(bytes)})`);
+      if (target.pruneParent) parentsToPrune.add(path.dirname(target.path));
     } catch (error) {
       // Individual files can be locked (rust-analyzer, a running dev build,
       // antivirus): report and go on with the rest.
@@ -85,6 +176,19 @@ export function clean(targets: Target[], options: { artifactsOnly: boolean; dryR
       );
     }
   }
+
+  if (!options.dryRun) {
+    for (const parent of parentsToPrune) {
+      try {
+        if (!lstatSync(parent).isSymbolicLink()) rmdirSync(parent);
+      } catch {
+        // Keep non-empty directories (e.g. downloaded SDKs in .tools/) or locked paths.
+      }
+    }
+  }
+
+  console.log(`${options.dryRun ? 'would free' : 'freed'}   ${formatBytes(totalBytes)}`);
+  return totalBytes;
 }
 
 if (import.meta.filename === process.argv[1]) {

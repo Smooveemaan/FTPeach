@@ -27,7 +27,7 @@ of validation.
 machine-readable sources. `npm run check:docs` performs the same work without
 writing and fails when a block is stale. Do not edit generated blocks by hand.
 
-Use `npm run clean -- --dry-run` to preview cleanup paths. Use
+Use `npm run clean -- --dry-run` to preview cleanup paths and sizes. Use
 `npm run clean -- --artifacts-only` to remove generated frontend and website output,
 reports, the signed test installers and Tauri schemas/permissions while keeping native
 build caches (including fuzz, packaged smoke and installer test targets).

@@ -80,7 +80,7 @@ sent through it do not establish native keyboard, drag or OS dialog behavior.
 
 ## Clean up build output
 
-Preview the cleanup targets with `npm run clean -- --dry-run`. Use `npm run clean -- --artifacts-only` to remove generated output and reports while retaining native build caches.
+Preview the cleanup targets and their sizes with `npm run clean -- --dry-run`. Use `npm run clean -- --artifacts-only` to remove generated output and reports while retaining native build caches.
 
 `npm run clean` also removes native and fuzz build caches, including `%LOCALAPPDATA%\FTPeachBuild` outside the repository on Windows. The next build recreates removed output. Both modes preserve `node_modules/` and private working materials in `.local/`.
 

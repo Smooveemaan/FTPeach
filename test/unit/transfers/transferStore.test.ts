@@ -553,3 +553,54 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, false);
   resetTransfersStoreForTests();
 });
+
+test('drag-out capabilities and target keys follow whether the destination path is known', () => {
+  resetTransfersStoreForTests();
+  const base = {
+    direction: 'down' as const,
+    dragOut: true as const,
+    protocol: 'sftp' as const,
+    connectionId: 'c',
+    name: 'photo.jpg',
+    remoteFile: '/remote/photo.jpg',
+    bytes: 0,
+    startedAt: 1,
+  };
+  const unknownTarget: TransferRow = { ...base, id: 'win-file', status: 'progress' };
+  const macFile: TransferRow = {
+    ...base,
+    id: 'mac-file',
+    localTarget: '/Users/dev/Desktop/photo.jpg',
+    status: 'progress',
+  };
+  const macFolder: TransferRow = {
+    ...base,
+    id: 'mac-folder',
+    name: 'Album',
+    remoteFile: '/remote/Album',
+    localTarget: '/Users/dev/Desktop/Album',
+    isDirectory: true,
+    status: 'progress',
+  };
+
+  assert.equal(canPauseTransfer(unknownTarget), false);
+  assert.equal(canPauseTransfer(macFile), true);
+  assert.equal(canPauseTransfer(macFolder), false);
+
+  assert.equal(canRetryTransfer({ ...unknownTarget, status: 'stopped' }), false);
+  assert.equal(canRetryTransfer({ ...macFile, status: 'stopped' }), true);
+  assert.equal(canRetryTransfer({ ...macFolder, status: 'stopped' }), true);
+
+  setTransfersStore({ 'mac-file': macFile, 'win-file': unknownTarget });
+  assert.equal(activeTransferForTarget('local:/users/dev/desktop/photo.jpg')?.id, 'mac-file');
+  assert.equal(getTransferSummarySnapshot().hasPausableTransfers, true);
+
+  setTransfersStore({ 'mac-folder': { ...macFolder, status: 'stopped' } });
+  assert.equal(getTransferSummarySnapshot().hasPausableTransfers, false);
+  assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, true);
+
+  markConnectionDead('c');
+  assert.equal(canRetryTransfer({ ...macFile, status: 'stopped' }), false);
+  assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, false);
+  resetTransfersStoreForTests();
+});

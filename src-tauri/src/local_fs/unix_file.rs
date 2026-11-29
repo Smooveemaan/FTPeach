@@ -79,7 +79,6 @@ fn finish_rename(source: &Path, destination: &Path, result: io::Result<()>) -> i
         ));
     }
     std::fs::hard_link(source, destination)?;
-    // Linking changes ctime; capture the version after adding the new name.
     remove(source, &file, &file.metadata()?)
 }
 
@@ -90,9 +89,7 @@ fn unchanged(expected: &Metadata, actual: &Metadata) -> bool {
         && (expected.is_dir()
             || (expected.len() == actual.len()
                 && expected.mtime() == actual.mtime()
-                && expected.mtime_nsec() == actual.mtime_nsec()
-                && expected.ctime() == actual.ctime()
-                && expected.ctime_nsec() == actual.ctime_nsec()))
+                && expected.mtime_nsec() == actual.mtime_nsec()))
 }
 
 /// Removes only the entry still naming the opened object and its expected version.

@@ -7,6 +7,7 @@ use crate::local_fs::target_reservation::{Access, Reservation};
 use crate::protocol::{ProgressInfo, ProgressSink};
 use crate::session::Sessions;
 use crate::transfer::error_kind::transfer_error_kind;
+use crate::transfer::paused_downloads;
 use crate::transfer::progress::{ProgressEmitter, TransferProgressPayload};
 use crate::transfer::transfer_pool::TaskFn;
 use std::path::PathBuf;
@@ -476,10 +477,7 @@ pub async fn transfer_download(
         .await
         .map_err(|error| CommandError::from_anyhow(&error))?;
     // An attempt carrying on from a pause now owns what that pause kept.
-    PAUSED_DOWNLOADS
-        .lock()
-        .unwrap()
-        .retain(|_, kept| *kept != local);
+    paused_downloads::claim_destination(&local);
     let destination = local.clone();
     let result = run_pool_task(
         sessions,
@@ -510,30 +508,19 @@ pub async fn transfer_download(
     // Any other failure keeps it too: a retry carries on from it. The mark is
     // taken under the same lock a Stop takes, so a Stop that overtakes the
     // pause finds either the mark or the kept partial.
-    let discard = {
-        let mut kept = PAUSED_DOWNLOADS.lock().unwrap();
-        let paused = upload_resume::take_pause_mark(&transfer_id);
-        let cancelled = result
-            .as_ref()
-            .is_err_and(|error| error.code == ErrorCode::Cancelled);
-        // Not capped: an entry leaves with the Resume or the Stop of its row,
-        // and a disconnect stops every paused row.
-        if cancelled && paused {
-            kept.insert(transfer_id, destination.clone());
-        }
-        cancelled && !paused
+    let cancelled = result
+        .as_ref()
+        .is_err_and(|error| error.code == ErrorCode::Cancelled);
+    let paused = if cancelled {
+        paused_downloads::record_if_paused(&transfer_id, destination.clone())
+    } else {
+        upload_resume::take_pause_mark(&transfer_id)
     };
-    if discard {
+    if cancelled && !paused {
         crate::protocol::transfer_file::discard(&destination).await;
     }
     result
 }
-
-/// Paused downloads by attempt, so a stop that comes later can still take
-/// back what the pause kept.
-static PAUSED_DOWNLOADS: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<String, PathBuf>>,
-> = std::sync::LazyLock::new(Default::default);
 
 /// Why a transfer is being cancelled. The pool cancels a task the same way
 /// either way; the difference is what the aborted transfer is allowed to leave
@@ -560,11 +547,7 @@ pub async fn transfer_cancel(
     // staging file. A stop overtaking a pause that is still unwinding takes
     // its mark back instead, and the transfer cleans up as a stopped one.
     if intent == CancelIntent::Stop {
-        let kept = {
-            let mut kept = PAUSED_DOWNLOADS.lock().unwrap();
-            let staged = crate::transfer::upload_staging::stop(&transfer_id);
-            (kept.remove(&transfer_id), staged)
-        };
+        let kept = paused_downloads::stop(&transfer_id);
         if let Some(destination) = kept.0 {
             crate::protocol::transfer_file::discard(&destination).await;
         }

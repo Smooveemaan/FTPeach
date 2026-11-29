@@ -2214,6 +2214,182 @@ test.each([false, true])(
   },
 );
 
+test('a macOS file drag-out with localTarget can pause, resume, stop, and retry', async () => {
+  await withHarness(
+    async ({ getApi, getSnapshot, mockApi, calls, emitDragOutStarted, emitProgress }) => {
+      act(() => {
+        emitDragOutStarted({
+          id: 'dragout-mac-1',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          name: 'photo.jpg',
+          remoteFile: '/remote/photo.jpg',
+          localTarget: '/Users/me/Desktop/photo.jpg',
+          total: 1000,
+        });
+      });
+      assert.equal(getApi().hasPausableTransfers, true);
+      act(() => {
+        emitProgress({ id: 'dragout-mac-1', connectionId: 'c1', status: 'progress', bytes: 400 });
+      });
+
+      await act(async () => {
+        await getApi().pauseTransfer('dragout-mac-1');
+      });
+      assert.deepEqual(calls.cancel, [
+        { connectionId: 'c1', id: 'dragout-mac-1', intent: 'pause' },
+      ]);
+      assert.equal(getSnapshot()['dragout-mac-1']?.status, 'cancelling');
+
+      // A straggling progress tick must not settle cancelling before the backend finishes.
+      act(() => {
+        emitProgress({ id: 'dragout-mac-1', connectionId: 'c1', status: 'progress', bytes: 450 });
+      });
+      assert.equal(getSnapshot()['dragout-mac-1']?.status, 'cancelling');
+
+      act(() => {
+        emitProgress({
+          id: 'dragout-mac-1',
+          connectionId: 'c1',
+          status: 'error',
+          error: 'Canceled by user',
+          errorCode: 'cancelled',
+        });
+      });
+      assert.equal(getSnapshot()['dragout-mac-1']?.status, 'paused');
+      assert.equal(getSnapshot()['dragout-mac-1']?.bytes, 400);
+
+      // Resume takes over via ordinary transfer.download(..., resume=true) and clears dragOut.
+      let resumePromise!: Promise<void>;
+      await act(async () => {
+        resumePromise = getApi().retryTransfer('dragout-mac-1');
+      });
+      assert.equal(calls.download.length, 1);
+      assert.equal(calls.download[0]?.remoteFile, '/remote/photo.jpg');
+      assert.equal(calls.download[0]?.localTarget, '/Users/me/Desktop/photo.jpg');
+      assert.equal(calls.download[0]?.resume, true);
+      assert.equal(getSnapshot()['dragout-mac-1']?.dragOut, undefined);
+
+      await act(async () => {
+        mockApi._nextDownload.resolve({ ok: true });
+        await resumePromise;
+      });
+      assert.equal(getSnapshot()['dragout-mac-1']?.status, 'done');
+
+      // Stopping a paused macOS drag-out discards the partial via cancel(stop), and Retry restarts fresh.
+      mockApi._nextDownload = createDeferred<CommandResult>();
+      act(() => {
+        emitDragOutStarted({
+          id: 'dragout-mac-2',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          name: 'clip.mp4',
+          remoteFile: '/remote/clip.mp4',
+          localTarget: '/Users/me/Desktop/clip.mp4',
+          total: 2000,
+        });
+      });
+      await act(async () => {
+        await getApi().pauseTransfer('dragout-mac-2');
+      });
+      act(() => {
+        emitProgress({
+          id: 'dragout-mac-2',
+          connectionId: 'c1',
+          status: 'error',
+          errorCode: 'cancelled',
+        });
+      });
+      assert.equal(getSnapshot()['dragout-mac-2']?.status, 'paused');
+
+      await act(async () => {
+        await getApi().stopTransfer('dragout-mac-2');
+      });
+      assert.deepEqual(calls.cancel.at(-1), {
+        connectionId: 'c1',
+        id: 'dragout-mac-2',
+        intent: 'stop',
+      });
+      assert.equal(getSnapshot()['dragout-mac-2']?.status, 'stopped');
+
+      let retryPromise!: Promise<void>;
+      await act(async () => {
+        retryPromise = getApi().retryTransfer('dragout-mac-2');
+      });
+      assert.equal(calls.download.length, 2);
+      assert.equal(calls.download[1]?.localTarget, '/Users/me/Desktop/clip.mp4');
+      assert.equal(calls.download[1]?.resume, false);
+      await act(async () => {
+        mockApi._nextDownload.resolve({ ok: true });
+        await retryPromise;
+      });
+      assert.equal(getSnapshot()['dragout-mac-2']?.status, 'done');
+    },
+  );
+});
+
+test('a stopped macOS folder drag-out with localTarget retries via recursive download', async () => {
+  await withHarness(
+    async ({ getApi, getSnapshot, mockApi, calls, emitDragOutStarted, emitProgress }) => {
+      const recursive = vi.fn(async (_intent: RecursiveIntent) => ({
+        ok: true,
+        outcome: 'complete' as const,
+        scanned: 2,
+        completed: 2,
+        errors: [],
+      }));
+      mockApi.transfer.recursive = recursive;
+
+      act(() => {
+        emitDragOutStarted({
+          id: 'dragout-mac-dir',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          name: 'Album',
+          remoteFile: '/remote/Album',
+          localTarget: '/Users/me/Desktop/Album',
+          isDirectory: true,
+        });
+      });
+      assert.equal(getApi().hasPausableTransfers, false);
+
+      await act(async () => {
+        await getApi().stopTransfer('dragout-mac-dir');
+      });
+      assert.deepEqual(calls.cancel, [
+        { connectionId: 'c1', id: 'dragout-mac-dir', intent: 'stop' },
+      ]);
+      act(() => {
+        emitProgress({
+          id: 'dragout-mac-dir',
+          connectionId: 'c1',
+          status: 'error',
+          errorCode: 'cancelled',
+        });
+      });
+      assert.equal(getSnapshot()['dragout-mac-dir']?.status, 'stopped');
+
+      await act(async () => {
+        await getApi().retryTransfer('dragout-mac-dir');
+      });
+      assert.equal(recursive.mock.calls.length, 1);
+      const submitted = recursive.mock.calls[0]![0];
+      assert.deepEqual(submitted.source, {
+        kind: 'remote',
+        connectionId: 'c1',
+        path: '/remote/Album',
+      });
+      assert.deepEqual(submitted.target, {
+        kind: 'local',
+        path: '/Users/me/Desktop/Album',
+      });
+      const settled = getSnapshot()['dragout-mac-dir'];
+      assert.equal(settled?.direction, 'recursive');
+      assert.equal(settled?.status, 'done');
+    },
+  );
+});
+
 /** The queue announces its end only after it has stayed idle a moment. */
 async function withSettlingTimers(body: (_settle: () => void) => Promise<void>) {
   vi.useFakeTimers({ shouldAdvanceTime: true });

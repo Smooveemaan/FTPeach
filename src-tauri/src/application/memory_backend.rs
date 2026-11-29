@@ -8,9 +8,15 @@ use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+pub(crate) type UploadLocalHook = Box<dyn Fn(&std::path::Path) + Send>;
+
 #[derive(Default)]
 pub(crate) struct Remote {
     pub(crate) files: Mutex<HashMap<String, Vec<u8>>>,
+    /// Directory entries returned by `list` when a test inspects recursive work.
+    pub(crate) entries: Mutex<Vec<EntryInfo>>,
+    /// When set, `download` fails immediately with this structured error.
+    pub(crate) fail_download: Mutex<Option<(ErrorCode, &'static str)>>,
     /// Woken when an upload or a download starts writing.
     pub(crate) writing: tokio::sync::Notify,
     /// Uploads and downloads never finish.
@@ -33,6 +39,8 @@ pub(crate) struct Remote {
     /// Saves a longer version over the local source while it uploads, so
     /// the upload fails its length check.
     pub(crate) lengthen_source: bool,
+    /// Optional hook run against the local source path mid-upload.
+    pub(crate) on_upload_local: Mutex<Option<UploadLocalHook>>,
     /// Removals refused before the server lets go, as a Windows server does
     /// while a stopped upload still holds the file open.
     pub(crate) held_removals: AtomicUsize,
@@ -90,7 +98,7 @@ impl ProtocolBackend for MemoryBackend {
         self.remote.logged.lock().unwrap().push(key.to_string());
     }
     async fn list(&mut self, _: &str) -> BackendResult<Vec<EntryInfo>> {
-        Ok(vec![])
+        Ok(self.remote.entries.lock().unwrap().clone())
     }
     async fn mkdir(&mut self, _: &str) -> BackendResult<()> {
         unreachable!()
@@ -193,6 +201,9 @@ impl ProtocolBackend for MemoryBackend {
             .unwrap()
             .insert(path.into(), b"new".to_vec());
         self.remote.writing.notify_one();
+        if let Some(hook) = self.remote.on_upload_local.lock().unwrap().as_ref() {
+            hook(local);
+        }
         if self.remote.rewrite_source {
             std::fs::write(local, b"xyz").unwrap();
         }
@@ -211,11 +222,34 @@ impl ProtocolBackend for MemoryBackend {
     }
     async fn download(
         &mut self,
-        _: &str,
-        _: &std::path::Path,
-        _: bool,
-        _: ProgressSink,
+        remote_path: &str,
+        local_path: &std::path::Path,
+        resume: bool,
+        sink: ProgressSink,
     ) -> BackendResult<()> {
+        if let Some((code, message)) = *self.remote.fail_download.lock().unwrap() {
+            return Err(crate::protocol::fail(code, message));
+        }
+        if self.remote.stall {
+            let source = crate::protocol::transfer_file::SourceIdentity {
+                endpoint: "sftp://example.test".into(),
+                remote_path: remote_path.into(),
+                size: Some(1024),
+                version: Some("v1".into()),
+            };
+            let origin =
+                crate::local_fs::provenance::Origin::for_url("sftp://example.test", remote_path);
+            let (part, _) =
+                crate::protocol::transfer_file::prepare(local_path, resume, source, origin).await?;
+            tokio::fs::write(&part, b"partial-bytes").await?;
+            sink(ProgressInfo::Progress {
+                bytes: 13,
+                total: 1024,
+            });
+            self.remote.writing.notify_one();
+            std::future::pending::<()>().await;
+            return Ok(());
+        }
         unreachable!()
     }
     async fn download_to_writer(

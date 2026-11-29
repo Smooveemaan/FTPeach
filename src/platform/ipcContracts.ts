@@ -118,7 +118,7 @@ export interface FolderFile {
   path: string;
 }
 /**
- * A remote file dropped onto Explorer (native drag-out) has started
+ * A remote file dropped onto Explorer/Finder (native drag-out) has started
  * downloading. Unlike every other transfer, the frontend doesn't start this
  * one — the OS does, whenever it decides to pull the file's bytes — so the
  * backend announces it, and the Transfers panel adds a row from this. Later
@@ -131,6 +131,7 @@ export interface DragOutTransferStarted {
   protocol: SiteProtocol;
   name: string;
   remoteFile: string;
+  localTarget?: string | undefined;
   total?: number;
 }
 export interface OpenWithProgress {
@@ -424,6 +425,7 @@ export function isDragOutTransferStarted(value: unknown): value is DragOutTransf
     SITE_PROTOCOLS.includes(value.protocol as SiteProtocol) &&
     typeof value.name === 'string' &&
     typeof value.remoteFile === 'string' &&
+    optionalString(value.localTarget) &&
     (value.isDirectory === undefined || typeof value.isDirectory === 'boolean') &&
     (value.total == null || (typeof value.total === 'number' && Number.isFinite(value.total)))
   );

@@ -71,11 +71,12 @@ export type TransferRow = TransferBase &
     | {
         direction: 'down';
         protocol: SiteProtocol;
-        /** Explorer owns the unknown destination; only cancellation is supported. */
+        /** Native drag-out; destination is known on macOS (`localTarget`), unknown on Windows/Linux. */
         dragOut: true;
         isDirectory?: boolean | undefined;
         connectionId: string;
         remoteFile: string;
+        localTarget?: string | undefined;
       }
   );
 export type TransferInput = TransferRow extends infer Row
@@ -267,10 +268,12 @@ const RESUMABLE_UPLOAD_PROTOCOLS: ReadonlySet<SiteProtocol> = new Set(['ftp', 'f
  * file the pause cut short carries on only where uploads resume, so a walk into
  * a WebDAV server cannot pause either. Nor can a move within one server: that
  * is a single rename, with nothing to pause. Relay copies have no resumable
- * stream at all, and a drag-out has no destination of ours to resume into.
+ * stream at all. Native drag-out can pause only for single files whose local
+ * target path is known (macOS Finder file promises).
  */
 export function canPauseTransfer(row: TransferRow): boolean {
-  if (row.dragOut || row.direction === 'local') return false;
+  if (row.direction === 'local') return false;
+  if (row.dragOut) return row.localTarget !== undefined && !row.isDirectory;
   if (row.direction === 'recursive') {
     const { moving, source, target } = row.intent;
     if (target.kind === 'local') return true;
@@ -455,11 +458,13 @@ export function adoptClosedConnections(connectionId: string, account: string): v
 }
 
 export function canRetryTransfer(row: TransferRow): boolean {
+  if (row.dragOut && row.localTarget === undefined) return false;
   return !transferConnectionIds(row).some(isConnectionDead);
 }
 
 export function transferTargetKey(row: TransferRow): string | undefined {
-  if (row.dragOut) return undefined;
+  if (row.dragOut)
+    return row.localTarget ? `local:${normalizeLocalPath(row.localTarget)}` : undefined;
   if (row.direction === 'recursive') {
     const target = row.intent.target;
     return target.kind === 'local'

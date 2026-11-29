@@ -161,10 +161,13 @@ pub(super) fn receipt(file: &File) -> Result<Receipt> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        // Ignore ctime on Unix: macOS TCC, Spotlight, and Finder write extended
+        // attributes (com.apple.macl, lastuseddate, etc.) when an app reads
+        // ~/Downloads, advancing ctime without changing content or mtime.
         Ok(Receipt {
             identity: (metadata.dev(), metadata.ino()),
             version: (
-                metadata.ctime() as i128 * 1_000_000_000 + metadata.ctime_nsec() as i128,
+                0,
                 metadata.mtime() as i128 * 1_000_000_000 + metadata.mtime_nsec() as i128,
             ),
             revision: if metadata.is_file() {

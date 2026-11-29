@@ -74,6 +74,30 @@ test('validates event contracts before state receives them', () => {
     true,
   );
   assert.equal(
+    isDragOutTransferStarted({
+      id: 'd2',
+      connectionId: 'c',
+      protocol: 'sftp',
+      name: 'a.bin',
+      remoteFile: '/a.bin',
+      localTarget: '/Users/me/Desktop/a.bin',
+      total: 5,
+    }),
+    true,
+  );
+  assert.equal(
+    isDragOutTransferStarted({
+      id: 'd3',
+      connectionId: 'c',
+      protocol: 'sftp',
+      name: 'a.bin',
+      remoteFile: '/a.bin',
+      localTarget: 42,
+    }),
+    false,
+    'localTarget must be a string when supplied',
+  );
+  assert.equal(
     isDragOutTransferStarted({ id: 'd1', connectionId: 'c', protocol: 'sftp', name: 'a.bin' }),
     false,
     'remoteFile is required',

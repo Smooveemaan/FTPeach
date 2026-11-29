@@ -56,8 +56,11 @@ async fn sessions_with(remote: &Arc<Remote>, pool: &TransferPool) -> Sessions {
 struct Source(PathBuf);
 impl Source {
     fn new() -> Self {
+        Self::with_bytes(b"abc")
+    }
+    fn with_bytes(bytes: &[u8]) -> Self {
         let path = std::env::temp_dir().join(format!("ftpeach-source-{}", uuid::Uuid::new_v4()));
-        std::fs::write(&path, b"abc").unwrap();
+        std::fs::write(&path, bytes).unwrap();
         Self(path)
     }
 }
@@ -152,6 +155,97 @@ async fn a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so() {
         assert!(!done.load(SeqCst));
         assert_old(&remote);
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn metadata_ctime_update_during_large_upload_does_not_fail_as_source_changed() {
+    use std::os::unix::fs::MetadataExt;
+    let payload = vec![0x5Au8; 1024 * 1024 + 64];
+    let source = Source::with_bytes(&payload);
+    let before = std::fs::metadata(&source.0).unwrap();
+    let before_ctime = (before.ctime(), before.ctime_nsec());
+    let before_mtime = (before.mtime(), before.mtime_nsec());
+
+    let remote = fixture(false, false);
+    *remote.on_upload_local.lock().unwrap() = Some(Box::new(|path| {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        #[cfg(target_os = "macos")]
+        {
+            use std::ffi::CString;
+            use std::os::unix::ffi::OsStrExt;
+            let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
+            let c_name = CString::new("user.ftpeach.test").unwrap();
+            let value = b"1";
+            // SAFETY: NUL-terminated path and xattr name with valid byte slice.
+            let rc = unsafe {
+                libc::setxattr(
+                    c_path.as_ptr(),
+                    c_name.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                    0,
+                )
+            };
+            assert_eq!(
+                rc,
+                0,
+                "setxattr failed: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let perms = std::fs::metadata(path).unwrap().permissions();
+            std::fs::set_permissions(path, perms).unwrap();
+        }
+    }));
+
+    run_staged_overwrite(&remote, &source.0).await.unwrap();
+
+    let after = std::fs::metadata(&source.0).unwrap();
+    assert_ne!((after.ctime(), after.ctime_nsec()), before_ctime);
+    assert_eq!((after.mtime(), after.mtime_nsec()), before_mtime);
+    assert_eq!(remote.files.lock().unwrap()["/target"], b"new");
+}
+
+async fn run_staged_overwrite(
+    remote: &Arc<Remote>,
+    source: &std::path::Path,
+) -> crate::protocol::BackendResult<()> {
+    let mut backend = backend(remote);
+    let partial = remote_partial_path("/target");
+    let staged_whole = std::sync::atomic::AtomicBool::new(false);
+    let upload = upload_staged(
+        &mut backend,
+        source,
+        &partial,
+        "/target",
+        false,
+        Arc::new(|_| {}),
+        &staged_whole,
+    );
+    crate::protocol::ALLOW_OVERWRITE.scope(true, upload).await
+}
+
+#[tokio::test]
+async fn large_source_content_edit_while_uploading_still_reports_source_changed() {
+    let payload = vec![0x5Au8; 1024 * 1024 + 64];
+    let source = Source::with_bytes(&payload);
+    let remote = fixture(false, false);
+    *remote.on_upload_local.lock().unwrap() = Some(Box::new(|path| {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let edited = vec![0xA5u8; 1024 * 1024 + 64];
+        std::fs::write(path, edited).unwrap();
+    }));
+
+    let error = run_staged_overwrite(&remote, &source.0).await.unwrap_err();
+    assert_eq!(
+        CommandError::from_anyhow(&error).code,
+        ErrorCode::SourceChanged
+    );
+    assert_old(&remote);
 }
 
 #[tokio::test]

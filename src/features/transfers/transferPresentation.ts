@@ -27,8 +27,9 @@ export function transferRoute(row: TransferRow): TransferRoute {
 }
 
 /**
- * Where a row's bytes come from and where they land. A drag-out's target is
- * null: Explorer picks a folder on this computer and never says which.
+ * Where a row's bytes come from and where they land. A Windows/Linux drag-out's
+ * target is null because the OS shell never reports the drop folder; macOS file
+ * promises supply `localTarget`.
  */
 function transferEndpoints(row: TransferRow): {
   source: RecursiveEndpoint;
@@ -50,7 +51,7 @@ function transferEndpoints(row: TransferRow): {
     case 'down':
       return {
         source: { kind: 'remote', path: row.remoteFile, connectionId: row.connectionId },
-        target: row.dragOut ? null : { kind: 'local', path: row.localTarget },
+        target: row.localTarget ? { kind: 'local', path: row.localTarget } : null,
       };
     case 'copy':
       return {

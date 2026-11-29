@@ -190,8 +190,6 @@ fn copy_with_hook(
             anyhow::ensure!(
                 metadata.dev() == source_now.dev()
                     && metadata.ino() == source_now.ino()
-                    && metadata.ctime() == source_now.ctime()
-                    && metadata.ctime_nsec() == source_now.ctime_nsec()
                     && metadata.mtime() == source_now.mtime()
                     && metadata.mtime_nsec() == source_now.mtime_nsec()
                     && metadata.len() == source_now.len(),

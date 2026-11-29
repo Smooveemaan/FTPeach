@@ -1,5 +1,6 @@
 pub(crate) mod concurrency_limiter;
 pub(crate) mod error_kind;
+pub(crate) mod paused_downloads;
 #[cfg(not(feature = "test-utils"))]
 pub(crate) mod progress;
 #[cfg(feature = "test-utils")]

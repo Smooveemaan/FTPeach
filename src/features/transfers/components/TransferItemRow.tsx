@@ -11,6 +11,7 @@ import { useTruncated } from '../../../hooks/useTruncated.ts';
 import { updateSpeedSample } from '../transferSpeed.ts';
 import type { SpeedSamples } from '../transferSpeed.ts';
 import {
+  canPauseTransfer,
   canRetryTransfer,
   getTransferRow,
   subscribeTransferRow,
@@ -284,38 +285,40 @@ function TransferItemRow({
                 <Icon name="play" size={11} />
               </button>
             )}
-            {(item.status === 'progress' || item.status === 'queued') && !item.dragOut && (
-              <button
-                type="button"
-                className="pause-btn"
-                data-tooltip={t(pauseUnsupported ?? 'transferQueue.pause')}
-                aria-label={t(pauseUnsupported ?? 'transferQueue.pause')}
-                disabled={pauseUnsupported !== null}
-                onClick={() => onPause(item.id)}
-              >
-                <Icon name="pause" size={11} />
-              </button>
-            )}
-            {(item.status === 'error' || item.status === 'stopped') && !item.dragOut && (
-              <button
-                type="button"
-                className="retry-btn"
-                data-tooltip={
-                  retryUnsupported
-                    ? t('transferQueue.retryUnsupportedConnection')
-                    : t('transferQueue.retry')
-                }
-                aria-label={
-                  retryUnsupported
-                    ? t('transferQueue.retryUnsupportedConnection')
-                    : t('transferQueue.retry')
-                }
-                disabled={retryUnsupported}
-                onClick={() => onRetry(item.id)}
-              >
-                <Icon name="play" size={11} />
-              </button>
-            )}
+            {(item.status === 'progress' || item.status === 'queued') &&
+              (!item.dragOut || canPauseTransfer(item)) && (
+                <button
+                  type="button"
+                  className="pause-btn"
+                  data-tooltip={t(pauseUnsupported ?? 'transferQueue.pause')}
+                  aria-label={t(pauseUnsupported ?? 'transferQueue.pause')}
+                  disabled={pauseUnsupported !== null}
+                  onClick={() => onPause(item.id)}
+                >
+                  <Icon name="pause" size={11} />
+                </button>
+              )}
+            {(item.status === 'error' || item.status === 'stopped') &&
+              (!item.dragOut || item.localTarget !== undefined) && (
+                <button
+                  type="button"
+                  className="retry-btn"
+                  data-tooltip={
+                    retryUnsupported
+                      ? t('transferQueue.retryUnsupportedConnection')
+                      : t('transferQueue.retry')
+                  }
+                  aria-label={
+                    retryUnsupported
+                      ? t('transferQueue.retryUnsupportedConnection')
+                      : t('transferQueue.retry')
+                  }
+                  disabled={retryUnsupported}
+                  onClick={() => onRetry(item.id)}
+                >
+                  <Icon name="play" size={11} />
+                </button>
+              )}
             {(item.status === 'progress' || item.status === 'queued' || item.status === 'paused') &&
               !(item.dragOut && item.isDirectory && hostPlatform() === 'windows') && (
                 <button

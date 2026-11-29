@@ -62,7 +62,7 @@ pub fn clean_file_name(name: &str) -> String {
 #[cfg(target_os = "macos")]
 mod macos_impl {
     use super::*;
-    use crate::ipc::CommandError;
+    use crate::ipc::{CommandError, ErrorCode};
     use crate::transfer::progress::{FolderFile, ProgressInfo};
     use crate::transfer::transfer_pool::TaskFn;
     use anyhow::{Context, Result, bail};
@@ -77,6 +77,8 @@ mod macos_impl {
     const OBJC_ASSOCIATION_RETAIN: usize = 0x301;
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x08000100;
     const K_CFURL_POSIX_PATH_STYLE: isize = 0;
+    const NS_DRAGGING_FORMATION_DEFAULT: isize = 0;
+    const NS_USER_CANCELLED_ERROR: isize = 3072;
 
     #[link(name = "AppKit", kind = "framework")]
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -336,30 +338,45 @@ mod macos_impl {
         }
     }
 
-    unsafe fn create_ns_error(description: &str) -> *const c_void {
-        let cls_nserror = unsafe { objc_getClass(c"NSError".as_ptr()) };
-        if cls_nserror.is_null() {
-            return std::ptr::null();
-        }
-        let domain = cf_string("com.smooveemaan.ftpeach");
-        let msg_send_error: unsafe extern "C" fn(
-            *const c_void,
-            *const c_void,
-            *const c_void,
-            isize,
-            *const c_void,
-        ) -> *const c_void = unsafe { std::mem::transmute(objc_msgSend as *const ()) };
-        let sel_error = unsafe { sel_registerName(c"errorWithDomain:code:userInfo:".as_ptr()) };
-        let _ = description;
+    unsafe fn alloc_ns_error(domain_str: &str, code: isize) -> ObjcOwned {
         unsafe {
-            msg_send_error(
-                cls_nserror,
-                sel_error,
-                domain.map_or(std::ptr::null(), |d| d.0),
-                1,
+            let cls_nserror = objc_getClass(c"NSError".as_ptr());
+            if cls_nserror.is_null() {
+                return ObjcOwned(std::ptr::null());
+            }
+            let domain = cf_string(domain_str);
+            let msg_send_0: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_send_init: unsafe extern "C" fn(
+                *const c_void,
+                *const c_void,
+                *const c_void,
+                isize,
+                *const c_void,
+            ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+            let allocated = msg_send_0(cls_nserror, sel_registerName(c"alloc".as_ptr()));
+            if allocated.is_null() {
+                return ObjcOwned(std::ptr::null());
+            }
+            ObjcOwned(msg_send_init(
+                allocated,
+                sel_registerName(c"initWithDomain:code:userInfo:".as_ptr()),
+                domain.as_ref().map_or(std::ptr::null(), |d| d.0),
+                code,
                 std::ptr::null(),
-            )
+            ))
         }
+    }
+
+    unsafe fn create_ns_error(description: &str) -> ObjcOwned {
+        let _ = description;
+        unsafe { alloc_ns_error("com.smooveemaan.ftpeach", 1) }
+    }
+
+    /// Standard Cocoa cancellation error (`NSCocoaErrorDomain` / `NSUserCancelledError`),
+    /// so Finder cancels the file promise silently without showing an error alert.
+    unsafe fn create_ns_cancelled_error() -> ObjcOwned {
+        unsafe { alloc_ns_error("NSCocoaErrorDomain", NS_USER_CANCELLED_ERROR) }
     }
 
     static DRAG_SOURCE_KEY: u8 = 0;
@@ -517,7 +534,7 @@ mod macos_impl {
             if !completion_handler.is_null() {
                 unsafe {
                     let err = create_ns_error("Internal error in drag-out context");
-                    invoke_completion_handler(completion_handler, err);
+                    invoke_completion_handler(completion_handler, err.as_ptr());
                 }
             }
             return;
@@ -532,7 +549,7 @@ mod macos_impl {
             None => {
                 unsafe {
                     let err = create_ns_error("Invalid destination URL from Finder");
-                    invoke_completion_handler(completion_handler, err);
+                    invoke_completion_handler(completion_handler, err.as_ptr());
                 }
                 return;
             }
@@ -548,8 +565,13 @@ mod macos_impl {
                         invoke_completion_handler(handler, std::ptr::null());
                     }
                     Err(err) => {
-                        let ns_err = create_ns_error(&err.to_string());
-                        invoke_completion_handler(handler, ns_err);
+                        let ns_err = if CommandError::from_anyhow(&err).code == ErrorCode::Cancelled
+                        {
+                            create_ns_cancelled_error()
+                        } else {
+                            create_ns_error(&err.to_string())
+                        };
+                        invoke_completion_handler(handler, ns_err.as_ptr());
                     }
                 }
                 _Block_release(handler);
@@ -600,7 +622,12 @@ mod macos_impl {
         } else {
             ctx.file.size
         };
-        ctx.reporter.started(&transfer_id, &ctx.file, initial_total);
+        ctx.reporter.started_at(
+            &transfer_id,
+            &ctx.file,
+            initial_total,
+            Some(dest_path.to_string_lossy().into_owned()),
+        );
         ctx.reporter.status(&transfer_id, "progress");
 
         if ctx.file.is_directory {
@@ -664,8 +691,16 @@ mod macos_impl {
                 Ok(())
             }
             Err(err) => {
-                drop(stage);
                 let cmd_err = CommandError::from_anyhow(&err);
+                if cmd_err.code == ErrorCode::Cancelled {
+                    crate::transfer::paused_downloads::preserve_drag_out_stage(
+                        &transfer_id,
+                        &staged_path,
+                        &dest_path,
+                    )
+                    .await;
+                }
+                drop(stage);
                 ctx.reporter.error(&transfer_id, cmd_err);
                 Err(err)
             }
@@ -1015,6 +1050,13 @@ mod macos_impl {
                     if session.is_null() {
                         bail!("beginDraggingSessionWithItems failed for {label}");
                     }
+                    let set_formation: unsafe extern "C" fn(*const c_void, *const c_void, isize) =
+                        std::mem::transmute(objc_msgSend as *const ());
+                    set_formation(
+                        session,
+                        sel_registerName(c"setDraggingFormation:".as_ptr()),
+                        NS_DRAGGING_FORMATION_DEFAULT,
+                    );
                     Ok(())
                 }
             })();
@@ -1135,6 +1177,269 @@ mod macos_impl {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::application::memory_backend::{MemoryBackend, Remote};
+        use crate::protocol::{EntryInfo, transfer_file};
+        use crate::transfer::paused_downloads;
+        use crate::transfer::transfer_pool::{BoxBackend, PoolSize};
+        use crate::transfer::upload_staging;
+
+        fn mock_pool(remote: Arc<Remote>) -> TransferPool {
+            TransferPool::new(
+                Arc::new(move || {
+                    let remote = remote.clone();
+                    Box::pin(async move {
+                        let backend: BoxBackend =
+                            Box::new(MemoryBackend::over_server(remote, "test"));
+                        Ok(backend)
+                    })
+                }),
+                PoolSize::Fixed(1),
+            )
+        }
+
+        fn assert_started_and_error(
+            started: &Mutex<Vec<crate::native_drag::report::DragOutStartedPayload>>,
+            progress: &Mutex<Vec<crate::transfer::progress::TransferProgressPayload>>,
+            expected_dest: &Path,
+            expected_dir: bool,
+            expected_error_kind: &str,
+        ) {
+            let started_events = started.lock().unwrap();
+            assert_eq!(started_events.len(), 1);
+            assert_eq!(started_events[0].is_directory, expected_dir);
+            assert_eq!(
+                started_events[0].local_target.as_deref(),
+                Some(expected_dest.to_string_lossy().as_ref())
+            );
+            let progress_events = progress.lock().unwrap();
+            let error_event = progress_events
+                .iter()
+                .find(|event| event.status == "error")
+                .expect("error progress event emitted");
+            assert_eq!(error_event.error_code, Some(expected_error_kind));
+        }
+
+        fn ns_string_to_rust(ns_str: *const c_void) -> String {
+            assert!(!ns_str.is_null());
+            unsafe {
+                let utf8: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_char =
+                    std::mem::transmute(objc_msgSend as *const ());
+                let ptr = utf8(ns_str, sel_registerName(c"UTF8String".as_ptr()));
+                assert!(!ptr.is_null());
+                CStr::from_ptr(ptr).to_string_lossy().into_owned()
+            }
+        }
+
+        #[test]
+        fn ns_error_helpers_build_expected_domains_and_codes() {
+            unsafe {
+                let send_obj: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                    std::mem::transmute(objc_msgSend as *const ());
+                let send_code: unsafe extern "C" fn(*const c_void, *const c_void) -> isize =
+                    std::mem::transmute(objc_msgSend as *const ());
+                let sel_domain = sel_registerName(c"domain".as_ptr());
+                let sel_code = sel_registerName(c"code".as_ptr());
+
+                let cancelled = create_ns_cancelled_error();
+                assert!(!cancelled.as_ptr().is_null());
+                assert_eq!(
+                    ns_string_to_rust(send_obj(cancelled.as_ptr(), sel_domain)),
+                    "NSCocoaErrorDomain"
+                );
+                assert_eq!(
+                    send_code(cancelled.as_ptr(), sel_code),
+                    NS_USER_CANCELLED_ERROR
+                );
+
+                let generic = create_ns_error("download failed");
+                assert!(!generic.as_ptr().is_null());
+                assert_eq!(
+                    ns_string_to_rust(send_obj(generic.as_ptr(), sel_domain)),
+                    "com.smooveemaan.ftpeach"
+                );
+                assert_eq!(send_code(generic.as_ptr(), sel_code), 1);
+            }
+        }
+
+        #[tokio::test]
+        async fn single_file_drag_out_preserves_real_error_code_and_cleans_stage() {
+            for (code, expected_kind) in [
+                (ErrorCode::ConnectionLost, "connectionLost"),
+                (ErrorCode::PermissionDenied, "serverError"),
+            ] {
+                let root = std::env::temp_dir()
+                    .join(format!("ftpeach-macos-drag-err-{}", uuid::Uuid::new_v4()));
+                std::fs::create_dir_all(&root).unwrap();
+                let dest = root.join("archive.zip");
+                let (reporter, started, progress) =
+                    TransferReporter::recording_for_tests("conn-1", "sftp");
+                let remote = Arc::new(Remote {
+                    fail_download: Mutex::new(Some((code, "simulated failure"))),
+                    ..Default::default()
+                });
+                let pool = mock_pool(remote);
+                let ctx = Arc::new(PromiseContext {
+                    file: DragOutFile {
+                        remote_path: "/remote/archive.zip".into(),
+                        name: "archive.zip".into(),
+                        is_directory: false,
+                        size: Some(4096),
+                    },
+                    reporter,
+                    pool: pool.clone(),
+                    origin_base: "sftp://example.test".into(),
+                });
+
+                let err = perform_promise_download(ctx, dest.clone())
+                    .await
+                    .unwrap_err();
+                assert_eq!(CommandError::from_anyhow(&err).code, code);
+                assert_started_and_error(&started, &progress, &dest, false, expected_kind);
+                assert_eq!(
+                    std::fs::read_dir(&root).unwrap().count(),
+                    0,
+                    "hidden stage must be removed with zero leftover files on failure"
+                );
+                pool.destroy().await;
+                std::fs::remove_dir_all(&root).unwrap();
+            }
+        }
+
+        #[tokio::test]
+        async fn single_file_drag_out_pause_preserves_partial_and_stop_discards_it() {
+            for pause in [true, false] {
+                let root = std::env::temp_dir()
+                    .join(format!("ftpeach-macos-drag-pause-{}", uuid::Uuid::new_v4()));
+                std::fs::create_dir_all(&root).unwrap();
+                let dest = root.join("video.mp4");
+                let (reporter, started, _) =
+                    TransferReporter::recording_for_tests("conn-1", "sftp");
+                let remote = Arc::new(Remote {
+                    stall: true,
+                    ..Default::default()
+                });
+                let pool = mock_pool(remote.clone());
+                let ctx = Arc::new(PromiseContext {
+                    file: DragOutFile {
+                        remote_path: "/remote/video.mp4".into(),
+                        name: "video.mp4".into(),
+                        is_directory: false,
+                        size: Some(1024),
+                    },
+                    reporter,
+                    pool: pool.clone(),
+                    origin_base: "sftp://example.test".into(),
+                });
+
+                let dest_for_task = dest.clone();
+                let handle =
+                    tokio::spawn(async move { perform_promise_download(ctx, dest_for_task).await });
+                tokio::time::timeout(std::time::Duration::from_secs(2), remote.writing.notified())
+                    .await
+                    .unwrap();
+
+                let transfer_id = started.lock().unwrap()[0].id.clone();
+                if pause {
+                    upload_staging::mark_paused(&transfer_id);
+                }
+                pool.cancel(&transfer_id);
+
+                let err = tokio::time::timeout(std::time::Duration::from_secs(2), handle)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .unwrap_err();
+                assert_eq!(CommandError::from_anyhow(&err).code, ErrorCode::Cancelled);
+
+                if pause {
+                    let retained = transfer_file::retained_paths(&dest);
+                    assert_eq!(
+                        retained.len(),
+                        2,
+                        "pause must preserve both .part and resume sidecar beside dest_path"
+                    );
+                    assert!(retained.iter().all(|p| p.exists()));
+                    assert!(
+                        std::fs::read_dir(&root)
+                            .unwrap()
+                            .filter_map(Result::ok)
+                            .all(|e| !e
+                                .file_name()
+                                .to_string_lossy()
+                                .starts_with(".ftpeach-drag-")),
+                        "hidden staging directory must be removed after moving partial out"
+                    );
+
+                    // Stopping the paused transfer later discards both files cleanly.
+                    let (kept_dest, _) = paused_downloads::stop(&transfer_id);
+                    assert_eq!(kept_dest.as_deref(), Some(dest.as_path()));
+                    transfer_file::discard(&dest).await;
+                    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+                } else {
+                    assert!(transfer_file::retained_paths(&dest).is_empty());
+                    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+                }
+
+                pool.destroy().await;
+                std::fs::remove_dir_all(&root).unwrap();
+            }
+        }
+
+        #[tokio::test]
+        async fn directory_drag_out_preserves_error_code_and_cleans_stage() {
+            let root = std::env::temp_dir()
+                .join(format!("ftpeach-macos-drag-dir-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&root).unwrap();
+            let dest_dir = root.join("Photos");
+            let (reporter, started, progress) =
+                TransferReporter::recording_for_tests("conn-1", "sftp");
+            let remote = Arc::new(Remote {
+                entries: Mutex::new(vec![EntryInfo {
+                    name: "shot.jpg".into(),
+                    is_directory: false,
+                    size: 512,
+                    modified_at: None,
+                    permissions: None,
+                    owner: None,
+                    group: None,
+                }]),
+                fail_download: Mutex::new(Some((ErrorCode::PermissionDenied, "access denied"))),
+                ..Default::default()
+            });
+            let pool = mock_pool(remote);
+            let ctx = Arc::new(PromiseContext {
+                file: DragOutFile {
+                    remote_path: "/remote/Photos".into(),
+                    name: "Photos".into(),
+                    is_directory: true,
+                    size: None,
+                },
+                reporter,
+                pool: pool.clone(),
+                origin_base: "sftp://example.test".into(),
+            });
+
+            let err = perform_promise_download(ctx, dest_dir.clone())
+                .await
+                .unwrap_err();
+            assert_eq!(
+                CommandError::from_anyhow(&err).code,
+                ErrorCode::PermissionDenied
+            );
+            assert_started_and_error(&started, &progress, &dest_dir, true, "serverError");
+            assert!(
+                std::fs::read_dir(&dest_dir)
+                    .unwrap()
+                    .filter_map(Result::ok)
+                    .all(|e| !e
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with(".ftpeach-drag-")),
+                "hidden staging directory inside dest_dir must be removed on failure"
+            );
+            pool.destroy().await;
+            std::fs::remove_dir_all(&root).unwrap();
+        }
 
         #[test]
         fn starting_a_drag_keeps_the_result_pending_until_completion_or_error() {

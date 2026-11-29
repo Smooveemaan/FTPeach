@@ -10,9 +10,11 @@ import type {
   TransferProgress,
 } from '../../../src/platform/ipcContracts.ts';
 import { useTransferProgressAdapter } from '../../../src/features/transfers/useTransferProgressAdapter.ts';
+import type { TransferStatus } from '../../../src/features/transfers/transferStore.ts';
 import {
   getTransfersSnapshot,
   resetTransfersStoreForTests,
+  updateTransferRow,
 } from '../../../src/features/transfers/transferStore.ts';
 
 afterEach(() => {
@@ -50,4 +52,51 @@ test('an empty dragged folder appears and completes without any file content eve
   });
   act(() => progress({ id: payload.id, connectionId: 'session', status: 'done', bytes: 0 }));
   expect(getTransfersSnapshot()['empty-folder']?.status).toBe('done');
+});
+
+test('drag-out keeps localTarget, ignores live ticks while cancelling, and lets done beat a late cancel intent', () => {
+  let started!: (_payload: DragOutTransferStarted) => void;
+  let progress!: (_payload: TransferProgress) => void;
+  vi.spyOn(api.transfer, 'onDragOutStarted').mockImplementation((callback) => {
+    started = callback;
+    return readyUnsubscribe(() => {});
+  });
+  vi.spyOn(api.transfer, 'onProgress').mockImplementation((callback) => {
+    progress = callback;
+    return readyUnsubscribe(() => {});
+  });
+  const cancelIntentRef: { current: Record<string, TransferStatus> } = { current: {} };
+  renderHook(() => useTransferProgressAdapter(cancelIntentRef));
+
+  act(() =>
+    started({
+      id: 'mac-file',
+      connectionId: 'session',
+      protocol: 'sftp',
+      name: 'photo.jpg',
+      remoteFile: '/remote/photo.jpg',
+      localTarget: '/Users/me/Desktop/photo.jpg',
+      total: 1000,
+    }),
+  );
+  expect(getTransfersSnapshot()['mac-file']).toMatchObject({
+    dragOut: true,
+    localTarget: '/Users/me/Desktop/photo.jpg',
+    status: 'progress',
+  });
+
+  // Simulate user clicking Pause: row enters cancelling before backend responds.
+  cancelIntentRef.current['mac-file'] = 'paused';
+  act(() => updateTransferRow('mac-file', (row) => ({ ...row, status: 'cancelling' })));
+
+  // A straggling progress tick must not settle the row prematurely.
+  act(() => progress({ id: 'mac-file', connectionId: 'session', status: 'progress', bytes: 600 }));
+  expect(getTransfersSnapshot()['mac-file']?.status).toBe('cancelling');
+  expect(cancelIntentRef.current['mac-file']).toBe('paused');
+
+  // If the transfer actually finished before cancel reached it, done wins and clears intent.
+  act(() => progress({ id: 'mac-file', connectionId: 'session', status: 'done', bytes: 1000 }));
+  expect(getTransfersSnapshot()['mac-file']?.status).toBe('done');
+  expect(getTransfersSnapshot()['mac-file']?.bytes).toBe(1000);
+  expect(cancelIntentRef.current['mac-file']).toBeUndefined();
 });

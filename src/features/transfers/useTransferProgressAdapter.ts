@@ -37,11 +37,14 @@ export function useTransferProgressAdapter(
           matched.id,
           (existing) => {
             if (live && SETTLED_STATUSES.has(existing.status)) return existing;
-            if (existing.attemptId && existing.status === 'cancelling') return existing;
+            if (existing.status === 'cancelling' && (live || existing.attemptId)) return existing;
             const status =
               existing.attemptId && !live
                 ? existing.status
-                : (cancelIntentRef.current[existing.id] ?? payload.status);
+                : payload.status === 'done'
+                  ? 'done'
+                  : (cancelIntentRef.current[existing.id] ?? payload.status);
+            if (!live && !existing.attemptId) delete cancelIntentRef.current[existing.id];
             return {
               ...existing,
               bytes: payload.bytes ?? existing.bytes,
@@ -85,6 +88,7 @@ export function useTransferProgressAdapter(
             startedAt: Date.now(),
             connectionId: payload.connectionId,
             remoteFile: payload.remoteFile,
+            localTarget: payload.localTarget,
             dragOut: true,
             isDirectory: payload.isDirectory,
           };

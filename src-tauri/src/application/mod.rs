@@ -12,7 +12,7 @@ pub mod transfer_service;
 pub(crate) mod upload_resume;
 
 #[cfg(test)]
-mod memory_backend;
+pub(crate) mod memory_backend;
 // Its goldens hold DPAPI-protected passwords, which only Windows reads (A-11).
 #[cfg(all(test, windows))]
 mod site_compat_tests;

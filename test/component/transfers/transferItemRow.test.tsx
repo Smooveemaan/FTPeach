@@ -384,6 +384,19 @@ test.each([
     'Production: /www/site.zip',
   ],
   [
+    'a drag to Finder with a known destination',
+    {
+      direction: 'down',
+      dragOut: true,
+      protocol: 'sftp',
+      connectionId: 'a',
+      remoteFile: '/www/site.zip',
+      localTarget: '/Users/me/Desktop/site.zip',
+    },
+    `${isolated('Production')} → ${isolated('Desktop')}`,
+    `${isolated('Production: /www/site.zip')} → ${isolated('/Users/me/Desktop/site.zip')}`,
+  ],
+  [
     'a copy between servers',
     {
       direction: 'copy',
@@ -516,4 +529,101 @@ test('a folder at work names the file it is on, and how far through the folder i
     />,
   );
   expect(container.querySelector('.t-sub')).toBeNull();
+});
+
+test('drag-out action buttons reflect whether the local destination is known', () => {
+  const onPause = vi.fn();
+  const onRetry = vi.fn();
+  const onStop = vi.fn();
+  const renderWithHandlers = (item: TransferRow) =>
+    render(
+      <TransferItemRow
+        item={item}
+        connectionLabel={(connectionId) => LABELS[connectionId] ?? '?'}
+        columnOrder={['file', 'status']}
+        gridTemplateColumns="1fr"
+        speedSamples={{}}
+        onRetry={onRetry}
+        onPause={onPause}
+        onStop={onStop}
+      />,
+    );
+
+  const macFileBase: TransferRow = {
+    id: 'mac-file',
+    name: 'photo.jpg',
+    direction: 'down',
+    dragOut: true,
+    protocol: 'sftp',
+    connectionId: 'a',
+    remoteFile: '/photo.jpg',
+    localTarget: '/Users/me/Desktop/photo.jpg',
+    status: 'progress',
+    bytes: 100,
+    total: 500,
+    startedAt: 1,
+  };
+
+  // Single-file macOS drag-out can pause while running, resume/stop when paused, and retry when stopped.
+  const running = renderWithHandlers(macFileBase);
+  const pauseBtn = running.container.querySelector('.pause-btn');
+  expect(pauseBtn).not.toBeNull();
+  expect(pauseBtn).toHaveProperty('disabled', false);
+  fireEvent.click(pauseBtn!);
+  expect(onPause).toHaveBeenCalledWith('mac-file');
+  running.unmount();
+
+  const paused = renderWithHandlers({ ...macFileBase, status: 'paused' });
+  const resumeBtn = paused.container.querySelector('.retry-btn');
+  expect(resumeBtn).not.toBeNull();
+  expect(paused.container.querySelector('.stop-btn')).not.toBeNull();
+  fireEvent.click(resumeBtn!);
+  expect(onRetry).toHaveBeenCalledWith('mac-file');
+  paused.unmount();
+
+  const stopped = renderWithHandlers({ ...macFileBase, status: 'stopped' });
+  expect(stopped.container.querySelector('.retry-btn')).not.toBeNull();
+  stopped.unmount();
+
+  // Folder macOS drag-out hides Pause while running, but shows Retry once stopped.
+  const macFolderBase: TransferRow = {
+    ...macFileBase,
+    id: 'mac-folder',
+    name: 'Album',
+    remoteFile: '/Album',
+    localTarget: '/Users/me/Desktop/Album',
+    isDirectory: true,
+  };
+  const runningFolder = renderWithHandlers(macFolderBase);
+  expect(runningFolder.container.querySelector('.pause-btn')).toBeNull();
+  runningFolder.unmount();
+
+  const stoppedFolder = renderWithHandlers({ ...macFolderBase, status: 'stopped' });
+  const retryFolderBtn = stoppedFolder.container.querySelector('.retry-btn');
+  expect(retryFolderBtn).not.toBeNull();
+  fireEvent.click(retryFolderBtn!);
+  expect(onRetry).toHaveBeenCalledWith('mac-folder');
+  stoppedFolder.unmount();
+
+  // Windows/Linux drag-out without localTarget shows neither Pause nor Retry.
+  const winFile: TransferRow = {
+    id: 'win-file',
+    name: 'photo.jpg',
+    direction: 'down',
+    dragOut: true,
+    protocol: 'sftp',
+    connectionId: 'a',
+    remoteFile: '/photo.jpg',
+    status: 'progress',
+    bytes: 100,
+    total: 500,
+    startedAt: 1,
+  };
+  const winRunning = renderWithHandlers(winFile);
+  expect(winRunning.container.querySelector('.pause-btn')).toBeNull();
+  winRunning.unmount();
+
+  const winStopped = renderWithHandlers({ ...winFile, status: 'stopped' });
+  expect(winStopped.container.querySelector('.retry-btn')).toBeNull();
+  winStopped.unmount();
 });

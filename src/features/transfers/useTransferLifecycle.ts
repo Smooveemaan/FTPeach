@@ -481,11 +481,11 @@ export function useTransferLifecycle(
 
   const retryTransfer = async (id: string, refreshTarget?: RefreshCallback) => {
     const transfer = getTransferRow(id);
-    // A drag-out download's destination is Explorer's, unknown to us — there
-    // is nothing to retry into. The user simply drags again.
+    // On Windows/Linux, drag-out's local destination is unknown; macOS file
+    // promises supply `localTarget`, so retry/resume can run normally.
     if (
       !transfer ||
-      transfer.dragOut ||
+      (transfer.dragOut && transfer.localTarget === undefined) ||
       ['queued', 'progress', 'cancelling', 'done'].includes(transfer.status) ||
       !canRetryTransfer(transfer)
     )
@@ -541,6 +541,41 @@ export function useTransferLifecycle(
       refreshTarget?.();
       return;
     }
+    if (transfer.dragOut && transfer.isDirectory) {
+      const intent: RecursiveIntent = {
+        id,
+        source: {
+          kind: 'remote',
+          connectionId: transfer.connectionId,
+          path: transfer.remoteFile,
+        },
+        target: { kind: 'local', path: transfer.localTarget! },
+        moving: false,
+        overwrite: false,
+        skipExisting: false,
+      };
+      setTransfersStore((previous) => {
+        const row = previous[id];
+        if (!row || !row.dragOut) return previous;
+        const {
+          dragOut: _dragOut,
+          isDirectory: _isDirectory,
+          connectionId: _connectionId,
+          protocol: _protocol,
+          remoteFile: _remoteFile,
+          localTarget: _localTarget,
+          ...base
+        } = row;
+        return {
+          ...previous,
+          [id]: { ...base, direction: 'recursive', intent },
+        };
+      });
+      await runRecursive(intent, id, undefined, refreshTarget);
+      refreshTarget?.();
+      return;
+    }
+    const downTarget = transfer.direction === 'down' ? transfer.localTarget! : '';
     // An upload resumes only from a deliberate pause: every other ending has
     // already discarded its staging file on the server, so there is nothing
     // left to append to and the attempt would silently restart anyway.
@@ -557,12 +592,12 @@ export function useTransferLifecycle(
       approval =
         transfer.status === 'paused' && transfer.overwrite !== undefined
           ? {
-              path: transfer.direction === 'down' ? transfer.localTarget : transfer.remoteTarget,
+              path: transfer.direction === 'down' ? downTarget : transfer.remoteTarget,
               overwrite: transfer.overwrite,
             }
           : await approveTarget(
               transfer.direction === 'down'
-                ? { kind: 'local', path: transfer.localTarget }
+                ? { kind: 'local', path: downTarget }
                 : {
                     kind: 'remote',
                     connectionId:
@@ -593,21 +628,34 @@ export function useTransferLifecycle(
     }
     const targetPath = approval.path;
     const overwrite = approval.overwrite;
-    setTransfersStore((previous) =>
-      previous[id]?.attemptId === attemptId
-        ? {
-            ...previous,
-            [id]: {
-              ...previous[id],
-              name: targetPath.split(/[\\/]/).pop()!,
-              overwrite,
-              ...(transfer.direction === 'down'
-                ? { localTarget: targetPath }
-                : { remoteTarget: targetPath }),
-            },
-          }
-        : previous,
-    );
+    setTransfersStore((previous) => {
+      const current = previous[id];
+      if (current?.attemptId !== attemptId) return previous;
+      if (current.direction === 'down' && current.dragOut) {
+        const { dragOut: _dragOut, isDirectory: _isDirectory, ...rest } = current;
+        return {
+          ...previous,
+          [id]: {
+            ...rest,
+            direction: 'down',
+            name: targetPath.split(/[\\/]/).pop()!,
+            overwrite,
+            localTarget: targetPath,
+          },
+        };
+      }
+      return {
+        ...previous,
+        [id]: {
+          ...current,
+          name: targetPath.split(/[\\/]/).pop()!,
+          overwrite,
+          ...(transfer.direction === 'down'
+            ? { localTarget: targetPath }
+            : { remoteTarget: targetPath }),
+        },
+      };
+    });
     if (transfer.direction === 'up') {
       const result = await api.transfer.upload(
         transfer.connectionId,

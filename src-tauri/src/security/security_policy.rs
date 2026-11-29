@@ -164,6 +164,7 @@ pub async fn validated_log_folder(
     if trimmed.is_empty() {
         return Ok(store.logs_dir());
     }
+    approved_paths.preflight(std::path::Path::new(trimmed))?;
     let candidate =
         chosen_log_folder(trimmed, crate::local_fs::portable::root()).ok_or_else(|| {
             CommandError::new(

@@ -897,6 +897,135 @@ mod macos_impl {
         });
     }
 
+    unsafe fn push_dragging_item(items_array: *const c_void, writer: *const c_void) -> Result<()> {
+        unsafe {
+            let cls_item = objc_getClass(c"NSDraggingItem".as_ptr());
+            if cls_item.is_null() {
+                bail!("Failed to look up NSDraggingItem");
+            }
+            let msg_send_0: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_send_1: unsafe extern "C" fn(
+                *const c_void,
+                *const c_void,
+                *const c_void,
+            ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+            let msg_send_add: unsafe extern "C" fn(*const c_void, *const c_void, *const c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            let item = ObjcOwned(msg_send_1(
+                msg_send_0(cls_item, sel_registerName(c"alloc".as_ptr())),
+                sel_registerName(c"initWithPasteboardWriter:".as_ptr()),
+                writer,
+            ));
+            if item.as_ptr().is_null() {
+                bail!("Failed to allocate NSDraggingItem");
+            }
+            msg_send_add(
+                items_array,
+                sel_registerName(c"addObject:".as_ptr()),
+                item.as_ptr(),
+            );
+            Ok(())
+        }
+    }
+
+    async fn run_drag_session<F>(
+        window: Window,
+        label: &'static str,
+        populate_items: F,
+    ) -> Result<()>
+    where
+        F: FnOnce(*const c_void) -> Result<Vec<&'static str>> + Send + 'static,
+    {
+        ensure_classes_registered();
+        let (tx, rx) = oneshot::channel();
+        let context = Arc::new(DragSourceContext {
+            sender: Mutex::new(Some(tx)),
+            window: Some(window.clone()),
+        });
+
+        let context_for_drag = context.clone();
+        window.run_on_main_thread(move || {
+            let res = (|| -> Result<()> {
+                unsafe {
+                    let cls_source = objc_getClass(c"FTPeachDragSource".as_ptr());
+                    let cls_array = objc_getClass(c"NSMutableArray".as_ptr());
+                    let cls_app = objc_getClass(c"NSApplication".as_ptr());
+                    if cls_source.is_null() || cls_array.is_null() || cls_app.is_null() {
+                        bail!("Failed to look up AppKit classes for {label}");
+                    }
+
+                    let msg_send_0: unsafe extern "C" fn(
+                        *const c_void,
+                        *const c_void,
+                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+
+                    // Instantiate FTPeachDragSource; transfer one strong Arc ref
+                    // released by `drag_source_dealloc` once AppKit releases `source`.
+                    let source = ObjcOwned(msg_send_0(
+                        msg_send_0(cls_source, sel_registerName(c"alloc".as_ptr())),
+                        sel_registerName(c"init".as_ptr()),
+                    ));
+                    if source.as_ptr().is_null() {
+                        bail!("Failed to allocate FTPeachDragSource");
+                    }
+                    objc_setAssociatedObject(
+                        source.as_ptr(),
+                        &DRAG_SOURCE_KEY as *const _ as *const c_void,
+                        Arc::into_raw(context_for_drag.clone()) as *const c_void,
+                        OBJC_ASSOCIATION_ASSIGN,
+                    );
+
+                    let items_array = msg_send_0(cls_array, sel_registerName(c"array".as_ptr()));
+                    let image_types = populate_items(items_array)?;
+
+                    let app = msg_send_0(cls_app, sel_registerName(c"sharedApplication".as_ptr()));
+                    let current_event = msg_send_0(app, sel_registerName(c"currentEvent".as_ptr()));
+                    let key_window = msg_send_0(app, sel_registerName(c"keyWindow".as_ptr()));
+                    if key_window.is_null() {
+                        bail!("No key window available for {label}");
+                    }
+
+                    let view = msg_send_0(key_window, sel_registerName(c"contentView".as_ptr()));
+                    if view.is_null() {
+                        bail!("No contentView available for {label}");
+                    }
+
+                    prepare_drag_images(items_array, view, current_event, &image_types)?;
+
+                    let sel_begin_drag =
+                        sel_registerName(c"beginDraggingSessionWithItems:event:source:".as_ptr());
+                    let msg_send_begin_drag: unsafe extern "C" fn(
+                        *const c_void,
+                        *const c_void,
+                        *const c_void,
+                        *const c_void,
+                        *const c_void,
+                    )
+                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+
+                    let session = msg_send_begin_drag(
+                        view,
+                        sel_begin_drag,
+                        items_array,
+                        current_event,
+                        source.as_ptr(),
+                    );
+                    if session.is_null() {
+                        bail!("beginDraggingSessionWithItems failed for {label}");
+                    }
+                    Ok(())
+                }
+            })();
+
+            context_for_drag.started(res);
+        })?;
+
+        rx.await
+            .map_err(|_| anyhow::anyhow!("{label} channel closed"))?
+    }
+
     pub async fn start_drag(
         window: Window,
         reporter: TransferReporter,
@@ -904,358 +1033,104 @@ mod macos_impl {
         files: Vec<DragOutFile>,
         origin_base: String,
     ) -> Result<()> {
-        ensure_classes_registered();
-        let (tx, rx) = oneshot::channel();
-        let context = Arc::new(DragSourceContext {
-            sender: Mutex::new(Some(tx)),
-            window: Some(window.clone()),
-        });
+        run_drag_session(window, "drag session", move |items_array| unsafe {
+            let cls_delegate = objc_getClass(c"FTPeachFilePromiseDelegate".as_ptr());
+            let cls_provider = objc_getClass(c"NSFilePromiseProvider".as_ptr());
+            if cls_delegate.is_null() || cls_provider.is_null() {
+                bail!("Failed to look up AppKit file promise classes");
+            }
 
-        let files_for_drag = files;
-        let reporter_for_drag = reporter;
-        let pool_for_drag = pool;
-        let origin_for_drag = origin_base;
-        let context_for_drag = context.clone();
+            let msg_send_0: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let msg_send_init_provider: unsafe extern "C" fn(
+                *const c_void,
+                *const c_void,
+                *const c_void,
+                *const c_void,
+            ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
+            let sel_alloc = sel_registerName(c"alloc".as_ptr());
+            let sel_init = sel_registerName(c"init".as_ptr());
+            let sel_init_provider = sel_registerName(c"initWithFileType:delegate:".as_ptr());
 
-        window.run_on_main_thread(move || {
-            let res = (|| -> Result<()> {
-                unsafe {
-                    let cls_source = objc_getClass(c"FTPeachDragSource".as_ptr());
-                    let cls_delegate = objc_getClass(c"FTPeachFilePromiseDelegate".as_ptr());
-                    let cls_provider = objc_getClass(c"NSFilePromiseProvider".as_ptr());
-                    let cls_item = objc_getClass(c"NSDraggingItem".as_ptr());
-                    let cls_array = objc_getClass(c"NSMutableArray".as_ptr());
-                    let cls_app = objc_getClass(c"NSApplication".as_ptr());
-
-                    if cls_source.is_null()
-                        || cls_delegate.is_null()
-                        || cls_provider.is_null()
-                        || cls_item.is_null()
-                        || cls_array.is_null()
-                        || cls_app.is_null()
-                    {
-                        bail!("Failed to look up AppKit drag classes");
-                    }
-
-                    let msg_send_alloc: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let msg_send_init: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let sel_alloc = sel_registerName(c"alloc".as_ptr());
-                    let sel_init = sel_registerName(c"init".as_ptr());
-
-                    // Instantiate FTPeachDragSource; transfer one strong Arc ref
-                    // released by `drag_source_dealloc` once AppKit releases `source`.
-                    let source = ObjcOwned(msg_send_init(
-                        msg_send_alloc(cls_source, sel_alloc),
-                        sel_init,
-                    ));
-                    if source.as_ptr().is_null() {
-                        bail!("Failed to allocate FTPeachDragSource");
-                    }
-                    objc_setAssociatedObject(
-                        source.as_ptr(),
-                        &DRAG_SOURCE_KEY as *const _ as *const c_void,
-                        Arc::into_raw(context_for_drag.clone()) as *const c_void,
-                        OBJC_ASSOCIATION_ASSIGN,
-                    );
-
-                    // Build dragging items array
-                    let sel_array = sel_registerName(c"array".as_ptr());
-                    let items_array = msg_send_alloc(cls_array, sel_array);
-                    let sel_add_object = sel_registerName(c"addObject:".as_ptr());
-                    let msg_send_add: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    ) = std::mem::transmute(objc_msgSend as *const ());
-
-                    let sel_init_provider =
-                        sel_registerName(c"initWithFileType:delegate:".as_ptr());
-                    let msg_send_init_provider: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let sel_init_item = sel_registerName(c"initWithPasteboardWriter:".as_ptr());
-                    let msg_send_init_item: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let image_types: Vec<_> = files_for_drag
-                        .iter()
-                        .map(|file| uti_for_file(&file.name, file.is_directory))
-                        .collect();
-                    for file in files_for_drag {
-                        let delegate = ObjcOwned(msg_send_init(
-                            msg_send_alloc(cls_delegate, sel_alloc),
-                            sel_init,
-                        ));
-                        if delegate.as_ptr().is_null() {
-                            bail!("Failed to allocate FTPeachFilePromiseDelegate");
-                        }
-                        let promise_ctx = Arc::new(PromiseContext {
-                            file: file.clone(),
-                            reporter: reporter_for_drag.clone(),
-                            pool: pool_for_drag.clone(),
-                            origin_base: origin_for_drag.clone(),
-                        });
-                        objc_setAssociatedObject(
-                            delegate.as_ptr(),
-                            &PROMISE_CONTEXT_KEY as *const _ as *const c_void,
-                            Arc::into_raw(promise_ctx) as *const c_void,
-                            OBJC_ASSOCIATION_ASSIGN,
-                        );
-
-                        let uti = uti_for_file(&file.name, file.is_directory);
-                        let uti_cf = cf_string(uti).context("failed to allocate UTI string")?;
-
-                        let provider = ObjcOwned(msg_send_init_provider(
-                            msg_send_alloc(cls_provider, sel_alloc),
-                            sel_init_provider,
-                            uti_cf.0,
-                            delegate.as_ptr(),
-                        ));
-                        if provider.as_ptr().is_null() {
-                            bail!("Failed to allocate NSFilePromiseProvider");
-                        }
-                        // `NSFilePromiseProvider.delegate` is weak in AppKit; retain
-                        // the delegate on the provider until AppKit releases it.
-                        objc_setAssociatedObject(
-                            provider.as_ptr(),
-                            &PROMISE_DELEGATE_KEY as *const _ as *const c_void,
-                            delegate.as_ptr(),
-                            OBJC_ASSOCIATION_RETAIN,
-                        );
-
-                        let item = ObjcOwned(msg_send_init_item(
-                            msg_send_alloc(cls_item, sel_alloc),
-                            sel_init_item,
-                            provider.as_ptr(),
-                        ));
-                        if item.as_ptr().is_null() {
-                            bail!("Failed to allocate NSDraggingItem");
-                        }
-                        msg_send_add(items_array, sel_add_object, item.as_ptr());
-                    }
-
-                    // Get NSView and current NSEvent
-                    let sel_shared_app = sel_registerName(c"sharedApplication".as_ptr());
-                    let app = msg_send_alloc(cls_app, sel_shared_app);
-                    let sel_current_event = sel_registerName(c"currentEvent".as_ptr());
-                    let msg_send_event: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let current_event = msg_send_event(app, sel_current_event);
-
-                    let sel_key_window = sel_registerName(c"keyWindow".as_ptr());
-                    let key_window = msg_send_event(app, sel_key_window);
-                    if key_window.is_null() {
-                        bail!("No key window available for drag session");
-                    }
-
-                    let sel_content_view = sel_registerName(c"contentView".as_ptr());
-                    let view = msg_send_event(key_window, sel_content_view);
-                    if view.is_null() {
-                        bail!("No contentView available for drag session");
-                    }
-
-                    prepare_drag_images(items_array, view, current_event, &image_types)?;
-
-                    let sel_begin_drag =
-                        sel_registerName(c"beginDraggingSessionWithItems:event:source:".as_ptr());
-                    let msg_send_begin_drag: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let session = msg_send_begin_drag(
-                        view,
-                        sel_begin_drag,
-                        items_array,
-                        current_event,
-                        source.as_ptr(),
-                    );
-                    if session.is_null() {
-                        bail!("beginDraggingSessionWithItems failed to start");
-                    }
-                    Ok(())
+            let image_types: Vec<_> = files
+                .iter()
+                .map(|file| uti_for_file(&file.name, file.is_directory))
+                .collect();
+            for file in files {
+                let delegate = ObjcOwned(msg_send_0(msg_send_0(cls_delegate, sel_alloc), sel_init));
+                if delegate.as_ptr().is_null() {
+                    bail!("Failed to allocate FTPeachFilePromiseDelegate");
                 }
-            })();
+                let promise_ctx = Arc::new(PromiseContext {
+                    file: file.clone(),
+                    reporter: reporter.clone(),
+                    pool: pool.clone(),
+                    origin_base: origin_base.clone(),
+                });
+                objc_setAssociatedObject(
+                    delegate.as_ptr(),
+                    &PROMISE_CONTEXT_KEY as *const _ as *const c_void,
+                    Arc::into_raw(promise_ctx) as *const c_void,
+                    OBJC_ASSOCIATION_ASSIGN,
+                );
 
-            context_for_drag.started(res);
-        })?;
+                let uti = uti_for_file(&file.name, file.is_directory);
+                let uti_cf = cf_string(uti).context("failed to allocate UTI string")?;
 
-        rx.await
-            .map_err(|_| anyhow::anyhow!("Drag session channel closed"))?
+                let provider = ObjcOwned(msg_send_init_provider(
+                    msg_send_0(cls_provider, sel_alloc),
+                    sel_init_provider,
+                    uti_cf.0,
+                    delegate.as_ptr(),
+                ));
+                if provider.as_ptr().is_null() {
+                    bail!("Failed to allocate NSFilePromiseProvider");
+                }
+                // `NSFilePromiseProvider.delegate` is weak in AppKit; retain
+                // the delegate on the provider until AppKit releases it.
+                objc_setAssociatedObject(
+                    provider.as_ptr(),
+                    &PROMISE_DELEGATE_KEY as *const _ as *const c_void,
+                    delegate.as_ptr(),
+                    OBJC_ASSOCIATION_RETAIN,
+                );
+
+                push_dragging_item(items_array, provider.as_ptr())?;
+            }
+            Ok(image_types)
+        })
+        .await
     }
 
     pub async fn start_local_drag(window: Window, paths: Vec<String>) -> Result<()> {
-        ensure_classes_registered();
-        let (tx, rx) = oneshot::channel();
-        let context = Arc::new(DragSourceContext {
-            sender: Mutex::new(Some(tx)),
-            window: Some(window.clone()),
-        });
+        run_drag_session(window, "local drag session", move |items_array| unsafe {
+            let cls_url = objc_getClass(c"NSURL".as_ptr());
+            if cls_url.is_null() {
+                bail!("Failed to look up NSURL for local drag");
+            }
 
-        let context_for_drag = context.clone();
-        window.run_on_main_thread(move || {
-            let res = (|| -> Result<()> {
-                unsafe {
-                    let cls_source = objc_getClass(c"FTPeachDragSource".as_ptr());
-                    let cls_item = objc_getClass(c"NSDraggingItem".as_ptr());
-                    let cls_array = objc_getClass(c"NSMutableArray".as_ptr());
-                    let cls_url = objc_getClass(c"NSURL".as_ptr());
-                    let cls_app = objc_getClass(c"NSApplication".as_ptr());
+            let sel_file_url = sel_registerName(c"fileURLWithPath:".as_ptr());
+            let msg_send_file_url: unsafe extern "C" fn(
+                *const c_void,
+                *const c_void,
+                *const c_void,
+            ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
 
-                    if cls_source.is_null()
-                        || cls_item.is_null()
-                        || cls_array.is_null()
-                        || cls_url.is_null()
-                        || cls_app.is_null()
-                    {
-                        bail!("Failed to look up AppKit classes for local drag");
-                    }
-
-                    let msg_send_alloc: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let msg_send_init: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let sel_alloc = sel_registerName(c"alloc".as_ptr());
-                    let sel_init = sel_registerName(c"init".as_ptr());
-
-                    let source = ObjcOwned(msg_send_init(
-                        msg_send_alloc(cls_source, sel_alloc),
-                        sel_init,
-                    ));
-                    if source.as_ptr().is_null() {
-                        bail!("Failed to allocate FTPeachDragSource");
-                    }
-                    objc_setAssociatedObject(
-                        source.as_ptr(),
-                        &DRAG_SOURCE_KEY as *const _ as *const c_void,
-                        Arc::into_raw(context_for_drag.clone()) as *const c_void,
-                        OBJC_ASSOCIATION_ASSIGN,
-                    );
-
-                    let sel_array = sel_registerName(c"array".as_ptr());
-                    let items_array = msg_send_alloc(cls_array, sel_array);
-                    let sel_add_object = sel_registerName(c"addObject:".as_ptr());
-                    let msg_send_add: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    ) = std::mem::transmute(objc_msgSend as *const ());
-
-                    let sel_file_url = sel_registerName(c"fileURLWithPath:".as_ptr());
-                    let msg_send_file_url: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let sel_init_item = sel_registerName(c"initWithPasteboardWriter:".as_ptr());
-                    let msg_send_init_item: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let image_types: Vec<_> = paths
-                        .iter()
-                        .map(|path| uti_for_file(path, std::path::Path::new(path).is_dir()))
-                        .collect();
-                    for path in paths {
-                        let path_cf = cf_string(&path).context("failed to allocate path string")?;
-                        let ns_url = msg_send_file_url(cls_url, sel_file_url, path_cf.0);
-                        if ns_url.is_null() {
-                            continue;
-                        }
-                        let item = ObjcOwned(msg_send_init_item(
-                            msg_send_alloc(cls_item, sel_alloc),
-                            sel_init_item,
-                            ns_url,
-                        ));
-                        if item.as_ptr().is_null() {
-                            bail!("Failed to allocate NSDraggingItem");
-                        }
-                        msg_send_add(items_array, sel_add_object, item.as_ptr());
-                    }
-
-                    let sel_shared_app = sel_registerName(c"sharedApplication".as_ptr());
-                    let app = msg_send_alloc(cls_app, sel_shared_app);
-                    let sel_current_event = sel_registerName(c"currentEvent".as_ptr());
-                    let msg_send_event: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                    ) -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-                    let current_event = msg_send_event(app, sel_current_event);
-
-                    let sel_key_window = sel_registerName(c"keyWindow".as_ptr());
-                    let key_window = msg_send_event(app, sel_key_window);
-                    if key_window.is_null() {
-                        bail!("No key window available for local drag session");
-                    }
-
-                    let sel_content_view = sel_registerName(c"contentView".as_ptr());
-                    let view = msg_send_event(key_window, sel_content_view);
-                    if view.is_null() {
-                        bail!("No contentView available for local drag session");
-                    }
-
-                    prepare_drag_images(items_array, view, current_event, &image_types)?;
-
-                    let sel_begin_drag =
-                        sel_registerName(c"beginDraggingSessionWithItems:event:source:".as_ptr());
-                    let msg_send_begin_drag: unsafe extern "C" fn(
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                        *const c_void,
-                    )
-                        -> *const c_void = std::mem::transmute(objc_msgSend as *const ());
-
-                    let session = msg_send_begin_drag(
-                        view,
-                        sel_begin_drag,
-                        items_array,
-                        current_event,
-                        source.as_ptr(),
-                    );
-                    if session.is_null() {
-                        bail!("beginDraggingSessionWithItems failed for local drag");
-                    }
-                    Ok(())
+            let image_types: Vec<_> = paths
+                .iter()
+                .map(|path| uti_for_file(path, std::path::Path::new(path).is_dir()))
+                .collect();
+            for path in paths {
+                let path_cf = cf_string(&path).context("failed to allocate path string")?;
+                let ns_url = msg_send_file_url(cls_url, sel_file_url, path_cf.0);
+                if ns_url.is_null() {
+                    continue;
                 }
-            })();
-
-            context_for_drag.started(res);
-        })?;
-
-        rx.await
-            .map_err(|_| anyhow::anyhow!("Local drag session channel closed"))?
+                push_dragging_item(items_array, ns_url)?;
+            }
+            Ok(image_types)
+        })
+        .await
     }
     #[cfg(test)]
     mod tests {

@@ -464,6 +464,7 @@
 
 .step-slider-track {
   position: relative;
+  flex: 0 0 148px;
   width: 148px;
   height: var(--control-height);
 }
@@ -558,6 +559,7 @@
 
 .step-slider-value {
   flex: 0 0 38px;
+  width: 38px;
   text-align: end;
   font-family: var(--font-mono);
   font-size: 11.5px;

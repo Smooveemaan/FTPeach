@@ -223,9 +223,16 @@
   width: 26px;
 }
 
-.settings-panel .saved-secret-control input:not([type='checkbox']) {
-  flex: 1 1 auto;
-  width: auto;
+/* Explicit flex-basis prevents browser-dependent default input widths (size=20
+   in WebKit/macOS) from pushing inline path fields onto a second row while still
+   allowing very long translations to wrap cleanly. */
+.settings-panel .saved-secret-control {
+  flex: 1 1 140px;
+}
+
+.settings-panel .saved-secret-control > input:not([type='checkbox']) {
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
 }
 

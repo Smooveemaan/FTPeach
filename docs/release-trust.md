@@ -142,13 +142,14 @@ A `master` push whose last commit contains the exact standalone line
 continues directly into `release.yml`:
 - For `0.6.x`, `build-windows` builds and signs the Windows x64 NSIS and
   portable packages and attests them, followed by `acceptance` on
-  `windows-latest` (running `portable`, `shell`, `notification` and full
-  installer/updater scenarios on the saved candidate bytes).
+  `windows-2025` (running `portable` and full installer/updater scenarios as
+  the blocking gate, plus `shell` and `notification` in parallel non-blocking
+  diagnostics on the saved candidate bytes).
 - Starting with `0.7.0`, `build-macos` (`macos-15`), `build-linux`
-  (`ubuntu-22.04`) and `build-windows` (`windows-latest`, including Microsoft
+  (`ubuntu-22.04`) and `build-windows` (`windows-2025`, including Microsoft
   Store MSIX) build, sign and attest all target packages into a single unified
   `release-candidate` artifact, followed in parallel by `acceptance`
-  (`windows-latest`), `acceptance-macos` (`macos-15`) and `acceptance-linux`
+  (`windows-2025`), `acceptance-macos` (`macos-15`) and `acceptance-linux`
   (`ubuntu-22.04`).
 
 Once automatic acceptance succeeds, `tag-and-draft` automatically pauses in
@@ -162,8 +163,8 @@ release with clean `release-notes.md` text, uploads only user-facing assets and
 `latest.json` (verifying SHA-256 digests directly from the GitHub API response),
 and leaves the draft ready for publication. After the owner publishes the draft,
 `release-published.yml` verifies the public assets, `latest.json`, Ed25519
-updater signatures and Pages on `ubuntu-latest`, and runs real public-feed
-updates on `windows-latest` (`installed`, `portable`), plus `macos-15` and
+updater signatures and Pages on `ubuntu-24.04`, and runs real public-feed
+updates on `windows-2025` (`installed`, `portable`), plus `macos-15` and
 `ubuntu-22.04` (`appimage`, `deb`) whenever the previous published release is
 multi-platform (`>= 0.7.0`).
 
@@ -188,7 +189,7 @@ local checks or post-publication automation.
 | Portable Windows copy keeps its data beside the program and none in the profile folders | ci | `packaged-smoke`, second run on Windows |
 | Clean install, upgrade from the previous release, uninstall, the updater, portable update | ci | `installer` |
 | Desktop end-to-end, server matrix and protocol compatibility suites | ci | the private run bound to the release CI and application SHA |
-| Portable isolation, Windows shell actions and notification click | ci | `acceptance` (`installer.yml`) on the saved candidate packages |
+| Portable isolation (blocking), plus Windows shell actions and notification diagnostics | ci | `acceptance` (`installer.yml`) on the saved candidate packages |
 | macOS universal signature, notarization, DMG mount, dual-slice launch and updater archive (`>= 0.7.0`) | ci | `acceptance-macos` on the saved candidate packages |
 | Linux Debian install, AppImage launch and updater signatures under Xvfb + D-Bus (`>= 0.7.0`) | ci | `acceptance-linux` on the saved candidate packages |
 | File operations on a second drive, a full drive, exFAT, a share and through links | local | on relevant filesystem changes |

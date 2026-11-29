@@ -11,6 +11,7 @@ import {
   previousPackage,
   previousStableRelease,
   profileData,
+  publishedPackage,
   requirePublishedRunner,
   stagedInstallerName,
   updateMode,
@@ -158,6 +159,25 @@ test('selects the newest older stable release across version lines; missing evid
   assert.throws(() =>
     previousPackage([release('0.6.0'), { ...release('0.6.1'), assets: [] }], '0.6.2', 'portable'),
   );
+});
+
+test('publishedPackage selects an exact stable published release for dry-run checks and rejects drafts or missing assets', () => {
+  const releases = [
+    release('0.6.11'),
+    release('0.7.0', allModes),
+    { ...release('0.7.1', allModes), draft: true },
+    { ...release('0.7.2', allModes), prerelease: true },
+  ];
+  assert.equal(publishedPackage(releases, '0.7.0', 'macos').name, 'FTPeach_0.7.0_universal.dmg');
+  assert.equal(
+    publishedPackage(releases, '0.7.0', 'appimage').name,
+    'FTPeach_0.7.0_amd64.AppImage',
+  );
+  assert.equal(publishedPackage(releases, '0.7.0', 'deb').name, 'FTPeach_0.7.0_amd64.deb');
+  assert.throws(() => publishedPackage(releases, '0.7.1', 'macos'));
+  assert.throws(() => publishedPackage(releases, '0.7.2', 'macos'));
+  assert.throws(() => publishedPackage(releases, '0.6.11', 'macos'));
+  assert.throws(() => publishedPackage(releases, 'v0.7.0', 'macos'));
 });
 
 for (const mode of allModes) {

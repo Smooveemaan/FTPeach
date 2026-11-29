@@ -21,6 +21,29 @@ import { downloadArtifact, validateOrigin, type Artifact } from './validate-cand
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 
+export function resolvePublishedTarget(
+  event: { action?: string; release?: { id?: number; draft?: boolean } },
+  env: Record<string, string | undefined> = process.env,
+): { dryRun: boolean; route: string } {
+  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    assert.equal(
+      env.FTPEACH_DRY_RUN,
+      'true',
+      'Manual workflow_dispatch of release-published.yml requires dry-run=true',
+    );
+    const tag = (env.FTPEACH_RELEASE_TAG ?? '').trim();
+    if (tag) {
+      assert.match(tag, /^v\d+\.\d+\.\d+$/, `Invalid release-tag: ${tag}`);
+      return { dryRun: true, route: `releases/tags/${encodeURIComponent(tag)}` };
+    }
+    return { dryRun: true, route: 'releases/latest' };
+  }
+  assert.equal(event.action, 'published');
+  assert.equal(event.release?.draft, false);
+  assert.ok(event.release?.id, 'Missing published release ID');
+  return { dryRun: false, route: `releases/${event.release.id}` };
+}
+
 export function verifyUpdaterSignature(
   encodedPublicKey: string,
   content: Buffer,
@@ -174,12 +197,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await verifyUpdaterDirectory(directory, expectedCount);
   } else {
     const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH!, 'utf8'));
-    assert.equal(event.action, 'published');
-    assert.equal(event.release.draft, false);
-    const release = (await githubApi(`releases/${event.release.id}`)) as {
+    const { dryRun, route } = resolvePublishedTarget(event, process.env);
+    const release = (await githubApi(route)) as {
       tag_name: string;
+      draft: boolean;
       assets: { name: string; url: string; browser_download_url: string }[];
     };
+    assert.equal(release.draft, false, 'Target release must be published, not a draft');
     const directory = 'published-release';
     await mkdir(directory, { recursive: true });
     for (const asset of release.assets) {
@@ -213,10 +237,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         candidate.files[name],
         `Published ${name} changed`,
       );
-    const publicFeed = await fetch(
-      `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`,
-      { signal: AbortSignal.timeout(60_000) },
-    );
+    const feedUrl = dryRun
+      ? `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${release.tag_name}/latest.json`
+      : `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
+    const publicFeed = await fetch(feedUrl, { signal: AbortSignal.timeout(60_000) });
     assert.ok(publicFeed.ok, `Public feed: HTTP ${publicFeed.status}`);
     const feed = (await publicFeed.json()) as Parameters<typeof validatePublicFeed>[0];
     assert.deepEqual(feed, JSON.parse(await readFile(`${directory}/latest.json`, 'utf8')));
@@ -242,13 +266,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     assert.ok(page.ok, `Public Pages: HTTP ${page.status}`);
     const releases = (await githubApi('releases?per_page=50')) as PublishedRelease[];
     const previous = previousStableRelease(releases, candidate.readiness.version);
-    const unixPrevious = Boolean(previous && isMultiPlatformVersion(previous.tag_name.slice(1)));
+    const hasPreviousUnix = Boolean(previous && isMultiPlatformVersion(previous.tag_name.slice(1)));
+    const unixCheckEnabled = dryRun
+      ? isMultiPlatformVersion(candidate.readiness.version)
+      : hasPreviousUnix;
     if (process.env.GITHUB_OUTPUT) {
-      await appendFile(process.env.GITHUB_OUTPUT, `unix-previous=${unixPrevious}\n`);
+      await appendFile(
+        process.env.GITHUB_OUTPUT,
+        `unix-previous=${unixCheckEnabled}\ndry-run=${dryRun}\n`,
+      );
     }
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY!,
-      `Published ${release.tag_name}: public packages, manifest, updater signatures, feed and Pages availability passed (previous multi-platform release available: ${unixPrevious}).\n`,
+      `${dryRun ? 'Dry-run checked' : 'Published'} ${release.tag_name}: public packages, manifest, updater signatures, feed and Pages availability passed (Unix check enabled: ${unixCheckEnabled}, previous multi-platform release: ${hasPreviousUnix}).\n`,
     );
   }
 }

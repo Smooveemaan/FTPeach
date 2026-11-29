@@ -54,7 +54,7 @@ test(
 );
 
 test(
-  'acceptance PowerShell scripts silence child scenario and Dismount-DiskImage stdout',
+  'acceptance PowerShell scripts silence disk stdout and avoid Settings UIA clicks',
   { skip: process.platform !== 'win32' },
   () => {
     const dir = path
@@ -85,17 +85,23 @@ test(
     }
     foreach ($name in @('portable-vm.ps1', 'shell-vm.ps1')) {
       $ast = Parse-Script "${dir}\\$name"
-      $dismounts = $ast.FindAll({
-        param($n)
-        $n -is [System.Management.Automation.Language.PipelineAst] -and
-          ($n.PipelineElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandAst] -and $_.GetCommandName() -eq 'Dismount-DiskImage' })
-      }, $true)
-      if ($dismounts.Count -eq 0) { throw "Expected Dismount-DiskImage in $name" }
-      foreach ($p in $dismounts) {
-        if ($p.PipelineElements[-1].GetCommandName() -ne 'Out-Null') {
-          throw "Dismount-DiskImage in $name must pipe to Out-Null"
+      foreach ($cmd in @('Initialize-Disk', 'Dismount-DiskImage')) {
+        $pipes = $ast.FindAll({
+          param($n)
+          $n -is [System.Management.Automation.Language.PipelineAst] -and
+            ($n.PipelineElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandAst] -and $_.GetCommandName() -eq $cmd })
+        }, $true)
+        if ($pipes.Count -eq 0) { throw "Expected $cmd in $name" }
+        foreach ($p in $pipes) {
+          if ($p.PipelineElements[-1].GetCommandName() -ne 'Out-Null') {
+            throw "$cmd in $name must pipe to Out-Null"
+          }
         }
       }
+    }
+    $notifAst = Parse-Script '${dir}\\notification-vm.ps1'
+    if ($notifAst.Extent.Text -match 'ms-settings:notifications|Set-NotificationToggle') {
+      throw 'notification-vm.ps1 must manage policy via registry without Settings UIA clicks'
     }
     'ok'
   `,
@@ -298,10 +304,10 @@ test('shell requires every native observation', async () => {
   }
 });
 
-test('notification requires both native toast activation paths', async () => {
+test('notification verifies FTPeach AUMID, toast content, tray hide and window restore without narrator suffixes', async () => {
   const toast = {
     text: '3 files transferred',
-    name: 'New notification from FTPeach, Transfer Complete, 3 files transferred.. 1 of 1',
+    name: 'Notification from FTPeach: Transfer Complete, 3 files transferred',
     history: 'Transfer Complete\n3 files transferred',
     hiddenWindow: { visible: false, minimized: true },
     foreground: { handle: 123 },
@@ -310,9 +316,9 @@ test('notification requires both native toast activation paths', async () => {
   };
   const facts = {
     notification: {
-      notificationSetting: 'On',
-      doNotDisturb: 'Off',
-      automaticDoNotDisturbDisabled: true,
+      registryEnabled: true,
+      aumidDisplayName: 'FTPeach',
+      aumidIconUri: 'C:\\app\\icon.ico',
       trayToast: toast,
       minimizedToast: toast,
     },
@@ -326,9 +332,9 @@ test('notification requires both native toast activation paths', async () => {
   assert.equal(success.failed, false);
 
   const brokenValues = [
-    ['notificationSetting', 'DisabledByUser'],
-    ['doNotDisturb', 'On'],
-    ['automaticDoNotDisturbDisabled', false],
+    ['registryEnabled', false],
+    ['aumidDisplayName', 'OtherApp'],
+    ['aumidIconUri', ''],
     ['trayToast', undefined],
     ['minimizedToast', undefined],
     ['trayToast', { ...toast, text: '2 files transferred' }],
@@ -336,7 +342,7 @@ test('notification requires both native toast activation paths', async () => {
       'trayToast',
       {
         ...toast,
-        name: 'New notification from another application, Transfer Complete, 3 files transferred.. 1 of 1',
+        name: 'New notification from another application, Transfer Complete, 3 files transferred',
       },
     ],
     ['minimizedToast', { ...toast, restored: false }],

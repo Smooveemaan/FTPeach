@@ -54,7 +54,7 @@ function isCode(source: string, offset: number): boolean {
 }
 
 /** Where the item starting at `from` ends: after its `;` or its closing `}`. */
-function itemEnd(source: string, from: number): number {
+export function itemEnd(source: string, from: number): number {
   let depth = 0;
   let end = source.length;
   scan(source, from, (index, inCode) => {
@@ -88,7 +88,12 @@ function itemEnd(source: string, from: number): number {
  * and byte string literals and char literals; a `'` that opens a lifetime is
  * code.
  */
-function scan(source: string, from: number, visit: (_index: number, _inCode: boolean) => boolean) {
+function scan(
+  source: string,
+  from: number,
+  visit: (_index: number, _inCode: boolean) => boolean,
+  onLineComment?: (_start: number, _end: number) => void,
+) {
   let index = from;
   const skip = (to: number) => {
     for (; index < to && index < source.length; index += 1) {
@@ -100,7 +105,9 @@ function scan(source: string, from: number, visit: (_index: number, _inCode: boo
     const rest = source.slice(index, index + 3);
     if (rest.startsWith('//')) {
       const end = source.indexOf('\n', index);
-      if (skip(end < 0 ? source.length : end)) return;
+      const commentEnd = end < 0 ? source.length : end;
+      onLineComment?.(index, commentEnd);
+      if (skip(commentEnd)) return;
       continue;
     }
     if (rest.startsWith('/*')) {
@@ -143,6 +150,56 @@ function scan(source: string, from: number, visit: (_index: number, _inCode: boo
     if (visit(index, true)) return;
     index += 1;
   }
+}
+
+export interface RustLineComment {
+  start: number;
+  end: number;
+  line: number;
+  text: string;
+}
+
+/** Every `//` line comment outside strings and block comments, with 1-based line number. */
+export function lineComments(source: string): RustLineComment[] {
+  const comments: RustLineComment[] = [];
+  let line = 1;
+  let lastOffset = 0;
+  const lineAt = (offset: number) => {
+    for (let index = lastOffset; index < offset; index += 1) {
+      if (source[index] === '\n') line += 1;
+    }
+    lastOffset = offset;
+    return line;
+  };
+  scan(
+    source,
+    0,
+    () => false,
+    (start, end) => {
+      comments.push({
+        start,
+        end,
+        line: lineAt(start),
+        text: source.slice(start, end).replace(/\r$/, ''),
+      });
+    },
+  );
+  return comments;
+}
+
+/** First non-whitespace character in real code at or after `from`, or null at EOF. */
+export function nextCodeChar(source: string, from: number): string | null {
+  let found: string | null = null;
+  scan(source, from, (index, inCode) => {
+    if (!inCode) return false;
+    const char = source[index]!;
+    if (!/\s/.test(char)) {
+      found = char;
+      return true;
+    }
+    return false;
+  });
+  return found;
 }
 
 /** `source` with comments and string and char literals blanked, lines kept. */

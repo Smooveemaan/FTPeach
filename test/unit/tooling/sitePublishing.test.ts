@@ -7,13 +7,21 @@ test('Pages checks the website before building and uploading the deployment arti
     new URL('../../../.github/workflows/pages.yml', import.meta.url),
     'utf8',
   );
-  const checks = workflow.indexOf('run: npm run site:test');
-  const build = workflow.indexOf('run: node --experimental-strip-types scripts/site/build.ts');
-  const upload = workflow.indexOf('uses: actions/upload-pages-artifact@');
+  const deployStart = workflow.indexOf('  deploy:');
+  assert.ok(deployStart > 0);
+  const preDeploy = workflow.slice(0, deployStart);
+  const deploy = workflow.slice(deployStart);
+  const checks = preDeploy.indexOf('run: npm run site:test');
+  const build = preDeploy.indexOf('run: node --experimental-strip-types scripts/site/build.ts');
+  const upload = preDeploy.indexOf('uses: actions/upload-pages-artifact@');
   assert.ok(checks >= 0 && checks < build && build < upload);
-  assert.match(workflow, /ref: master/);
-  assert.match(workflow, /needs: build/);
-  assert.doesNotMatch(workflow, /continue-on-error: true/);
+  assert.match(preDeploy, /ref: master/);
+  assert.doesNotMatch(preDeploy, /continue-on-error: true/);
+  assert.match(deploy, /needs: build/);
+  assert.match(deploy, /timeout-minutes: 10/);
+  const retryStart = deploy.indexOf('- id: deployment-retry');
+  assert.ok(retryStart > 0, 'deploy must retry once on transient Pages errors');
+  assert.doesNotMatch(deploy.slice(retryStart), /continue-on-error: true/);
   assert.match(
     workflow,
     /build:\r?\n\s+needs: changes\r?\n\s+if: github.event_name != 'push' \|\| needs.changes.outputs.site == 'true'/,

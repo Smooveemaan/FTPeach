@@ -92,7 +92,7 @@ duplicating the individual navigation helpers' Node tests.
   actions, clearing password fields, auto-lock notifications and timer cleanup.
 - [Open-with](../test/component/open-with/openWithDialog.test.tsx) checks download progress,
   cancellation against the original session, late watcher cleanup and failed results.
-  [Tooltips](../test/component/shared/tooltip.test.tsx) cover focus, hover, positioning and cleanup;
+- [Tooltips](../test/component/shared/tooltip.test.tsx) cover focus, hover, positioning and cleanup;
   layout geometry is simulated in jsdom, not a native browser layout test.
 - [Native manifest tests](../src-tauri/src/native_drag/manifest_tests.rs) run without a server:
   unsafe or duplicate Windows root names, UTF-16 descriptor lengths and excessive root counts
@@ -126,6 +126,12 @@ separately for each runner. This catches untested additions that a file's overal
 hide. Only modules in `coverage-floors.json` participate; there is no project-wide or 100% target.
 In Rust files, lines that only `#[cfg(test)]` builds compile are not product code and do not
 count as changed lines; the whole-file floors still measure them as before.
+When pure logic in a floored Rust module is already extracted and unit-tested, a thin OS-call
+wrapper that requires a live desktop shell, Keychain or D-Bus session may be annotated with a
+standalone `// coverage: os-wrapper (<reason>)` comment directly above the wrapper item or
+statement. Those lines are excluded only from changed-line diff-coverage (whole-file floors remain
+strict), and `npm run preflight` validates the marker format and flags changed floored Rust files
+locally before CI.
 The report includes a per-file changed-line table and fails if any of those floors is missed.
 
 CI sets `COVERAGE_DIFF_BASE` to the pull request's base commit, or for a push to the commit the

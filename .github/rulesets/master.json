@@ -99,7 +99,7 @@
             "integration_id": 15368
           },
           {
-            "context": "checks / packaged-smoke (windows-latest)",
+            "context": "checks / packaged-smoke (windows-2025)",
             "integration_id": 15368
           },
           {

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sha256, type PublicRun } from '../../../scripts/release/candidate.ts';
 import {
+  assertBuildJobsSucceeded,
+  buildJobSucceededByAttempt,
   evidenceName,
   parseCandidateId,
   findArtifact,
@@ -12,6 +14,7 @@ import {
   validateEvidence,
   validateOrigin,
   type Evidence,
+  type RunJob,
 } from '../../../scripts/release/validate-candidate.ts';
 import { signingEnvironmentVerdict } from '../../../scripts/release/release-trust.ts';
 
@@ -139,6 +142,32 @@ test('a newer failed attempt invalidates its own stage while skipped retries pre
     ),
     true,
   );
+});
+
+test('re-running failed platform builds accepts attempt 1 green OS jobs with attempt 2 retried OS job', () => {
+  const rerunJobs: RunJob[] = [
+    { id: 10, name: 'release / build-windows', conclusion: 'success', run_attempt: 1 },
+    { id: 11, name: 'release / build-linux', conclusion: 'success', run_attempt: 1 },
+    { id: 12, name: 'release / build-macos', conclusion: 'failure', run_attempt: 1 },
+    { id: 20, name: 'release / build-macos', conclusion: 'success', run_attempt: 2 },
+    { id: 21, name: 'release / package-candidate', conclusion: 'success', run_attempt: 2 },
+  ];
+  assertBuildJobsSucceeded(rerunJobs, '45796422839', '2', true);
+  assert.equal(buildJobSucceededByAttempt(rerunJobs, 'build-windows', '2'), true);
+  assert.equal(buildJobSucceededByAttempt(rerunJobs, 'build-linux', '2'), true);
+  assert.equal(buildJobSucceededByAttempt(rerunJobs, 'build-macos', '2'), true);
+  // Candidate from attempt 1 must not borrow attempt 2's macOS recovery.
+  assert.equal(buildJobSucceededByAttempt(rerunJobs, 'build-macos', '1'), false);
+  assert.throws(
+    () => assertBuildJobsSucceeded(rerunJobs, '45796422839', '1', true),
+    /build-macos did not succeed by attempt 1/,
+  );
+  // A newer failure in attempt 2 invalidates an earlier attempt 1 success.
+  const regressed: RunJob[] = [
+    ...rerunJobs,
+    { id: 22, name: 'release / build-windows', conclusion: 'failure', run_attempt: 2 },
+  ];
+  assert.equal(buildJobSucceededByAttempt(regressed, 'build-windows', '2'), false);
 });
 
 test('expired evidence and missing, skipped or failed jobs cannot permit a transition', async (t) => {

@@ -14,12 +14,15 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { sha256, type Candidate } from './candidate.ts';
+import { isMultiPlatformVersion, sha256, type Candidate } from './candidate.ts';
 import {
   candidateAssetName,
   downloadPrevious,
+  downloadPublishedVersion,
   expectedRunnerPlatform,
   feedSignature,
+  fetchPublishedReleases,
+  previousStableRelease,
   profileData,
   requirePublishedRunner,
   stagedInstallerName,
@@ -209,11 +212,28 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
   assert.equal(toolsSha, process.env.FTPEACH_UPDATE_TOOLS_SHA);
   const version = candidate.readiness.version;
   assert.match(version, /^\d+\.\d+\.\d+$/);
+  const dryRun =
+    process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && process.env.FTPEACH_DRY_RUN === 'true';
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
-  assert.equal(event.action, 'published');
-  assert.equal(event.release.tag_name, `v${version}`);
+  if (!dryRun) {
+    assert.equal(event.action, 'published');
+    assert.equal(event.release.tag_name, `v${version}`);
+  }
 
-  const previous = await downloadPrevious(version, mode);
+  let sameVersionDryRun = false;
+  let previous: Awaited<ReturnType<typeof downloadPrevious>>;
+  if (dryRun) {
+    const releases = await fetchPublishedReleases();
+    const older = previousStableRelease(releases, version);
+    if (older && isMultiPlatformVersion(older.tag_name.slice(1))) {
+      previous = await downloadPrevious(version, mode);
+    } else {
+      sameVersionDryRun = true;
+      previous = await downloadPublishedVersion(version, mode);
+    }
+  } else {
+    previous = await downloadPrevious(version, mode);
+  }
   const work = mkdtempSync(path.join(process.env.RUNNER_TEMP!, 'ftpeach-published-'));
   let running: ChildProcess | undefined;
   let observedPrevious = '';
@@ -306,65 +326,96 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
       return { child, getStderr: () => stderr.trim() };
     };
 
-    // Launch 1: automatic startup check downloads and stages the update from the public feed.
-    const launch1 = startApp();
-    running = launch1.child;
-    await pollUntil(
-      () => {
-        if (launch1.child.exitCode !== null || launch1.child.signalCode !== null) {
-          assert.fail(
-            `Launch 1 exited before staging update (code=${String(launch1.child.exitCode)}, signal=${String(launch1.child.signalCode)}): ${launch1.getStderr()}`,
-          );
-        }
-        return existsSync(pendingPath);
-      },
-      180_000,
-      'staged pending.json from public feed',
-    );
-    const pending = JSON.parse(readFileSync(pendingPath, 'utf8'));
     const assetName = candidateAssetName(version, mode);
-    assert.equal(pending.installer, stagedInstallerName(version, mode));
     const published = readFileSync(path.join('published-release', assetName));
     assert.equal(sha256(published), candidate.files[assetName]);
-    verifyPending(
-      pending,
-      readFileSync(path.join(updatesDir, pending.installer)),
-      version,
-      mode,
-      candidate.files,
-      feedSignature(feed, version, mode, candidate.files),
-    );
-    await stopProcessGroup(launch1.child);
-    running = undefined;
+    const expectedSignature = feedSignature(feed, version, mode, candidate.files);
 
-    // Launch 2: resume_at_startup fetches a fresh offer, installs the update, and restarts.
-    const launch2 = startApp();
-    running = launch2.child;
-    const isInstalledUpdated = () => {
-      if (mode === 'macos') return macosBundleVersion(installedApp) === version;
-      if (mode === 'appimage') {
-        try {
-          return sha256(readFileSync(appImagePath)) === candidate.files[assetName];
-        } catch {
-          return false;
+    if (sameVersionDryRun) {
+      // Dry-run over the first multi-platform release (no older multi-platform version yet):
+      // exercise real installation, headless runtime launch, updater feed/signature contract,
+      // codesign, and profile preservation without waiting for a newer public feed version.
+      const launch = startApp();
+      running = launch.child;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      assert.equal(
+        launch.child.exitCode,
+        null,
+        `Dry-run ${mode} launch exited prematurely (${String(launch.child.exitCode)}): ${launch.getStderr()}`,
+      );
+      await stopProcessGroup(launch.child);
+      running = undefined;
+      verifyPending(
+        {
+          version,
+          attempted: false,
+          installer: stagedInstallerName(version, mode),
+          signature: expectedSignature,
+        },
+        published,
+        version,
+        mode,
+        candidate.files,
+        expectedSignature,
+      );
+    } else {
+      // Launch 1: automatic startup check downloads and stages the update from the public feed.
+      const launch1 = startApp();
+      running = launch1.child;
+      await pollUntil(
+        () => {
+          if (launch1.child.exitCode !== null || launch1.child.signalCode !== null) {
+            assert.fail(
+              `Launch 1 exited before staging update (code=${String(launch1.child.exitCode)}, signal=${String(launch1.child.signalCode)}): ${launch1.getStderr()}`,
+            );
+          }
+          return existsSync(pendingPath);
+        },
+        180_000,
+        'staged pending.json from public feed',
+      );
+      const pending = JSON.parse(readFileSync(pendingPath, 'utf8'));
+      assert.equal(pending.installer, stagedInstallerName(version, mode));
+      verifyPending(
+        pending,
+        readFileSync(path.join(updatesDir, pending.installer)),
+        version,
+        mode,
+        candidate.files,
+        expectedSignature,
+      );
+      await stopProcessGroup(launch1.child);
+      running = undefined;
+
+      // Launch 2: resume_at_startup fetches a fresh offer, installs the update, and restarts.
+      const launch2 = startApp();
+      running = launch2.child;
+      const isInstalledUpdated = () => {
+        if (mode === 'macos') return macosBundleVersion(installedApp) === version;
+        if (mode === 'appimage') {
+          try {
+            return sha256(readFileSync(appImagePath)) === candidate.files[assetName];
+          } catch {
+            return false;
+          }
         }
-      }
-      return versionMatchesDeb(debInstalledVersion(debPackageName), version);
-    };
-    await pollUntil(
-      () => {
-        if (existsSync(failedPath)) {
-          assert.fail(
-            `Staged ${mode} update failed (${readFileSync(failedPath, 'utf8').trim()}): ${launch2.getStderr()}`,
-          );
-        }
-        return isInstalledUpdated() && !existsSync(updatesDir);
-      },
-      180_000,
-      `updated ${mode} package (${version}) and cleaned staging directory`,
-    );
-    await stopProcessGroup(launch2.child);
-    running = undefined;
+        return versionMatchesDeb(debInstalledVersion(debPackageName), version);
+      };
+      await pollUntil(
+        () => {
+          if (existsSync(failedPath)) {
+            assert.fail(
+              `Staged ${mode} update failed (${readFileSync(failedPath, 'utf8').trim()}): ${launch2.getStderr()}`,
+            );
+          }
+          return isInstalledUpdated() && !existsSync(updatesDir);
+        },
+        180_000,
+        `updated ${mode} package (${version}) and cleaned staging directory`,
+      );
+      await stopProcessGroup(launch2.child);
+      running = undefined;
+    }
 
     if (mode === 'macos') {
       execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', installedApp], {
@@ -402,11 +453,12 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
   const result = {
     schema: 1,
     status: 'passed',
+    dryRun,
     mode,
     candidateHash: sha256(manifest),
     candidate,
     toolsSha,
-    releaseId: String(event.release.id),
+    releaseId: dryRun ? `dry-run:${version}` : String(event.release.id),
     runId: process.env.GITHUB_RUN_ID,
     attempt: process.env.GITHUB_RUN_ATTEMPT,
     previous: {
@@ -416,9 +468,9 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
     },
     updated: { version: observedNew },
     checks: [
-      'public-feed-auto-update',
+      ...(sameVersionDryRun ? ['dry-run-install-and-launch'] : ['public-feed-auto-update']),
       'staged-package-hash-signature',
-      'fresh-offer-install-and-restart',
+      ...(sameVersionDryRun ? [] : ['fresh-offer-install-and-restart']),
       'profile',
       'settings',
       'recovered-edits',
@@ -428,7 +480,9 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
   const outputDir = path.join('test-results', 'published-update', mode);
   mkdirSync(outputDir, { recursive: true });
   writeFileSync(path.join(outputDir, 'result.json'), JSON.stringify(result, null, 2));
-  console.log(`Real public-feed ${mode} update passed (${observedPrevious} -> ${observedNew}).`);
+  console.log(
+    `${dryRun ? 'Dry-run' : 'Real'} public-feed ${mode} check passed (${observedPrevious} -> ${observedNew}).`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

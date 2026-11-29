@@ -185,7 +185,7 @@ try {
   & diskpart.exe /s $diskScript | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated shell disk' }
   $disk = Get-DiskImage -ImagePath $vhd | Get-Disk
-  $disk | Initialize-Disk -PartitionStyle MBR
+  $disk | Initialize-Disk -PartitionStyle MBR | Out-Null
   $partition = $disk | New-Partition -UseMaximumSize -AssignDriveLetter
   $partition | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'FTPeachShell' -Confirm:$false | Out-Null
   $drive = $partition.DriveLetter

@@ -1,7 +1,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rustOsWrapperLines } from '../coverage/coverage.ts';
 import { classifyChangeSet, collectChangeSet, splitPaths } from './classify-changes.ts';
 
 const root = path.resolve(fileURLToPath(import.meta.url), '../../..');
@@ -22,6 +23,11 @@ export interface Step {
 export interface PreflightPlan {
   parallelSteps: Step[];
   rustSteps: Step[];
+}
+
+export interface RustCoverageImpact {
+  flooredRustFiles: string[];
+  markerErrors: string[];
 }
 
 interface StepResult {
@@ -70,6 +76,41 @@ function getWorkingTreeFiles(): string[] {
   } catch {
     return [];
   }
+}
+
+export function analyzeRustCoverageImpact(
+  changedFiles: readonly string[],
+  options: {
+    repoRoot?: string;
+    fileExists?: (_relativePath: string) => boolean;
+    readText?: (_relativePath: string) => string;
+  } = {},
+): RustCoverageImpact {
+  const repoRoot = options.repoRoot ?? root;
+  const fileExists = options.fileExists ?? ((rel: string) => existsSync(path.join(repoRoot, rel)));
+  const readText =
+    options.readText ?? ((rel: string) => readFileSync(path.join(repoRoot, rel), 'utf8'));
+  const normalized = [
+    ...new Set(changedFiles.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))),
+  ];
+
+  const floors = JSON.parse(readText('scripts/coverage/coverage-floors.json')) as {
+    rust?: Record<string, number>;
+  };
+  const rustFloors = floors.rust ?? {};
+  const flooredRustFiles = normalized.filter((file) => Object.hasOwn(rustFloors, file)).sort();
+  const markerErrors: string[] = [];
+
+  for (const file of normalized) {
+    if (!file.startsWith('src-tauri/src/') || !file.endsWith('.rs') || !fileExists(file)) continue;
+    try {
+      rustOsWrapperLines(readText(file), file);
+    } catch (error) {
+      markerErrors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  return { flooredRustFiles, markerErrors };
 }
 
 export function buildPreflightPlan(
@@ -345,6 +386,13 @@ async function main() {
     console.log(`Preflight: analyzing ${changedFiles.length} changed file(s)...`);
   }
 
+  const rustCoverage = analyzeRustCoverageImpact(changedFiles);
+  if (rustCoverage.markerErrors.length > 0) {
+    console.error('\nInvalid Rust coverage: os-wrapper annotation(s):');
+    for (const error of rustCoverage.markerErrors) console.error(`  - ${error}`);
+    process.exit(1);
+  }
+
   if (autoFix) {
     console.log('Running automatic generators...');
     spawnSync('npm run generate:all', {
@@ -376,6 +424,13 @@ async function main() {
 
   const totalDuration = ((Date.now() - start) / 1000).toFixed(1);
   console.log(`\n[Preflight SUCCESS] All ${totalSteps} check(s) passed in ${totalDuration}s.`);
+  if (rustCoverage.flooredRustFiles.length > 0) {
+    console.log(
+      `\n[Note] Floored Rust file(s) changed (${rustCoverage.flooredRustFiles.join(', ')}): ` +
+        'CI rust-coverage enforces diff-coverage on them. Run `npm run rust:coverage` locally before release CI; ' +
+        'keep pure logic in unit tests and mark thin OS-call wrappers with `// coverage: os-wrapper (<reason>)`.',
+    );
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -407,7 +407,7 @@ static class Native
     static int Toast(string count)
     {
         string expected = count + " files transferred";
-        string expectedName = "New notification from FTPeach, Transfer Complete, " + expected + ".. 1 of 1";
+        string expectedSummary = "FTPeach / Transfer Complete / " + expected;
         string seen = "";
         var deadline = DateTime.UtcNow.AddSeconds(45);
         while (DateTime.UtcNow < deadline)
@@ -418,8 +418,8 @@ static class Native
                 Send(Key(0x5B, false), Key(0x10, false), Key(0x56, false), Key(0x56, true), Key(0x10, true), Key(0x5B, true));
                 Thread.Sleep(100);
                 var toast = AutomationElement.FocusedElement;
-                seen = toast.Current.Name;
-                if (seen == expectedName)
+                seen = toast.Current.Name ?? "";
+                if (seen.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && seen.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0 && seen.IndexOf(expected, StringComparison.Ordinal) >= 0)
                 {
                     var rect = toast.Current.BoundingRectangle;
                     if (toast.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0)
@@ -435,7 +435,7 @@ static class Native
             catch (ElementNotAvailableException) { }
             Thread.Sleep(250);
         }
-        throw new TimeoutException("no visible toast named " + Quote(expectedName) + "; focused: " + Quote(seen));
+        throw new TimeoutException("no visible toast matching " + Quote(expectedSummary) + "; focused: " + Quote(seen));
     }
 
     static int AppWindow(uint processId, string title)

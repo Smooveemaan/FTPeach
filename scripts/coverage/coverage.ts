@@ -13,7 +13,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { ignoredTests } from '../checks/check-ignored-tests.ts';
-import { splitInlineTests } from '../checks/rust-source.ts';
+import { itemEnd, lineComments, nextCodeChar, splitInlineTests } from '../checks/rust-source.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const out = path.join(root, 'coverage');
@@ -135,13 +135,13 @@ export function checkFloors(report: Report, floors: Record<string, number>, marg
 
 /**
  * Intersect zero-context diff hunks with the runner's measured lines. Lines in
- * `testOnly` are left out: code that exists only for the tests is no product
- * code to cover.
+ * `excluded` are left out (for Rust: `#[cfg(test)]` items and explicitly
+ * reasoned `// coverage: os-wrapper (<reason>)` items).
  */
 export function changedCoverage(
   report: Report,
   diffs: Map<string, string>,
-  testOnly: (_file: string) => ReadonlySet<number> = () => new Set(),
+  excluded: (_file: string) => ReadonlySet<number> = () => new Set(),
 ): Report {
   const changed: Report = new Map();
   for (const [file, diff] of diffs) {
@@ -151,7 +151,7 @@ export function changedCoverage(
       const count = match[2] === undefined ? 1 : Number(match[2]);
       for (let line = start; line < start + count; line++) lines.add(line);
     }
-    const skipped = testOnly(file);
+    const skipped = excluded(file);
     for (const line of skipped) lines.delete(line);
     if (lines.size === 0) continue;
     const coverage = report.get(file);
@@ -177,6 +177,58 @@ export function rustTestOnlyLines(source: string): Set<number> {
     if (line.trim() && !production[index]?.trim()) lines.add(index + 1);
   });
   return lines;
+}
+
+const OS_WRAPPER_PREFIX = /^\/\/\s*coverage:\s*os-wrapper\b/i;
+const OS_WRAPPER_MARKER = /^\/\/\s*coverage:\s*os-wrapper\s*\(([^()]+)\)\s*$/;
+
+/**
+ * 1-based line numbers of Rust items or statements explicitly annotated with a
+ * standalone `// coverage: os-wrapper (<reason>)` comment. Excluded only from
+ * changed-line diff-coverage, never from whole-file floors.
+ */
+export function rustOsWrapperLines(source: string, file?: string): Set<number> {
+  const lines = new Set<number>();
+  const prefix = file ? `${file}:` : 'line ';
+  const lineOf = (offset: number) => {
+    let line = 1;
+    for (let index = 0; index < offset && index < source.length; index += 1) {
+      if (source[index] === '\n') line += 1;
+    }
+    return line;
+  };
+
+  for (const comment of lineComments(source)) {
+    if (!OS_WRAPPER_PREFIX.test(comment.text)) continue;
+    const lineStart = source.lastIndexOf('\n', comment.start - 1) + 1;
+    if (/[^\t ]/.test(source.slice(lineStart, comment.start))) {
+      throw new Error(
+        `${prefix}${comment.line}: coverage: os-wrapper must be on its own line above the wrapper item`,
+      );
+    }
+    const match = OS_WRAPPER_MARKER.exec(comment.text);
+    if (!match || match[1]!.trim().length < 3) {
+      throw new Error(
+        `${prefix}${comment.line}: coverage: os-wrapper requires a reason in parentheses, e.g. // coverage: os-wrapper (calls Win32 ShellExecuteW)`,
+      );
+    }
+    const next = nextCodeChar(source, comment.end);
+    if (!next || next === '}' || next === ')' || next === ']') {
+      throw new Error(
+        `${prefix}${comment.line}: coverage: os-wrapper must immediately precede a Rust item or statement`,
+      );
+    }
+    const end = itemEnd(source, comment.end);
+    const endLine = lineOf(Math.max(comment.start, end - 1));
+    for (let line = comment.line; line <= endLine; line += 1) lines.add(line);
+  }
+
+  return lines;
+}
+
+/** Rust lines excluded from changed-line diff-coverage (`#[cfg(test)]` + thin OS wrappers). */
+export function rustChangedExclusions(source: string, file?: string): Set<number> {
+  return new Set([...rustTestOnlyLines(source), ...rustOsWrapperLines(source, file)]);
 }
 
 function productionFiles(): string[] {
@@ -292,7 +344,7 @@ function main(): void {
     );
     const changed = changedCoverage(report, diffs, (file) =>
       suite === 'rust'
-        ? rustTestOnlyLines(fs.readFileSync(path.join(root, file), 'utf8'))
+        ? rustChangedExclusions(fs.readFileSync(path.join(root, file), 'utf8'), file)
         : new Set(),
     );
     const changedFloors = Object.fromEntries(
@@ -302,7 +354,9 @@ function main(): void {
       [
         `### ${suite}: changed lines`,
         '',
-        `Compared with \`${baseCommit}\`; only measured added or modified lines in floored modules count, not code that only tests compile.`,
+        suite === 'rust'
+          ? `Compared with \`${baseCommit}\`; only measured added or modified lines in floored modules count, excluding \`#[cfg(test)]\` and reasoned \`// coverage: os-wrapper (<reason>)\` items.`
+          : `Compared with \`${baseCommit}\`; only measured added or modified lines in floored modules count, not code that only tests compile.`,
         '',
         ...(changed.size === 0
           ? ['No measured lines changed in floored modules.']

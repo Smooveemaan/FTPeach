@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildPreflightPlan } from '../../../scripts/checks/preflight.ts';
+import {
+  analyzeRustCoverageImpact,
+  buildPreflightPlan,
+} from '../../../scripts/checks/preflight.ts';
 
 const allExist = () => true;
 
@@ -55,4 +58,29 @@ test('preflight isolates Rust checks into the serial rustSteps lane', () => {
   );
   assert.ok(plan.parallelSteps.some((step) => step.name === 'lint'));
   assert.ok(plan.parallelSteps.some((step) => step.name === 'check:command-acl'));
+});
+
+test('analyzeRustCoverageImpact flags changed floored Rust files and validates os-wrapper markers', () => {
+  const files: Record<string, string> = {
+    'scripts/coverage/coverage-floors.json': JSON.stringify({
+      rust: { 'src-tauri/src/commands/fs.rs': 46 },
+    }),
+    'src-tauri/src/commands/fs.rs':
+      '// coverage: os-wrapper (calls Win32 ShellExecuteW)\nfn open() {}\n',
+    'src-tauri/src/runtime/bad.rs': '// coverage: os-wrapper\nfn missing_reason() {}\n',
+  };
+  const ok = analyzeRustCoverageImpact(['src-tauri/src/commands/fs.rs', 'src/App.tsx'], {
+    fileExists: (file) => file in files,
+    readText: (file) => files[file]!,
+  });
+  assert.deepEqual(ok.flooredRustFiles, ['src-tauri/src/commands/fs.rs']);
+  assert.deepEqual(ok.markerErrors, []);
+
+  const bad = analyzeRustCoverageImpact(['src-tauri/src/runtime/bad.rs'], {
+    fileExists: (file) => file in files,
+    readText: (file) => files[file]!,
+  });
+  assert.deepEqual(bad.flooredRustFiles, []);
+  assert.equal(bad.markerErrors.length, 1);
+  assert.match(bad.markerErrors[0]!, /src-tauri\/src\/runtime\/bad\.rs:1:.*reason in parentheses/);
 });

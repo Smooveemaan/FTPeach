@@ -10,6 +10,7 @@ $local = Join-Path $work 'local'
 $native = Join-Path $work 'native.exe'
 $app = $null
 $appWindow = $null
+$identityKey = 'HKCU:\Software\Classes\AppUserModelId\com.smooveemaan.ftpeach'
 $notificationPolicy = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings'
 $previousGlobalNotifications = $null
 
@@ -41,47 +42,6 @@ function Ensure-NotificationService {
 function Get-Toasts {
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
   return @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('com.smooveemaan.ftpeach') | ForEach-Object { $_.Content.InnerText })
-}
-
-function Set-NotificationToggle([string]$Id, [bool]$Enabled) {
-  $settingsWindow = Wait-Until {
-    [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $settingsCondition)
-  } 'Windows Settings window'
-  Invoke-Native @('activate', $settingsWindow.Current.NativeWindowHandle) | Out-Null
-  $script:stage = "notification toggle $Id = $Enabled"
-  $condition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $Id
-  $readToggle = {
-    try {
-      $element = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-      if ($element -and $element.Current.IsEnabled) {
-        if ($element.Current.IsOffscreen -or -not $settingsWindow.Current.BoundingRectangle.Contains($element.Current.BoundingRectangle)) {
-          if ($element.Current.IsKeyboardFocusable) { $element.SetFocus() }
-          $ancestor = $element
-          while ($ancestor) {
-            $scrollItem = $null
-            if ($ancestor.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollItem)) {
-              $scrollItem.ScrollIntoView()
-              break
-            }
-            $ancestor = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($ancestor)
-          }
-          return
-        }
-        $pattern = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-        @{ state = $pattern.Current.ToggleState.ToString(); bounds = $element.Current.BoundingRectangle }
-      }
-    } catch [System.Windows.Automation.ElementNotAvailableException] { }
-  }
-  $toggle = Wait-Until $readToggle "notification toggle $Id"
-  $expected = if ($Enabled) { 'On' } else { 'Off' }
-  if ($toggle.state -ne $expected) {
-    Invoke-Native @('press', [int]($toggle.bounds.Left + $toggle.bounds.Width / 2), [int]($toggle.bounds.Top + $toggle.bounds.Height / 2)) | Out-Null
-    $script:stage = "notification toggle $Id = $Enabled"
-  }
-  return Wait-Until {
-    $observed = & $readToggle
-    if ($observed -and $observed.state -eq $expected) { $observed.state }
-  } "notification toggle $Id = $expected"
 }
 
 function Test-Transfer([string]$Mode) {
@@ -161,39 +121,19 @@ try {
   $app = Start-Process (Join-Path $appDir 'FTPeach.exe') -WindowStyle Normal -PassThru
   $appWindow = (Invoke-Native @('window', $app.Id, 'FTPeach')).handle
   $stage = 'notification policy'
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $settingsCondition = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Settings'
   Ensure-NotificationService
   [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
-  Start-Process 'ms-settings:notifications'
-  Set-NotificationToggle 'SystemSettings_Notifications_ShowAppNotifications_ToggleSwitch' $true | Out-Null
-  $stage = 'expand automatic do not disturb'
-  $automaticRulesName = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Turn on do not disturb automatically'
-  $showMoreName = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Show more settings'
-  $expandButton = Wait-Until {
-    try {
-      $rules = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $automaticRulesName)
-      if ($rules) { $rules.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $showMoreName) }
-    } catch [System.Windows.Automation.ElementNotAvailableException] { }
-  } 'automatic do not disturb settings'
-  $expandPattern = $expandButton.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-  if ($expandPattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) {
-    $expandPattern.Expand()
-  }
-  foreach ($rule in @('Scheduled_Checkbox', 'On_Presentation_Enabled', 'On_Game_Enabled', 'On_FullScreen_Enabled', 'On_OOBE_Enabled')) {
-    Set-NotificationToggle "SystemSettings_QuietMoments_${rule}_CheckBox" $false | Out-Null
-  }
-  $doNotDisturb = Set-NotificationToggle 'SystemSettings_Notifications_QuietHours_MuteNotification_Enabled_ToggleSwitch' $false
-  $notificationSetting = Set-NotificationToggle 'com.smooveemaan.ftpeach0_ToggleSwitch' $true
-  $settingsWindow = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $settingsCondition)
-  Invoke-Native @('close', $settingsWindow.Current.NativeWindowHandle) | Out-Null
-  Wait-Until { $null -eq [System.Windows.Automation.AutomationElement]::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $settingsCondition) } 'Windows Settings to close' | Out-Null
   $trayResult = Test-Transfer 'tray'
   $minimizedResult = Test-Transfer 'minimized'
+  $stage = 'aumid registration'
+  $identity = Get-ItemProperty $identityKey
+  if ($identity.DisplayName -ne 'FTPeach' -or -not $identity.IconUri -or -not (Test-Path $identity.IconUri)) {
+    throw 'FTPeach AUMID DisplayName or IconUri registration is missing'
+  }
   [ordered]@{
-    notificationSetting = $notificationSetting
-    doNotDisturb = $doNotDisturb
-    automaticDoNotDisturbDisabled = $true
+    registryEnabled = $true
+    aumidDisplayName = $identity.DisplayName
+    aumidIconUri = $identity.IconUri
     trayToast = $trayResult
     minimizedToast = $minimizedResult
   } | ConvertTo-Json -Depth 5 | Set-Content $output

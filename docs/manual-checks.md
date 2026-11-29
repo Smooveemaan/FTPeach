@@ -2,9 +2,10 @@
 
 Some behavior can only be confirmed by a person running the real application:
 a fingerprint or a face, a locked Windows session, how a moving window looks.
-This page lists local procedures and records runs. Portable isolation, Windows
-shell actions and transfer-notification clicks run automatically during release
-candidate acceptance (`installer.yml` on `windows-latest`); their steps below
+This page lists local procedures and records runs. Portable isolation runs
+automatically as a blocking release gate, and Windows shell actions and
+transfer-notification checks run in parallel diagnostics during release
+candidate acceptance (`installer.yml` on `windows-2025`); their steps below
 also support local diagnosis. Everything else is either covered by an automated
 check or listed in the [release matrix](release-trust.md#release-matrix).
 
@@ -65,7 +66,7 @@ When: after a change to the window frame, its scaling or the WebView setup.
 
 ### The Windows shell
 
-When: automated candidate acceptance in `installer.yml`; repeat locally when
+When: automated candidate diagnostics in `installer.yml`; repeat locally when
 investigating relevant shell changes.
 
 1. Drag a file from a server pane onto the desktop.
@@ -95,7 +96,7 @@ changed screen.
 
 ### Clicking the transfer notification
 
-When: automated candidate acceptance in `installer.yml`, including the real
+When: automated candidate diagnostics in `installer.yml`, including the real
 notification click for tray and minimized windows. Repeat locally on relevant
 changes.
 

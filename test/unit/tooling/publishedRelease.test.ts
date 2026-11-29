@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sha256 } from '../../../scripts/release/candidate.ts';
 import {
+  resolvePublishedTarget,
   validatePublicFeed,
   verifyUpdaterSignature,
 } from '../../../scripts/release/check-published.ts';
@@ -74,6 +75,63 @@ test('public feed must offer the accepted platform files and signatures for 0.6.
     multiFeed,
     { readiness: { version: '0.7.0' }, files: multiFiles },
     multiAssets,
+  );
+});
+
+test('resolvePublishedTarget keeps release: published strict and gates workflow_dispatch dry-run', () => {
+  assert.deepEqual(
+    resolvePublishedTarget(
+      { action: 'published', release: { id: 42, draft: false } },
+      { GITHUB_EVENT_NAME: 'release' },
+    ),
+    { dryRun: false, route: 'releases/42' },
+  );
+  assert.throws(() =>
+    resolvePublishedTarget(
+      { action: 'published', release: { id: 42, draft: true } },
+      { GITHUB_EVENT_NAME: 'release' },
+    ),
+  );
+  assert.throws(() =>
+    resolvePublishedTarget(
+      { action: 'created', release: { id: 42, draft: false } },
+      { GITHUB_EVENT_NAME: 'release' },
+    ),
+  );
+  assert.deepEqual(
+    resolvePublishedTarget({}, { GITHUB_EVENT_NAME: 'workflow_dispatch', FTPEACH_DRY_RUN: 'true' }),
+    { dryRun: true, route: 'releases/latest' },
+  );
+  assert.deepEqual(
+    resolvePublishedTarget(
+      {},
+      {
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        FTPEACH_DRY_RUN: 'true',
+        FTPEACH_RELEASE_TAG: 'v0.7.0',
+      },
+    ),
+    { dryRun: true, route: 'releases/tags/v0.7.0' },
+  );
+  assert.throws(
+    () =>
+      resolvePublishedTarget(
+        {},
+        { GITHUB_EVENT_NAME: 'workflow_dispatch', FTPEACH_DRY_RUN: 'false' },
+      ),
+    /requires dry-run=true/,
+  );
+  assert.throws(
+    () =>
+      resolvePublishedTarget(
+        {},
+        {
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          FTPEACH_DRY_RUN: 'true',
+          FTPEACH_RELEASE_TAG: '../bad',
+        },
+      ),
+    /Invalid release-tag/,
   );
 });
 

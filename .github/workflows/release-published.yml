@@ -3,6 +3,16 @@ name: Published release
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release-tag:
+        description: Published tag to check (defaults to latest stable release)
+        type: string
+        default: ''
+      dry-run:
+        description: Dry-run Unix updater checks against an already-published release
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -11,11 +21,12 @@ jobs:
     outputs:
       tools-sha: ${{ steps.tools.outputs.sha }}
       unix-previous: ${{ steps.verify.outputs.unix-previous }}
+      dry-run: ${{ steps.verify.outputs.dry-run }}
     permissions:
       actions: read
       contents: read
       attestations: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,6 +43,8 @@ jobs:
         name: Verify published package bytes, signatures, feed and Pages
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          FTPEACH_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
+          FTPEACH_RELEASE_TAG: ${{ inputs.release-tag }}
         run: node --experimental-strip-types scripts/release/check-published.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -49,6 +62,7 @@ jobs:
 
   public-update:
     needs: public-files
+    if: needs.public-files.outputs.dry-run != 'true'
     permissions:
       contents: read
       actions: read
@@ -56,7 +70,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [installed, portable]
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,6 +130,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FTPEACH_UPDATE_MODE: macos
           FTPEACH_UPDATE_TOOLS_SHA: ${{ needs.public-files.outputs.tools-sha }}
+          FTPEACH_DRY_RUN: ${{ needs.public-files.outputs.dry-run }}
         run: node --experimental-strip-types scripts/release/published-update-unix.ts
       - name: Preserve postpublication updater evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -165,6 +180,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FTPEACH_UPDATE_MODE: ${{ matrix.mode }}
           FTPEACH_UPDATE_TOOLS_SHA: ${{ needs.public-files.outputs.tools-sha }}
+          FTPEACH_DRY_RUN: ${{ needs.public-files.outputs.dry-run }}
         run: dbus-run-session -- xvfb-run -a node --experimental-strip-types scripts/release/published-update-unix.ts
       - name: Preserve postpublication updater evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

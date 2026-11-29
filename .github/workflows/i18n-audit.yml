@@ -15,8 +15,12 @@ jobs:
   i18n-audit:
     permissions:
       contents: read
-    runs-on: windows-latest
-    timeout-minutes: 30
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,14 +33,14 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install chromium
-      - run: npm run i18n:audit
+      - run: npm run i18n:audit -- --shard=${{ matrix.shard }}/3
 
       # summary.md and a screenshot of each problem, outlined.
       - name: Keep the audit results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: i18n-audit-results
+          name: i18n-audit-results-${{ matrix.shard }}
           path: test-results/i18n-audit/
           if-no-files-found: ignore
           retention-days: 14

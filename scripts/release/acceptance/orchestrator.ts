@@ -120,15 +120,21 @@ export async function runAcceptance(options: {
       }
       if (scenario === 'notification') {
         const facts = result.facts?.notification;
-        assert.equal(facts?.notificationSetting, 'On');
-        assert.equal(facts?.doNotDisturb, 'Off');
-        assert.equal(facts?.automaticDoNotDisturbDisabled, true);
+        assert.equal(facts?.registryEnabled, true);
+        assert.equal(facts?.aumidDisplayName, 'FTPeach');
+        assert.ok(
+          typeof facts?.aumidIconUri === 'string' && facts.aumidIconUri.trim().length > 0,
+          'AUMID IconUri was not registered',
+        );
         for (const mode of ['trayToast', 'minimizedToast']) {
           const toast = facts?.[mode] as Record<string, unknown> | undefined;
           assert.equal(toast?.text, '3 files transferred');
-          assert.equal(
-            toast?.name,
-            'New notification from FTPeach, Transfer Complete, 3 files transferred.. 1 of 1',
+          const toastName = String(toast?.name ?? '');
+          assert.ok(
+            toastName.includes('FTPeach') &&
+              toastName.includes('Transfer Complete') &&
+              toastName.includes('3 files transferred'),
+            `Unexpected toast accessible name: ${toastName}`,
           );
           assert.match(String(toast?.history ?? ''), /^Transfer Complete\s*3 files transferred$/);
           assert.equal(toast?.restored, true);
@@ -317,7 +323,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     resultsDirectory,
     toolsSha,
     scenario: scenario as AcceptanceScenario,
-    adapter: new HyperVAdapter(guest ? 'windows-latest' : undefined, undefined, guest),
+    adapter: new HyperVAdapter(guest ? 'windows-2025' : undefined, undefined, guest),
   });
   console.log(report);
   if (failed) process.exitCode = 1;

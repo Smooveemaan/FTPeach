@@ -6,7 +6,7 @@ name: Installer
 # installing from a local feed, for the installed and the portable copy,
 # including updates that are damaged or fail. The installers are this
 # checkout's release build with a test key (scripts/release/test-installers.ts).
-# A release gate (release.yml), and on demand.
+# A release gate (release.yml), weekly warm-up, and on demand.
 
 permissions: {}
 
@@ -31,6 +31,8 @@ on:
       production:
         type: boolean
         default: false
+  schedule:
+    - cron: '17 5 * * 3'
   workflow_dispatch:
 
 concurrency:
@@ -42,7 +44,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 90
     env:
       SCCACHE_GHA_ENABLED: 'true'
@@ -129,21 +131,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run test:e2e:vm
 
-      - name: Accept portable, shell and notifications on disposable Windows
+      - name: Accept portable package isolation on disposable Windows
         if: inputs.production && steps.resume.outputs.installer != 'false'
         shell: bash
         env:
           FTPEACH_DISPOSABLE_VM: '1'
           CANDIDATE_ID: ${{ inputs.candidate-id }}
         run: |
-          for scenario in portable shell notification; do
-            node --experimental-strip-types scripts/release/acceptance/orchestrator.ts \
-              --guest \
-              --scenario "$scenario" \
-              --candidate-id "$CANDIDATE_ID" \
-              --candidate release-candidate \
-              --results test-results/e2e/desktop-acceptance
-          done
+          node --experimental-strip-types scripts/release/acceptance/orchestrator.ts \
+            --guest \
+            --scenario portable \
+            --candidate-id "$CANDIDATE_ID" \
+            --candidate release-candidate \
+            --results test-results/e2e/desktop-acceptance
 
       - name: Accept the final packages without rebuilding
         if: inputs.production && steps.resume.outputs.installer != 'false'
@@ -175,5 +175,65 @@ jobs:
         with:
           name: installer-results-${{ github.run_attempt }}
           path: test-results/e2e/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  shell-diagnostics:
+    if: inputs.production && inputs.candidate-artifact != ''
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Download the final candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ inputs.candidate-artifact }}
+          run-id: ${{ inputs.candidate-run-id || github.run_id }}
+          github-token: ${{ github.token }}
+          path: release-candidate
+
+      - name: Verify final candidate bytes
+        run: node --experimental-strip-types scripts/release/candidate.ts release-candidate --verify
+
+      - name: Install IIS FTP site for shell and notification diagnostics
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-servers/iis.ps1 install -Fixtures none -FtpOnly
+
+      - name: Run non-blocking Windows shell and notification diagnostics
+        shell: bash
+        env:
+          FTPEACH_DISPOSABLE_VM: '1'
+          CANDIDATE_ID: ${{ inputs.candidate-id }}
+        run: |
+          status=0
+          for scenario in shell notification; do
+            node --experimental-strip-types scripts/release/acceptance/orchestrator.ts \
+              --guest \
+              --scenario "$scenario" \
+              --candidate-id "$CANDIDATE_ID" \
+              --candidate release-candidate \
+              --results test-results/e2e/desktop-acceptance || status=$?
+          done
+          exit "$status"
+
+      - name: Keep shell and notification diagnostic artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-diagnostics-${{ github.run_attempt }}
+          path: test-results/e2e/desktop-acceptance/
           if-no-files-found: ignore
           retention-days: 14

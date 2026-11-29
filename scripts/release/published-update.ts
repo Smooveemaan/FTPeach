@@ -123,26 +123,39 @@ export function previousStableRelease(
     .sort((a, b) => compare(b.tag_name.slice(1), a.tag_name.slice(1)))[0];
 }
 
-export function previousPackage(releases: PublishedRelease[], version: string, mode: UpdateMode) {
-  const previous = previousStableRelease(releases, version);
-  assert.ok(previous, 'No previous stable published release in the latest 50 releases');
-  const old = previous.tag_name.slice(1);
-  const name = previousAssetName(old, mode);
-  const asset = previous.assets.find((entry) => entry.name === name);
-  assert.ok(asset, `Previous release ${old} has no ${name}; do not substitute another release`);
+function packageFromRelease(release: PublishedRelease, mode: UpdateMode) {
+  const ver = release.tag_name.slice(1);
+  const name = previousAssetName(ver, mode);
+  const asset = release.assets.find((entry) => entry.name === name);
+  assert.ok(asset, `Release ${ver} has no ${name}; do not substitute another release`);
   assert.match(
     asset.digest ?? '',
     /^sha256:[0-9a-f]{64}$/,
-    `Previous ${name} has no authenticated GitHub SHA-256 digest`,
+    `Release ${name} has no authenticated GitHub SHA-256 digest`,
   );
   assert.equal(
     asset.browser_download_url,
-    `https://github.com/Smooveemaan/FTPeach/releases/download/v${old}/${name}`,
+    `https://github.com/Smooveemaan/FTPeach/releases/download/v${ver}/${name}`,
   );
-  return { version: old, name, url: asset.browser_download_url, sha256: asset.digest!.slice(7) };
+  return { version: ver, name, url: asset.browser_download_url, sha256: asset.digest!.slice(7) };
 }
 
-export async function downloadPrevious(version: string, mode: UpdateMode, request = fetch) {
+export function previousPackage(releases: PublishedRelease[], version: string, mode: UpdateMode) {
+  const previous = previousStableRelease(releases, version);
+  assert.ok(previous, 'No previous stable published release in the latest 50 releases');
+  return packageFromRelease(previous, mode);
+}
+
+export function publishedPackage(releases: PublishedRelease[], version: string, mode: UpdateMode) {
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const exact = releases.find(
+    (release) => !release.draft && !release.prerelease && release.tag_name === `v${version}`,
+  );
+  assert.ok(exact, `Published stable release v${version} not found in the latest 50 releases`);
+  return packageFromRelease(exact, mode);
+}
+
+export async function fetchPublishedReleases(request = fetch): Promise<PublishedRelease[]> {
   const headers: Record<string, string> = { accept: 'application/vnd.github+json' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const response = await request(
@@ -153,12 +166,28 @@ export async function downloadPrevious(version: string, mode: UpdateMode, reques
     },
   );
   assert.ok(response.ok, `Previous releases: HTTP ${response.status}`);
-  const previous = previousPackage((await response.json()) as PublishedRelease[], version, mode);
-  const download = await request(previous.url, { signal: AbortSignal.timeout(120_000) });
-  assert.ok(download.ok, `Previous package: HTTP ${download.status}`);
+  return (await response.json()) as PublishedRelease[];
+}
+
+async function downloadVerifiedPackage(
+  pkg: { version: string; name: string; url: string; sha256: string },
+  request = fetch,
+) {
+  const download = await request(pkg.url, { signal: AbortSignal.timeout(120_000) });
+  assert.ok(download.ok, `Published package: HTTP ${download.status}`);
   const bytes = Buffer.from(await download.arrayBuffer());
-  assert.equal(sha256(bytes), previous.sha256, 'Previous published package digest mismatch');
-  return { ...previous, bytes };
+  assert.equal(sha256(bytes), pkg.sha256, 'Published package digest mismatch');
+  return { ...pkg, bytes };
+}
+
+export async function downloadPrevious(version: string, mode: UpdateMode, request = fetch) {
+  const releases = await fetchPublishedReleases(request);
+  return downloadVerifiedPackage(previousPackage(releases, version, mode), request);
+}
+
+export async function downloadPublishedVersion(version: string, mode: UpdateMode, request = fetch) {
+  const releases = await fetchPublishedReleases(request);
+  return downloadVerifiedPackage(publishedPackage(releases, version, mode), request);
 }
 
 export function profileData(files: Record<string, string | Buffer>) {

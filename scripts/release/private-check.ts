@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFile, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { computeAppTreeHash } from './app-inputs-hash.ts';
 
 export interface CheckRun {
   id: number;
@@ -26,6 +27,7 @@ export interface Receipt {
   repository: string;
   parentRunId: string;
   sha: string;
+  appTreeHash?: string;
   testSha: string;
   requiredJobs: string[];
 }
@@ -40,8 +42,11 @@ export interface PrivateEvidence {
   workflowId: number;
   testSha: string;
   requiredJobCount: number;
+  appTreeHash?: string;
+  reused?: boolean;
 }
 export type Api = (_route: string, _body?: unknown) => Promise<unknown>;
+export type ReceiptLoader = (_run: CheckRun) => Promise<Receipt | undefined>;
 
 export function assertCurrentSuccess(
   current: Pick<CheckRun, 'id' | 'run_attempt' | 'head_sha' | 'status' | 'conclusion'>,
@@ -58,24 +63,7 @@ export function checkTitle(parent: ParentCheck): string {
   return `Release check ${parent.repository}/${parent.runId} ${parent.sha}`;
 }
 
-export function validatePrivateCheck(
-  parent: ParentCheck,
-  run: CheckRun,
-  workflowId: number,
-  receipt: Receipt,
-  jobs: CheckJob[],
-) {
-  assert.equal(run.event, 'workflow_dispatch');
-  assert.equal(run.workflow_id, workflowId);
-  assert.equal(run.display_title, checkTitle(parent));
-  assert.equal(run.status, 'completed');
-  assert.equal(run.conclusion, 'success');
-  assert.equal(receipt.schema, 1);
-  assert.equal(receipt.repository, parent.repository);
-  assert.equal(receipt.parentRunId, parent.runId);
-  assert.equal(receipt.sha, parent.sha);
-  assert.equal(receipt.testSha, run.head_sha);
-  assert.match(receipt.testSha, /^[0-9a-f]{40}$/);
+function assertRequiredJobsSucceeded(receipt: Receipt, jobs: CheckJob[]) {
   assert.ok(Array.isArray(receipt.requiredJobs) && receipt.requiredJobs.length > 0);
   assert.equal(new Set(receipt.requiredJobs).size, receipt.requiredJobs.length);
   const latest = new Map<string, CheckJob>();
@@ -89,6 +77,27 @@ export function validatePrivateCheck(
       'A mandatory closed check is missing or unsuccessful',
     );
   }
+}
+
+export function validatePrivateCheck(
+  parent: ParentCheck,
+  run: CheckRun,
+  workflowId: number,
+  receipt: Receipt,
+  jobs: CheckJob[],
+): PrivateEvidence {
+  assert.equal(run.event, 'workflow_dispatch');
+  assert.equal(run.workflow_id, workflowId);
+  assert.equal(run.display_title, checkTitle(parent));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.conclusion, 'success');
+  assert.equal(receipt.schema, 1);
+  assert.equal(receipt.repository, parent.repository);
+  assert.equal(receipt.parentRunId, parent.runId);
+  assert.equal(receipt.sha, parent.sha);
+  assert.equal(receipt.testSha, run.head_sha);
+  assert.match(receipt.testSha, /^[0-9a-f]{40}$/);
+  assertRequiredJobsSucceeded(receipt, jobs);
   return {
     runId: run.id,
     attempt: run.run_attempt,
@@ -98,12 +107,113 @@ export function validatePrivateCheck(
   };
 }
 
-export async function findOrDispatch(
+export function validateReusablePrivateCheck(
+  parent: ParentCheck,
+  run: CheckRun,
+  workflowId: number,
+  receipt: Receipt,
+  jobs: CheckJob[],
+  expectedAppTreeHash: string,
+  expectedTestSha: string,
+): PrivateEvidence {
+  assert.match(expectedAppTreeHash, /^[0-9a-f]{64}$/);
+  assert.match(expectedTestSha, /^[0-9a-f]{40}$/);
+  assert.equal(run.event, 'workflow_dispatch');
+  assert.equal(run.workflow_id, workflowId);
+  assert.equal(run.head_sha, expectedTestSha);
+  assert.equal(run.status, 'completed');
+  assert.equal(run.conclusion, 'success');
+  assert.equal(receipt.schema, 1);
+  assert.equal(receipt.repository, parent.repository);
+  assert.match(receipt.parentRunId, /^[1-9][0-9]*$/);
+  assert.match(receipt.sha, /^[0-9a-f]{40}$/);
+  assert.equal(
+    run.display_title,
+    checkTitle({ repository: receipt.repository, runId: receipt.parentRunId, sha: receipt.sha }),
+  );
+  assert.equal(receipt.testSha, expectedTestSha);
+  assert.equal(receipt.appTreeHash, expectedAppTreeHash);
+  assertRequiredJobsSucceeded(receipt, jobs);
+  return {
+    runId: run.id,
+    attempt: run.run_attempt,
+    workflowId,
+    testSha: run.head_sha,
+    requiredJobCount: receipt.requiredJobs.length,
+    appTreeHash: expectedAppTreeHash,
+    reused: true,
+  };
+}
+
+async function listCheckJobs(api: Api, runId: number): Promise<CheckJob[]> {
+  const jobs: CheckJob[] = [];
+  for (let page = 1; ; page++) {
+    const response = (await api(
+      `actions/runs/${runId}/jobs?filter=all&per_page=50&page=${page}`,
+    )) as { jobs: CheckJob[] };
+    jobs.push(...response.jobs);
+    if (response.jobs.length < 50) break;
+  }
+  return jobs;
+}
+
+export async function findReusablePrivateCheck(
+  api: Api,
+  parent: ParentCheck,
+  workflowId: number,
+  workflow: string,
+  ref: string,
+  appTreeHash: string,
+  loadReceipt: ReceiptLoader,
+): Promise<{ run: CheckRun; evidence: PrivateEvidence } | undefined> {
+  assert.match(appTreeHash, /^[0-9a-f]{64}$/);
+  const commit = (await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string };
+  assert.match(commit.sha, /^[0-9a-f]{40}$/);
+  const response = (await api(
+    `actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=${encodeURIComponent(ref)}&status=completed&per_page=30`,
+  )) as { workflow_runs: CheckRun[] };
+  const titlePrefix = `Release check ${parent.repository}/`;
+  const candidates = response.workflow_runs
+    .filter(
+      (run) =>
+        run.head_branch === ref &&
+        run.head_sha === commit.sha &&
+        run.status === 'completed' &&
+        run.conclusion === 'success' &&
+        run.display_title.startsWith(titlePrefix),
+    )
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 15);
+  for (const run of candidates) {
+    const receipt = await loadReceipt(run);
+    if (!receipt || receipt.appTreeHash !== appTreeHash) continue;
+    try {
+      const jobs = await listCheckJobs(api, run.id);
+      const current = (await api(`actions/runs/${run.id}`)) as CheckRun;
+      assert.equal(current.run_attempt, run.run_attempt);
+      assertCurrentSuccess(current, run);
+      const evidence = validateReusablePrivateCheck(
+        parent,
+        run,
+        workflowId,
+        receipt,
+        jobs,
+        appTreeHash,
+        commit.sha,
+      );
+      return { run, evidence };
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+export async function findExistingParentRun(
   api: Api,
   parent: ParentCheck,
   workflow: string,
-  ref: string,
-): Promise<CheckRun> {
+): Promise<CheckRun | undefined> {
   const matches: CheckRun[] = [];
   for (let page = 1; ; page++) {
     const response = (await api(
@@ -116,7 +226,17 @@ export async function findOrDispatch(
     assert.ok(page < 10, 'Too many closed runs to establish an unambiguous parent link');
   }
   assert.ok(matches.length <= 1, 'Multiple closed runs claim the same parent');
-  if (matches[0]) return matches[0];
+  return matches[0];
+}
+
+export async function findOrDispatch(
+  api: Api,
+  parent: ParentCheck,
+  workflow: string,
+  ref: string,
+): Promise<CheckRun> {
+  const existing = await findExistingParentRun(api, parent, workflow);
+  if (existing) return existing;
   const commit = (await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string };
   assert.match(commit.sha, /^[0-9a-f]{40}$/);
   const dispatched = (await api(`actions/workflows/${workflow}/dispatches`, {
@@ -130,6 +250,42 @@ export async function findOrDispatch(
   const run = (await api(`actions/runs/${dispatched.workflow_run_id}`)) as CheckRun;
   assert.equal(run.head_sha, commit.sha, 'Closed workflow changed during dispatch');
   return run;
+}
+
+async function downloadReceipt(
+  repository: string,
+  run: CheckRun,
+  token: string,
+): Promise<Receipt | undefined> {
+  const directory = await mkdtemp(path.join(tmpdir(), 'release-check-'));
+  try {
+    execFileSync(
+      'gh',
+      [
+        'run',
+        'download',
+        String(run.id),
+        '--repo',
+        repository,
+        '--name',
+        `release-check-${run.run_attempt}`,
+        '--dir',
+        directory,
+      ],
+      {
+        env: { ...process.env, GH_TOKEN: token },
+        stdio: 'pipe',
+        timeout: 60_000,
+      },
+    );
+    return JSON.parse(
+      await readFile(path.join(directory, 'release-check.json'), 'utf8'),
+    ) as Receipt;
+  } catch {
+    return undefined;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 export async function runPrivateCheck(
@@ -175,6 +331,32 @@ export async function runPrivateCheck(
     return response.json();
   };
   const workflow = (await api(`actions/workflows/${config.workflow}`)) as { id: number };
+  const token = process.env.PRIVATE_CHECK_TOKEN;
+
+  if (!options.expected) {
+    const existing = await findExistingParentRun(api, parent, config.workflow);
+    if (!existing) {
+      const appTreeHash = computeAppTreeHash({ ref: 'HEAD' });
+      const reusable = await findReusablePrivateCheck(
+        api,
+        parent,
+        workflow.id,
+        config.workflow,
+        config.ref,
+        appTreeHash,
+        (candidate) => downloadReceipt(config.repository, candidate, token),
+      );
+      if (reusable) {
+        await writeFile('private-check.json', JSON.stringify(reusable.evidence, null, 2));
+        await appendFile(
+          process.env.GITHUB_STEP_SUMMARY!,
+          `Closed checks reused via matching appTreeHash (${appTreeHash.slice(0, 12)}): run ${reusable.run.id}, attempt ${reusable.run.run_attempt}, tests ${reusable.run.head_sha}.\n`,
+        );
+        return reusable.evidence;
+      }
+    }
+  }
+
   let run = options.expected
     ? ((await api(`actions/runs/${options.expected.runId}`)) as CheckRun)
     : await findOrDispatch(api, parent, config.workflow, config.ref);
@@ -198,41 +380,9 @@ export async function runPrivateCheck(
     'success',
     'Closed check failed; rerun only its failed jobs, then this waiting job',
   );
-  const directory = await mkdtemp(path.join(tmpdir(), 'release-check-'));
-  try {
-    execFileSync(
-      'gh',
-      [
-        'run',
-        'download',
-        String(run.id),
-        '--repo',
-        config.repository,
-        '--name',
-        `release-check-${run.run_attempt}`,
-        '--dir',
-        directory,
-      ],
-      {
-        env: { ...process.env, GH_TOKEN: process.env.PRIVATE_CHECK_TOKEN },
-        stdio: 'pipe',
-        timeout: 60_000,
-      },
-    );
-  } catch {
-    throw new Error('The exact closed-check receipt is missing, expired or unreadable');
-  }
-  const receipt = JSON.parse(
-    await readFile(path.join(directory, 'release-check.json'), 'utf8'),
-  ) as Receipt;
-  const jobs: CheckJob[] = [];
-  for (let page = 1; ; page++) {
-    const response = (await api(
-      `actions/runs/${run.id}/jobs?filter=all&per_page=50&page=${page}`,
-    )) as { jobs: CheckJob[] };
-    jobs.push(...response.jobs);
-    if (response.jobs.length < 50) break;
-  }
+  const receipt = await downloadReceipt(config.repository, run, token);
+  assert.ok(receipt, 'The exact closed-check receipt is missing, expired or unreadable');
+  const jobs = await listCheckJobs(api, run.id);
   const current = (await api(`actions/runs/${run.id}`)) as CheckRun;
   assert.equal(
     current.run_attempt,

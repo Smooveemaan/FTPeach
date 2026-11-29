@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: read
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,7 +74,7 @@ jobs:
     permissions:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'sast')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
       image: semgrep/semgrep@sha256:34ab619bf1391a24bfda3f05debd0d8a6ce3093c2d5f9d39cfc00f83c1397823 # 1.176.1
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'lint-test-build')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       COVERAGE_DIFF_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '' }}
@@ -152,7 +152,7 @@ jobs:
     permissions:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'parser-regressions')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,7 +171,7 @@ jobs:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'rust-test')
     # This crate has unconditional Windows and WebView2 dependencies.
-    runs-on: windows-latest
+    runs-on: windows-2025
     # Allow headroom for a cold Rust build and cache save.
     timeout-minutes: 25
     env:
@@ -268,7 +268,7 @@ jobs:
     permissions:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'rust-coverage')
-    runs-on: windows-latest
+    runs-on: windows-2025
     # An instrumented build of the whole crate, separate from rust-test's cache.
     timeout-minutes: 35
     env:
@@ -344,7 +344,7 @@ jobs:
           - name: webkit-2
             browser: webkit
             args: --project=webkit --shard=2/2
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -373,7 +373,7 @@ jobs:
     permissions:
       contents: read
     if: inputs.classified && contains(fromJSON(inputs.required-gates || '[]'), 'i18n-audit-sample')
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -409,7 +409,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-15]
+        os: [windows-2025, ubuntu-22.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -502,7 +502,7 @@ jobs:
       ]
     if: always() && inputs.force-all
     permissions: {}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Reject missing or unsuccessful mandatory checks

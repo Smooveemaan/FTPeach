@@ -8,6 +8,8 @@ import {
   parseIstanbulSummary,
   parseLcov,
   percent,
+  rustChangedExclusions,
+  rustOsWrapperLines,
   rustTestOnlyLines,
   section,
 } from '../../../scripts/coverage/coverage.ts';
@@ -74,6 +76,71 @@ test('code only the tests compile is left out of changed Rust lines', () => {
     found: 1,
     hit: 0,
   });
+});
+
+test('reasoned rust os-wrapper markers exclude only the annotated item from diff-coverage, never whole-file floors', () => {
+  const source = [
+    'pub fn pure_logic(x: u8) -> u8 {', // 1
+    '    x + 1', // 2
+    '}', // 3
+    '', // 4
+    '// coverage: os-wrapper (calls Win32 SHOpenFolderAndSelectItems)', // 5
+    '#[cfg(windows)]', // 6
+    'fn open_in_explorer(path: &str) {', // 7
+    '    let literal = "// coverage: os-wrapper";', // 8
+    '    unsafe { shell_call(path, literal); }', // 9
+    '}', // 10
+    '', // 11
+    'pub fn after_wrapper() -> u8 {', // 12
+    '    2', // 13
+    '}', // 14
+  ].join('\n');
+  assert.deepEqual([...rustOsWrapperLines(source)], [5, 6, 7, 8, 9, 10]);
+
+  const file = 'src-tauri/src/commands/fs.rs';
+  const report = parseLcov(
+    `SF:${file}\nDA:2,1\nDA:8,0\nDA:9,0\nDA:13,0\nLF:4\nLH:1\nend_of_record\n`,
+  );
+  // Whole-file floor remains strict (1/4 = 25% < 46%).
+  assert.match(checkFloors(report, { [file]: 46 })[0]!, /25\.00% below its floor of 46%/);
+
+  // Diff touching pure_logic (covered) + os-wrapper (excluded) passes changed-line coverage.
+  const coveredPlusWrapperDiff = '@@ -2 +2 @@\n+    x + 1\n@@ -7,0 +8,2 @@\n+    call();';
+  const exclusions = rustChangedExclusions(source, file);
+  const changed = changedCoverage(
+    report,
+    new Map([[file, coveredPlusWrapperDiff]]),
+    () => exclusions,
+  );
+  assert.deepEqual(changed.get(file)!.lines, { found: 1, hit: 1 });
+  assert.deepEqual(checkFloors(changed, { [file]: 46 }), []);
+
+  // Unannotated code right after the wrapper is still measured and caught.
+  const afterDiff = '@@ -12,0 +13 @@\n+    2';
+  const afterChanged = changedCoverage(report, new Map([[file, afterDiff]]), () => exclusions);
+  assert.deepEqual(afterChanged.get(file)!.lines, { found: 1, hit: 0 });
+  assert.match(checkFloors(afterChanged, { [file]: 46 })[0]!, /0\.00% below its floor of 46%/);
+});
+
+test('rustOsWrapperLines ignores strings/block comments and rejects malformed or dangling markers', () => {
+  const inert = [
+    'fn ok() {',
+    '    let s = "// coverage: os-wrapper";',
+    '    /* // coverage: os-wrapper */',
+    '}',
+  ].join('\n');
+  assert.deepEqual([...rustOsWrapperLines(inert)], []);
+
+  for (const bad of [
+    '// coverage: os-wrapper\nfn no_reason() {}',
+    '// coverage: os-wrapper ()\nfn empty_reason() {}',
+    '// coverage: os-wrapper (x)\nfn short_reason() {}',
+    'fn inline() { let x = 1; // coverage: os-wrapper (trailing comment)\n}',
+    '// coverage: os-wrapper (dangling at EOF)',
+    'fn dangling_before_brace() {\n// coverage: os-wrapper (nothing follows)\n}',
+  ]) {
+    assert.throws(() => rustOsWrapperLines(bad, 'src-tauri/src/commands/fs.rs'));
+  }
 });
 
 test('changed coverage counts only measured new-side lines across diff hunks', () => {

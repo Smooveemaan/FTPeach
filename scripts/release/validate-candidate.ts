@@ -30,6 +30,12 @@ export interface Artifact {
   expired: boolean;
   workflow_run: { id: number; head_sha: string };
 }
+export interface RunJob {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  run_attempt?: number;
+}
 const workflows = [
   '.github/workflows/ci.yml',
   '.github/workflows/release.yml',
@@ -54,6 +60,18 @@ export function validateOrigin(run: PublicRun, id: string, repository: string) {
   );
 }
 
+export async function listRunJobs(runId: string): Promise<RunJob[]> {
+  const jobs: RunJob[] = [];
+  for (let page = 1; ; page++) {
+    const result = (await githubApi(
+      `actions/runs/${runId}/jobs?filter=all&per_page=50&page=${page}`,
+    )) as { jobs: RunJob[] };
+    jobs.push(...result.jobs);
+    if (result.jobs.length < 50) break;
+  }
+  return jobs;
+}
+
 export async function jobConclusion(runId: string, attempt: string, name: string) {
   const jobs: { name: string; conclusion: string | null }[] = [];
   for (let page = 1; ; page++) {
@@ -74,6 +92,45 @@ export async function requireJob(runId: string, attempt: string, name: string) {
     'success',
     `${name} did not succeed in ${runId}:${attempt}`,
   );
+}
+
+/**
+ * Re-running failed jobs reuses platform build jobs that already passed in an earlier
+ * attempt of the same run. Require the latest non-skipped execution at or before `attempt`
+ * to have succeeded.
+ */
+export function buildJobSucceededByAttempt(
+  jobs: readonly RunJob[],
+  name: string,
+  attempt: string,
+): boolean {
+  const maxAttempt = Number(attempt);
+  const latest = jobs
+    .filter(
+      (job) =>
+        (job.name === name || job.name.endsWith(` / ${name}`)) &&
+        (job.run_attempt ?? maxAttempt) <= maxAttempt &&
+        job.conclusion !== 'skipped',
+    )
+    .sort((a, b) => (b.run_attempt ?? 0) - (a.run_attempt ?? 0) || b.id - a.id)[0];
+  return latest?.conclusion === 'success';
+}
+
+export function assertBuildJobsSucceeded(
+  jobs: readonly RunJob[],
+  runId: string,
+  attempt: string,
+  multiplatform: boolean,
+) {
+  const required = multiplatform
+    ? ['build-windows', 'build-macos', 'build-linux']
+    : ['build-windows'];
+  for (const name of required) {
+    assert.ok(
+      buildJobSucceededByAttempt(jobs, name, attempt),
+      `${name} did not succeed by attempt ${attempt} of run ${runId}`,
+    );
+  }
 }
 
 export function downloadArtifact(artifact: Artifact, directory: string) {
@@ -166,14 +223,7 @@ export async function stageEvidence(
   validateEvidence(proof, stage, id, hash, run);
   const name = stageJobName(stage);
   if ((await jobConclusion(proof.runId, proof.attempt, name)) !== 'success') return undefined;
-  const currentJobs: { id: number; name: string; conclusion: string | null }[] = [];
-  for (let page = 1; ; page++) {
-    const result = (await githubApi(
-      `actions/runs/${proof.runId}/jobs?filter=all&per_page=50&page=${page}`,
-    )) as { jobs: typeof currentJobs };
-    currentJobs.push(...result.jobs);
-    if (result.jobs.length < 50) break;
-  }
+  const currentJobs = await listRunJobs(proof.runId);
   if (!latestStageSuccess(currentJobs, name)) return undefined;
   return proof;
 }
@@ -201,11 +251,8 @@ export async function validateCandidate(id: string) {
   assert.equal(candidate.build.attempt, attempt);
   assert.equal(candidate.build.workflowSha, run.head_sha);
   const multiplatform = isMultiPlatformVersion(candidate.readiness.version);
-  await requireJob(runId, attempt, 'build-windows');
-  if (multiplatform) {
-    await requireJob(runId, attempt, 'build-macos');
-    await requireJob(runId, attempt, 'build-linux');
-  }
+  const runJobs = await listRunJobs(runId);
+  assertBuildJobsSucceeded(runJobs, runId, attempt, multiplatform);
   await requireJob(runId, attempt, 'package-candidate');
   const hash = sha256(await readFile(`${directory}/candidate.json`));
   const installer = await stageEvidence('installer', id, hash);

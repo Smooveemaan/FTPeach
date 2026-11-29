@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 
 const configPath = new URL('../../src-tauri/tauri.conf.json', import.meta.url);
 const macosConfigPath = new URL('../../src-tauri/tauri.macos.conf.json', import.meta.url);
@@ -399,6 +399,19 @@ for (const [workflow, workflowName, requiredWorkflowEntry] of requiredWorkflowEn
   );
 }
 
+// Pin runner images across all public workflows so unexpected image rollouts never break a release.
+const workflowsDir = new URL('../../.github/workflows/', import.meta.url);
+const workflowFiles = (await readdir(workflowsDir)).filter((name) => name.endsWith('.yml')).sort();
+assert.ok(workflowFiles.length > 0, 'Expected workflow files in .github/workflows/');
+for (const workflowFile of workflowFiles) {
+  const source = await readFile(new URL(workflowFile, workflowsDir), 'utf8');
+  assert.doesNotMatch(
+    source,
+    /\b(?:ubuntu|windows|macos)-latest\b/,
+    `${workflowFile} must pin explicit runner image versions instead of *-latest`,
+  );
+}
+
 const buildWindowsSection = releaseWorkflow.slice(
   releaseWorkflow.indexOf('  build-windows:'),
   releaseWorkflow.indexOf('  package-candidate:'),
@@ -438,6 +451,16 @@ assert.ok(
   packageSection.includes('needs: [build-windows, build-macos, build-linux]'),
   'package-candidate must wait for all platform builds',
 );
+for (const platform of ['windows', 'macos', 'linux']) {
+  assert.ok(
+    packageSection.includes(`needs.build-${platform}.outputs.artifact`),
+    `package-candidate must download build-${platform} via its artifact output so Re-run failed jobs works`,
+  );
+  assert.ok(
+    !packageSection.includes(`release-${platform}-\${{ github.run_attempt }}`),
+    `package-candidate must not tie build-${platform} download to the current github.run_attempt`,
+  );
+}
 assert.ok(
   !packageSection.includes('environment: release'),
   'package-candidate must run without signing secrets or the release environment',

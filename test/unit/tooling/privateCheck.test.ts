@@ -4,7 +4,9 @@ import {
   checkTitle,
   assertCurrentSuccess,
   findOrDispatch,
+  findReusablePrivateCheck,
   validatePrivateCheck,
+  validateReusablePrivateCheck,
   type Api,
   type CheckRun,
   type Receipt,
@@ -128,4 +130,66 @@ test('ambiguous duplicate children and a ref moving during dispatch fail closed'
           ? { workflow_run_id: 456 }
           : run;
   await assert.rejects(findOrDispatch(api, parent, 'checks.yml', 'main'));
+});
+
+test('reusable receipt matches unchanged appTreeHash and current testSha across a new public commit', async () => {
+  const appTreeHash = 'e'.repeat(64);
+  const newParent = { repository: 'owner/app', runId: '999', sha: 'f'.repeat(40) };
+  const olderRun: CheckRun = { ...run, id: 450, display_title: checkTitle(parent) };
+  const olderReceipt: Receipt = { ...receipt, appTreeHash };
+  const staleTestRun: CheckRun = { ...olderRun, id: 451, head_sha: 'c'.repeat(40) };
+
+  const api: Api = async (route) => {
+    if (route === 'commits/main') return { sha: run.head_sha };
+    if (route.includes('/runs?')) return { workflow_runs: [staleTestRun, olderRun] };
+    if (route === 'actions/runs/450/jobs?filter=all&per_page=50&page=1') return { jobs };
+    if (route === 'actions/runs/450') return olderRun;
+    throw new Error(`Unexpected route: ${route}`);
+  };
+
+  const reused = await findReusablePrivateCheck(
+    api,
+    newParent,
+    7,
+    'checks.yml',
+    'main',
+    appTreeHash,
+    async (candidate) => (candidate.id === 450 ? olderReceipt : undefined),
+  );
+  assert.deepEqual(reused?.evidence, {
+    runId: 450,
+    attempt: 2,
+    workflowId: 7,
+    testSha: run.head_sha,
+    requiredJobCount: 2,
+    appTreeHash,
+    reused: true,
+  });
+
+  // Changing appTreeHash or advancing private main prevents reuse.
+  const changedApp = await findReusablePrivateCheck(
+    api,
+    newParent,
+    7,
+    'checks.yml',
+    'main',
+    '1'.repeat(64),
+    async () => olderReceipt,
+  );
+  assert.equal(changedApp, undefined);
+
+  assert.throws(() =>
+    validateReusablePrivateCheck(newParent, olderRun, 7, receipt, jobs, appTreeHash, run.head_sha),
+  );
+  assert.throws(() =>
+    validateReusablePrivateCheck(
+      newParent,
+      olderRun,
+      7,
+      olderReceipt,
+      [{ id: 5, name: 'suite', conclusion: 'failure' }, jobs[2]!],
+      appTreeHash,
+      run.head_sha,
+    ),
+  );
 });

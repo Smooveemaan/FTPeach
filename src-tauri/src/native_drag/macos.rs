@@ -77,7 +77,6 @@ mod macos_impl {
     const OBJC_ASSOCIATION_RETAIN: usize = 0x301;
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x08000100;
     const K_CFURL_POSIX_PATH_STYLE: isize = 0;
-    const NS_DRAGGING_FORMATION_DEFAULT: isize = 0;
     const NS_USER_CANCELLED_ERROR: isize = 3072;
 
     #[link(name = "AppKit", kind = "framework")]
@@ -1050,13 +1049,6 @@ mod macos_impl {
                     if session.is_null() {
                         bail!("beginDraggingSessionWithItems failed for {label}");
                     }
-                    let set_formation: unsafe extern "C" fn(*const c_void, *const c_void, isize) =
-                        std::mem::transmute(objc_msgSend as *const ());
-                    set_formation(
-                        session,
-                        sel_registerName(c"setDraggingFormation:".as_ptr()),
-                        NS_DRAGGING_FORMATION_DEFAULT,
-                    );
                     Ok(())
                 }
             })();

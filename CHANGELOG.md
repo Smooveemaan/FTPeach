@@ -18,8 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Uploading files on macOS and Linux no longer fails with "The file changed while it was
   uploading" when only file metadata changes while the contents stay intact.
-- Files dragged to Finder or the Desktop on macOS follow the Desktop grid instead of lining up
-  diagonally.
 - Stopping or pausing a drag-out download on macOS no longer shows a Finder error dialog, and
   failed drag-out downloads report the actual transfer error.
 - Status-bar item counts and pane selections follow the visible list when hidden files are off or

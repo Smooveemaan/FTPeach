@@ -23,6 +23,8 @@ const releaseWorkflowPath = new URL('../../.github/workflows/release.yml', impor
 const checksWorkflowPath = new URL('../../.github/workflows/checks.yml', import.meta.url);
 const installerHooksPath = new URL('../../src-tauri/installer/hooks.nsh', import.meta.url);
 const toolchainPath = new URL('../../rust-toolchain.toml', import.meta.url);
+const packageJsonPath = new URL('../../package.json', import.meta.url);
+const cargoTomlPath = new URL('../../src-tauri/Cargo.toml', import.meta.url);
 const [
   configSource,
   macosConfigSource,
@@ -41,6 +43,8 @@ const [
   checksWorkflow,
   installerHooks,
   toolchain,
+  packageJsonSource,
+  cargoTomlSource,
 ] = await Promise.all([
   readFile(configPath, 'utf8'),
   readFile(macosConfigPath, 'utf8'),
@@ -59,12 +63,15 @@ const [
   readFile(checksWorkflowPath, 'utf8'),
   readFile(installerHooksPath, 'utf8'),
   readFile(toolchainPath, 'utf8'),
+  readFile(packageJsonPath, 'utf8'),
+  readFile(cargoTomlPath, 'utf8'),
   readFile(npmLicensesPath, 'utf8'),
   readFile(rustLicensesPath, 'utf8'),
 ]);
 const config = JSON.parse(configSource);
 const macosConfig = JSON.parse(macosConfigSource);
 const linuxConfig = JSON.parse(linuxConfigSource);
+const packageJson = JSON.parse(packageJsonSource);
 const capabilities = JSON.parse(capabilitiesSource);
 const spikePublicKey = spikePublicKeySource.trim();
 const endpoints = config?.plugins?.updater?.endpoints;
@@ -207,6 +214,31 @@ for (const icon of linuxIcons.filter((icon) => icon.endsWith('.png'))) {
 for (const size of [32, 48, 128, 256]) {
   assert.ok(iconSizes.has(size), `Linux bundles need a ${size}px PNG icon`);
 }
+const cargoDescriptionMatch = cargoTomlSource.match(/^description\s*=\s*"([^"]+)"/m);
+assert.ok(cargoDescriptionMatch, 'src-tauri/Cargo.toml must declare a package description');
+const packageDescription = String(packageJson?.description ?? '');
+const cargoDescription = cargoDescriptionMatch[1] ?? '';
+const linuxShortDescription = String(linuxConfig?.bundle?.shortDescription ?? '');
+const linuxLongDescription = String(linuxConfig?.bundle?.longDescription ?? '');
+for (const [label, text] of [
+  ['package.json description', packageDescription],
+  ['src-tauri/Cargo.toml description', cargoDescription],
+  ['tauri.linux.conf.json bundle.longDescription', linuxLongDescription],
+] as const) {
+  assert.ok(text.trim().length > 0, `${label} must not be empty`);
+  assert.doesNotMatch(text, /\bWindows-only\b/i, `${label} must not claim Windows-only`);
+  for (const os of ['Windows', 'macOS', 'Linux']) {
+    assert.ok(text.includes(os), `${label} must mention ${os}`);
+  }
+}
+assert.ok(
+  linuxShortDescription.trim().length > 0,
+  'tauri.linux.conf.json bundle.shortDescription must not be empty',
+);
+assert.ok(
+  linuxLongDescription.length > linuxShortDescription.length,
+  'tauri.linux.conf.json bundle.longDescription must expand on shortDescription',
+);
 assert.ok(
   infoPlist.includes('NSAppleEventsUsageDescription') &&
     infoPlist.includes('NSLocalNetworkUsageDescription'),

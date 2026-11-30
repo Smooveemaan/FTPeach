@@ -520,30 +520,37 @@ fn parse_parent_pid(raw: Option<&str>, self_pid: u32) -> Option<u32> {
     (pid > 0 && pid != self_pid).then_some(pid)
 }
 
-/// Waits briefly for the replaced portable parent process to finish exiting
-/// before opening the shared WebView2 profile or deleting `FTPeach.exe.old`.
 #[cfg(windows)]
-pub fn wait_for_replaced_parent() {
-    use windows::Win32::Foundation::CloseHandle;
+fn wait_for_pid(pid: u32, timeout_ms: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
 
+    // SAFETY: `OpenProcess` with `PROCESS_SYNCHRONIZE` requests wait-only access
+    // to the given PID; the returned handle is closed unconditionally below.
+    let Ok(handle) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else {
+        return true;
+    };
+    // SAFETY: `handle` is a valid process handle opened above.
+    let status = unsafe {
+        let status = WaitForSingleObject(handle, timeout_ms);
+        let _ = CloseHandle(handle);
+        status
+    };
+    status == WAIT_OBJECT_0
+}
+
+/// Waits briefly for the replaced portable parent process to finish exiting
+/// before opening the shared WebView2 profile or deleting `FTPeach.exe.old`.
+#[cfg(windows)]
+pub fn wait_for_replaced_parent() {
     let raw = std::env::var(WAIT_PARENT_PID_ENV).ok();
     let Some(pid) = parse_parent_pid(raw.as_deref(), std::process::id()) else {
         return;
     };
     log::debug!("updater: waiting for replaced parent pid={pid} to exit");
-    // SAFETY: `OpenProcess` with `PROCESS_SYNCHRONIZE` requests wait-only access
-    // to the given PID; the returned handle is closed unconditionally below.
-    let Ok(handle) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else {
-        return;
-    };
-    // SAFETY: `handle` is a valid process handle opened above.
-    unsafe {
-        let _ = WaitForSingleObject(handle, WAIT_PARENT_TIMEOUT_MS);
-        let _ = CloseHandle(handle);
-    }
+    let _ = wait_for_pid(pid, WAIT_PARENT_TIMEOUT_MS);
 }
 
 fn state_after_lost_download(app: &AppHandle) {
@@ -643,5 +650,34 @@ mod serde_field_casing {
         let status = serde_json::to_value(state.status().unwrap()).unwrap();
         assert_eq!(status["state"], "downloaded");
         assert_eq!(status["version"], "0.7.1");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn wait_for_pid_waits_for_a_running_process_to_exit() {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let mut child = Command::new("cmd")
+            .args(["/C", "findstr", "^$"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let stdin = child.stdin.take();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            drop(stdin);
+        });
+        let started = std::time::Instant::now();
+        assert!(wait_for_pid(pid, 5_000));
+        assert!(started.elapsed() >= std::time::Duration::from_millis(80));
+        releaser.join().unwrap();
+        let _ = child.wait().unwrap();
+        assert!(wait_for_pid(u32::MAX, 50));
     }
 }

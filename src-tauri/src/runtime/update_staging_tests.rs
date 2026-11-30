@@ -695,3 +695,24 @@ fn an_installed_copy_does_not_take_the_portable_zip_and_the_reverse() {
         None
     );
 }
+
+#[test]
+fn redownloading_after_an_attempted_install_becomes_ready_again() {
+    let dir = staging_dir();
+    let package = Package::Installer;
+    stage(&dir, "0.2.0", SIGNATURE, ARTIFACT, package).unwrap();
+    assert!(
+        install_with(&dir, &current(), package, &signature_only, &|_| {
+            Err(std::io::Error::other("aborted"))
+        })
+        .is_err()
+    );
+    assert!(read_manifest(&dir).unwrap().unwrap().attempted);
+
+    let restaged = stage(&dir, "0.2.0", SIGNATURE, ARTIFACT, package).unwrap();
+    assert!(!read_manifest(&dir).unwrap().unwrap().attempted);
+    assert_eq!(
+        ready_with(&dir, &current(), package, &signature_only),
+        Some(restaged)
+    );
+}

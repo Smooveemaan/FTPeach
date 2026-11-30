@@ -269,7 +269,7 @@ pub async fn run(app: AppHandle, window: WebviewWindow) {
 /// saved, temporary copies removed (edited ones kept for recovery) and the
 /// vault locked. Installing an update needs the same tidy state before it
 /// hands over to the installer.
-#[cfg(any(unix, test))]
+#[cfg(any(unix, test, feature = "smoke-test"))]
 pub async fn wind_down<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) -> bool {
     let (state_saved, completed, elapsed_ms) = wind_down_detailed(app, window, None).await;
     log::info!(

@@ -55,6 +55,11 @@ use store::Store;
 use tauri::Manager;
 
 pub fn run() {
+    // When relaunched by a portable self-update, wait for the replaced parent
+    // process to finish exiting before checking single-instance or opening the
+    // shared WebView2 profile.
+    #[cfg(windows)]
+    runtime::updater::wait_for_replaced_parent();
     rustls::crypto::ring::default_provider()
         .install_default()
         .expect("installing the default rustls CryptoProvider should only run once, at startup");

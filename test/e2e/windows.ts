@@ -12,6 +12,8 @@ export interface NativeWindow {
   owned: boolean;
   /** The page area's width and height in physical pixels. */
   client: [number, number];
+  /** The outer window bounds `[left, top, right, bottom]` in physical screen pixels. */
+  rect: [number, number, number, number];
 }
 
 const script = path.join(import.meta.dirname, 'windows.ps1');
@@ -29,6 +31,10 @@ export const nativeWindows = (pid: number): NativeWindow[] =>
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line) as NativeWindow);
+
+/** The primary monitor's work area `[left, top, right, bottom]` in physical screen pixels. */
+export const primaryWorkArea = (): [number, number, number, number] =>
+  JSON.parse(run('work-area').trim()) as [number, number, number, number];
 
 /**
  * Waits until `count` confirmation windows are on screen. Until then a window

@@ -25,10 +25,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     app_log::init(app.handle(), logs_dir.clone())?;
     app_log::record_panics();
     app_log::start(app.handle());
-    // When relaunched by a portable self-update, wait for the replaced parent
-    // process to finish exiting so it releases the WebView2 profile and .old exe.
-    #[cfg(windows)]
-    updater::wait_for_replaced_parent();
     // Declared in tauri.conf.json with `create: false` and built here, so a
     // portable copy can keep the WebView2 profile beside the program. Left to
     // Tauri, the profile and its folder go under %LOCALAPPDATA%.

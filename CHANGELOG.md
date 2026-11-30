@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-30
+
 ### Added
 
 - Transfers started by dragging from a server to Finder on macOS show their destination and can

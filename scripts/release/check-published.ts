@@ -122,7 +122,7 @@ export async function verifyUpdaterDirectory(directory: string, expectedCount: n
 export function validatePublicFeed(
   feed: { version: string; platforms: Record<string, { url: string; signature: string }> },
   candidate: { readiness: { version: string }; files: Record<string, string> },
-  assets: { name: string; url: string }[],
+  assets: { name: string; url: string; browser_download_url?: string }[],
 ) {
   assert.equal(feed.version, candidate.readiness.version);
   const targets = updaterFeedTargets(candidate.readiness.version);
@@ -131,7 +131,13 @@ export function validatePublicFeed(
     targets.map(([platform]) => platform).sort(),
   );
   for (const [platform, name] of targets) {
-    assert.equal(feed.platforms[platform]!.url, assets.find((asset) => asset.name === name)?.url);
+    const asset = assets.find((item) => item.name === name);
+    assert.ok(asset, `Missing published release asset for ${platform}: ${name}`);
+    const allowedUrls = [asset.browser_download_url, asset.url].filter(Boolean);
+    assert.ok(
+      allowedUrls.includes(feed.platforms[platform]!.url),
+      `Public feed URL for ${platform} does not match published asset ${name}`,
+    );
     const signature = feed.platforms[platform]!.signature;
     assert.ok(signature.trim());
     assert.ok(

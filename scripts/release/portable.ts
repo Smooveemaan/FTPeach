@@ -23,13 +23,16 @@ interface Feed {
   [key: string]: unknown;
 }
 
+const RELEASE_ASSET_URL =
+  /^(?:https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/v\d+\.\d+\.\d+\/FTPeach_\d+\.\d+\.\d+_x64-portable\.zip|https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+)$/;
+
 /**
- * `latest` with the portable zip added. `url` is the zip's own asset address:
- * the installer's is an API address by asset id, so a file name cannot be
- * swapped into it (0.4.0 and 0.5.0 shipped such a 404).
+ * `latest` with the portable zip added. Accepts either a versioned GitHub
+ * release download URL or a legacy numeric API asset address (rejecting
+ * `releases/assets/<filename>`, which 0.4.0 and 0.5.0 shipped as a 404).
  */
 export function withPortablePlatform(latest: Feed, url: string, signature: string): Feed {
-  if (!/^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/.test(url)) {
+  if (!RELEASE_ASSET_URL.test(url)) {
     throw new Error(`Not a release asset address: ${url}`);
   }
   if (!signature.trim()) throw new Error('The portable zip has no signature');

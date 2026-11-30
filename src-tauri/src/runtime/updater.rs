@@ -291,10 +291,10 @@ pub fn check_at_startup(app: &AppHandle) {
                 return;
             }
         }
-        if auto_update_enabled(&app).await {
-            // The outcome reaches the status bar through `updater:status`;
-            // a background check that fails is not worth an error of its own.
-            let _ = check(&app).await;
+        if auto_update_enabled(&app).await
+            && let Err(error) = check(&app).await
+        {
+            log::warn!("background update check failed: {error:#}");
         }
     });
 }

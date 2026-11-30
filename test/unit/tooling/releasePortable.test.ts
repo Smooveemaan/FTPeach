@@ -19,22 +19,29 @@ const latest = {
 };
 
 const zipUrl = 'https://api.github.com/repos/Smooveemaan/FTPeach/releases/assets/655810593';
+const downloadUrl =
+  'https://github.com/Smooveemaan/FTPeach/releases/download/v0.7.2/FTPeach_0.7.2_x64-portable.zip';
 
 test('the portable zip joins the feed beside the installer and leaves it alone', () => {
-  const patched = withPortablePlatform(latest, zipUrl, 'zip-signature\n');
-  assert.deepEqual(patched.platforms?.[PORTABLE_TARGET], {
-    signature: 'zip-signature',
-    url: zipUrl,
-  });
-  assert.deepEqual(patched.platforms?.['windows-x86_64'], latest.platforms['windows-x86_64']);
-  assert.equal(patched.version, '0.4.0');
-  assert.equal(patched.notes, 'notes');
+  for (const url of [zipUrl, downloadUrl]) {
+    const patched = withPortablePlatform(latest, url, 'zip-signature\n');
+    assert.deepEqual(patched.platforms?.[PORTABLE_TARGET], {
+      signature: 'zip-signature',
+      url,
+    });
+    assert.deepEqual(patched.platforms?.['windows-x86_64'], latest.platforms['windows-x86_64']);
+    assert.equal(patched.version, '0.4.0');
+    assert.equal(patched.notes, 'notes');
+  }
 });
 
-test('a zip address that is not an asset id or a zip without a signature is refused', () => {
+test('a zip address that is not a valid release asset or a zip without a signature is refused', () => {
   // The 0.4.0 and 0.5.0 feeds pointed here: the API takes only an id, so it was a 404.
   const byName = `https://api.github.com/repos/Smooveemaan/FTPeach/releases/assets/${portableZipName('0.5.0')}`;
+  const draftUntagged =
+    'https://github.com/Smooveemaan/FTPeach/releases/download/untagged-abc123/FTPeach_0.7.2_x64-portable.zip';
   assert.throws(() => withPortablePlatform(latest, byName, 'signature'));
+  assert.throws(() => withPortablePlatform(latest, draftUntagged, 'signature'));
   assert.throws(() => withPortablePlatform(latest, '', 'signature'));
   assert.throws(() => withPortablePlatform(latest, zipUrl, ' \n'));
 });

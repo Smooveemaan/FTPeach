@@ -143,18 +143,21 @@ export async function buildReleaseFeed(
   notes: string,
   createdAt: string,
   assets: Asset[],
+  repository: string,
 ) {
   const platforms: Record<string, { url: string; signature: string }> = {};
   let portableEntry: { url: string; signature: string } | undefined;
   for (const [target, fileName] of updaterFeedTargets(version)) {
     const asset = assets.find((item) => item.name === fileName);
     assert.ok(asset, `Missing uploaded asset for updater target ${target}: ${fileName}`);
+    // Direct release download URLs avoid api.github.com's 60 req/hr unauthenticated IP limit.
+    const url = `https://github.com/${repository}/releases/download/v${version}/${fileName}`;
     const signature = await readFile(path.join(directory, `${fileName}.sig`), 'utf8');
     if (target === PORTABLE_TARGET) {
-      portableEntry = { url: asset.url, signature };
+      portableEntry = { url, signature };
     } else {
       assert.ok(signature.trim(), `Missing updater signature for ${fileName}`);
-      platforms[target] = { url: asset.url, signature: signature.trim() };
+      platforms[target] = { url, signature: signature.trim() };
     }
   }
   assert.ok(portableEntry, 'Missing portable updater target');
@@ -276,7 +279,7 @@ export async function publish(accepted: Awaited<ReturnType<typeof prepare>>) {
   }
   for (const name of packages) await upload(name);
   const assets = (await githubApi(`releases/${draft.id}/assets?per_page=100`)) as Asset[];
-  const feed = await buildReleaseFeed(directory, version, rawNotes, createdAt, assets);
+  const feed = await buildReleaseFeed(directory, version, rawNotes, createdAt, assets, repository);
   await writeFile(path.join(directory, 'latest.json'), `${JSON.stringify(feed, null, 2)}\n`);
   await upload('latest.json');
   const finalAssets = (await githubApi(`releases/${draft.id}/assets?per_page=100`)) as Asset[];

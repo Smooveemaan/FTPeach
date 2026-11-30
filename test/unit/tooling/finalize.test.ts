@@ -205,7 +205,7 @@ test('tagging requires attested source manifest and public packages from the pin
   }
 });
 
-test('buildReleaseFeed populates all multi-platform targets for 0.7.0+', async () => {
+test('buildReleaseFeed populates all multi-platform targets for 0.7.0+ with direct download URLs', async () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'release-feed-'));
   try {
     for (const [name, sig] of [
@@ -245,6 +245,7 @@ test('buildReleaseFeed populates all multi-platform targets for 0.7.0+', async (
       'Notes\n',
       '2026-11-07T00:00:00Z',
       assets,
+      'owner/app',
     );
     assert.deepEqual(Object.keys(feed.platforms ?? {}).sort(), [
       'darwin-aarch64',
@@ -254,6 +255,14 @@ test('buildReleaseFeed populates all multi-platform targets for 0.7.0+', async (
       'windows-x86_64',
       'windows-x86_64-portable',
     ]);
+    assert.equal(
+      feed.platforms?.['darwin-aarch64']?.url,
+      'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_universal.app.tar.gz',
+    );
+    assert.equal(
+      feed.platforms?.['windows-x86_64-portable']?.url,
+      'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_x64-portable.zip',
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

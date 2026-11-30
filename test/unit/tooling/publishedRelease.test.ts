@@ -54,21 +54,46 @@ test('public feed must offer the accepted platform files and signatures for 0.6.
     'FTPeach_0.7.0_amd64.deb.sig': sha256('deb\n'),
   };
   const multiAssets = [
-    { name: 'FTPeach_0.7.0_x64-setup.exe', url: 'https://api.github.com/win' },
-    { name: 'FTPeach_0.7.0_x64-portable.zip', url: 'https://api.github.com/port' },
-    { name: 'FTPeach_0.7.0_universal.app.tar.gz', url: 'https://api.github.com/mac' },
-    { name: 'FTPeach_0.7.0_amd64.AppImage', url: 'https://api.github.com/appimage' },
-    { name: 'FTPeach_0.7.0_amd64.deb', url: 'https://api.github.com/deb' },
+    {
+      name: 'FTPeach_0.7.0_x64-setup.exe',
+      url: 'https://api.github.com/win',
+      browser_download_url:
+        'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_x64-setup.exe',
+    },
+    {
+      name: 'FTPeach_0.7.0_x64-portable.zip',
+      url: 'https://api.github.com/port',
+      browser_download_url:
+        'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_x64-portable.zip',
+    },
+    {
+      name: 'FTPeach_0.7.0_universal.app.tar.gz',
+      url: 'https://api.github.com/mac',
+      browser_download_url:
+        'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_universal.app.tar.gz',
+    },
+    {
+      name: 'FTPeach_0.7.0_amd64.AppImage',
+      url: 'https://api.github.com/appimage',
+      browser_download_url:
+        'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_amd64.AppImage',
+    },
+    {
+      name: 'FTPeach_0.7.0_amd64.deb',
+      url: 'https://api.github.com/deb',
+      browser_download_url:
+        'https://github.com/owner/app/releases/download/v0.7.0/FTPeach_0.7.0_amd64.deb',
+    },
   ];
   const multiFeed = {
     version: '0.7.0',
     platforms: {
-      'windows-x86_64': { url: multiAssets[0]!.url, signature: 'win' },
-      'windows-x86_64-portable': { url: multiAssets[1]!.url, signature: 'port' },
-      'darwin-aarch64': { url: multiAssets[2]!.url, signature: 'mac' },
-      'darwin-x86_64': { url: multiAssets[2]!.url, signature: 'mac' },
-      'linux-x86_64': { url: multiAssets[3]!.url, signature: 'appimage' },
-      'linux-x86_64-deb': { url: multiAssets[4]!.url, signature: 'deb' },
+      'windows-x86_64': { url: multiAssets[0]!.browser_download_url, signature: 'win' },
+      'windows-x86_64-portable': { url: multiAssets[1]!.browser_download_url, signature: 'port' },
+      'darwin-aarch64': { url: multiAssets[2]!.browser_download_url, signature: 'mac' },
+      'darwin-x86_64': { url: multiAssets[2]!.browser_download_url, signature: 'mac' },
+      'linux-x86_64': { url: multiAssets[3]!.browser_download_url, signature: 'appimage' },
+      'linux-x86_64-deb': { url: multiAssets[4]!.browser_download_url, signature: 'deb' },
     },
   };
   validatePublicFeed(

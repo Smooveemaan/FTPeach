@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { sha256 } from '../../../scripts/release/candidate.ts';
+import { collectTimeoutDiagnostics } from '../../../scripts/release/published-update-unix.ts';
 import {
   candidateAssetName,
   downloadPrevious,
@@ -229,4 +233,50 @@ test('profile comparison ignores serialization and runtime/backups while retaini
     profileData(files),
   );
   assert.throws(() => profileData({}));
+});
+
+test('collectTimeoutDiagnostics reports app log, directories, streams, and rate-limit probe headers', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'ftpeach-diag-test-'));
+  try {
+    const dataDir = path.join(work, 'data');
+    const logsDir = path.join(dataDir, 'logs');
+    mkdirSync(logsDir, { recursive: true });
+    writeFileSync(path.join(dataDir, 'settings.json'), '{}');
+    writeFileSync(path.join(logsDir, 'ftpeach-app.log'), 'startup: ready; version=0.7.0\n');
+    const fallbackDataDir = path.join(work, 'fallback');
+    const request: typeof fetch = async (url, options) => {
+      assert.equal(options?.redirect, 'manual');
+      if (String(url).includes('latest.json')) {
+        return new Response(null, { status: 302 });
+      }
+      return new Response(null, {
+        status: 403,
+        headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1796081948' },
+      });
+    };
+    const report = await collectTimeoutDiagnostics({
+      mode: 'macos',
+      dataDir,
+      updatesDir: path.join(dataDir, 'updates'),
+      fallbackDataDir,
+      exitCode: null,
+      signalCode: null,
+      stdout: 'out-line',
+      stderr: 'err-line',
+      feedUrl: 'https://example.invalid/latest.json',
+      assetUrls: ['https://api.github.com/repos/example/releases/assets/1'],
+      request,
+    });
+    assert.match(report, /mode=macos exitCode=null signalCode=null/);
+    assert.match(report, /settings\.json \(2B\)/);
+    assert.match(report, /updatesDir .*: \(missing\)/);
+    assert.match(report, /fallbackDataDir .*: \(missing\)/);
+    assert.match(report, /feedProbe .*: HTTP 302/);
+    assert.match(report, /HTTP 403 \(ratelimit remaining=0, reset=1796081948\)/);
+    assert.match(report, /stdout: out-line/);
+    assert.match(report, /stderr: err-line/);
+    assert.match(report, /startup: ready; version=0\.7\.0/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

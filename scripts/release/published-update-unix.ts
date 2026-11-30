@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import {
   downloadPrevious,
   downloadPublishedVersion,
   expectedRunnerPlatform,
+  feedPlatforms,
   feedSignature,
   fetchPublishedReleases,
   previousStableRelease,
@@ -38,6 +40,105 @@ import {
   parseDebMetadata,
 } from './unix-acceptance.ts';
 
+const PUBLIC_FEED_URL =
+  'https://github.com/Smooveemaan/ftpeach/releases/latest/download/latest.json';
+const DIAGNOSTIC_TAIL_BYTES = 8_192;
+
+function appendTail(current: string, chunk: string, limit = DIAGNOSTIC_TAIL_BYTES): string {
+  const combined = current + chunk;
+  return combined.length <= limit ? combined : combined.slice(-limit);
+}
+
+function listDirSummary(dir: string): string {
+  if (!existsSync(dir)) return '(missing)';
+  try {
+    const entries = readdirSync(dir, { withFileTypes: true })
+      .map((entry) => {
+        if (entry.isDirectory()) return `${entry.name}/`;
+        try {
+          const size = statSync(path.join(dir, entry.name)).size;
+          return `${entry.name} (${size}B)`;
+        } catch {
+          return entry.name;
+        }
+      })
+      .sort();
+    return entries.length > 0 ? entries.join(', ') : '(empty)';
+  } catch (error) {
+    return `(error: ${String(error)})`;
+  }
+}
+
+function readTail(filePath: string, limit = DIAGNOSTIC_TAIL_BYTES): string {
+  if (!existsSync(filePath)) return '(missing)';
+  try {
+    const text = readFileSync(filePath, 'utf8').trim();
+    if (!text) return '(empty)';
+    return text.length <= limit ? text : text.slice(-limit);
+  } catch (error) {
+    return `(error: ${String(error)})`;
+  }
+}
+
+async function probeUrl(url: string, accept: string, request = fetch): Promise<string> {
+  try {
+    const response = await request(url, {
+      headers: { accept, 'user-agent': 'tauri/updater' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+    const remaining = response.headers.get('x-ratelimit-remaining');
+    const reset = response.headers.get('x-ratelimit-reset');
+    const limitInfo =
+      remaining !== null ? ` (ratelimit remaining=${remaining}, reset=${reset ?? '?'})` : '';
+    return `HTTP ${response.status}${limitInfo}`;
+  } catch (error) {
+    return `error: ${String(error)}`;
+  }
+}
+
+export async function collectTimeoutDiagnostics(options: {
+  mode: UpdateMode;
+  dataDir: string;
+  updatesDir: string;
+  fallbackDataDir?: string | undefined;
+  exitCode: number | null;
+  signalCode: string | null;
+  stdout: string;
+  stderr: string;
+  feedUrl?: string;
+  assetUrls?: string[];
+  request?: typeof fetch;
+}): Promise<string> {
+  const request = options.request ?? fetch;
+  const feedUrl = options.feedUrl ?? PUBLIC_FEED_URL;
+  const uniqueAssets = [...new Set(options.assetUrls ?? [])];
+  const feedProbe = await probeUrl(feedUrl, 'application/json', request);
+  const assetProbes = await Promise.all(
+    uniqueAssets.map(
+      async (url) => `${url} => ${await probeUrl(url, 'application/octet-stream', request)}`,
+    ),
+  );
+  const lines = [
+    `mode=${options.mode} exitCode=${String(options.exitCode)} signalCode=${String(options.signalCode)}`,
+    `dataDir (${options.dataDir}): ${listDirSummary(options.dataDir)}`,
+    `updatesDir (${options.updatesDir}): ${listDirSummary(options.updatesDir)}`,
+  ];
+  if (options.fallbackDataDir && options.fallbackDataDir !== options.dataDir) {
+    lines.push(
+      `fallbackDataDir (${options.fallbackDataDir}): ${listDirSummary(options.fallbackDataDir)}`,
+    );
+  }
+  lines.push(
+    `feedProbe (${feedUrl}): ${feedProbe}`,
+    ...assetProbes.map((line) => `assetProbe: ${line}`),
+    `stdout: ${options.stdout || '(empty)'}`,
+    `stderr: ${options.stderr || '(empty)'}`,
+    `ftpeach-app.log:\n${readTail(path.join(options.dataDir, 'logs', 'ftpeach-app.log'))}`,
+  );
+  return lines.join('\n');
+}
+
 function treeHashes(root: string, base = root): string[] {
   if (!existsSync(root)) return [];
   const rows: string[] = [];
@@ -50,13 +151,21 @@ function treeHashes(root: string, base = root): string[] {
   return rows.sort();
 }
 
-async function pollUntil(check: () => boolean, timeoutMs: number, description: string) {
+async function pollUntil(
+  check: () => boolean,
+  timeoutMs: number,
+  description: string,
+  onTimeout?: () => Promise<string> | string,
+) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (check()) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  assert.fail(`Timed out after ${timeoutMs}ms waiting for: ${description}`);
+  const details = onTimeout ? await onTimeout() : '';
+  assert.fail(
+    `Timed out after ${timeoutMs}ms waiting for: ${description}${details ? `\n${details}` : ''}`,
+  );
 }
 
 function processGroupAlive(pid: number): boolean {
@@ -245,6 +354,10 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
       mode === 'macos'
         ? path.join(env.HOME!, 'Library', 'Application Support', 'com.smooveemaan.ftpeach')
         : path.join(env.XDG_DATA_HOME!, 'com.smooveemaan.ftpeach');
+    const fallbackDataDir =
+      mode === 'macos' && process.env.HOME
+        ? path.join(process.env.HOME, 'Library', 'Application Support', 'com.smooveemaan.ftpeach')
+        : undefined;
     const updatesDir = path.join(dataDir, 'updates');
     const pendingPath = path.join(updatesDir, 'pending.json');
     const failedPath = path.join(dataDir, 'update-failed');
@@ -314,22 +427,29 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
     assert.deepEqual(before, profileData(files));
 
     const startApp = () => {
+      let stdout = '';
       let stderr = '';
       const child = spawn(executable, [], {
         env,
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      child.stderr?.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString('utf8');
+      child.stdout?.on('data', (chunk: Buffer) => {
+        stdout = appendTail(stdout, chunk.toString('utf8'));
       });
-      return { child, getStderr: () => stderr.trim() };
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr = appendTail(stderr, chunk.toString('utf8'));
+      });
+      return { child, getStdout: () => stdout.trim(), getStderr: () => stderr.trim() };
     };
 
     const assetName = candidateAssetName(version, mode);
     const published = readFileSync(path.join('published-release', assetName));
     assert.equal(sha256(published), candidate.files[assetName]);
     const expectedSignature = feedSignature(feed, version, mode, candidate.files);
+    const assetUrls = feedPlatforms(mode)
+      .map((platform) => feed.platforms[platform]?.url)
+      .filter((url): url is string => Boolean(url));
 
     if (sameVersionDryRun) {
       // Dry-run over the first multi-platform release (no older multi-platform version yet):
@@ -373,6 +493,18 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
         },
         180_000,
         'staged pending.json from public feed',
+        () =>
+          collectTimeoutDiagnostics({
+            mode,
+            dataDir,
+            updatesDir,
+            fallbackDataDir,
+            exitCode: launch1.child.exitCode,
+            signalCode: launch1.child.signalCode,
+            stdout: launch1.getStdout(),
+            stderr: launch1.getStderr(),
+            assetUrls,
+          }),
       );
       const pending = JSON.parse(readFileSync(pendingPath, 'utf8'));
       assert.equal(pending.installer, stagedInstallerName(version, mode));
@@ -412,6 +544,18 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
         },
         180_000,
         `updated ${mode} package (${version}) and cleaned staging directory`,
+        () =>
+          collectTimeoutDiagnostics({
+            mode,
+            dataDir,
+            updatesDir,
+            fallbackDataDir,
+            exitCode: launch2.child.exitCode,
+            signalCode: launch2.child.signalCode,
+            stdout: launch2.getStdout(),
+            stderr: launch2.getStderr(),
+            assetUrls,
+          }),
       );
       await stopProcessGroup(launch2.child);
       running = undefined;

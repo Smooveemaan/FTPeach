@@ -901,6 +901,20 @@ fn an_operation_is_named_by_its_command_and_nothing_else_parses() {
 }
 
 #[test]
+fn own_confirmation_window_matches_only_its_own_request_label() {
+    assert!(is_own_confirmation_window(
+        "security-confirmation-req-1",
+        "req-1"
+    ));
+    assert!(!is_own_confirmation_window(
+        "security-confirmation-req-1",
+        "req-2"
+    ));
+    assert!(!is_own_confirmation_window("security-confirmation-", ""));
+    assert!(!is_own_confirmation_window("main", "main"));
+}
+
+#[test]
 fn every_operation_is_a_command_of_the_sensitive_plugin() {
     let build = include_str!("../../build.rs");
     let manifest = &build[build.find("SENSITIVE_COMMANDS").unwrap()..];

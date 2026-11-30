@@ -164,14 +164,19 @@ test('waits for fonts before sizing and reporting the confirmation ready', async
   }
 });
 
-test('a missing prompt closes the window without authorizing anything', async () => {
+test('a missing prompt keeps approval disabled without authorizing or closing via window ACL', async () => {
   mocks.invoke.mockRejectedValue(new Error('expired request'));
   render(<SecurityConfirmation requestId="expired" />);
+  await waitFor(() =>
+    expect(mocks.invoke).toHaveBeenCalledWith(`${prefix}sensitive_confirmation_prompt`, {
+      requestId: 'expired',
+    }),
+  );
   expect(
     (screen.getByRole('button', { name: 'securityConfirmation.allow' }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+  expect(mocks.close).not.toHaveBeenCalled();
   expect(mocks.respond).not.toHaveBeenCalled();
 });
 
@@ -361,13 +366,13 @@ test('approve button receives focus when enabled without a text input', async ()
   expect(document.activeElement).toBe(approve());
 });
 
-test('a failed response without reauthentication closes the window and unlocks buttons if close fails', async () => {
+test('a failed response without reauthentication unlocks buttons without calling window.close', async () => {
   mocks.respond.mockRejectedValueOnce(new Error('expired'));
-  mocks.close.mockRejectedValueOnce(new Error('window.close denied'));
   await open();
   fireEvent.click(approve());
-  await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
+  await waitFor(() => expect(mocks.respond).toHaveBeenCalledOnce());
   await waitFor(() => expect(approve().disabled).toBe(false));
+  expect(mocks.close).not.toHaveBeenCalled();
 });
 
 test('host-key confirmation shows the actual and pinned fingerprints', async () => {

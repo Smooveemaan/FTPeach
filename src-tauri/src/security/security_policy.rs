@@ -152,32 +152,61 @@ pub fn chosen_log_folder(
 }
 
 /// Validates a renderer-supplied "Log folder" value before saving or creating it:
-/// empty resolves to FTPeach's own logs folder; any other value must be absolute,
-/// pass `ApprovedLocalPaths::preflight`, avoid reparse points, and stay outside
-/// protected application/data directories (except inside `store.logs_dir()`).
+/// empty resolves to FTPeach's own logs folder; any other value must be absolute
+/// (or relative to a portable copy's folder), pass `ApprovedLocalPaths::preflight`,
+/// avoid reparse points, and stay outside protected application/data directories
+/// (except inside `store.logs_dir()` or a dedicated subfolder beside a portable
+/// copy's `data` directory).
 pub async fn validated_log_folder(
     folder: &str,
     store: &Store,
     approved_paths: &ApprovedLocalPaths,
+) -> CommandResult<std::path::PathBuf> {
+    validated_log_folder_for(
+        folder,
+        store,
+        approved_paths,
+        crate::local_fs::portable::root(),
+    )
+    .await
+}
+
+async fn validated_log_folder_for(
+    folder: &str,
+    store: &Store,
+    approved_paths: &ApprovedLocalPaths,
+    portable_root: Option<&std::path::Path>,
 ) -> CommandResult<std::path::PathBuf> {
     let trimmed = folder.trim();
     if trimmed.is_empty() {
         return Ok(store.logs_dir());
     }
     approved_paths.preflight(std::path::Path::new(trimmed))?;
-    let candidate =
-        chosen_log_folder(trimmed, crate::local_fs::portable::root()).ok_or_else(|| {
-            CommandError::new(
-                ErrorCode::InvalidInput,
-                "Log folder must be an absolute path",
-            )
-        })?;
+    let candidate = chosen_log_folder(trimmed, portable_root).ok_or_else(|| {
+        CommandError::new(
+            ErrorCode::InvalidInput,
+            "Log folder must be an absolute path",
+        )
+    })?;
     approved_paths.preflight(&candidate)?;
     let resolved = crate::local_fs::filesystem_safety::resolved_path(&candidate)
         .map_err(|error| CommandError::from_anyhow(&error))?;
     let inside_default_logs = crate::local_fs::filesystem_safety::resolved_path(&store.logs_dir())
         .is_ok_and(|logs| crate::local_fs::filesystem_safety::path_starts_with(&resolved, &logs));
-    if !inside_default_logs {
+    let inside_portable_subfolder = portable_root.is_some_and(|root| {
+        let Ok(resolved_root) = crate::local_fs::filesystem_safety::resolved_path(root) else {
+            return false;
+        };
+        let Ok(resolved_data) = crate::local_fs::filesystem_safety::resolved_path(
+            &crate::local_fs::portable::data_dir(root),
+        ) else {
+            return false;
+        };
+        crate::local_fs::filesystem_safety::path_starts_with(&resolved, &resolved_root)
+            && !crate::local_fs::filesystem_safety::path_starts_with(&resolved_root, &resolved)
+            && !crate::local_fs::filesystem_safety::path_starts_with(&resolved, &resolved_data)
+    });
+    if !inside_default_logs && !inside_portable_subfolder {
         crate::local_fs::filesystem_safety::validate_write_destination(&candidate)
             .await
             .map_err(|error| CommandError::from_anyhow(&error))?;
@@ -415,6 +444,86 @@ mod tests {
                 .await
                 .unwrap(),
             custom
+        );
+        // A portable copy allows a dedicated subfolder beside its data directory,
+        // both by absolute path and by the relative form saved in settings.json,
+        // while still refusing the portable root itself and non-logs paths in data.
+        let portable_root = root.join("portable");
+        let portable_data = crate::local_fs::portable::data_dir(&portable_root);
+        std::fs::create_dir_all(&portable_data).unwrap();
+        let portable_store = Store::new_at(portable_data.clone());
+        let portable_logs = portable_root.join("protocol-logs");
+        assert_eq!(
+            validated_log_folder_for(
+                &portable_logs.to_string_lossy(),
+                &portable_store,
+                &approved,
+                Some(&portable_root),
+            )
+            .await
+            .unwrap(),
+            portable_logs
+        );
+        assert_eq!(
+            validated_log_folder_for(
+                "protocol-logs",
+                &portable_store,
+                &approved,
+                Some(&portable_root),
+            )
+            .await
+            .unwrap(),
+            portable_logs
+        );
+        assert_eq!(
+            validated_log_folder_for(
+                &portable_store.logs_dir().to_string_lossy(),
+                &portable_store,
+                &approved,
+                Some(&portable_root),
+            )
+            .await
+            .unwrap(),
+            portable_store.logs_dir()
+        );
+        // Even if the portable root is inside an app-owned path, the root itself
+        // and data\other are not exempted by inside_portable_subfolder.
+        let app_portable_data = crate::local_fs::portable::data_dir(&app_data);
+        let app_portable_store = Store::new_at(app_portable_data.clone());
+        assert_eq!(
+            validated_log_folder_for(
+                &app_data.to_string_lossy(),
+                &app_portable_store,
+                &approved,
+                Some(&app_data),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            validated_log_folder_for(
+                &app_portable_data.join("vault-side").to_string_lossy(),
+                &app_portable_store,
+                &approved,
+                Some(&app_data),
+            )
+            .await
+            .unwrap_err()
+            .code,
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            validated_log_folder_for(
+                &app_data.join("protocol-logs").to_string_lossy(),
+                &app_portable_store,
+                &approved,
+                Some(&app_data),
+            )
+            .await
+            .unwrap(),
+            app_data.join("protocol-logs")
         );
         let _ = std::fs::remove_dir_all(&root);
     }

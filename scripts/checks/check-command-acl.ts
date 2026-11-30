@@ -76,9 +76,9 @@ assert.deepEqual(
 );
 
 // The confirmation window exists to answer one prompt. Anything beyond that,
-// including the sensitive commands the prompt is protecting, has to stay out.
+// including core:window:allow-close (which would allow closing main) and the
+// sensitive commands the prompt is protecting, has to stay out.
 const allowedConfirmationPermissions = [
-  'core:window:allow-close',
   'core:window:allow-set-size',
   'sensitive:allow-sensitive-confirmation-prompt',
   'sensitive:allow-sensitive-confirmation-ready',
@@ -87,7 +87,7 @@ const allowedConfirmationPermissions = [
 reportSetDifference(
   confirmationPermissions,
   allowedConfirmationPermissions,
-  'The confirmation window must keep only its prompt/ready/respond and window permissions',
+  'The confirmation window must keep only its prompt/ready/respond and sizing permissions',
 );
 
 const { frontend, rustEvents } = collectWorkspaceIpcSurface(repoRoot);

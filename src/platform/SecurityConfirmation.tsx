@@ -80,10 +80,15 @@ interface SecurityConfirmationProps {
   requestId: string;
 }
 
-const closeWindowQuietly = () =>
-  getCurrentWindow()
-    .close()
-    .catch(() => undefined);
+// Confirmation windows do not hold core:window:allow-close; cancelling via the
+// sensitive plugin lets Rust reject the pending request and close this window.
+const cancelConfirmationQuietly = (requestId: string) =>
+  invoke('plugin:sensitive|respond_sensitive_confirmation', {
+    requestId,
+    approved: false,
+    masterPassword: null,
+    useSystemUnlock: false,
+  }).catch(() => undefined);
 
 const errorCodeOf = (error: unknown): string | undefined => {
   const code = (error as { code?: unknown } | null)?.code;
@@ -115,7 +120,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
         await changeLanguage(locale);
         setPrompt(nextPrompt);
       })
-      .catch(closeWindowQuietly);
+      .catch(() => undefined);
   }, [i18n, requestId]);
 
   const translationKey = prompt
@@ -200,17 +205,17 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (cancelled) return;
           await invoke('plugin:sensitive|sensitive_confirmation_ready', { requestId }).catch(
-            closeWindowQuietly,
+            () => undefined,
           );
           if (modal && hostPlatform() === 'linux') {
             // GTK may allocate more than the requested size; fill its actual viewport.
             modal.style.width = '';
             modal.style.height = '';
           }
-        })().catch(closeWindowQuietly);
+        })().catch(() => cancelConfirmationQuietly(requestId));
       });
     };
-    void resizeToContent().catch(closeWindowQuietly);
+    void resizeToContent().catch(() => cancelConfirmationQuietly(requestId));
     return () => {
       cancelled = true;
     };
@@ -266,13 +271,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
         setBusy(false);
         return;
       }
-      try {
-        await getCurrentWindow().close();
-      } catch {
-        // Leave the buttons usable if closing the window itself failed.
-      } finally {
-        setBusy(false);
-      }
+      setBusy(false);
     }
   };
 

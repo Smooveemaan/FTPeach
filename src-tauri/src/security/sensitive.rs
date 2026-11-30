@@ -449,13 +449,31 @@ pub struct ScaledConfirmationPrompt {
     interface_scale: f64,
 }
 
+fn is_own_confirmation_window(window_label: &str, request_id: &str) -> bool {
+    !request_id.is_empty()
+        && window_label.strip_prefix(crate::runtime::confirmation_window::LABEL_PREFIX)
+            == Some(request_id)
+}
+
+fn close_if_own_request(window: &tauri::WebviewWindow, request_id: &str) {
+    if is_own_confirmation_window(window.label(), request_id) {
+        let _ = window.close();
+    }
+}
+
 #[tauri::command]
 pub async fn sensitive_confirmation_prompt(
     window: tauri::WebviewWindow,
     state: State<'_, AuthorizationState>,
     request_id: String,
 ) -> CommandResult<ScaledConfirmationPrompt> {
-    let prompt = pending_prompt(&state, window.label(), &request_id)?;
+    let prompt = match pending_prompt(&state, window.label(), &request_id) {
+        Ok(prompt) => prompt,
+        Err(error) => {
+            close_if_own_request(&window, &request_id);
+            return Err(error);
+        }
+    };
     // At the interface scale before the page measures its question, which
     // it does once it has the prompt.
     crate::runtime::confirmation_window::scale_to_interface(&window).await;
@@ -471,12 +489,20 @@ pub async fn sensitive_confirmation_ready(
     state: State<'_, AuthorizationState>,
     request_id: String,
 ) -> CommandResult<()> {
-    pending_prompt(&state, window.label(), &request_id)?;
+    if let Err(error) = pending_prompt(&state, window.label(), &request_id) {
+        close_if_own_request(&window, &request_id);
+        return Err(error);
+    }
     #[cfg(target_os = "macos")]
-    crate::runtime::confirmation_window::wait_until_rendered(&window)
-        .await
-        .map_err(denied)?;
-    crate::runtime::confirmation_window::show(&window).map_err(denied)
+    if let Err(error) = crate::runtime::confirmation_window::wait_until_rendered(&window).await {
+        close_if_own_request(&window, &request_id);
+        return Err(denied(error));
+    }
+    if let Err(error) = crate::runtime::confirmation_window::show(&window) {
+        close_if_own_request(&window, &request_id);
+        return Err(denied(error));
+    }
+    Ok(())
 }
 
 /// Checks the master password a confirmation asked for. A locked vault is
@@ -560,8 +586,13 @@ pub async fn respond_sensitive_confirmation(
     master_password: Option<String>,
     use_system_unlock: Option<bool>,
 ) -> CommandResult<()> {
-    let requires_reauthentication =
-        pending_prompt(&state, window.label(), &request_id)?.requires_reauthentication;
+    let requires_reauthentication = match pending_prompt(&state, window.label(), &request_id) {
+        Ok(prompt) => prompt.requires_reauthentication,
+        Err(error) => {
+            close_if_own_request(&window, &request_id);
+            return Err(error);
+        }
+    };
     if approved && requires_reauthentication {
         let mut password = master_password.unwrap_or_default();
         let permit = guard
@@ -595,12 +626,18 @@ pub async fn respond_sensitive_confirmation(
             });
         }
     }
-    let request = state
+    let request = match state
         .pending
         .lock()
         .map_err(|_| denied("PermissionDenied"))?
         .remove(&request_id)
-        .ok_or_else(|| denied("PermissionDenied"))?;
+    {
+        Some(request) => request,
+        None => {
+            close_if_own_request(&window, &request_id);
+            return Err(denied("PermissionDenied"));
+        }
+    };
     let _ = request.response.send(approved);
     let _ = window.close();
     Ok(())

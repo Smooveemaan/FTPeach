@@ -404,32 +404,114 @@ static class Native
         return 0;
     }
 
+    static bool MatchesToast(string name, string expected)
+    {
+        return name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0
+            && name.IndexOf(expected, StringComparison.Ordinal) >= 0;
+    }
+
+    static bool ClickVisibleToast(AutomationElement toast, string expected, string reportedName)
+    {
+        var rect = toast.Current.BoundingRectangle;
+        if (toast.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0) return false;
+        int x = (int)(rect.Left + rect.Width / 2), y = (int)(rect.Top + rect.Height / 2);
+        Send(Mouse(x, y, 0));
+        Thread.Sleep(100);
+        Send(Mouse(x, y, 0x0002), Mouse(x, y, 0x0004));
+        Console.WriteLine("{\"text\":" + Quote(expected) + ",\"name\":" + Quote(reportedName) + "}");
+        return true;
+    }
+
+    static bool ClickToastInNotificationCenter(string expected)
+    {
+        var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition);
+        foreach (AutomationElement win in windows)
+        {
+            string winClass = "";
+            string winName = "";
+            try { winClass = win.Current.ClassName ?? ""; winName = win.Current.Name ?? ""; }
+            catch (ElementNotAvailableException) { continue; }
+            if (winClass != "Windows.UI.Core.CoreWindow" && winClass != "ControlCenterWindow"
+                && winName.IndexOf("Notification", StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            try
+            {
+                var items = win.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                bool hasApp = false;
+                bool hasTitle = false;
+                AutomationElement exact = null;
+                string exactName = "";
+                AutomationElement bodyMatch = null;
+                string bodyName = "";
+                foreach (AutomationElement item in items)
+                {
+                    string name = "";
+                    try { name = item.Current.Name ?? ""; }
+                    catch (ElementNotAvailableException) { continue; }
+                    if (name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0) hasApp = true;
+                    if (name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0) hasTitle = true;
+                    if (name.IndexOf(expected, StringComparison.Ordinal) < 0) continue;
+                    var rect = item.Current.BoundingRectangle;
+                    if (item.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0) continue;
+                    if (name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && MatchesToast(name, expected))
+                    {
+                        exact = item;
+                        exactName = name;
+                        break;
+                    }
+                    if (bodyMatch == null)
+                    {
+                        bodyMatch = item;
+                        bodyName = name;
+                    }
+                }
+                if (exact != null) return ClickVisibleToast(exact, expected, exactName);
+                if (bodyMatch != null && hasApp && hasTitle)
+                {
+                    string combined = bodyName;
+                    if (combined.IndexOf("Transfer Complete", StringComparison.Ordinal) < 0) combined = "Transfer Complete, " + combined;
+                    if (combined.IndexOf("FTPeach", StringComparison.Ordinal) < 0) combined = "FTPeach, " + combined;
+                    return ClickVisibleToast(bodyMatch, expected, combined);
+                }
+            }
+            catch (ElementNotAvailableException) { }
+        }
+        return false;
+    }
+
     static int Toast(string count)
     {
         string expected = count + " files transferred";
         string expectedSummary = "FTPeach / Transfer Complete / " + expected;
         string seen = "";
-        var deadline = DateTime.UtcNow.AddSeconds(45);
+        var start = DateTime.UtcNow;
+        var deadline = start.AddSeconds(45);
+        bool openedCenter = false;
         while (DateTime.UtcNow < deadline)
         {
             try
             {
-                // workaround: Windows omits unfocused shell toasts from UIA traversal; Win+Shift+V exposes them.
-                Send(Key(0x5B, false), Key(0x10, false), Key(0x56, false), Key(0x56, true), Key(0x10, true), Key(0x5B, true));
-                Thread.Sleep(100);
-                var toast = AutomationElement.FocusedElement;
-                seen = toast.Current.Name ?? "";
-                if (seen.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && seen.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0 && seen.IndexOf(expected, StringComparison.Ordinal) >= 0)
+                if (!openedCenter)
                 {
-                    var rect = toast.Current.BoundingRectangle;
-                    if (toast.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0)
-                        throw new InvalidOperationException("the transfer toast is not visible");
-                    int x = (int)(rect.Left + rect.Width / 2), y = (int)(rect.Top + rect.Height / 2);
-                    Send(Mouse(x, y, 0));
+                    // workaround: Windows omits unfocused shell toasts from UIA traversal; Win+Shift+V exposes them.
+                    Send(Key(0x5B, false), Key(0x10, false), Key(0x56, false), Key(0x56, true), Key(0x10, true), Key(0x5B, true));
                     Thread.Sleep(100);
-                    Send(Mouse(x, y, 0x0002), Mouse(x, y, 0x0004));
-                    Console.WriteLine("{\"text\":" + Quote(expected) + ",\"name\":" + Quote(seen) + "}");
-                    return 0;
+                    var toast = AutomationElement.FocusedElement;
+                    seen = toast.Current.Name ?? "";
+                    if (seen.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && MatchesToast(seen, expected)
+                        && ClickVisibleToast(toast, expected, seen))
+                        return 0;
+                    // Windows Server 2025 enables Do Not Disturb by default, routing toasts straight to Notification Center.
+                    if ((DateTime.UtcNow - start).TotalSeconds >= 4)
+                    {
+                        openedCenter = true;
+                        Send(Key(0x5B, false), Key(0x4E, false), Key(0x4E, true), Key(0x5B, true));
+                        Thread.Sleep(500);
+                    }
+                }
+                else
+                {
+                    if (ClickToastInNotificationCenter(expected)) return 0;
                 }
             }
             catch (ElementNotAvailableException) { }

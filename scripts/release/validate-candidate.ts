@@ -344,7 +344,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (
       (process.argv[2] === 'prepare-installer' && plan.installer) ||
       (process.argv[2] === 'prepare-macos' && plan.macos) ||
-      (process.argv[2] === 'prepare-linux' && plan.linux)
+      (process.argv[2] === 'prepare-linux' && plan.linux) ||
+      process.argv[2] === 'prepare-diagnostics'
     ) {
       await cp(result.directory, 'release-candidate', { recursive: true });
     }

@@ -179,7 +179,7 @@ jobs:
           retention-days: 14
 
   shell-diagnostics:
-    if: inputs.production && inputs.candidate-artifact != ''
+    if: inputs.production && (inputs.candidate-artifact != '' || inputs.candidate-id != '')
     continue-on-error: true
     permissions:
       contents: read
@@ -197,7 +197,16 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      - name: Validate and download saved candidate for diagnostics
+        if: inputs.candidate-artifact == ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CANDIDATE_ID: ${{ inputs.candidate-id }}
+          INSTALLER_APPROVED: ${{ inputs.installer-approved }}
+        run: node --experimental-strip-types scripts/release/validate-candidate.ts prepare-diagnostics
+
       - name: Download the final candidate
+        if: inputs.candidate-artifact != ''
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ inputs.candidate-artifact }}

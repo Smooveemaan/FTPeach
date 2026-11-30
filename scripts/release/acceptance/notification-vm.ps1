@@ -12,6 +12,7 @@ $app = $null
 $appWindow = $null
 $identityKey = 'HKCU:\Software\Classes\AppUserModelId\com.smooveemaan.ftpeach'
 $notificationPolicy = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings'
+$quietHoursPolicy = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\QuietHours'
 $previousGlobalNotifications = $null
 
 function Wait-Until([scriptblock]$Probe, [string]$What, [int]$Seconds = 30) {
@@ -65,10 +66,18 @@ function Test-Transfer([string]$Mode) {
   Invoke-Native @('click', $app.Id, 'MenuItem', 'Upload to other pane') | Out-Null
   if ($Mode -eq 'tray') { Invoke-Native @('click', $app.Id, 'Button', 'Close') | Out-Null }
   else { Invoke-Native @('click', $app.Id, 'Button', 'Minimize') | Out-Null }
-  $hidden = Invoke-Native @('window-state', $appWindow)
+  # Close/Minimize uses real input; wait for Tauri to hide to tray or minimize asynchronously.
   if ($Mode -eq 'tray') {
-    if ($hidden.visible -or -not (Invoke-Native @('tray-icon', $app.Id)).icon) { throw 'Closing did not hide the window in the tray' }
-  } elseif (-not $hidden.minimized) { throw 'The window was not minimized' }
+    $hidden = Wait-Until {
+      $state = Invoke-Native @('window-state', $appWindow)
+      if (-not $state.visible -and (Invoke-Native @('tray-icon', $app.Id)).icon) { $state }
+    } 'window hidden in the tray after closing' 10
+  } else {
+    $hidden = Wait-Until {
+      $state = Invoke-Native @('window-state', $appWindow)
+      if ($state.minimized) { $state }
+    } 'window minimized' 10
+  }
   $new = @(Wait-Until { $history = @(Get-Toasts); if ($history.Count) { $history } } "$Mode notification history")
   if ($new.Count -ne 1 -or $new[0] -ne 'Transfer Complete3 files transferred') { throw "Unexpected $Mode notification history: $($new -join ' | ')" }
   $toast = Invoke-Native @('toast', '3')
@@ -108,6 +117,8 @@ try {
   $previousGlobalNotifications = (Get-ItemProperty $notificationPolicy -ErrorAction SilentlyContinue).NOC_GLOBAL_SETTING_TOASTS_ENABLED
   New-Item $notificationPolicy -Force | Out-Null
   New-ItemProperty $notificationPolicy 'NOC_GLOBAL_SETTING_TOASTS_ENABLED' -PropertyType DWord -Value 1 -Force | Out-Null
+  New-Item $quietHoursPolicy -Force | Out-Null
+  New-ItemProperty $quietHoursPolicy 'Enable' -PropertyType DWord -Value 0 -Force | Out-Null
   $policyKey = Join-Path $notificationPolicy 'com.smooveemaan.ftpeach'
   New-Item $policyKey -Force | Out-Null
   New-ItemProperty $policyKey 'Enabled' -PropertyType DWord -Value 1 -Force | Out-Null

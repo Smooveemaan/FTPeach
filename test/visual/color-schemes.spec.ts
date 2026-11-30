@@ -243,3 +243,29 @@ test('system mode follows OS changes without losing the palette', async ({ page 
     await expect(page.locator('html')).toHaveAttribute('data-color-scheme', 'ocean');
   }
 });
+
+test('color scheme dropdown keeps full swatch width without clipping option labels', async ({
+  page,
+}) => {
+  await openInterfaceSettings(page);
+  await page.getByRole('button', { name: 'Color scheme', exact: true }).click();
+  const metrics = await page
+    .getByRole('listbox', { name: 'Color scheme' })
+    .getByRole('option')
+    .evaluateAll((options) =>
+      options.map((option) => {
+        const swatch = option.querySelector('.color-scheme-swatch')!;
+        const label = option.querySelector('.menu-item-label')!;
+        return {
+          text: label.textContent?.trim() ?? '',
+          swatchWidth: Math.round(swatch.getBoundingClientRect().width),
+          overflows: label.scrollWidth > label.clientWidth + 1,
+        };
+      }),
+    );
+  expect(metrics.length).toBe(PALETTES.length);
+  for (const row of metrics) {
+    expect(row.swatchWidth, row.text).toBe(26);
+    expect(row.overflows, row.text).toBe(false);
+  }
+});

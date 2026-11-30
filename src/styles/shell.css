@@ -5,23 +5,42 @@
   background: transparent;
 }
 
-:root[data-platform='linux']:has(.app-shell) body {
+:root[data-platform='linux']:has(.app-shell) body,
+:root[data-platform='linux']:has(.app-shell) #root {
   background: transparent;
-  border-radius: var(--app-window-radius);
-  clip-path: inset(0 round var(--app-window-radius));
 }
 
 :root[data-platform='linux'] .app-shell {
+  position: relative;
   background: var(--bg-base);
+  border-radius: var(--app-window-radius);
+  overflow: hidden;
 }
 
-:root[data-platform='linux']:has(.app-shell) body::after {
+:root[data-platform='linux'] .app-shell::after {
   content: '';
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 10000;
   pointer-events: none;
   border: 1px solid var(--window-border);
+  border-radius: inherit;
+}
+
+:root[data-platform='linux'] .title-bar,
+:root[data-platform='linux'] .title-bar::after {
+  border-radius: var(--app-window-radius) var(--app-window-radius) 0 0;
+}
+
+:root[data-platform='linux'] .title-bar {
+  overflow: hidden;
+}
+
+:root[data-platform='linux'] .modal-overlay {
+  border-radius: 0 0 var(--app-window-radius) var(--app-window-radius);
+}
+
+:root[data-platform='linux'] body.native-confirmation-visible::after {
   border-radius: var(--app-window-radius);
 }
 
@@ -29,7 +48,7 @@
   --app-window-radius: 0px;
 }
 
-:root[data-platform='linux']:has(.title-bar[data-maximized='true']) body::after {
+:root[data-platform='linux']:has(.title-bar[data-maximized='true']) .app-shell::after {
   border: 0;
 }
 

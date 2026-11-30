@@ -434,6 +434,13 @@
 .color-scheme-select .language-select-dropdown > .menu-items {
   scrollbar-gutter: stable;
 }
+/* WebKit does not add scrollbar-gutter: stable to max-content sizing, so the
+   hidden sizer reserves the 8px scrollbar width explicitly via padding. */
+.color-scheme-select > .select-menu-sizer > .menu-items {
+  overflow-y: visible;
+  scrollbar-gutter: auto;
+  padding-inline-end: 8px;
+}
 
 /* Discrete segmented scale slider (Interface scale, File list size, Terminal font size).
    Fixed-width control column keeps all three sliders aligned vertically even when long

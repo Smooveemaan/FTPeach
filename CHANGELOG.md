@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Default folder for Computer" and "Log folder" in Settings stay on one line with their labels
   on macOS.
 - Sliders in Settings keep a fixed track width when moved to shorter values on macOS.
+- Color swatches in the "Color scheme" list in Settings keep their full width without clipping
+  scheme names.
 - Typing a password or passphrase in the bookmark editor is no longer cleared when switching
   windows or opening a file picker; only revealed saved passwords hide when the window loses focus.
 - Application menu commands and shortcuts on macOS stay disabled while a modal dialog is open.
@@ -37,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On Windows, closing FTPeach hides the window immediately and exits cleanly, restoring from the
   tray or taskbar re-enables the window reliably, and saved window positions stay reachable across
   mixed-DPI displays.
+- On Linux, the main window's rounded corners render cleanly without square background artifacts.
 - On Windows, a manually re-downloaded update stays ready in the status bar after restart, and
   portable updates wait for the previous copy to finish exiting before opening.
 

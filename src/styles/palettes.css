@@ -759,6 +759,7 @@
   gap: 8px;
 }
 .color-scheme-swatch {
+  flex: 0 0 auto;
   width: 26px;
   height: 14px;
   border: 1px solid var(--border);

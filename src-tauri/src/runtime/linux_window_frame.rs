@@ -2,16 +2,33 @@ use anyhow::Context;
 use gtk::prelude::*;
 
 const STYLE: &[u8] = br#"
-window.ftpeach-main { background-color: transparent; transition: none; }
-window.ftpeach-main decoration {
+window.ftpeach-main,
+window.ftpeach-main:backdrop {
   background-color: transparent;
   background-image: none;
   border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  outline: none;
+  transition: none;
+}
+window.ftpeach-main decoration,
+window.ftpeach-main decoration:backdrop {
+  background-color: transparent;
+  background-image: none;
+  border: 0;
+  outline: none;
   padding: 0;
   border-radius: 12px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
   margin: 8px;
   transition: none;
+}
+window.ftpeach-main.maximized,
+window.ftpeach-main.fullscreen,
+window.ftpeach-main.tiled,
+window.ftpeach-main.solid-csd {
+  border-radius: 0;
 }
 window.ftpeach-main.maximized decoration,
 window.ftpeach-main.fullscreen decoration,

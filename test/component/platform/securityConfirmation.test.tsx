@@ -375,6 +375,63 @@ test('a failed response without reauthentication unlocks buttons without calling
   expect(mocks.close).not.toHaveBeenCalled();
 });
 
+test.each([1, 2])(
+  'a resize failure on pass %i cancels via the sensitive plugin instead of window.close',
+  async (pass) => {
+    if (pass === 1) {
+      mocks.setSize.mockRejectedValueOnce(new Error('resize failed'));
+      mocks.respond.mockRejectedValueOnce(new Error('already closed'));
+    } else {
+      mocks.setSize
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('final resize failed'));
+    }
+    mocks.invoke.mockImplementation((command: string, args: unknown) => {
+      if (command === `${prefix}sensitive_confirmation_prompt`)
+        return Promise.resolve({
+          kind: 'vaultReset',
+          locale: 'en',
+          requiresReauthentication: false,
+        });
+      if (command === `${prefix}respond_sensitive_confirmation`) return mocks.respond(args);
+      return Promise.resolve();
+    });
+    render(<SecurityConfirmation requestId="resize-fail" />);
+    await waitFor(() =>
+      expect(mocks.respond).toHaveBeenCalledWith({
+        requestId: 'resize-fail',
+        approved: false,
+        masterPassword: null,
+        useSystemUnlock: false,
+      }),
+    );
+    expect(mocks.close).not.toHaveBeenCalled();
+  },
+);
+
+test('a failed ready signal does not call window.close or cancel a second time', async () => {
+  mocks.invoke.mockImplementation((command: string, args: unknown) => {
+    if (command === `${prefix}sensitive_confirmation_prompt`)
+      return Promise.resolve({
+        kind: 'vaultReset',
+        locale: 'en',
+        requiresReauthentication: false,
+      });
+    if (command === `${prefix}sensitive_confirmation_ready`)
+      return Promise.reject(new Error('expired'));
+    if (command === `${prefix}respond_sensitive_confirmation`) return mocks.respond(args);
+    return Promise.resolve();
+  });
+  render(<SecurityConfirmation requestId="ready-fail" />);
+  await waitFor(() =>
+    expect(mocks.invoke).toHaveBeenCalledWith(`${prefix}sensitive_confirmation_ready`, {
+      requestId: 'ready-fail',
+    }),
+  );
+  expect(mocks.close).not.toHaveBeenCalled();
+  expect(mocks.respond).not.toHaveBeenCalled();
+});
+
 test('host-key confirmation shows the actual and pinned fingerprints', async () => {
   for (const expected of [null, 'SHA256:old']) {
     const { container, unmount } = await open({

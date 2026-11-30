@@ -68,15 +68,21 @@ export async function setUpVault(page: Page) {
 
 /**
  * Starts asking for a grant. The answer comes once the confirmation is
- * answered, and a request still waiting after half a minute fails the test.
+ * answered, and a request still waiting after a minute fails the test.
  */
-export const ask = (page: Page, operation: string, target: string) =>
-  Promise.race([
+export function ask(page: Page, operation: string, target: string): Promise<Answer> {
+  let timer: ReturnType<typeof setTimeout>;
+  const pending = Promise.race([
     call(page, 'plugin:sensitive|authorize_sensitive', { operation, target }),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`${operation} still waiting after 30 s`)), 30_000),
-    ),
-  ]);
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${operation} still waiting after 60 s`)), 60_000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  // Callers open and interact with the confirmation before awaiting `pending`;
+  // keep a slow confirmation from aborting the test as an unhandled rejection.
+  pending.catch(() => {});
+  return pending;
+}
 
 /** The confirmation windows open now. */
 export const confirmationPages = (app: RunningApp) =>

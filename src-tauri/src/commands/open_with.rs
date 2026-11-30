@@ -58,6 +58,17 @@ pub struct OpenWithStarted {
     local_path: String,
 }
 
+impl OpenWithStarted {
+    fn new(id: String, local_path: &Path) -> Self {
+        Self {
+            id,
+            // Canonical paths carry Windows' `\\?\` prefix, which transfer_upload's
+            // device-path preflight rejects when the renderer uploads edits back.
+            local_path: crate::local_fs::local_open::shell_path(local_path),
+        }
+    }
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn open_with_start(
@@ -99,10 +110,7 @@ pub async fn open_with_start(
     if let Some((watched, local_path)) = watchers.watched_copy(&server, &remote_path) {
         let (local_path, application) = reauthorized_launch(&approved_paths, &intent, &local_path)?;
         open_in(&app, &window, &local_path, application, choose).await?;
-        return Ok(OpenWithStarted {
-            id: watched,
-            local_path: local_path.to_string_lossy().into_owned(),
-        });
+        return Ok(OpenWithStarted::new(watched, &local_path));
     }
     let recovery = recovery_root(&app)?;
     let session = paths.dir.clone();
@@ -171,10 +179,7 @@ pub async fn open_with_start(
     }
 
     watchers.start(app, id.clone(), server);
-    Ok(OpenWithStarted {
-        id,
-        local_path: local_path.to_string_lossy().into_owned(),
-    })
+    Ok(OpenWithStarted::new(id, &local_path))
 }
 
 async fn open_in<R: tauri::Runtime>(
@@ -527,6 +532,22 @@ mod tests {
     }
 
     #[test]
+    fn started_copy_path_passes_upload_preflight() {
+        let dir = workspace();
+        let approved = ApprovedLocalPaths::default();
+        let (intent, local) = prepare(&dir, "/srv/notes.txt", None);
+        approved.approve_from_listing(&local);
+        let (canonical, _) = authorized_launch(&approved, &intent, &local).unwrap();
+        let started = OpenWithStarted::new("w1".into(), &canonical);
+        assert!(
+            approved.preflight(Path::new(&started.local_path)).is_ok(),
+            "returned localPath must pass preflight: {}",
+            started.local_path
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_program_replaced_after_authorization_is_refused() {
         let dir = workspace();
         let editor = dir.join("editor.exe");
@@ -548,11 +569,8 @@ mod tests {
 
     #[test]
     fn ok_result_local_path_is_camel_case() {
-        let value = serde_json::to_value(OpenWithStarted {
-            id: "a".into(),
-            local_path: "C:\\x".into(),
-        })
-        .unwrap();
+        let value =
+            serde_json::to_value(OpenWithStarted::new("a".into(), Path::new("C:\\x"))).unwrap();
         assert!(
             value.get("localPath").is_some(),
             "expected localPath, got {value}"

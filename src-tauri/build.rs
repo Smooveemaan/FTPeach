@@ -1,4 +1,77 @@
+fn hash_fnv1a(state: &mut u64, bytes: &[u8]) {
+    for &byte in bytes {
+        *state ^= u64::from(byte);
+        *state = state.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+}
+
+fn hash_path_tree(state: &mut u64, root: &std::path::Path) {
+    let mut stack = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    while let Some(dir) = stack.pop() {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.is_file() {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for file in files {
+        println!("cargo:rerun-if-changed={}", file.display());
+        hash_fnv1a(state, file.to_string_lossy().as_bytes());
+        hash_fnv1a(state, b"\0");
+        if let Ok(bytes) = std::fs::read(&file) {
+            hash_fnv1a(state, &bytes);
+        }
+        hash_fnv1a(state, b"\0");
+    }
+}
+
+fn emit_sccache_embed_cfg() {
+    // `app_lib` builds as an `rlib`, so sccache caches it from rustc args and
+    // Rust source files alone and misses proc-macro inputs (`TAURI_CONFIG`,
+    // `tauri*.conf.json`, `capabilities/`, `icons/`, and embedded `../dist/`).
+    // Passing their hash via `--cfg` binds the sccache key to every embedded input.
+    println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    if let Ok(config) = std::env::var("TAURI_CONFIG") {
+        hash_fnv1a(&mut hash, config.as_bytes());
+    }
+    hash_fnv1a(&mut hash, b"\0");
+    for name in [
+        "tauri.conf.json",
+        "tauri.macos.conf.json",
+        "tauri.linux.conf.json",
+    ] {
+        let path = std::path::Path::new(name);
+        if path.is_file() {
+            println!("cargo:rerun-if-changed={name}");
+            hash_fnv1a(&mut hash, name.as_bytes());
+            if let Ok(bytes) = std::fs::read(path) {
+                hash_fnv1a(&mut hash, &bytes);
+            }
+            hash_fnv1a(&mut hash, b"\0");
+        }
+    }
+    for dir in ["capabilities", "icons", "../dist"] {
+        let path = std::path::Path::new(dir);
+        if path.is_dir() {
+            hash_path_tree(&mut hash, path);
+        }
+    }
+    println!("cargo:rustc-check-cfg=cfg(ftpeach_embed_hash, values(any()))");
+    println!("cargo:rustc-cfg=ftpeach_embed_hash=\"{hash:016x}\"");
+}
+
 fn main() {
+    emit_sccache_embed_cfg();
     // The AppImage updater reads this resource from the signed filesystem.
     std::fs::create_dir_all("gen").expect("create generated resources directory");
     let version = env!("CARGO_PKG_VERSION").as_bytes();

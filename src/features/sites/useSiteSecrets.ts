@@ -6,6 +6,7 @@ import type { SiteFormSecrets } from './siteForm.ts';
 import { api } from '../../platform/api/index.ts';
 
 type SecretField = keyof SiteFormSecrets;
+const SECRET_FIELDS: readonly SecretField[] = ['password', 'keyPassphrase'];
 
 interface UseSiteSecretsOptions {
   editingId: string | null;
@@ -39,8 +40,15 @@ export function useSiteSecrets({
   // What this hook itself last put into each input: a prefill, a reveal or a
   // reset. Anything else found there was typed by the user.
   const knownSecretsRef = useRef<SiteFormSecrets>({ password: '', keyPassphrase: '' });
-  const setSecret = useCallback((field: SecretField, value: string) => {
+  // Only secrets revealed from the vault are cleared on focus loss; typed
+  // passwords and Save Connection prefills stay intact across Alt+Tab and file pickers.
+  const revealedFieldsRef = useRef<Record<SecretField, boolean>>({
+    password: false,
+    keyPassphrase: false,
+  });
+  const setSecret = useCallback((field: SecretField, value: string, revealed = false) => {
     knownSecretsRef.current = { ...knownSecretsRef.current, [field]: value };
+    revealedFieldsRef.current = { ...revealedFieldsRef.current, [field]: revealed };
     setNativeInputValue(
       field === 'password' ? passwordRef.current : keyPassphraseRef.current,
       value,
@@ -49,9 +57,8 @@ export function useSiteSecrets({
 
   // A reveal in flight belongs to the site, field and input contents it was
   // asked for. Anything that clears the fields -- another site, a reset, the
-  // window losing focus or hiding, the vault locking, unmounting -- moves the
-  // generation on, and a later answer is dropped instead of filling an input
-  // it no longer belongs to.
+  // document hiding, the vault locking, unmounting -- moves the generation on,
+  // and a later answer is dropped instead of filling an input it no longer belongs to.
   const generationRef = useRef(0);
   // The backend asks before revealing in a window of its own, which takes focus
   // from this one. That blur is the reveal's own doing and must not drop it.
@@ -71,6 +78,14 @@ export function useSiteSecrets({
     setSecret('keyPassphrase', '');
   }, [setSecret]);
 
+  const clearRevealedSecrets = useCallback(() => {
+    for (const field of SECRET_FIELDS) {
+      if (revealedFieldsRef.current[field]) {
+        clearSecret(field);
+      }
+    }
+  }, [clearSecret]);
+
   const initialPassword = initialSecrets?.password || '';
   const initialKeyPassphrase = initialSecrets?.keyPassphrase || '';
   useEffect(() => {
@@ -83,10 +98,13 @@ export function useSiteSecrets({
 
   useEffect(() => {
     const clearWhenHidden = () => {
-      if (document.hidden) resetSecrets();
+      if (document.hidden) {
+        generationRef.current += 1;
+        clearRevealedSecrets();
+      }
     };
     const clearOnBlur = () => {
-      if (!revealingRef.current) resetSecrets();
+      if (!revealingRef.current) clearRevealedSecrets();
     };
     window.addEventListener('blur', clearOnBlur);
     const stopListening = api.vault.onLocked(resetSecrets);
@@ -97,7 +115,7 @@ export function useSiteSecrets({
       stopListening();
       document.removeEventListener('visibilitychange', clearWhenHidden);
     };
-  }, [resetSecrets]);
+  }, [clearRevealedSecrets, resetSecrets]);
 
   const readSecrets = useCallback(
     () => ({
@@ -138,8 +156,9 @@ export function useSiteSecrets({
           }
           return false;
         }
-        setSecret(field, result.value || '');
-        return !!result.value;
+        const value = result.value || '';
+        setSecret(field, value, value !== '');
+        return !!value;
       } catch (cause) {
         if (superseded()) return false;
         setError(causeMessage(cause) || revealFailedMessage);

@@ -3,7 +3,7 @@
   "productName": "FTPeach",
   "private": true,
   "version": "0.7.0",
-  "description": "A lightweight FTP, FTPS, SFTP and WebDAV client for Windows",
+  "description": "A lightweight FTP, FTPS, SFTP and WebDAV client for Windows, macOS, and Linux",
   "type": "module",
   "scripts": {
     "tauri": "tauri",

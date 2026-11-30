@@ -401,7 +401,12 @@ impl CommandError {
     /// [`CommandError`] instead (see `protocol::fail`): reworded text silently
     /// reclassifies here, and nothing catches that.
     fn code_for_message(details: &str) -> ErrorCode {
+        Self::code_for_message_on(details, cfg!(windows))
+    }
+
+    fn code_for_message_on(details: &str, is_windows: bool) -> ErrorCode {
         let lower = details.to_ascii_lowercase();
+        let win_os = |code: &str| is_windows && lower.contains(code);
         if lower.contains("host_key_mismatch") || lower.contains("host key mismatch") {
             ErrorCode::HostKeyMismatch
         } else if lower.contains("530 ")
@@ -414,11 +419,11 @@ impl CommandError {
             || lower.contains(" 401 ")
         {
             ErrorCode::AuthFailed
-        } else if lower.contains("10061") || lower.contains("connection refused") {
+        } else if win_os("(os error 10061)") || lower.contains("connection refused") {
             ErrorCode::ConnectionRefused
         } else if lower.contains("timed out")
             || lower.contains("timeout")
-            || lower.contains("10060")
+            || win_os("(os error 10060)")
         {
             ErrorCode::TimedOut
         } else if lower.contains("certificate") || lower.contains("cert_") {
@@ -440,7 +445,7 @@ impl CommandError {
         {
             ErrorCode::ProxyFailed
         } else if lower.contains("permission denied")
-            || lower.contains("(os error 5)")
+            || win_os("(os error 5)")
             || lower.contains("403 forbidden")
             || lower.contains("http 403")
             || lower.contains("status 403")
@@ -450,7 +455,7 @@ impl CommandError {
             ErrorCode::PermissionDenied
         } else if lower.contains("not found")
             || lower.contains("(os error 2)")
-            || lower.contains("(os error 3)")
+            || win_os("(os error 3)")
         {
             ErrorCode::NotFound
         } else if lower.contains("cancel") {
@@ -460,11 +465,14 @@ impl CommandError {
             || lower.contains("hash mismatch")
         {
             ErrorCode::IntegrityMismatch
-        } else if lower.contains("10050") || lower.contains("10051") || lower.contains("10065") {
+        } else if win_os("(os error 10050)")
+            || win_os("(os error 10051)")
+            || win_os("(os error 10065)")
+        {
             ErrorCode::NetworkUnreachable
-        } else if lower.contains("10052")
-            || lower.contains("10053")
-            || lower.contains("10054")
+        } else if win_os("(os error 10052)")
+            || win_os("(os error 10053)")
+            || win_os("(os error 10054)")
             || lower.contains("connection closed")
             || lower.contains("connection reset")
             || lower.contains("broken pipe")
@@ -859,6 +867,77 @@ mod tests {
             assert_eq!(
                 CommandError::from_anyhow(&anyhow::anyhow!(details)).code,
                 expected
+            );
+        }
+    }
+
+    #[test]
+    fn windows_os_error_codes_do_not_misclassify_unix_errno_or_port_numbers() {
+        // On Unix, errno 5 is EIO and errno 3 is ESRCH, not access denied / path not found.
+        assert_eq!(
+            CommandError::code_for_message_on("Input/output error (os error 5)", false),
+            ErrorCode::Internal
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("No such process (os error 3)", false),
+            ErrorCode::Internal
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("No such file or directory (os error 2)", false),
+            ErrorCode::NotFound
+        );
+        // On Windows, exact (os error N) markers still classify.
+        assert_eq!(
+            CommandError::code_for_message_on("Access is denied. (os error 5)", true),
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            CommandError::code_for_message_on(
+                "The system cannot find the path specified. (os error 3)",
+                true
+            ),
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("WSAECONNREFUSED (os error 10061)", true),
+            ErrorCode::ConnectionRefused
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("WSAETIMEDOUT (os error 10060)", true),
+            ErrorCode::TimedOut
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("WSAENETUNREACH (os error 10051)", true),
+            ErrorCode::NetworkUnreachable
+        );
+        assert_eq!(
+            CommandError::code_for_message_on("WSAECONNRESET (os error 10054)", true),
+            ErrorCode::ConnectionLost
+        );
+        // Bare numbers like ports, filenames, or byte offsets must never match Winsock codes.
+        for message in [
+            "failed on 10.0.0.5:10054",
+            "transfer failed on port 10061",
+            "chunk 10060 failed",
+            "file_10051.bin failed",
+            "WSAECONNRESET (os error 10054)",
+        ] {
+            assert_eq!(
+                CommandError::code_for_message_on(message, false),
+                ErrorCode::Internal,
+                "unix: {message}"
+            );
+        }
+        for message in [
+            "failed on 10.0.0.5:10054",
+            "transfer failed on port 10061",
+            "chunk 10060 failed",
+            "file_10051.bin failed",
+        ] {
+            assert_eq!(
+                CommandError::code_for_message_on(message, true),
+                ErrorCode::Internal,
+                "windows: {message}"
             );
         }
     }

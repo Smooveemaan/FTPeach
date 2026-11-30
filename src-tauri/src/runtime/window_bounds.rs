@@ -4,16 +4,29 @@ use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 const MIN_WIDTH: f64 = 480.0;
 const MIN_HEIGHT: f64 = 520.0;
 const DEBOUNCE_MS: u64 = 400;
+/// Minimum logical strip of the window that must sit inside a monitor's work
+/// area for a saved position to be trusted (enough to see and drag the frame).
+const MIN_VISIBLE_WIDTH: f64 = 64.0;
+const MIN_VISIBLE_HEIGHT: f64 = 32.0;
+/// Logical height of the top drag strip checked for reachability.
+const TITLE_STRIP_HEIGHT: f64 = 36.0;
+const MIN_TITLE_VISIBLE_HEIGHT: f64 = 24.0;
+/// Windows places minimized windows near (-32000, -32000). Guard against saving
+/// or reusing those sentinel coordinates even if `is_minimized()` races.
+pub(crate) const MINIMIZED_COORD_SENTINEL: i32 = -30_000;
 
 /// Concise single-line summary of a window's geometry, visibility flags, and monitor.
 pub(crate) fn describe_window_state<R: tauri::Runtime>(window: &WebviewWindow<R>) -> String {
     let visible = window
         .is_visible()
+        .map_or_else(|_| "err".into(), |v| v.to_string());
+    let enabled = window
+        .is_enabled()
         .map_or_else(|_| "err".into(), |v| v.to_string());
     let minimized = window
         .is_minimized()
@@ -26,6 +39,9 @@ pub(crate) fn describe_window_state<R: tauri::Runtime>(window: &WebviewWindow<R>
         .map_or_else(|_| "err".into(), |p| format!("{},{}", p.x, p.y));
     let inner = window
         .inner_size()
+        .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
+    let outer = window
+        .outer_size()
         .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
     let sf = window
         .scale_factor()
@@ -49,22 +65,60 @@ pub(crate) fn describe_window_state<R: tauri::Runtime>(window: &WebviewWindow<R>
         Err(_) => "err".into(),
     };
     format!(
-        "inner={inner} pos={pos} sf={sf} maximized={maximized} minimized={minimized} visible={visible} monitor={monitor}"
+        "inner={inner} outer={outer} pos={pos} sf={sf} enabled={enabled} maximized={maximized} minimized={minimized} visible={visible} monitor={monitor}"
     )
+}
+
+/// A monitor's usable work area in physical virtual-desktop pixels along with
+/// its display scale factor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MonitorWorkArea {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub scale_factor: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
+    /// Logical inner width.
     pub width: f64,
+    /// Logical inner height.
     pub height: f64,
+    /// Physical virtual-desktop outer X coordinate.
     pub x: Option<f64>,
+    /// Physical virtual-desktop outer Y coordinate.
     pub y: Option<f64>,
 }
 
-pub fn sanitize_bounds(
-    monitors: &[(f64, f64, f64, f64)],
-    bounds: Option<Bounds>,
-) -> Option<Bounds> {
+fn is_position_reachable(
+    monitors: &[MonitorWorkArea],
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> bool {
+    if !(x.is_finite() && y.is_finite()) {
+        return false;
+    }
+    if x <= f64::from(MINIMIZED_COORD_SENTINEL) && y <= f64::from(MINIMIZED_COORD_SENTINEL) {
+        return false;
+    }
+    monitors.iter().any(|m| {
+        let sf = m.scale_factor.max(0.5);
+        let phys_w = width * sf;
+        let phys_h = height * sf;
+        let overlap_w = (x + phys_w).min(m.x + m.width) - x.max(m.x);
+        let overlap_h = (y + phys_h).min(m.y + m.height) - y.max(m.y);
+        let title_overlap_h = (y + TITLE_STRIP_HEIGHT * sf).min(m.y + m.height) - y.max(m.y);
+        overlap_w >= MIN_VISIBLE_WIDTH * sf
+            && overlap_h >= MIN_VISIBLE_HEIGHT * sf
+            && title_overlap_h >= MIN_TITLE_VISIBLE_HEIGHT * sf
+    })
+}
+
+pub fn sanitize_bounds(monitors: &[MonitorWorkArea], bounds: Option<Bounds>) -> Option<Bounds> {
     let bounds = bounds?;
     if !(bounds.width.is_finite() && bounds.height.is_finite()) {
         return None;
@@ -83,10 +137,7 @@ pub fn sanitize_bounds(
     };
     let x = x.round();
     let y = y.round();
-    let on_screen = monitors
-        .iter()
-        .any(|&(ax, ay, aw, ah)| x < ax + aw && x + width > ax && y < ay + ah && y + height > ay);
-    if on_screen {
+    if is_position_reachable(monitors, x, y, width, height) {
         Some(Bounds {
             width,
             height,
@@ -128,8 +179,9 @@ fn restore_size(window: &WebviewWindow, width: f64, height: f64) {
 }
 
 /// Calculates the top-left position that centers a rectangle of `(width, height)`
-/// symmetrically within the specified `work_area` (x, y, width, height) in logical pixels.
-/// Clamps the result so the top-left corner is not placed outside the work area.
+/// symmetrically within the specified `work_area` `(x, y, width, height)` in the
+/// same coordinate space (physical pixels). Clamps the result so the top-left
+/// corner is not placed outside the work area.
 pub fn calculate_center_position(
     work_area: (f64, f64, f64, f64),
     width: f64,
@@ -142,7 +194,8 @@ pub fn calculate_center_position(
 }
 
 /// Centers the window symmetrically within the work area of its current monitor
-/// (falling back to the primary monitor, or Tauri's native center if undetectable).
+/// (falling back to the primary monitor, or Tauri's native center if undetectable),
+/// using physical virtual-desktop coordinates so mixed-DPI setups place it accurately.
 /// Unlike macOS Cocoa's `[NSWindow center]`, this avoids the vertical optical bias
 /// where the top margin is half the bottom margin.
 pub fn center_window(window: &WebviewWindow, width: f64, height: f64) {
@@ -155,13 +208,13 @@ pub fn center_window(window: &WebviewWindow, width: f64, height: f64) {
         let sf = monitor.scale_factor();
         let wa = monitor.work_area();
         let work_area = (
-            wa.position.x as f64 / sf,
-            wa.position.y as f64 / sf,
-            wa.size.width as f64 / sf,
-            wa.size.height as f64 / sf,
+            wa.position.x as f64,
+            wa.position.y as f64,
+            wa.size.width as f64,
+            wa.size.height as f64,
         );
-        let (x, y) = calculate_center_position(work_area, width, height);
-        let _ = window.set_position(LogicalPosition::new(x, y));
+        let (x, y) = calculate_center_position(work_area, width * sf, height * sf);
+        let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
     } else {
         let _ = window.center();
     }
@@ -175,19 +228,19 @@ pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
         .and_then(Value::as_bool)
         .unwrap_or(false);
 
-    let monitors: Vec<(f64, f64, f64, f64)> = window
+    let monitors: Vec<MonitorWorkArea> = window
         .available_monitors()
         .unwrap_or_default()
         .iter()
         .map(|m| {
-            let sf = m.scale_factor();
             let wa = m.work_area();
-            (
-                wa.position.x as f64 / sf,
-                wa.position.y as f64 / sf,
-                wa.size.width as f64 / sf,
-                wa.size.height as f64 / sf,
-            )
+            MonitorWorkArea {
+                x: wa.position.x as f64,
+                y: wa.position.y as f64,
+                width: wa.size.width as f64,
+                height: wa.size.height as f64,
+                scale_factor: m.scale_factor(),
+            }
         })
         .collect();
 
@@ -204,13 +257,18 @@ pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
         app_log::record_event("window", &format!("applied saved bounds; {state}"));
         return;
     }
-    if let Some(Bounds {
-        x: Some(x),
-        y: Some(y),
-        ..
-    }) = saved
-    {
-        let _ = window.set_position(LogicalPosition::new(x, y));
+    match saved {
+        Some(Bounds {
+            x: Some(x),
+            y: Some(y),
+            ..
+        }) => {
+            let _ = window.set_position(PhysicalPosition::new(x as i32, y as i32));
+        }
+        Some(Bounds { width, height, .. }) if !maximized => {
+            center_window(&window, width, height);
+        }
+        _ => {}
     }
     if maximized {
         let _ = window.maximize();
@@ -231,10 +289,18 @@ fn build_persist_patch(
     if minimized {
         return None;
     }
+    if let Some((pos, _, _)) = geometry
+        && pos.x <= MINIMIZED_COORD_SENTINEL
+        && pos.y <= MINIMIZED_COORD_SENTINEL
+    {
+        return None;
+    }
     let mut patch = JsonMap::new();
     patch.insert("windowMaximized".into(), Value::Bool(maximized));
     // The outer size counts the frame around the page, which set_size
     // does not: saved, it would grow the window by it at every start.
+    // `x`/`y` stay in physical virtual-desktop pixels so mixed-DPI monitors
+    // round-trip without dividing a cross-monitor origin by the local scale.
     if !maximized
         && let Some((pos, size, sf)) = geometry
         && size.width > 0
@@ -243,12 +309,42 @@ fn build_persist_patch(
         let bounds = serde_json::json!({
             "width": size.width as f64 / sf,
             "height": size.height as f64 / sf,
-            "x": pos.x as f64 / sf,
-            "y": pos.y as f64 / sf,
+            "x": pos.x as f64,
+            "y": pos.y as f64,
         });
         patch.insert("windowBounds".into(), bounds);
     }
     Some(patch)
+}
+
+/// Geometry and window flags captured before hiding or tearing down the window.
+pub(crate) struct WindowSnapshot {
+    minimized: bool,
+    maximized: bool,
+    geometry: Option<(PhysicalPosition<i32>, PhysicalSize<u32>, f64)>,
+    state_description: String,
+}
+
+pub(crate) fn capture_window_snapshot<R: tauri::Runtime>(
+    window: &WebviewWindow<R>,
+) -> WindowSnapshot {
+    let minimized = window.is_minimized().unwrap_or(false);
+    let maximized = !minimized && window.is_maximized().unwrap_or(false);
+    let geometry = if minimized || maximized {
+        None
+    } else {
+        match (window.outer_position(), window.inner_size()) {
+            (Ok(pos), Ok(size)) => Some((pos, size, window.scale_factor().unwrap_or(1.0))),
+            _ => None,
+        }
+    };
+    let state_description = describe_window_state(window);
+    WindowSnapshot {
+        minimized,
+        maximized,
+        geometry,
+        state_description,
+    }
 }
 
 #[derive(Clone)]
@@ -278,20 +374,19 @@ impl BoundsPersister {
     }
 
     pub async fn persist_now<R: tauri::Runtime>(&self, window: &WebviewWindow<R>) {
-        let minimized = window.is_minimized().unwrap_or(false);
-        let maximized = !minimized && window.is_maximized().unwrap_or(false);
-        let geometry = if minimized || maximized {
-            None
-        } else {
-            match (window.outer_position(), window.inner_size()) {
-                (Ok(pos), Ok(size)) => Some((pos, size, window.scale_factor().unwrap_or(1.0))),
-                _ => None,
-            }
-        };
-        let state = describe_window_state(window);
-        log::debug!("window: bounds settled; {state}");
-        app_log::record_event("window", &format!("bounds settled; {state}"));
-        if let Some(patch) = build_persist_patch(minimized, maximized, geometry) {
+        let snapshot = capture_window_snapshot(window);
+        self.persist_snapshot(snapshot).await;
+    }
+
+    pub(crate) async fn persist_snapshot(&self, snapshot: WindowSnapshot) {
+        log::debug!("window: bounds settled; {}", snapshot.state_description);
+        app_log::record_event(
+            "window",
+            &format!("bounds settled; {}", snapshot.state_description),
+        );
+        if let Some(patch) =
+            build_persist_patch(snapshot.minimized, snapshot.maximized, snapshot.geometry)
+        {
             let _ = self.store.set_settings(patch).await;
         }
     }
@@ -310,6 +405,16 @@ mod tests {
         }
     }
 
+    fn monitor(x: f64, y: f64, width: f64, height: f64, scale_factor: f64) -> MonitorWorkArea {
+        MonitorWorkArea {
+            x,
+            y,
+            width,
+            height,
+            scale_factor,
+        }
+    }
+
     #[test]
     fn none_in_none_out() {
         assert_eq!(sanitize_bounds(&[], None), None);
@@ -318,7 +423,7 @@ mod tests {
     #[test]
     fn enforces_minimum_size() {
         let got = sanitize_bounds(
-            &[(0.0, 0.0, 1920.0, 1080.0)],
+            &[monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)],
             Some(bounds(100.0, 100.0, Some(0.0), Some(0.0))),
         );
         assert_eq!(
@@ -330,7 +435,7 @@ mod tests {
     #[test]
     fn missing_position_keeps_only_size() {
         let got = sanitize_bounds(
-            &[(0.0, 0.0, 1920.0, 1080.0)],
+            &[monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)],
             Some(bounds(800.0, 600.0, None, None)),
         );
         assert_eq!(got, Some(bounds(800.0, 600.0, None, None)));
@@ -338,7 +443,7 @@ mod tests {
 
     #[test]
     fn on_screen_position_is_kept() {
-        let monitors = [(0.0, 0.0, 1920.0, 1080.0)];
+        let monitors = [monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)];
         let got = sanitize_bounds(
             &monitors,
             Some(bounds(800.0, 600.0, Some(100.0), Some(100.0))),
@@ -350,7 +455,7 @@ mod tests {
     fn off_screen_position_is_dropped_but_size_kept() {
         // A monitor that used to be at x=1920 (a second display to the
         // right) is gone — the saved window would open entirely off-screen.
-        let monitors = [(0.0, 0.0, 1920.0, 1080.0)];
+        let monitors = [monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)];
         let got = sanitize_bounds(
             &monitors,
             Some(bounds(800.0, 600.0, Some(2000.0), Some(100.0))),
@@ -359,8 +464,85 @@ mod tests {
     }
 
     #[test]
+    fn barely_overlapping_or_unreachable_titlebar_position_is_dropped() {
+        let monitors = [monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)];
+        // 1px sliver on the right edge is not grabbable.
+        assert_eq!(
+            sanitize_bounds(
+                &monitors,
+                Some(bounds(800.0, 600.0, Some(1919.0), Some(100.0)))
+            ),
+            Some(bounds(800.0, 600.0, None, None))
+        );
+        // 1px sliver at the bottom edge is not grabbable.
+        assert_eq!(
+            sanitize_bounds(
+                &monitors,
+                Some(bounds(800.0, 600.0, Some(100.0), Some(1079.0)))
+            ),
+            Some(bounds(800.0, 600.0, None, None))
+        );
+        // Titlebar pushed above the top edge cannot be dragged.
+        assert_eq!(
+            sanitize_bounds(
+                &monitors,
+                Some(bounds(800.0, 600.0, Some(100.0), Some(-30.0)))
+            ),
+            Some(bounds(800.0, 600.0, None, None))
+        );
+        // Windows snap border (-7px) still leaves the titlebar reachable.
+        assert_eq!(
+            sanitize_bounds(
+                &monitors,
+                Some(bounds(800.0, 600.0, Some(-7.0), Some(-7.0)))
+            ),
+            Some(bounds(800.0, 600.0, Some(-7.0), Some(-7.0)))
+        );
+        // Minimized Windows sentinel (-32000, -32000) is always rejected.
+        assert_eq!(
+            sanitize_bounds(
+                &monitors,
+                Some(bounds(800.0, 600.0, Some(-32000.0), Some(-32000.0)))
+            ),
+            Some(bounds(800.0, 600.0, None, None))
+        );
+    }
+
+    #[test]
+    fn mixed_dpi_physical_coordinates_round_trip_without_drift() {
+        // Primary 1080p @ 100% on the left, secondary 4K @ 150% on the right.
+        let monitors = [
+            monitor(0.0, 0.0, 1920.0, 1040.0, 1.0),
+            monitor(1920.0, 0.0, 3840.0, 2100.0, 1.5),
+        ];
+        // Window sitting on the secondary 150% monitor at physical (2100, 120).
+        let got = sanitize_bounds(
+            &monitors,
+            Some(bounds(1180.0, 740.0, Some(2100.0), Some(120.0))),
+        );
+        assert_eq!(got, Some(bounds(1180.0, 740.0, Some(2100.0), Some(120.0))));
+
+        // Secondary 200% monitor positioned to the left of primary (negative physical X).
+        let left_monitors = [
+            monitor(-2560.0, 0.0, 2560.0, 1400.0, 2.0),
+            monitor(0.0, 0.0, 1920.0, 1040.0, 1.0),
+        ];
+        let left = sanitize_bounds(
+            &left_monitors,
+            Some(bounds(1000.0, 700.0, Some(-2400.0), Some(100.0))),
+        );
+        assert_eq!(
+            left,
+            Some(bounds(1000.0, 700.0, Some(-2400.0), Some(100.0)))
+        );
+    }
+
+    #[test]
     fn position_overlapping_any_monitor_counts_as_on_screen() {
-        let monitors = [(0.0, 0.0, 1920.0, 1080.0), (1920.0, 0.0, 1920.0, 1080.0)];
+        let monitors = [
+            monitor(0.0, 0.0, 1920.0, 1080.0, 1.0),
+            monitor(1920.0, 0.0, 1920.0, 1080.0, 1.0),
+        ];
         let got = sanitize_bounds(
             &monitors,
             Some(bounds(800.0, 600.0, Some(1800.0), Some(100.0))),
@@ -377,7 +559,7 @@ mod tests {
     #[test]
     fn non_finite_dimensions_are_rejected() {
         let got = sanitize_bounds(
-            &[(0.0, 0.0, 1920.0, 1080.0)],
+            &[monitor(0.0, 0.0, 1920.0, 1080.0, 1.0)],
             Some(bounds(f64::NAN, 600.0, None, None)),
         );
         assert_eq!(got, None);
@@ -409,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn persist_patch_skips_minimized_and_zero_sized_geometry() {
+    fn persist_patch_skips_minimized_sentinel_and_zero_sized_geometry() {
         let normal = Some((
             PhysicalPosition::new(200, 100),
             PhysicalSize::new(1500, 1000),
@@ -417,6 +599,18 @@ mod tests {
         ));
         assert_eq!(build_persist_patch(true, false, normal), None);
         assert_eq!(build_persist_patch(true, true, None), None);
+        assert_eq!(
+            build_persist_patch(
+                false,
+                false,
+                Some((
+                    PhysicalPosition::new(-32000, -32000),
+                    PhysicalSize::new(160, 28),
+                    1.0,
+                ))
+            ),
+            None
+        );
 
         let max_patch = build_persist_patch(false, true, normal).unwrap();
         assert_eq!(max_patch.get("windowMaximized"), Some(&Value::Bool(true)));
@@ -441,8 +635,8 @@ mod tests {
             Some(&serde_json::json!({
                 "width": 1200.0,
                 "height": 800.0,
-                "x": 160.0,
-                "y": 80.0,
+                "x": 200.0,
+                "y": 100.0,
             }))
         );
     }

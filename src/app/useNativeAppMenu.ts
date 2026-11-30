@@ -58,23 +58,83 @@ function toTopLabel(label: ReactNode): string {
 
 const TOP_MENU_IDS = ['file', 'edit', 'view', 'transfer', 'bookmarks', 'help'] as const;
 
-export function useNativeAppMenu(menus: readonly MenuBarEntry[], onAbout?: () => void): void {
+export function buildNativeAppMenuModel(
+  menus: readonly MenuBarEntry[],
+  modalOpen: boolean,
+): { model: AppMenuModel; callbacks: Map<string, () => void> } {
+  const callbacks = new Map<string, () => void>();
+  let idCounter = 0;
+
+  const convertItem = (item: MenuItem): AppMenuItemPayload => {
+    if (item.separator) {
+      return { separator: true };
+    }
+    const id = item.id ?? `item_${idCounter++}`;
+    if (item.onClick) {
+      callbacks.set(id, item.onClick);
+    }
+    const label = toItemLabel(item.label);
+    const shortcut = macDisplayToMuda(item.shortcut);
+    const children = item.submenu ? item.submenu.map(convertItem) : undefined;
+    const disabled = id === 'quit' ? item.disabled : item.disabled || modalOpen || undefined;
+
+    return {
+      id: `app-menu:${id}`,
+      label,
+      disabled,
+      checked: item.checked,
+      shortcut,
+      children,
+    };
+  };
+
+  const model: AppMenuModel = {
+    menus: menus.map((entry, index) => ({
+      id: entry.id ?? TOP_MENU_IDS[index] ?? `menu_${index}`,
+      label: toTopLabel(entry.label),
+      items: entry.items.map(convertItem),
+    })),
+  };
+
+  return { model, callbacks };
+}
+
+export function dispatchNativeAppMenuAction(
+  actionId: string,
+  options: {
+    modalOpen: boolean;
+    callbacks: ReadonlyMap<string, () => void>;
+    onAbout?: (() => void) | undefined;
+  },
+): void {
+  if (options.modalOpen && actionId !== 'quit') return;
+  if (actionId === 'about') {
+    options.onAbout?.();
+    return;
+  }
+  options.callbacks.get(actionId)?.();
+}
+
+export function useNativeAppMenu(
+  menus: readonly MenuBarEntry[],
+  onAbout?: () => void,
+  modalOpen = false,
+): void {
   const callbacksRef = useRef<Map<string, () => void>>(new Map());
   const onAboutRef = useRef(onAbout);
   onAboutRef.current = onAbout;
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
 
   // Listen to actions from macOS menu bar
   useEffect(() => {
     if (hostPlatform() !== 'macos') return;
     return api.appMenu.onAction((actionId: string) => {
-      if (actionId === 'about') {
-        onAboutRef.current?.();
-        return;
-      }
-      const cb = callbacksRef.current.get(actionId);
-      if (cb) {
-        cb();
-      }
+      dispatchNativeAppMenuAction(actionId, {
+        modalOpen: modalOpenRef.current,
+        callbacks: callbacksRef.current,
+        onAbout: onAboutRef.current,
+      });
     });
   }, []);
 
@@ -82,40 +142,8 @@ export function useNativeAppMenu(menus: readonly MenuBarEntry[], onAbout?: () =>
   useEffect(() => {
     if (hostPlatform() !== 'macos') return;
 
-    const callbacks = new Map<string, () => void>();
-    let idCounter = 0;
-
-    const convertItem = (item: MenuItem): AppMenuItemPayload => {
-      if (item.separator) {
-        return { separator: true };
-      }
-      const id = item.id ?? `item_${idCounter++}`;
-      if (item.onClick) {
-        callbacks.set(id, item.onClick);
-      }
-      const label = toItemLabel(item.label);
-      const shortcut = macDisplayToMuda(item.shortcut);
-      const children = item.submenu ? item.submenu.map(convertItem) : undefined;
-
-      return {
-        id: `app-menu:${id}`,
-        label,
-        disabled: item.disabled,
-        checked: item.checked,
-        shortcut,
-        children,
-      };
-    };
-
-    const model: AppMenuModel = {
-      menus: menus.map((entry, index) => ({
-        id: entry.id ?? TOP_MENU_IDS[index] ?? `menu_${index}`,
-        label: toTopLabel(entry.label),
-        items: entry.items.map(convertItem),
-      })),
-    };
-
+    const { model, callbacks } = buildNativeAppMenuModel(menus, modalOpen);
     callbacksRef.current = callbacks;
     void api.appMenu.setModel(model);
-  }, [menus]);
+  }, [menus, modalOpen]);
 }

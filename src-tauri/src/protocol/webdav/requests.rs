@@ -98,7 +98,7 @@ impl WebDavBackend {
         static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
         let _permit = SLOTS.acquire().await?;
         let activity = std::sync::Arc::new(tokio::sync::Notify::new());
-        let (mut writer, data) = tokio::io::duplex(64 * 1024);
+        let (writer, data) = tokio::io::duplex(64 * 1024);
         let body = UploadBody {
             data,
             activity: activity.clone(),
@@ -113,6 +113,9 @@ impl WebDavBackend {
             ))
             .send();
         let produce = async {
+            // Move `writer` in so any local read/validation failure closes the
+            // duplex pipe right away instead of leaving `send` waiting on EOF.
+            let mut writer = writer;
             let mut chunk = vec![0; 64 * 1024];
             let mut transferred = 0;
             loop {
@@ -170,8 +173,33 @@ impl WebDavBackend {
                 }
             }
         };
-        let (_, response) = tokio::try_join!(produce, send)?;
-        Ok(response)
+        // Let an early HTTP rejection cancel a stalled source immediately,
+        // while letting a producer BrokenPipe wait for the HTTP status instead
+        // of masking 401/403/413/423/507 as ConnectionLost.
+        tokio::pin!(produce, send);
+        let (sent, produced) = tokio::select! {
+            biased;
+            sent = &mut send => match sent {
+                Err(send_err) => return Err(send_err),
+                Ok(response) => (Ok(response), produce.await),
+            },
+            produced = &mut produce => (send.await, produced),
+        };
+        match (sent, produced) {
+            (Ok(response), Ok(())) => Ok(response),
+            (Err(send_err), Ok(())) => Err(send_err),
+            (Ok(_), Err(prod_err)) => Err(prod_err),
+            (Err(send_err), Err(prod_err)) => {
+                let server_classified = send_err
+                    .chain()
+                    .any(|cause| cause.is::<crate::ipc::CommandError>());
+                if server_classified {
+                    Err(send_err)
+                } else {
+                    Err(prod_err)
+                }
+            }
+        }
     }
 
     /// One MKCOL. A collection already at `path` counts as made.

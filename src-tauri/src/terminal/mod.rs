@@ -14,7 +14,8 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use tokio::sync::{Notify, mpsc};
+use std::time::Duration;
+use tokio::sync::{Notify, mpsc, oneshot};
 
 /// Maximum number of concurrent PTY channels across the process.
 pub const MAX_TERMINALS: usize = 16;
@@ -28,6 +29,8 @@ pub const MAX_WRITE_BYTES: usize = 64 * 1024;
 pub const MAX_IN_FLIGHT_BYTES: usize = 128 * 1024;
 /// Bounded queue for renderer -> SSH input/resize/close control messages.
 const INPUT_QUEUE_CAPACITY: usize = 64;
+/// Upper bound before `stop_entry` aborts a task stuck on a wedged SSH channel.
+const STOP_ABORT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
@@ -74,6 +77,7 @@ impl Default for CreditState {
 struct TerminalEntry {
     connection_id: String,
     input_tx: mpsc::Sender<TerminalInput>,
+    close_tx: Option<oneshot::Sender<()>>,
     credit: Arc<CreditState>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -123,7 +127,7 @@ impl Terminals {
             ));
         }
 
-        let _pending = self.reserve_slot()?;
+        let pending = self.reserve_slot()?;
 
         let mut channel = match ssh.open_session_channel().await {
             Ok(channel) => channel,
@@ -154,36 +158,53 @@ impl Terminals {
 
         let terminal_id = uuid::Uuid::new_v4().to_string();
         let (input_tx, input_rx) = mpsc::channel(INPUT_QUEUE_CAPACITY);
+        let (close_tx, close_rx) = oneshot::channel();
         let credit = Arc::new(CreditState::default());
 
         let cleanup_entries = self.entries.clone();
         let cleanup_id = terminal_id.clone();
         let task_credit = credit.clone();
-        let task = tokio::spawn(async move {
-            session::run_terminal_loop(channel, early_output, input_rx, task_credit, sink).await;
-            cleanup_entries.lock().unwrap().remove(&cleanup_id);
-        });
 
-        let mut entries = self.entries.lock().unwrap();
-        if entries.len() >= MAX_TERMINALS {
-            drop(entries);
-            let _ = input_tx.try_send(TerminalInput::Close);
-            task.abort();
+        // Hold `entries` across spawn + insert so an immediately exiting shell
+        // cannot run its cleanup `remove` before `insert` has populated the map.
+        let rejected_channel = {
+            let mut entries = self.entries.lock().unwrap();
+            if entries.len() >= MAX_TERMINALS {
+                Some(channel)
+            } else {
+                let task = tokio::spawn(async move {
+                    session::run_terminal_loop(
+                        channel,
+                        early_output,
+                        input_rx,
+                        close_rx,
+                        task_credit,
+                        sink,
+                    )
+                    .await;
+                    cleanup_entries.lock().unwrap().remove(&cleanup_id);
+                });
+                entries.insert(
+                    terminal_id.clone(),
+                    TerminalEntry {
+                        connection_id: connection_id.to_owned(),
+                        input_tx,
+                        close_tx: Some(close_tx),
+                        credit,
+                        task,
+                    },
+                );
+                None
+            }
+        };
+        drop(pending);
+        if let Some(channel) = rejected_channel {
+            let _ = channel.close().await;
             return Err(CommandError::new(
                 ErrorCode::ResourceLimit,
                 "Too many terminals are open",
             ));
         }
-        entries.insert(
-            terminal_id.clone(),
-            TerminalEntry {
-                connection_id: connection_id.to_owned(),
-                input_tx,
-                credit,
-                task,
-            },
-        );
-        drop(entries);
 
         Ok(TerminalOpenOutcome::Opened { terminal_id })
     }
@@ -295,7 +316,24 @@ impl Terminals {
 }
 
 fn stop_entry(entry: TerminalEntry) {
-    if entry.input_tx.try_send(TerminalInput::Close).is_err() {
-        entry.task.abort();
+    stop_entry_with_timeout(entry, STOP_ABORT_TIMEOUT);
+}
+
+fn stop_entry_with_timeout(mut entry: TerminalEntry, abort_after: Duration) {
+    if let Some(close_tx) = entry.close_tx.take() {
+        let _ = close_tx.send(());
+    }
+    let _ = entry.input_tx.try_send(TerminalInput::Close);
+    let mut task = entry.task;
+    if !task.is_finished() {
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                if tokio::time::timeout(abort_after, &mut task).await.is_err() {
+                    task.abort();
+                }
+            });
+        } else {
+            task.abort();
+        }
     }
 }

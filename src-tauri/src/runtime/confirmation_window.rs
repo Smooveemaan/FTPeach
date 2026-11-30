@@ -99,6 +99,33 @@ pub(crate) fn close_all<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+/// Re-enables the main window when restoring from tray or single-instance
+/// activation if no confirmation window is open. Recovers from any modal path
+/// that left `WS_DISABLED` set after its child window disappeared.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn ensure_main_enabled_if_idle(app: &tauri::AppHandle) {
+    let has_confirmation = app
+        .webview_windows()
+        .into_keys()
+        .any(|label| label.starts_with(LABEL_PREFIX));
+    if !has_confirmation
+        && let Some(main) = app.get_webview_window("main")
+        && !main.is_enabled().unwrap_or(true)
+    {
+        let msg = "window: main window was disabled with no confirmation open; re-enabling";
+        log::warn!("{msg}");
+        super::app_log::record_event("window", msg);
+        if let Err(error) = main.set_enabled(true) {
+            log::error!("Could not re-enable main window input: {error}");
+        }
+        #[cfg(target_os = "linux")]
+        let _ = main.eval("document.body.classList.remove('native-confirmation-visible')");
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn ensure_main_enabled_if_idle(_: &tauri::AppHandle) {}
+
 #[cfg(not(target_os = "macos"))]
 fn restore_main_if_last(app: &tauri::AppHandle, closing_label: &str) {
     let others = app
@@ -231,22 +258,34 @@ pub(crate) fn center_over_parent(parent: &tauri::WebviewWindow, child: &tauri::W
 
 #[cfg(not(target_os = "linux"))]
 fn center_using_coordinates(parent: &tauri::WebviewWindow, child: &tauri::WebviewWindow) {
-    let (Ok(parent_position), Ok(parent_size), Ok(parent_scale), Ok(child_size), Ok(child_scale)) = (
+    let Ok(child_size) = child.outer_size() else {
+        return;
+    };
+    let Ok(child_scale) = child.scale_factor() else {
+        return;
+    };
+    let child_logical = child_size.to_logical::<f64>(child_scale);
+    let parent_unavailable =
+        parent.is_minimized().unwrap_or(false) || !parent.is_visible().unwrap_or(true);
+    let (Ok(parent_position), Ok(parent_size), Ok(parent_scale)) = (
         parent.outer_position(),
         parent.outer_size(),
         parent.scale_factor(),
-        child.outer_size(),
-        child.scale_factor(),
     ) else {
+        super::window_bounds::center_window(child, child_logical.width, child_logical.height);
         return;
     };
-    let child_size = child_size
-        .to_logical::<f64>(child_scale)
-        .to_physical::<u32>(parent_scale);
+    let parent_at_sentinel = parent_position.x <= super::window_bounds::MINIMIZED_COORD_SENTINEL
+        && parent_position.y <= super::window_bounds::MINIMIZED_COORD_SENTINEL;
+    if parent_unavailable || parent_at_sentinel {
+        super::window_bounds::center_window(child, child_logical.width, child_logical.height);
+        return;
+    }
+    let child_physical = child_logical.to_physical::<u32>(parent_scale);
     let x = i64::from(parent_position.x)
-        + (i64::from(parent_size.width) - i64::from(child_size.width)) / 2;
+        + (i64::from(parent_size.width) - i64::from(child_physical.width)) / 2;
     let y = i64::from(parent_position.y)
-        + (i64::from(parent_size.height) - i64::from(child_size.height)) / 2;
+        + (i64::from(parent_size.height) - i64::from(child_physical.height)) / 2;
     let position = tauri::PhysicalPosition::new(
         x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,

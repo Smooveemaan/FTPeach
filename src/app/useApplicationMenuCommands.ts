@@ -84,6 +84,6 @@ export function useApplicationMenuCommands(context: ApplicationCommandContext): 
     context.settings.shortcuts.keyboardShortcuts,
   );
   const menus = buildMenus(contextWithZoom);
-  useNativeAppMenu(menus, () => context.dialogs.setShowAbout(true));
+  useNativeAppMenu(menus, () => context.dialogs.setShowAbout(true), context.modalOpen);
   return menus;
 }

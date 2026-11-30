@@ -2,7 +2,7 @@ use crate::local_fs::open_with::OpenWithSession;
 use crate::local_fs::open_with::OpenWithWatchers;
 use crate::runtime::app_log;
 use crate::runtime::tray;
-use crate::runtime::window_bounds::{self, BoundsPersister};
+use crate::runtime::window_bounds::{self, BoundsPersister, WindowSnapshot};
 use crate::security::vault::Vault;
 use crate::session::{self, ConnectingClients, Sessions};
 use crate::store::Store;
@@ -24,6 +24,12 @@ const SHUTDOWN_FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
 /// own — and the window has to disappear when the user clicks the close button,
 /// so this waits only long enough to settle the 75 ms settings debounce.
 const TRAY_FLUSH_TIMEOUT: Duration = Duration::from_millis(400);
+/// Upper bound on reading `closeToTray` during a close request so a contended
+/// store lock cannot make the window unclosable.
+const CLOSE_SETTINGS_TIMEOUT: Duration = Duration::from_secs(1);
+/// Safety net after `app.exit(0)`: if tao/WebView2 fails to unwind the process,
+/// terminate cleanly instead of leaving a hidden zombie holding single-instance.
+const EXIT_WATCHDOG_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Makes application shutdown a single, coordinated operation. Window close
 /// events can arrive more than once while cleanup is running; only the first
@@ -114,6 +120,38 @@ pub fn close_action(
     }
 }
 
+async fn read_close_to_tray(store: &Store, deadline: Duration) -> bool {
+    match tokio::time::timeout(deadline, store.get_settings()).await {
+        Ok(settings) => settings
+            .get("closeToTray")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false),
+        Err(_) => {
+            let msg = format!(
+                "close: reading settings timed out after {deadline:?}; proceeding with shutdown"
+            );
+            log::warn!("{msg}");
+            app_log::record_event("lifecycle", &msg);
+            false
+        }
+    }
+}
+
+/// Spawns a detached OS watchdog thread that forces process termination if the
+/// GUI event loop fails to exit after `app.exit(0)`.
+pub(crate) fn spawn_exit_watchdog() {
+    let _ = std::thread::Builder::new()
+        .name("exit-watchdog".into())
+        .spawn(|| {
+            std::thread::sleep(EXIT_WATCHDOG_TIMEOUT);
+            log::warn!(
+                "shutdown: process still alive {}ms after app.exit(0); forcing exit",
+                EXIT_WATCHDOG_TIMEOUT.as_millis()
+            );
+            std::process::exit(0);
+        });
+}
+
 /// What a close request means.
 ///
 /// With `closeToTray` on, closing the window hides it to the tray; otherwise it shuts the
@@ -128,12 +166,7 @@ pub async fn on_close_requested(app: AppHandle, window: WebviewWindow, store: St
     // debounce fires by itself a moment later.
     flush_renderer(&app, TRAY_FLUSH_TIMEOUT).await;
     log::debug!("close: reading settings");
-    let close_to_tray = store
-        .get_settings()
-        .await
-        .get("closeToTray")
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false);
+    let close_to_tray = read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await;
     let active = tray::active_transfers(&app);
     let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
     let action = close_action(cfg!(target_os = "macos"), close_to_tray, active, unsynced);
@@ -189,7 +222,10 @@ pub fn quit_now(app: &AppHandle) {
                 tauri::async_runtime::spawn(run(app.clone(), window));
             }
         }
-        None => app.exit(0),
+        None => {
+            app.exit(0);
+            spawn_exit_watchdog();
+        }
     }
 }
 
@@ -215,13 +251,17 @@ fn ask_window(app: &AppHandle) {
 
 pub async fn run(app: AppHandle, window: WebviewWindow) {
     log::debug!("shutdown: starting cleanup");
-    let (state_saved, completed, elapsed_ms) = wind_down_detailed(app.clone(), window).await;
+    let snapshot = window_bounds::capture_window_snapshot(&window);
+    let _ = window.hide();
+    let (state_saved, completed, elapsed_ms) =
+        wind_down_detailed(app.clone(), window, Some(snapshot)).await;
     let msg = format!(
         "shutdown: finished; completed={completed}; state_saved={state_saved}; elapsed_ms={elapsed_ms}; requesting exit"
     );
     log::info!("{msg}");
     app_log::record_event("lifecycle", &msg);
     app.exit(0);
+    spawn_exit_watchdog();
     log::debug!("shutdown: event-loop exit queued");
 }
 
@@ -229,8 +269,23 @@ pub async fn run(app: AppHandle, window: WebviewWindow) {
 /// saved, temporary copies removed (edited ones kept for recovery) and the
 /// vault locked. Installing an update needs the same tidy state before it
 /// hands over to the installer.
+#[cfg(any(unix, test))]
 pub async fn wind_down<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) -> bool {
-    let (state_saved, completed, elapsed_ms) = wind_down_detailed(app, window).await;
+    let (state_saved, completed, elapsed_ms) = wind_down_detailed(app, window, None).await;
+    log::info!(
+        "shutdown: wind_down finished; completed={completed}; state_saved={state_saved}; elapsed_ms={elapsed_ms}"
+    );
+    state_saved
+}
+
+#[cfg(not(unix))]
+pub(crate) async fn wind_down_with_snapshot<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    snapshot: WindowSnapshot,
+) -> bool {
+    let (state_saved, completed, elapsed_ms) =
+        wind_down_detailed(app, window, Some(snapshot)).await;
     log::info!(
         "shutdown: wind_down finished; completed={completed}; state_saved={state_saved}; elapsed_ms={elapsed_ms}"
     );
@@ -240,6 +295,7 @@ pub async fn wind_down<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) 
 async fn wind_down_detailed<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
+    pre_hide_snapshot: Option<WindowSnapshot>,
 ) -> (bool, bool, u128) {
     let started = Instant::now();
     log::debug!("shutdown: flushing renderer state");
@@ -282,7 +338,11 @@ async fn wind_down_detailed<R: Runtime>(
         let persister = BoundsPersister::new(store);
         let persist = async {
             log::debug!("shutdown: saving window bounds");
-            persister.persist_now(&window).await;
+            if let Some(snapshot) = pre_hide_snapshot {
+                persister.persist_snapshot(snapshot).await;
+            } else {
+                persister.persist_now(&window).await;
+            }
             persist_flag.store(true, Ordering::Release);
             log::debug!("shutdown: window bounds save finished");
         };
@@ -499,6 +559,24 @@ mod tests {
         assert!(wind_down(app.handle().clone(), window).await);
         let settings = app.state::<Store>().get_settings().await;
         assert!(settings.contains_key("windowMaximized"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn read_close_to_tray_reads_store_within_timeout() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-close-tray-{}", uuid::Uuid::new_v4()));
+        let store = Store::new_at(dir.clone());
+        assert!(!read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await);
+        store
+            .set_settings(
+                serde_json::json!({ "closeToTray": true })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .await
+            .unwrap();
+        assert!(read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await);
         let _ = std::fs::remove_dir_all(dir);
     }
 

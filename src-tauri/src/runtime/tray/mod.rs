@@ -147,6 +147,7 @@ pub fn ask_to_quit(app: &AppHandle, unsynced_edits: usize) {
 
 fn show_and_focus(app: &AppHandle) {
     log::debug!("window: restore started");
+    crate::runtime::confirmation_window::ensure_main_enabled_if_idle(app);
     if let Some(window) = app.get_webview_window("main") {
         let mut api_failed = false;
         if let Err(error) = window.unminimize() {
@@ -167,7 +168,8 @@ fn show_and_focus(app: &AppHandle) {
         }
         let still_hidden = !window.is_visible().unwrap_or(true);
         let still_minimized = window.is_minimized().unwrap_or(false);
-        if api_failed || still_hidden || still_minimized {
+        let still_disabled = !window.is_enabled().unwrap_or(true);
+        if api_failed || still_hidden || still_minimized || still_disabled {
             let state = window_bounds::describe_window_state(&window);
             let msg = format!("window: restore anomaly; api_failed={api_failed}; {state}");
             log::warn!("{msg}");

@@ -2068,3 +2068,86 @@ fn http_statuses_name_proxy_and_space_failures() {
     let error = crate::ipc::CommandError::from_anyhow(&response::status_error(409, "MKCOL"));
     assert_eq!(error.message, "HTTP 409 Conflict");
 }
+
+async fn spawn_streaming_put_server(
+    reply: Option<&str>,
+    idle_timeout: Duration,
+) -> (WebDavBackend, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let reply = reply.map(str::to_owned);
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        read_head(&mut socket).await;
+        if let Some(reply) = reply {
+            let _ = socket.write_all(reply.as_bytes()).await;
+        }
+        // Keep the socket open until the client closes so Windows loopback
+        // does not send a TCP RST while unread body bytes sit in the buffer.
+        let mut drain = [0u8; 4096];
+        while let Ok(n) = socket.read(&mut drain).await {
+            if n == 0 {
+                break;
+            }
+        }
+    });
+    let backend = WebDavBackend {
+        upload_client: Some(test_client()),
+        idle_timeout,
+        ..backend_at(address)
+    };
+    (backend, server)
+}
+
+#[tokio::test]
+async fn early_http_rejection_on_large_streaming_put_preserves_http_status() {
+    for (status_line, expected) in [
+        ("413 Payload Too Large", ErrorCode::ResourceLimit),
+        ("507 Insufficient Storage", ErrorCode::StorageFull),
+        ("403 Forbidden", ErrorCode::PermissionDenied),
+    ] {
+        let reply =
+            format!("HTTP/1.1 {status_line}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let (backend, server) =
+            spawn_streaming_put_server(Some(&reply), Duration::from_secs(10)).await;
+        let payload = vec![b'a'; 256 * 1024];
+        let mut cursor = std::io::Cursor::new(payload.as_slice());
+        let error = tokio::time::timeout(
+            Duration::from_secs(3),
+            backend.send_upload(
+                "/big",
+                &mut cursor,
+                Some(payload.len() as u64),
+                Arc::new(|_| {}),
+            ),
+        )
+        .await
+        .expect("early rejection should not stall")
+        .unwrap_err();
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&error).code,
+            expected,
+            "status {status_line} was masked as {error:#}"
+        );
+        server.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn local_source_error_during_streaming_put_surfaces_promptly() {
+    let (backend, server) = spawn_streaming_put_server(None, Duration::from_secs(60)).await;
+    let short_payload = vec![b'b'; 4096];
+    let mut cursor = std::io::Cursor::new(short_payload.as_slice());
+    let error = tokio::time::timeout(
+        Duration::from_secs(3),
+        backend.send_upload("/short", &mut cursor, Some(128 * 1024), Arc::new(|_| {})),
+    )
+    .await
+    .expect("short local read should not wait for idle_timeout")
+    .unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&error).code,
+        ErrorCode::IntegrityMismatch
+    );
+    server.abort();
+}

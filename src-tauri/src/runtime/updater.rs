@@ -17,6 +17,10 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex as AsyncMutex;
 
 const DOWNLOAD_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+#[cfg(windows)]
+const WAIT_PARENT_PID_ENV: &str = "FTPEACH_WAIT_PARENT_PID";
+#[cfg(windows)]
+const WAIT_PARENT_TIMEOUT_MS: u32 = 10_000;
 
 #[cfg(unix)]
 #[path = "updater_unix.rs"]
@@ -199,7 +203,10 @@ fn start_staged(
         // single-instance lock and leave at once. Should the start then fail,
         // this session goes on without the lock until it is closed.
         tauri_plugin_single_instance::destroy(app);
-        let started = std::process::Command::new(program).spawn().map(drop);
+        let started = std::process::Command::new(program)
+            .env(WAIT_PARENT_PID_ENV, std::process::id().to_string())
+            .spawn()
+            .map(drop);
         if started.is_ok() {
             super::notification::hand_identity_over();
         }
@@ -249,9 +256,12 @@ pub fn install_staged_at_startup(app: &AppHandle) {
         return;
     };
     // Downloaded again by hand; it installs from the status bar, not here.
+    // Still mark it downloaded in UpdaterState so the status bar offers
+    // "Update ready" instead of re-downloading the same version.
     if update_staging::failed_version(&dir, current)
         .is_some_and(|failed| failed.to_string() == staged.version)
     {
+        report_staged_download(app, staged.version);
         return;
     }
     match start_staged(app, &dir, current, &pubkey) {
@@ -478,7 +488,9 @@ async fn install_windows_now(app: &AppHandle) -> anyhow::Result<()> {
         return Ok(());
     }
     if let Some(window) = app.get_webview_window("main") {
-        shutdown::wind_down(app.clone(), window).await;
+        let snapshot = super::window_bounds::capture_window_snapshot(&window);
+        let _ = window.hide();
+        shutdown::wind_down_with_snapshot(app.clone(), window, snapshot).await;
     }
     // Connections are closed and the vault is locked by now, so a failed
     // start has no session left to return to; the next launch discards it.
@@ -491,7 +503,47 @@ async fn install_windows_now(app: &AppHandle) -> anyhow::Result<()> {
         );
     }
     app.exit(0);
+    shutdown::spawn_exit_watchdog();
     Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn report_staged_download<R: tauri::Runtime>(app: &AppHandle<R>, version: String) {
+    app.state::<UpdaterState>()
+        .set_downloaded(Some(version.clone()));
+    send(app, UpdaterStatus::Downloaded { version });
+}
+
+#[cfg(any(windows, test))]
+fn parse_parent_pid(raw: Option<&str>, self_pid: u32) -> Option<u32> {
+    let pid = raw?.trim().parse::<u32>().ok()?;
+    (pid > 0 && pid != self_pid).then_some(pid)
+}
+
+/// Waits briefly for the replaced portable parent process to finish exiting
+/// before opening the shared WebView2 profile or deleting `FTPeach.exe.old`.
+#[cfg(windows)]
+pub fn wait_for_replaced_parent() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
+
+    let raw = std::env::var(WAIT_PARENT_PID_ENV).ok();
+    let Some(pid) = parse_parent_pid(raw.as_deref(), std::process::id()) else {
+        return;
+    };
+    log::debug!("updater: waiting for replaced parent pid={pid} to exit");
+    // SAFETY: `OpenProcess` with `PROCESS_SYNCHRONIZE` requests wait-only access
+    // to the given PID; the returned handle is closed unconditionally below.
+    let Ok(handle) = (unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) }) else {
+        return;
+    };
+    // SAFETY: `handle` is a valid process handle opened above.
+    unsafe {
+        let _ = WaitForSingleObject(handle, WAIT_PARENT_TIMEOUT_MS);
+        let _ = CloseHandle(handle);
+    }
 }
 
 fn state_after_lost_download(app: &AppHandle) {
@@ -569,5 +621,27 @@ mod serde_field_casing {
         );
         let initial = UpdaterState::default().status();
         assert_eq!(initial.is_some(), is_store_managed());
+    }
+
+    #[test]
+    fn parse_parent_pid_rejects_missing_zero_invalid_and_self() {
+        assert_eq!(parse_parent_pid(None, 42), None);
+        assert_eq!(parse_parent_pid(Some(""), 42), None);
+        assert_eq!(parse_parent_pid(Some("0"), 42), None);
+        assert_eq!(parse_parent_pid(Some("42"), 42), None);
+        assert_eq!(parse_parent_pid(Some("not-a-pid"), 42), None);
+        assert_eq!(parse_parent_pid(Some(" 1234 "), 42), Some(1234));
+    }
+
+    #[test]
+    fn report_staged_download_marks_version_downloaded_and_notifies_ui() {
+        let app = tauri::test::mock_app();
+        app.manage(UpdaterState::default());
+        report_staged_download(app.handle(), "0.7.1".into());
+        let state = app.state::<UpdaterState>();
+        assert_eq!(state.downloaded().as_deref(), Some("0.7.1"));
+        let status = serde_json::to_value(state.status().unwrap()).unwrap();
+        assert_eq!(status["state"], "downloaded");
+        assert_eq!(status["version"], "0.7.1");
     }
 }

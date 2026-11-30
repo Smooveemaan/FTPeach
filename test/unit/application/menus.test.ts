@@ -181,6 +181,10 @@ test('availability tracks modal, selection, connected panes and the last visible
   assert.equal(h.item('menu.file.newTab').disabled, true);
   assert.equal(h.item('menu.file.closeTab').disabled, true);
   assert.equal(h.item('menu.file.reopenClosedTab').disabled, true);
+  assert.equal(h.item('menu.edit.settings').disabled, true);
+  assert.equal(h.item('menu.file.manageBookmarks').disabled, true);
+  assert.equal(h.item('menu.help.about').disabled, true);
+  assert.equal(h.item('menu.file.quit').disabled, undefined);
   h.ctx.settings.layout.showRemotePane = false;
   assert.equal(h.item('menu.view.leftPane').disabled, true);
   h.ctx.workspace.windowNarrow = true;
@@ -276,6 +280,13 @@ test('on macOS, Close Window shares ⌘W contextually with Close Tab and is abse
     assert.equal(find('close-tab').disabled, true);
     assert.equal(find('close-tab').shortcut, undefined);
     assert.equal(find('close-window').shortcut, '⌘W');
+    assert.equal(find('close-window').disabled, false);
+
+    // While a modal is open, Close Window is disabled alongside other background commands.
+    h.ctx.modalOpen = true;
+    assert.equal(find('close-window').disabled, true);
+    assert.equal(find('quit').disabled, undefined);
+    h.ctx.modalOpen = false;
 
     // Multiple tabs with default ⌘W on Close Tab: Close Window moves to ⇧⌘W.
     h.ctx.browser.tabs.push(makeTab('second'));

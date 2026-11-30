@@ -4,6 +4,7 @@
     "icon": ["icons/32x32.png", "icons/48x48.png", "icons/128x128.png", "icons/128x128@2x.png"],
     "category": "Utility",
     "shortDescription": "FTP, FTPS, SFTP and WebDAV file transfer client",
+    "longDescription": "FTPeach is a lightweight desktop file transfer client supporting FTP, FTPS, SFTP, and WebDAV across Windows, macOS, and Linux.",
     "linux": {
       "deb": {
         "desktopTemplate": "linux/FTPeach.desktop",

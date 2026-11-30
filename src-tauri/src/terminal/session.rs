@@ -6,10 +6,11 @@ use russh::{ChannelMsg, Pty};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const CLOSE_IO_TIMEOUT: Duration = Duration::from_secs(2);
 const OUTPUT_COALESCE_BYTES: usize = 16 * 1024;
 const OUTPUT_COALESCE_DELAY: Duration = Duration::from_millis(10);
 const TERM_NAME: &str = "xterm-256color";
@@ -108,10 +109,19 @@ async fn wait_for_reply(
         })
 }
 
+async fn close_channel_bounded(channel: &mut russh::Channel<russh::client::Msg>) {
+    let _ = tokio::time::timeout(CLOSE_IO_TIMEOUT, async {
+        let _ = channel.eof().await;
+        let _ = channel.close().await;
+    })
+    .await;
+}
+
 pub(super) async fn run_terminal_loop(
     mut channel: russh::Channel<russh::client::Msg>,
     early_output: Vec<u8>,
     mut input_rx: mpsc::Receiver<TerminalInput>,
+    mut close_rx: oneshot::Receiver<()>,
     credit: Arc<CreditState>,
     sink: TerminalEventSink,
 ) {
@@ -121,7 +131,7 @@ pub(super) async fn run_terminal_loop(
     let mut closed_locally = false;
 
     if !pending.is_empty() && !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
-        let _ = channel.close().await;
+        close_channel_bounded(&mut channel).await;
         return;
     }
 
@@ -136,20 +146,43 @@ pub(super) async fn run_terminal_loop(
         tokio::select! {
             biased;
 
+            _ = &mut close_rx => {
+                closed_locally = true;
+                close_channel_bounded(&mut channel).await;
+                break;
+            }
+
             cmd = input_rx.recv() => {
                 match cmd {
                     Some(TerminalInput::Write(bytes)) => {
-                        if channel.data_bytes(bytes).await.is_err() {
-                            break;
+                        tokio::select! {
+                            biased;
+                            _ = &mut close_rx => {
+                                closed_locally = true;
+                                close_channel_bounded(&mut channel).await;
+                                break;
+                            }
+                            result = channel.data_bytes(bytes) => {
+                                if result.is_err() {
+                                    break;
+                                }
+                            }
                         }
                     }
                     Some(TerminalInput::Resize { cols, rows }) => {
-                        let _ = channel.window_change(cols, rows, 0, 0).await;
+                        tokio::select! {
+                            biased;
+                            _ = &mut close_rx => {
+                                closed_locally = true;
+                                close_channel_bounded(&mut channel).await;
+                                break;
+                            }
+                            _ = channel.window_change(cols, rows, 0, 0) => {}
+                        }
                     }
                     Some(TerminalInput::Close) | None => {
                         closed_locally = true;
-                        let _ = channel.eof().await;
-                        let _ = channel.close().await;
+                        close_channel_bounded(&mut channel).await;
                         break;
                     }
                 }
@@ -163,7 +196,7 @@ pub(super) async fn run_terminal_loop(
             }, if flush_deadline.is_some() => {
                 if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
                     closed_locally = true;
-                    let _ = channel.close().await;
+                    close_channel_bounded(&mut channel).await;
                     break;
                 }
             }
@@ -176,7 +209,7 @@ pub(super) async fn run_terminal_loop(
                             if pending.len() >= OUTPUT_COALESCE_BYTES {
                                 if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
                                     closed_locally = true;
-                                    let _ = channel.close().await;
+                                    close_channel_bounded(&mut channel).await;
                                     break;
                                 }
                             } else if flush_deadline.is_none() {
@@ -192,7 +225,7 @@ pub(super) async fn run_terminal_loop(
                             && !flush_output(&mut pending, &mut flush_deadline, &credit, &sink)
                         {
                             closed_locally = true;
-                            let _ = channel.close().await;
+                            close_channel_bounded(&mut channel).await;
                             break;
                         }
                     }

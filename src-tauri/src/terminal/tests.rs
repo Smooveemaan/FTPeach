@@ -23,6 +23,7 @@ type RecordedPtyModes = Arc<StdMutex<Vec<Vec<(russh::Pty, u32)>>>>;
 #[derive(Clone, Default)]
 struct PtyServerOpts {
     refuse_shell: bool,
+    exit_immediately: bool,
     flood_bytes: usize,
     resizes: Arc<StdMutex<Vec<(u32, u32)>>>,
     pty_terms: Arc<StdMutex<Vec<(String, u32, u32)>>>,
@@ -97,6 +98,14 @@ impl russh::server::Handler for PtyTestHandler {
         }
         let ch = self.take_channel(id).await;
         sess.channel_success(id)?;
+        if self.opts.exit_immediately {
+            tokio::spawn(async move {
+                let _ = ch.exit_status(0).await;
+                let _ = ch.eof().await;
+                let _ = ch.close().await;
+            });
+            return Ok(());
+        }
         let flood = self.opts.flood_bytes;
         tokio::spawn(async move {
             if flood > 0 {
@@ -556,4 +565,74 @@ async fn dimensions_and_write_limits_are_enforced() {
     let oversized = vec![b'x'; MAX_WRITE_BYTES + 1];
     let error = terminals.write("missing", oversized).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::ResourceLimit);
+}
+
+#[tokio::test]
+async fn immediate_shell_exit_releases_terminal_slot() {
+    let opts = PtyServerOpts {
+        exit_immediately: true,
+        ..Default::default()
+    };
+    let (mut backend, dir, server) = connect_test_sftp(opts, "fast-exit").await;
+    let ssh = backend.ssh_handle().unwrap();
+    let terminals = Terminals::default();
+
+    for _ in 0..=MAX_TERMINALS {
+        let (_id, mut rx) = open_terminal_id(&terminals, "conn-fast", ssh.clone()).await;
+        loop {
+            match recv_event(&mut rx).await {
+                TerminalEvent::Exit { .. } | TerminalEvent::Closed { .. } => break,
+                TerminalEvent::Output { .. } => {}
+            }
+        }
+        // Let the spawned loop finish its map cleanup before inspecting count.
+        let mut released = false;
+        for _ in 0..50 {
+            if terminals.active_count() == 0 {
+                released = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(released, "fast-exiting terminal leaked a slot");
+    }
+
+    backend.disconnect().await.unwrap();
+    server.abort();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn stop_entry_aborts_wedged_task_after_timeout() {
+    let (input_tx, _input_rx) = mpsc::channel(1);
+    let (close_tx, _close_rx) = oneshot::channel();
+    let (dropped_tx, dropped_rx) = oneshot::channel::<()>();
+
+    struct DropSignal(Option<oneshot::Sender<()>>);
+    impl Drop for DropSignal {
+        fn drop(&mut self) {
+            if let Some(tx) = self.0.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    let task = tokio::spawn(async move {
+        let _guard = DropSignal(Some(dropped_tx));
+        std::future::pending::<()>().await;
+    });
+    let entry = TerminalEntry {
+        connection_id: "conn-stuck".into(),
+        input_tx,
+        close_tx: Some(close_tx),
+        credit: Arc::new(CreditState::default()),
+        task,
+    };
+
+    stop_entry_with_timeout(entry, Duration::from_millis(40));
+
+    tokio::time::timeout(Duration::from_secs(1), dropped_rx)
+        .await
+        .expect("wedged terminal task should be aborted promptly")
+        .unwrap();
 }

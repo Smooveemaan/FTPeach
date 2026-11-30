@@ -2,6 +2,7 @@ import i18n from '../i18n/index.ts';
 import { effectiveBinding } from '../shortcuts/resolve.ts';
 import { formatBinding, parseBinding } from '../shortcuts/bindings.ts';
 import type { MenuBarEntry } from '../components/MenuBar.tsx';
+import type { MenuItem } from '../components/MenuItems.tsx';
 import type { MutableRefObject } from 'react';
 import type {
   FileClipboardModel,
@@ -197,6 +198,15 @@ export function applicationShortcuts(ctx: ApplicationCommandContext) {
   };
 }
 
+function disableForModal(item: MenuItem): MenuItem {
+  if (item.separator || item.id === 'quit') return item;
+  return {
+    ...item,
+    disabled: true,
+    ...(item.submenu ? { submenu: item.submenu.map(disableForModal) } : {}),
+  };
+}
+
 export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
   const t = i18n.t.bind(i18n);
   const { modalOpen, settings, browser, clipboard, workspace, dialogs, transfers } = ctx;
@@ -265,7 +275,7 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
           },
         ];
 
-  return [
+  const menus: MenuBarEntry[] = [
     {
       id: 'file',
       label: t('menu.file.title'),
@@ -291,6 +301,7 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
                 id: 'close-window',
                 label: t('menu.file.closeWindow'),
                 shortcut: tabs.length === 1 || !closeTabUsesCmdW ? '⌘W' : '⇧⌘W',
+                disabled: modalOpen,
                 onClick: () => {},
               },
             ]
@@ -546,4 +557,10 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
       ],
     },
   ];
+
+  if (!modalOpen) return menus;
+  return menus.map((entry) => ({
+    ...entry,
+    items: entry.items.map(disableForModal),
+  }));
 }

@@ -129,7 +129,7 @@ keyring = { version = "3.6.3", default-features = false, features = ["apple-nati
 # app data folder before the app exists (store/mod.rs).
 dirs = "7.0.0"
 # "To the Trash" on macOS and Linux (local_fs/recycle_bin.rs); Windows keeps
-# its own SHFileOperationW path, which refuses drives with no Recycle Bin.
+# its own IFileOperation path, which refuses drives with no Recycle Bin.
 trash = "5.4.0"
 
 # Descriptor-relative verified deletion and the volume's Trash folder.

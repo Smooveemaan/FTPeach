@@ -1,7 +1,7 @@
 //! Recycle Bin / Trash delete — `fs_delete` (in commands/fs.rs) dispatches
 //! here instead of fs_delete.rs's permanent removal. Still runs every target
 //! through the same filesystem_safety::validated_delete_target guard as a
-//! permanent delete; only the final removal mechanism (SHFileOperationW on
+//! permanent delete; only the final removal mechanism (`IFileOperation` on
 //! Windows, the `trash` crate elsewhere, vs remove_file/remove_dir) differs.
 //! Where no bin takes the item, nothing is deleted and `NoRecycleBin` lets
 //! the interface offer a permanent delete instead.
@@ -10,15 +10,7 @@ use crate::ipc::{CommandError, CommandResult, ErrorCode};
 use crate::local_fs::filesystem_safety::{
     ensure_path_no_reparse_points_now, validated_delete_target,
 };
-#[cfg(windows)]
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
-use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
-#[cfg(windows)]
-use windows::Win32::UI::Shell::{SHFILEOPSTRUCTW, SHFileOperationW};
-#[cfg(windows)]
-use windows::core::PCWSTR;
 
 pub(crate) async fn fs_move_to_recycle_bin(local_path: String) -> CommandResult<()> {
     match validated_delete_target(Path::new(&local_path)).await {
@@ -30,45 +22,520 @@ pub(crate) async fn fs_move_to_recycle_bin(local_path: String) -> CommandResult<
 
 #[cfg(windows)]
 async fn move_to_bin(target: PathBuf) -> CommandResult<()> {
-    let mut source: Vec<u16> = target.as_os_str().encode_wide().collect();
-    if source.starts_with(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]) {
-        if source.get(4..8) == Some(&[b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16]) {
-            source.splice(0..8, [b'\\' as u16, b'\\' as u16]);
-        } else {
-            source.drain(0..4);
+    windows_bin::move_to_bin(target).await
+}
+
+#[cfg(windows)]
+mod windows_bin {
+    use super::*;
+    use std::cell::Cell;
+    use std::os::windows::ffi::OsStrExt;
+    use tokio::sync::oneshot;
+    use windows::Win32::Foundation::{
+        E_ABORT, E_ACCESSDENIED, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_FILENAME_EXCED_RANGE,
+        ERROR_LOCK_VIOLATION, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION,
+    };
+    use windows::Win32::Storage::FileSystem::{
+        GetDriveTypeW, GetShortPathNameW, GetVolumePathNameW,
+    };
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
+        CoInitializeEx, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC,
+        COPYENGINE_E_ACCESSDENIED_READONLY, COPYENGINE_E_CANCELLED, COPYENGINE_E_DISK_FULL,
+        COPYENGINE_E_DISK_FULL_CLEAN, COPYENGINE_E_FILE_TOO_LARGE, COPYENGINE_E_PATH_NOT_FOUND_SRC,
+        COPYENGINE_E_PATH_TOO_DEEP_DEST, COPYENGINE_E_PATH_TOO_DEEP_SRC,
+        COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE,
+        COPYENGINE_E_RECYCLE_PATH_TOO_LONG, COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+        COPYENGINE_E_RECYCLE_UNKNOWN_ERROR, COPYENGINE_E_REQUIRES_ELEVATION,
+        COPYENGINE_E_SHARING_VIOLATION_DEST, COPYENGINE_E_SHARING_VIOLATION_SRC,
+        COPYENGINE_E_USER_CANCELLED, COPYENGINE_S_USER_IGNORED, FOF_ALLOWUNDO, FOF_NO_UI,
+        FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
+        IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
+        SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+    };
+    use windows::core::{ComObject, HRESULT, PCWSTR, Ref, implement};
+
+    const NO_RECYCLE_BIN_MESSAGE: &str = "This location has no Recycle Bin; nothing was deleted";
+
+    struct ComGuard;
+
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            // SAFETY: Matches the successful `CoInitializeEx` on this thread, and
+            // is dropped only after every COM interface created in this scope.
+            unsafe { CoUninitialize() };
         }
     }
-    source.extend([0, 0]);
-    let result = tokio::task::spawn_blocking(move || {
-        ensure_path_no_reparse_points_now(&target)?;
-        if !has_recycle_bin(&source) {
+
+    struct AdviseGuard<'a> {
+        operation: &'a IFileOperation,
+        cookie: u32,
+    }
+
+    impl Drop for AdviseGuard<'_> {
+        fn drop(&mut self) {
+            // SAFETY: `cookie` came from `operation.Advise` and has not been unadvised yet.
+            let _ = unsafe { self.operation.Unadvise(self.cookie) };
+        }
+    }
+
+    /// Enforces recycle-only deletion and captures the first per-item failure
+    /// `HRESULT` from `IFileOperation`.
+    ///
+    /// With `FOF_NO_UI`, `PerformOperations` can still return `S_OK` when the
+    /// shell skips a locked or unrecyclable item, and without `PreDeleteItem`
+    /// guarding `TSF_DELETE_RECYCLE_IF_POSSIBLE`, Windows can silently fall
+    /// back to permanent deletion when the drive's Recycle Bin is disabled.
+    /// `Agile = false` keeps the sink STA-affine for its `!Sync` cells.
+    #[implement(IFileOperationProgressSink, Agile = false)]
+    pub(super) struct DeleteProgressSink {
+        pub(super) first_failure: Cell<Option<HRESULT>>,
+        #[cfg(test)]
+        pub(super) recycled_item: std::cell::RefCell<Option<IShellItem>>,
+    }
+
+    impl DeleteProgressSink {
+        pub(super) fn new() -> Self {
+            Self {
+                first_failure: Cell::new(None),
+                #[cfg(test)]
+                recycled_item: std::cell::RefCell::new(None),
+            }
+        }
+
+        fn record_failure(&self, hr: HRESULT) {
+            if self.first_failure.get().is_none() {
+                self.first_failure.set(Some(hr));
+            }
+        }
+    }
+
+    #[allow(non_snake_case)]
+    impl IFileOperationProgressSink_Impl for DeleteProgressSink_Impl {
+        fn StartOperations(&self) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn FinishOperations(&self, _hrresult: HRESULT) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PreRenameItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PostRenameItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrrename: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PreMoveItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PostMoveItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrmove: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PreCopyItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PostCopyItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _hrcopy: HRESULT,
+            _psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PreDeleteItem(
+            &self,
+            dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            if (dwflags & (TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32)) == 0 {
+                self.record_failure(COPYENGINE_E_RECYCLE_FORCE_NUKE);
+                return Err(COPYENGINE_E_RECYCLE_FORCE_NUKE.into());
+            }
+            Ok(())
+        }
+        fn PostDeleteItem(
+            &self,
+            _dwflags: u32,
+            _psiitem: Ref<'_, IShellItem>,
+            hrdelete: HRESULT,
+            psinewlycreated: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            if hrdelete.is_err() || hrdelete == COPYENGINE_S_USER_IGNORED {
+                self.record_failure(hrdelete);
+            }
+            #[cfg(test)]
+            if hrdelete.is_ok()
+                && hrdelete != COPYENGINE_S_USER_IGNORED
+                && self.recycled_item.borrow().is_none()
+                && let Some(item) = psinewlycreated.as_ref()
+            {
+                *self.recycled_item.borrow_mut() = Some(item.clone());
+            }
+            #[cfg(not(test))]
+            if hrdelete.is_ok()
+                && hrdelete != COPYENGINE_S_USER_IGNORED
+                && psinewlycreated.is_none()
+            {
+                log::warn!("Windows IFileOperation completed delete without a Recycle Bin item");
+            }
+            Ok(())
+        }
+        fn PreNewItem(
+            &self,
+            _dwflags: u32,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PostNewItem(
+            &self,
+            _dwflags: u32,
+            _psidestinationfolder: Ref<'_, IShellItem>,
+            _psznewname: &PCWSTR,
+            _psztemplatename: &PCWSTR,
+            _dwfileattributes: u32,
+            _hrnew: HRESULT,
+            _psinewitem: Ref<'_, IShellItem>,
+        ) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn UpdateProgress(&self, _iworktotal: u32, _iworksofar: u32) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn ResetTimer(&self) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn PauseTimer(&self) -> windows::core::Result<()> {
+            Ok(())
+        }
+        fn ResumeTimer(&self) -> windows::core::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Runs `IFileOperation` on a dedicated STA thread so COM apartment mode
+    /// cannot collide with an MTA-initialized worker from Tokio's blocking pool.
+    pub(super) async fn move_to_bin(target: PathBuf) -> CommandResult<()> {
+        move_to_bin_on_sta_thread(target, false).await
+    }
+
+    pub(super) async fn move_to_bin_on_sta_thread(
+        target: PathBuf,
+        purge_recycled_copy: bool,
+    ) -> CommandResult<()> {
+        let (tx, rx) = oneshot::channel();
+        std::thread::Builder::new()
+            .name("ftpeach-recycle-bin".into())
+            .spawn(move || {
+                let _ = tx.send(move_to_bin_sync(&target, purge_recycled_copy));
+            })
+            .map_err(|error| {
+                CommandError::new(
+                    ErrorCode::Internal,
+                    format!("Could not start Windows Recycle Bin thread: {error}"),
+                )
+            })?;
+        match rx.await {
+            Ok(result) => result,
+            Err(_) => Err(CommandError::new(
+                ErrorCode::Internal,
+                "Windows Recycle Bin operation terminated unexpectedly",
+            )),
+        }
+    }
+
+    fn move_to_bin_sync(target: &Path, purge_recycled_copy: bool) -> CommandResult<()> {
+        ensure_path_no_reparse_points_now(target).map_err(CommandError::from)?;
+        let raw_wide = encode_wide_nul(target);
+        if !has_recycle_bin(&raw_wide) {
             return Err(CommandError::new(
                 ErrorCode::NoRecycleBin,
-                "This location has no Recycle Bin; nothing was deleted",
-            )
-            .into());
+                NO_RECYCLE_BIN_MESSAGE,
+            ));
         }
-        let mut operation = SHFILEOPSTRUCTW {
-            wFunc: 3, // FO_DELETE
-            pFrom: PCWSTR::from_raw(source.as_ptr()),
-            fFlags: 0x0040 | 0x0010 | 0x4000, // ALLOWUNDO | NOCONFIRMATION | WANTNUKEWARNING
-            ..Default::default()
-        };
-        // SAFETY: `source` remains alive for the synchronous call and is an
-        // absolute, double-NUL-terminated UTF-16 path list as required.
-        let code = unsafe { SHFileOperationW(&mut operation) };
-        Ok::<(i32, bool), anyhow::Error>((code, operation.fAnyOperationsAborted.as_bool()))
-    })
-    .await;
+        // SAFETY: Dedicated thread with no prior COM apartment; `_com` calls
+        // `CoUninitialize` only after `recycle_with_file_operation` returns and
+        // drops all COM interfaces.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
+            .ok()
+            .map_err(|error| classify_hresult(error.code()))?;
+        let _com = ComGuard;
+        recycle_with_file_operation(&raw_wide, purge_recycled_copy)
+    }
 
-    match result {
-        Ok(Ok((0, _))) => Ok(()),
-        Ok(Ok((_, true))) => Ok(()),
-        Ok(Ok((code, false))) => {
-            Err(anyhow::anyhow!("Windows file operation failed ({code})").into())
+    fn recycle_with_file_operation(
+        raw_wide: &[u16],
+        purge_recycled_copy: bool,
+    ) -> CommandResult<()> {
+        // SAFETY: COM STA is active for the lifetime of this function.
+        let operation: IFileOperation =
+            unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }
+                .map_err(|error| classify_hresult(error.code()))?;
+        // `FOF_NO_UI` suppresses every dialog; `FOF_WANTNUKEWARNING` is omitted
+        // because it partially overrides `FOF_NOCONFIRMATION` and can show an
+        // unowned modal dialog. `PreDeleteItem` enforces recycle-only deletion
+        // by refusing any item lacking `TSF_DELETE_RECYCLE_IF_POSSIBLE`.
+        unsafe {
+            operation.SetOperationFlags(
+                FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_NO_UI | FOFX_EARLYFAILURE,
+            )
         }
-        Ok(Err(error)) => Err(error.into()),
-        Err(error) => Err(anyhow::anyhow!("Windows file operation task failed: {error}").into()),
+        .map_err(|error| classify_hresult(error.code()))?;
+
+        let item = create_shell_item(raw_wide).map_err(|error| classify_hresult(error.code()))?;
+        let sink = ComObject::new(DeleteProgressSink::new());
+        let sink_interface: IFileOperationProgressSink = sink.to_interface();
+        // SAFETY: `AdviseGuard` unadvises before returning; `operation` drops
+        // after `advise_guard` releases its sink reference.
+        let cookie = unsafe { operation.Advise(&sink_interface) }
+            .map_err(|error| classify_hresult(error.code()))?;
+        let advise_guard = AdviseGuard {
+            operation: &operation,
+            cookie,
+        };
+
+        // SAFETY: `item` is a valid `IShellItem` on this STA thread.
+        unsafe { operation.DeleteItem(&item, None) }
+            .map_err(|error| classify_hresult(error.code()))?;
+        let perform_hr = match unsafe { operation.PerformOperations() } {
+            Ok(()) => HRESULT(0),
+            Err(error) => error.code(),
+        };
+        let aborted = unsafe { operation.GetAnyOperationsAborted() }.map(|flag| flag.as_bool());
+        drop(advise_guard);
+
+        let outcome = classify_file_operation_outcome(
+            sink.first_failure.get(),
+            perform_hr,
+            aborted.as_ref().copied().unwrap_or(false),
+        );
+        let outcome = match (outcome, aborted) {
+            (Err(err), _) => Err(err),
+            (Ok(()), Err(error)) => Err(classify_hresult(error.code())),
+            (Ok(()), Ok(_)) => Ok(()),
+        };
+
+        #[cfg(test)]
+        if purge_recycled_copy && outcome.is_ok() {
+            let recycled =
+                sink.recycled_item.borrow_mut().take().expect(
+                    "item should land in the Recycle Bin rather than be permanently deleted",
+                );
+            purge_test_item_from_bin(&recycled);
+        }
+        #[cfg(not(test))]
+        let _ = purge_recycled_copy;
+
+        outcome
+    }
+
+    #[cfg(test)]
+    fn purge_test_item_from_bin(recycled: &IShellItem) {
+        let purge: IFileOperation =
+            unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }
+                .expect("create purge IFileOperation");
+        unsafe { purge.SetOperationFlags(FOF_NO_UI) }.expect("set purge flags");
+        unsafe { purge.DeleteItem(recycled, None) }.expect("queue recycled test item purge");
+        unsafe { purge.PerformOperations() }.expect("purge recycled test item");
+    }
+
+    fn short_path_wide(raw_wide: &[u16]) -> Option<Vec<u16>> {
+        // SAFETY: `raw_wide` is NUL-terminated; passing `None` queries the
+        // required buffer length in UTF-16 code units (including NUL).
+        let needed = unsafe { GetShortPathNameW(PCWSTR::from_raw(raw_wide.as_ptr()), None) };
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; needed as usize];
+        // SAFETY: `buf` has space for `needed` UTF-16 units.
+        let written =
+            unsafe { GetShortPathNameW(PCWSTR::from_raw(raw_wide.as_ptr()), Some(&mut buf)) };
+        if written == 0 || written >= needed {
+            return None;
+        }
+        buf.truncate(written as usize + 1);
+        Some(strip_verbatim_wide(&buf))
+    }
+
+    fn create_shell_item(raw_wide: &[u16]) -> windows::core::Result<IShellItem> {
+        let ordinary = strip_verbatim_wide(raw_wide);
+        // SAFETY: `ordinary` is a NUL-terminated UTF-16 path.
+        match unsafe { SHCreateItemFromParsingName(PCWSTR::from_raw(ordinary.as_ptr()), None) } {
+            Ok(item) => Ok(item),
+            Err(error) => {
+                // On hosts without `LongPathsEnabled`, a >MAX_PATH ordinary
+                // path fails; an 8.3 short path (when enabled on the volume)
+                // still resolves cleanly to the same item.
+                if let Some(short) = short_path_wide(raw_wide)
+                    && short != ordinary
+                    && let Ok(item) = unsafe {
+                        SHCreateItemFromParsingName(PCWSTR::from_raw(short.as_ptr()), None)
+                    }
+                {
+                    return Ok(item);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    pub(super) fn classify_file_operation_outcome(
+        item_hr: Option<HRESULT>,
+        perform_hr: HRESULT,
+        aborted: bool,
+    ) -> CommandResult<()> {
+        if let Some(hr) = item_hr.filter(|hr| hr.is_err() || *hr == COPYENGINE_S_USER_IGNORED) {
+            return Err(classify_hresult(hr));
+        }
+        if perform_hr.is_err() || perform_hr == COPYENGINE_S_USER_IGNORED {
+            return Err(classify_hresult(perform_hr));
+        }
+        if aborted {
+            return Err(CommandError::new(
+                ErrorCode::Cancelled,
+                "Recycle Bin operation was cancelled",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn classify_hresult(hr: HRESULT) -> CommandError {
+        const HR_CANCELLED: HRESULT = HRESULT::from_win32(ERROR_CANCELLED.0);
+        const HR_SHARING_VIOLATION: HRESULT = HRESULT::from_win32(ERROR_SHARING_VIOLATION.0);
+        const HR_LOCK_VIOLATION: HRESULT = HRESULT::from_win32(ERROR_LOCK_VIOLATION.0);
+        const HR_FILE_NOT_FOUND: HRESULT = HRESULT::from_win32(ERROR_FILE_NOT_FOUND.0);
+        const HR_PATH_NOT_FOUND: HRESULT = HRESULT::from_win32(ERROR_PATH_NOT_FOUND.0);
+        const HR_FILENAME_EXCED_RANGE: HRESULT = HRESULT::from_win32(ERROR_FILENAME_EXCED_RANGE.0);
+
+        match hr {
+            COPYENGINE_E_RECYCLE_BIN_NOT_FOUND
+            | COPYENGINE_E_RECYCLE_FORCE_NUKE
+            | COPYENGINE_E_RECYCLE_SIZE_TOO_BIG
+            | COPYENGINE_E_RECYCLE_PATH_TOO_LONG
+            | COPYENGINE_E_RECYCLE_UNKNOWN_ERROR
+            | COPYENGINE_E_FILE_TOO_LARGE
+            | COPYENGINE_E_PATH_TOO_DEEP_SRC
+            | COPYENGINE_E_PATH_TOO_DEEP_DEST
+            | HR_FILENAME_EXCED_RANGE => {
+                CommandError::new(ErrorCode::NoRecycleBin, NO_RECYCLE_BIN_MESSAGE)
+            }
+            COPYENGINE_E_USER_CANCELLED
+            | COPYENGINE_E_CANCELLED
+            | COPYENGINE_S_USER_IGNORED
+            | E_ABORT
+            | HR_CANCELLED => {
+                CommandError::new(ErrorCode::Cancelled, "Recycle Bin operation was cancelled")
+            }
+            COPYENGINE_E_SHARING_VIOLATION_SRC
+            | COPYENGINE_E_SHARING_VIOLATION_DEST
+            | HR_SHARING_VIOLATION
+            | HR_LOCK_VIOLATION => CommandError::new(
+                ErrorCode::FileInUse,
+                "The item is in use by another program",
+            ),
+            COPYENGINE_E_ACCESS_DENIED_SRC
+            | COPYENGINE_E_ACCESS_DENIED_DEST
+            | COPYENGINE_E_ACCESSDENIED_READONLY
+            | COPYENGINE_E_REQUIRES_ELEVATION
+            | E_ACCESSDENIED => CommandError::new(
+                ErrorCode::PermissionDenied,
+                "Access denied while moving the item to the Recycle Bin",
+            ),
+            COPYENGINE_E_PATH_NOT_FOUND_SRC | HR_FILE_NOT_FOUND | HR_PATH_NOT_FOUND => {
+                CommandError::new(ErrorCode::NotFound, "The item could not be found")
+            }
+            COPYENGINE_E_DISK_FULL | COPYENGINE_E_DISK_FULL_CLEAN => {
+                CommandError::new(ErrorCode::StorageFull, "Not enough space on disk")
+            }
+            other => CommandError::new(
+                ErrorCode::Internal,
+                format!(
+                    "Windows Recycle Bin operation failed ({:#010x})",
+                    other.0 as u32
+                ),
+            ),
+        }
+    }
+
+    pub(super) fn encode_wide_nul(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain([0]).collect()
+    }
+
+    pub(super) fn strip_verbatim_wide(path: &[u16]) -> Vec<u16> {
+        const VERBATIM: [u16; 4] = [b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16];
+        const UNC: [u16; 4] = [b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16];
+        if path.starts_with(&VERBATIM) {
+            if path.get(4..8) == Some(&UNC) {
+                let mut stripped = Vec::with_capacity(path.len().saturating_sub(6));
+                stripped.extend_from_slice(&[b'\\' as u16, b'\\' as u16]);
+                stripped.extend_from_slice(&path[8..]);
+                return stripped;
+            }
+            if path.get(5) == Some(&(b':' as u16)) {
+                return path[4..].to_vec();
+            }
+        }
+        path.to_vec()
+    }
+
+    /// Windows keeps a Recycle Bin on fixed drives only. On a share or a removable
+    /// drive the shell has no Recycle Bin, so such a delete is refused before
+    /// invoking `IFileOperation`. `path` is NUL-terminated (and may carry `\\?\`
+    /// so paths over `MAX_PATH` resolve their volume root cleanly).
+    pub(super) fn has_recycle_bin(path: &[u16]) -> bool {
+        const DRIVE_FIXED: u32 = 3;
+        let mut root = vec![0u16; path.len().saturating_add(1).max(260)];
+        // SAFETY: `path` is NUL-terminated and `root` is a writable buffer of
+        // the length passed.
+        if unsafe { GetVolumePathNameW(PCWSTR::from_raw(path.as_ptr()), &mut root) }.is_err() {
+            return false;
+        }
+        let nul = root
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(root.len());
+        let mut normalized = strip_verbatim_wide(&root[..nul]);
+        normalized.push(0);
+        // SAFETY: `normalized` is NUL-terminated and remains alive for the call.
+        unsafe { GetDriveTypeW(PCWSTR::from_raw(normalized.as_ptr())) == DRIVE_FIXED }
     }
 }
 
@@ -285,22 +752,6 @@ pub(crate) fn ask_for_finder_access() {
     });
 }
 
-/// Windows keeps a Recycle Bin on fixed drives only. On a share or a removable
-/// drive the shell deletes for good, and with no confirmation asked for, it
-/// does so without a word, so such a delete is refused instead. `path` is
-/// NUL-terminated.
-#[cfg(windows)]
-fn has_recycle_bin(path: &[u16]) -> bool {
-    const DRIVE_FIXED: u32 = 3;
-    let mut root = [0u16; 1024];
-    // SAFETY: `path` is NUL-terminated and `root` is a writable buffer of
-    // the length passed; GetDriveTypeW reads the NUL-terminated root it got.
-    unsafe {
-        GetVolumePathNameW(PCWSTR::from_raw(path.as_ptr()), &mut root).is_ok()
-            && GetDriveTypeW(PCWSTR::from_raw(root.as_ptr())) == DRIVE_FIXED
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,19 +867,241 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn wide(path: &str) -> Vec<u16> {
-        path.encode_utf16().chain([0]).collect()
-    }
+    mod windows_tests {
+        use super::windows_bin::*;
+        use super::*;
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Foundation::{
+            E_ABORT, E_ACCESSDENIED, ERROR_CANCELLED, ERROR_FILENAME_EXCED_RANGE,
+        };
+        use windows::Win32::UI::Shell::{
+            COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_CANCELLED, COPYENGINE_E_DISK_FULL,
+            COPYENGINE_E_PATH_NOT_FOUND_SRC, COPYENGINE_E_PATH_TOO_DEEP_SRC,
+            COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE,
+            COPYENGINE_E_RECYCLE_PATH_TOO_LONG, COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+            COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_SHARING_VIOLATION_SRC,
+            COPYENGINE_E_USER_CANCELLED, COPYENGINE_S_USER_IGNORED, IFileOperationProgressSink,
+            TSF_DELETE_RECYCLE_IF_POSSIBLE,
+        };
+        use windows::core::{ComObject, HRESULT};
 
-    // A share is the file-system stand's; here only that a fixed drive
-    // keeps its Recycle Bin and a path with no volume has none.
-    #[cfg(windows)]
-    #[test]
-    fn a_fixed_drive_has_a_recycle_bin() {
-        let temp = std::env::temp_dir();
-        assert!(has_recycle_bin(&wide(&temp.to_string_lossy())));
-        assert!(!has_recycle_bin(&wide(
-            r"\\no-such-host.invalid\share\file"
-        )));
+        fn wide(path: &str) -> Vec<u16> {
+            path.encode_utf16().chain([0]).collect()
+        }
+
+        // A share is the file-system stand's; here only that a fixed drive
+        // keeps its Recycle Bin and a path with no volume has none.
+        #[test]
+        fn a_fixed_drive_has_a_recycle_bin() {
+            let temp = std::env::temp_dir();
+            assert!(has_recycle_bin(&wide(&temp.to_string_lossy())));
+            assert!(has_recycle_bin(&encode_wide_nul(
+                &std::fs::canonicalize(&temp).unwrap()
+            )));
+            assert!(!has_recycle_bin(&wide(
+                r"\\no-such-host.invalid\share\file"
+            )));
+        }
+
+        #[test]
+        fn strip_verbatim_preserves_device_paths_and_normalizes_disk_and_unc() {
+            assert_eq!(
+                strip_verbatim_wide(&wide(r"\\?\C:\dir\a")),
+                wide(r"C:\dir\a")
+            );
+            assert_eq!(
+                strip_verbatim_wide(&wide(r"\\?\UNC\srv\share\a")),
+                wide(r"\\srv\share\a")
+            );
+            assert_eq!(
+                strip_verbatim_wide(&wide(r"\\?\Volume{0000}\a")),
+                wide(r"\\?\Volume{0000}\a")
+            );
+        }
+
+        #[test]
+        fn pre_delete_refuses_permanent_delete_without_recycle_flag() {
+            let sink = ComObject::new(DeleteProgressSink::new());
+            let iface: IFileOperationProgressSink = sink.to_interface();
+
+            // SAFETY: Direct COM interface call with a null optional `IShellItem`.
+            let allowed =
+                unsafe { iface.PreDeleteItem(TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32, None) };
+            assert!(allowed.is_ok(), "{allowed:?}");
+            assert_eq!(sink.first_failure.get(), None);
+
+            // SAFETY: Direct COM interface call with `dwflags = 0` (permanent delete).
+            let refused = unsafe { iface.PreDeleteItem(0, None) }.unwrap_err();
+            assert_eq!(refused.code(), COPYENGINE_E_RECYCLE_FORCE_NUKE);
+            assert_eq!(
+                sink.first_failure.get(),
+                Some(COPYENGINE_E_RECYCLE_FORCE_NUKE)
+            );
+            assert_eq!(
+                classify_file_operation_outcome(sink.first_failure.get(), refused.code(), true)
+                    .unwrap_err()
+                    .code,
+                ErrorCode::NoRecycleBin
+            );
+        }
+
+        #[test]
+        fn aborted_or_cancelled_file_operation_returns_cancelled() {
+            let err = classify_file_operation_outcome(None, HRESULT(0), true).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Cancelled);
+
+            for hr in [
+                COPYENGINE_E_USER_CANCELLED,
+                COPYENGINE_E_CANCELLED,
+                COPYENGINE_S_USER_IGNORED,
+                E_ABORT,
+                HRESULT::from_win32(ERROR_CANCELLED.0),
+            ] {
+                let err = classify_file_operation_outcome(Some(hr), HRESULT(0), false).unwrap_err();
+                assert_eq!(err.code, ErrorCode::Cancelled, "{hr:?}");
+            }
+        }
+
+        #[test]
+        fn outcome_precedence_and_hresult_classification() {
+            assert_eq!(
+                classify_file_operation_outcome(
+                    Some(COPYENGINE_E_SHARING_VIOLATION_SRC),
+                    E_ABORT,
+                    true,
+                )
+                .unwrap_err()
+                .code,
+                ErrorCode::FileInUse
+            );
+            assert_eq!(
+                classify_file_operation_outcome(None, E_ACCESSDENIED, false)
+                    .unwrap_err()
+                    .code,
+                ErrorCode::PermissionDenied
+            );
+            for hr in [
+                COPYENGINE_E_RECYCLE_BIN_NOT_FOUND,
+                COPYENGINE_E_RECYCLE_FORCE_NUKE,
+                COPYENGINE_E_RECYCLE_SIZE_TOO_BIG,
+                COPYENGINE_E_RECYCLE_PATH_TOO_LONG,
+                COPYENGINE_E_PATH_TOO_DEEP_SRC,
+                HRESULT::from_win32(ERROR_FILENAME_EXCED_RANGE.0),
+            ] {
+                assert_eq!(
+                    classify_file_operation_outcome(Some(hr), HRESULT(0), true)
+                        .unwrap_err()
+                        .code,
+                    ErrorCode::NoRecycleBin,
+                    "{hr:?}"
+                );
+            }
+            for hr in [
+                COPYENGINE_E_ACCESS_DENIED_SRC,
+                COPYENGINE_E_REQUIRES_ELEVATION,
+                E_ACCESSDENIED,
+            ] {
+                assert_eq!(
+                    classify_file_operation_outcome(Some(hr), HRESULT(0), false)
+                        .unwrap_err()
+                        .code,
+                    ErrorCode::PermissionDenied,
+                    "{hr:?}"
+                );
+            }
+            assert_eq!(
+                classify_file_operation_outcome(
+                    Some(COPYENGINE_E_PATH_NOT_FOUND_SRC),
+                    HRESULT(0),
+                    false,
+                )
+                .unwrap_err()
+                .code,
+                ErrorCode::NotFound
+            );
+            assert_eq!(
+                classify_file_operation_outcome(Some(COPYENGINE_E_DISK_FULL), HRESULT(0), false)
+                    .unwrap_err()
+                    .code,
+                ErrorCode::StorageFull
+            );
+            assert!(classify_file_operation_outcome(Some(HRESULT(1)), HRESULT(0), false).is_ok());
+        }
+
+        #[tokio::test]
+        async fn temp_file_moves_to_recycle_bin_and_leaves_bin_clean() {
+            let root =
+                std::env::temp_dir().join(format!("ftpeach-bin-test-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir(&root).unwrap();
+            let file = root.join("sample.txt");
+            std::fs::write(&file, b"hello").unwrap();
+            let canonical = std::fs::canonicalize(&file).unwrap();
+
+            let result = move_to_bin_on_sta_thread(canonical, true).await;
+
+            let exists_after = file.exists();
+            let _ = std::fs::remove_dir_all(&root);
+            assert!(result.is_ok(), "{result:?}");
+            assert!(!exists_after, "file should have moved to the Recycle Bin");
+        }
+
+        #[tokio::test]
+        async fn locked_file_and_folder_return_file_in_use_and_stay_intact() {
+            let root =
+                std::env::temp_dir().join(format!("ftpeach-bin-lock-{}", uuid::Uuid::new_v4()));
+            let folder = root.join("bundle");
+            std::fs::create_dir_all(&folder).unwrap();
+            let locked = folder.join("locked.txt");
+            let sibling = folder.join("sibling.txt");
+            std::fs::write(&locked, b"keep-locked").unwrap();
+            std::fs::write(&sibling, b"keep-sibling").unwrap();
+
+            // Open exclusively without FILE_SHARE_DELETE so recycling must fail.
+            let _lock = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&locked)
+                .unwrap();
+
+            let file_result = fs_move_to_recycle_bin(locked.to_string_lossy().into_owned()).await;
+            let folder_result = fs_move_to_recycle_bin(folder.to_string_lossy().into_owned()).await;
+            drop(_lock);
+
+            let locked_content = std::fs::read(&locked).ok();
+            let sibling_content = std::fs::read(&sibling).ok();
+            let _ = std::fs::remove_dir_all(&root);
+
+            assert_eq!(file_result.unwrap_err().code, ErrorCode::FileInUse);
+            assert_eq!(folder_result.unwrap_err().code, ErrorCode::FileInUse);
+            assert_eq!(locked_content.as_deref(), Some(b"keep-locked".as_slice()));
+            assert_eq!(sibling_content.as_deref(), Some(b"keep-sibling".as_slice()));
+        }
+
+        #[tokio::test]
+        async fn long_path_over_max_path_moves_to_recycle_bin() {
+            let root =
+                std::env::temp_dir().join(format!("ftpeach-bin-long-{}", uuid::Uuid::new_v4()));
+            let mut dir = PathBuf::from(format!(r"\\?\{}", root.display()));
+            for i in 0..6 {
+                dir.push(format!("segment_{i:02}_{}", "a".repeat(40)));
+            }
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("deep_file.txt");
+            std::fs::write(&file, b"deep-data").unwrap();
+            let canonical = std::fs::canonicalize(&file).unwrap();
+            let plain_len = strip_verbatim_wide(&encode_wide_nul(&canonical)).len() - 1;
+            assert!(
+                plain_len > 260,
+                "expected path > 260 chars, got {plain_len}"
+            );
+
+            let result = move_to_bin_on_sta_thread(canonical, true).await;
+            let exists_after = file.exists();
+            let _ = std::fs::remove_dir_all(PathBuf::from(format!(r"\\?\{}", root.display())));
+
+            assert!(result.is_ok(), "long path recycle result: {result:?}");
+            assert!(!exists_after);
+        }
     }
 }

@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   or opening another folder continues working.
 - Non-UTF-8 FTP connections close cleanly for reconnect instead of returning mismatched replies when
   a slow server stalls while detecting non-ASCII filename handling.
+- Moving local files or folders to the Recycle Bin on Windows now reports cancelled or blocked
+  deletions instead of treating them as completed, refuses to permanently delete or show a separate
+  Windows dialog when the Recycle Bin is unavailable, and supports paths longer than 260 characters
+  where Windows allows recycling them.
 
 ## [0.7.1] - 2026-11-30
 

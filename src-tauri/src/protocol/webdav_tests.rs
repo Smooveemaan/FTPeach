@@ -1100,6 +1100,115 @@ mod tests {
         // A password without a user name is not sent, as before.
         let url = WebDavBackend::proxy_url(&proxy("proxy.example", None, Some("secret"))).unwrap();
         assert_eq!(url.password(), None);
+
+        // SOCKS4 maps to socks4a:// (proxy-side DNS) and keeps credentials out of the URL.
+        let socks4 = crate::protocol::transport::ProxyConfig::new(
+            Some("socks4"),
+            "::1",
+            1080,
+            Some("alice"),
+            Some("secret".into()),
+        )
+        .unwrap();
+        let socks4_url = WebDavBackend::proxy_url(&socks4).unwrap();
+        assert_eq!(socks4_url.as_str(), "socks4a://[::1]:1080");
+        assert!(WebDavBackend::build_proxy(&socks4).is_ok());
+    }
+
+    #[tokio::test]
+    async fn webdav_connects_directly_through_socks4a_proxy() {
+        for (url, expected_len, expect_domain) in [
+            (
+                "http://dav.internal/dav",
+                8 + 1 + "dav.internal".len() + 1,
+                Some("dav.internal"),
+            ),
+            ("http://10.0.0.1:8080/dav", 9, None),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let proxy = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut req = vec![0u8; expected_len];
+                stream.read_exact(&mut req).await.unwrap();
+                stream
+                    .write_all(&[0, 0x5a, 0, 0, 0, 0, 0, 0])
+                    .await
+                    .unwrap();
+                let http_req = read_request(&mut stream).await;
+                stream.write_all(COLLECTION_REPLY.as_bytes()).await.unwrap();
+                (req, http_req)
+            });
+
+            let config = webdav_config(
+                url,
+                serde_json::json!({
+                    "proxyEnabled": true,
+                    "proxyType": "socks4",
+                    "proxyHost": "127.0.0.1",
+                    "proxyPort": port,
+                    "proxyUsername": "alice",
+                    "proxyPassword": "secret",
+                }),
+            );
+            let mut backend = WebDavBackend::new();
+            backend.connect(&config).await.unwrap();
+            assert!(backend.is_connected());
+            backend.disconnect().await.unwrap();
+
+            let (req, http_req) = proxy.await.unwrap();
+            assert_eq!(&req[..2], &[4, 1], "{url}: {req:?}");
+            assert_eq!(
+                req[8], 0,
+                "expected single NUL terminating empty USERID: {req:?}"
+            );
+            if let Some(domain) = expect_domain {
+                assert_eq!(&req[2..4], &80u16.to_be_bytes());
+                assert_eq!(&req[4..7], &[0, 0, 0]);
+                assert_ne!(req[7], 0, "SOCKS4a sentinel requires non-zero last octet");
+                let mut tail = domain.as_bytes().to_vec();
+                tail.push(0);
+                assert_eq!(&req[9..], tail.as_slice());
+            } else {
+                assert_eq!(&req[2..8], &[0x1f, 0x90, 10, 0, 0, 1]);
+            }
+            assert!(
+                http_req.starts_with("PROPFIND /dav/ "),
+                "stray byte before HTTP request (hyper-util#307): {http_req:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn webdav_socks4_rejection_and_ipv6_target_surface_as_proxy_failed() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let proxy = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut req = [0u8; 9];
+                let _ = stream.read_exact(&mut req).await;
+                let _ = stream.write_all(&[0, 0x5b, 0, 0, 0, 0, 0, 0]).await;
+            }
+        });
+
+        for url in ["http://10.0.0.1/dav", "http://[::1]:8080/dav"] {
+            let config = webdav_config(
+                url,
+                serde_json::json!({
+                    "proxyEnabled": true,
+                    "proxyType": "socks4",
+                    "proxyHost": "127.0.0.1",
+                    "proxyPort": port,
+                }),
+            );
+            let error = WebDavBackend::new().connect(&config).await.unwrap_err();
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&error).code,
+                ErrorCode::ProxyFailed,
+                "{url}: {error:#}"
+            );
+        }
+        proxy.abort();
     }
 
     /// A failure's `details` cross IPC to the renderer. A proxy password is

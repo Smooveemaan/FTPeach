@@ -120,15 +120,118 @@ pub(super) fn backup_without_stale_secrets(previous: Value, next: &Value) -> Val
     }
 }
 
+#[cfg(test)]
+pub(super) mod fault_injection {
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, OnceLock};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum WriteStage {
+        Create,
+        Write,
+        Sync,
+        Rename,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum TargetKind {
+        Main,
+        Backup,
+    }
+
+    struct FaultSpec {
+        stage: WriteStage,
+        target: TargetKind,
+        remaining: Option<usize>,
+        make_error: fn() -> std::io::Error,
+    }
+
+    fn registry() -> &'static Mutex<HashMap<PathBuf, FaultSpec>> {
+        static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, FaultSpec>>> = OnceLock::new();
+        REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub(crate) struct FaultGuard(PathBuf);
+
+    impl Drop for FaultGuard {
+        fn drop(&mut self) {
+            registry().lock().unwrap().remove(&self.0);
+        }
+    }
+
+    pub(crate) fn arm(
+        dir: &Path,
+        stage: WriteStage,
+        target: TargetKind,
+        remaining: Option<usize>,
+        make_error: fn() -> std::io::Error,
+    ) -> FaultGuard {
+        let key = dir.to_path_buf();
+        registry().lock().unwrap().insert(
+            key.clone(),
+            FaultSpec {
+                stage,
+                target,
+                remaining,
+                make_error,
+            },
+        );
+        FaultGuard(key)
+    }
+
+    pub(crate) fn check(path: &Path, stage: WriteStage) -> std::io::Result<()> {
+        let Some(dir) = path.parent() else {
+            return Ok(());
+        };
+        let mut map = registry().lock().unwrap();
+        let Some(spec) = map.get_mut(dir) else {
+            return Ok(());
+        };
+        if spec.stage != stage {
+            return Ok(());
+        }
+        let is_backup = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.contains(".last-good."));
+        let matches = match spec.target {
+            TargetKind::Main => !is_backup,
+            TargetKind::Backup => is_backup,
+        };
+        if !matches {
+            return Ok(());
+        }
+        match &mut spec.remaining {
+            Some(0) => Ok(()),
+            Some(left) => {
+                *left -= 1;
+                Err((spec.make_error)())
+            }
+            None => Err((spec.make_error)()),
+        }
+    }
+}
+
 /// Writes `body` to `tmp` and flushes it to disk; a failed write leaves no
 /// `tmp` behind.
 pub(crate) async fn write_synced(tmp: &Path, body: &[u8]) -> std::io::Result<()> {
     let written = async {
+        #[cfg(test)]
+        fault_injection::check(tmp, fault_injection::WriteStage::Create)?;
         let mut file = tokio::fs::File::create(tmp).await?;
+        #[cfg(test)]
+        if let Err(error) = fault_injection::check(tmp, fault_injection::WriteStage::Write) {
+            let _ = file.write_all(&body[..body.len() / 2]).await;
+            let _ = file.flush().await;
+            return Err(error);
+        }
         file.write_all(body).await?;
         // tokio writes in the background and reports a failed write, such as
         // a full disk, from `flush` only: `sync_all` would pass an empty file.
         file.flush().await?;
+        #[cfg(test)]
+        fault_injection::check(tmp, fault_injection::WriteStage::Sync)?;
         file.sync_all().await
     }
     .await;
@@ -178,7 +281,14 @@ async fn read_to_string_with_retry(path: &Path) -> std::io::Result<String> {
 }
 
 async fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
-    retry_sharing_violation(|| tokio::fs::rename(from, to)).await
+    retry_sharing_violation(|| async {
+        #[cfg(test)]
+        fault_injection::check(from, fault_injection::WriteStage::Rename)?;
+        tokio::fs::rename(from, to)
+            .await
+            .map_err(|error| crate::protocol::transfer_file::held_by_another_program(error, to))
+    })
+    .await
 }
 
 /// Writes `body` to `tmp`, flushes it and renames it over `target`, so a
@@ -411,6 +521,10 @@ impl Store {
     /// bytes are copied aside first, so a store damaged while FTPeach runs is
     /// not lost either.
     pub(super) async fn ensure_writable(&self, path: &Path) -> Result<()> {
+        self.ensure_writable_inner(path).await.map(|_| ())
+    }
+
+    async fn ensure_writable_inner(&self, path: &Path) -> Result<Option<Value>> {
         if let Some((issue, detail)) = self.storage_issues.lock().unwrap().get(path)
             && let Some(code) = issue.refusal()
         {
@@ -424,22 +538,26 @@ impl Store {
                 let decoded = serde_json::from_slice::<Value>(&raw)
                     .context("parsing JSON")
                     .and_then(|value| decode_versioned_store(path, value));
-                if let Err(error) = decoded {
-                    if is_newer(&error) {
-                        return Err(error);
-                    }
-                    if let Err(kept) = archive_corrupt(path, &raw).await {
-                        anyhow::bail!(CommandError::new(
-                            ErrorCode::StoreUnreadable,
-                            format!(
-                                "refusing to overwrite an unreadable store without a copy: {kept:#}"
-                            ),
-                        ));
+                match decoded {
+                    Ok(previous) => Ok(Some(previous)),
+                    Err(error) => {
+                        if is_newer(&error) {
+                            return Err(error);
+                        }
+                        if let Err(kept) = archive_corrupt(path, &raw).await {
+                            anyhow::bail!(CommandError::new(
+                                ErrorCode::StoreUnreadable,
+                                format!(
+                                    "refusing to overwrite an unreadable store without a copy: {kept:#}"
+                                ),
+                            ));
+                        }
+                        Ok(None)
                     }
                 }
             }
-            Err(error) if is_missing(&error) => {}
-            Err(error) if is_sharing_violation(&error) => return Err(error.into()),
+            Err(error) if is_missing(&error) => Ok(None),
+            Err(error) if is_sharing_violation(&error) => Err(error.into()),
             Err(error) => {
                 anyhow::bail!(CommandError::new(
                     ErrorCode::StoreUnreadable,
@@ -447,7 +565,6 @@ impl Store {
                 ))
             }
         }
-        Ok(())
     }
 
     pub(super) async fn read_json<T: serde::de::DeserializeOwned>(
@@ -607,7 +724,7 @@ impl Store {
         path: &Path,
         data: &T,
     ) -> Result<()> {
-        self.ensure_writable(path).await?;
+        let previous = self.ensure_writable_inner(path).await?;
         tokio::fs::create_dir_all(&self.dir)
             .await
             .context("creating the settings store directory")?;
@@ -624,12 +741,8 @@ impl Store {
         write_synced(&tmp, body.as_bytes())
             .await
             .context("writing tmp file")?;
-        if let Some(previous) = read_to_string_with_retry(path)
-            .await
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .and_then(|value| decode_versioned_store(path, value).ok())
-            .filter(|previous| serde_json::from_value::<T>(previous.clone()).is_ok())
+        if let Some(previous) =
+            previous.filter(|previous| serde_json::from_value::<T>(previous.clone()).is_ok())
             && let Err(error) =
                 write_backup(path, backup_without_stale_secrets(previous, &value)).await
         {

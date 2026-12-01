@@ -2472,3 +2472,259 @@ async fn sharing_violation_past_read_retry_window_refuses_save_and_delete_withou
 
     let _ = tokio::fs::remove_dir_all(root).await;
 }
+
+async fn store_with_timeouts(prefix: &str, values: &[u64]) -> (PathBuf, Store) {
+    let root = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(root.clone());
+    for &ms in values {
+        store
+            .set_settings(JsonMap::from_iter([("connectTimeout".into(), json!(ms))]))
+            .await
+            .unwrap();
+    }
+    (root, store)
+}
+
+fn read_backup_timeout(root: &Path) -> Option<Value> {
+    let backup_path = root.join("settings.last-good.bak");
+    let raw = std::fs::read_to_string(&backup_path).unwrap();
+    stored_payload::<JsonMap>(&raw, &backup_path)
+        .get("connectTimeout")
+        .cloned()
+}
+
+#[tokio::test]
+async fn write_json_fault_injection_matrix_preserves_version_and_cleans_tmp() {
+    use super::storage::fault_injection::{self, TargetKind, WriteStage};
+    use crate::ipc::{CommandError, ErrorCode};
+    use std::io;
+
+    let (root, store) = store_with_timeouts("ftpeach-fault-matrix", &[1000, 2000]).await;
+    let live_path = root.join("settings.json");
+    let live_v2 = std::fs::read(&live_path).unwrap();
+
+    let full_disk = || io::Error::new(io::ErrorKind::StorageFull, "no space left on device");
+    let denied = || io::Error::new(io::ErrorKind::PermissionDenied, "access denied");
+    let io_fail = || io::Error::other("simulated disk I/O error");
+
+    type FaultCase = (WriteStage, fn() -> io::Error, ErrorCode, u64);
+    let cases: &[FaultCase] = &[
+        (WriteStage::Create, full_disk, ErrorCode::StorageFull, 1000),
+        (
+            WriteStage::Create,
+            denied,
+            ErrorCode::StoreNotWritable,
+            1000,
+        ),
+        (WriteStage::Write, full_disk, ErrorCode::StorageFull, 1000),
+        (WriteStage::Write, io_fail, ErrorCode::Internal, 1000),
+        (WriteStage::Sync, full_disk, ErrorCode::StorageFull, 1000),
+        (WriteStage::Rename, full_disk, ErrorCode::StorageFull, 2000),
+        (
+            WriteStage::Rename,
+            denied,
+            ErrorCode::StoreNotWritable,
+            2000,
+        ),
+    ];
+
+    for &(stage, make_error, expected_code, expected_backup_timeout) in cases {
+        let guard = fault_injection::arm(&root, stage, TargetKind::Main, None, make_error);
+        let error = store
+            .set_settings(JsonMap::from_iter([("connectTimeout".into(), json!(3000))]))
+            .await
+            .unwrap_err();
+        drop(guard);
+
+        assert_eq!(
+            CommandError::from_anyhow(&error).code,
+            expected_code,
+            "stage={stage:?}: {error:#}"
+        );
+        assert_eq!(tmp_leftovers(&root), 0, "stage={stage:?} leaked tmp file");
+        assert_eq!(
+            std::fs::read(&live_path).unwrap(),
+            live_v2,
+            "stage={stage:?} altered live settings.json"
+        );
+        assert_eq!(
+            store.get_settings().await.get("connectTimeout"),
+            Some(&json!(2000))
+        );
+        assert_eq!(
+            read_backup_timeout(&root),
+            Some(json!(expected_backup_timeout)),
+            "stage={stage:?} corrupted backup"
+        );
+        assert!(
+            store.storage_warnings().is_empty(),
+            "stage={stage:?} set unexpected warning: {:?}",
+            store.storage_warnings()
+        );
+    }
+
+    // Recovery after fault clears: next save commits cleanly.
+    store
+        .set_settings(JsonMap::from_iter([("connectTimeout".into(), json!(3000))]))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.get_settings().await.get("connectTimeout"),
+        Some(&json!(3000))
+    );
+    assert_eq!(tmp_leftovers(&root), 0);
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[tokio::test]
+async fn backup_stage_storage_full_still_commits_live_store_and_warns() {
+    use super::storage::fault_injection::{self, TargetKind, WriteStage};
+    use std::io;
+
+    let full_disk = || io::Error::new(io::ErrorKind::StorageFull, "no space left on device");
+    for stage in [WriteStage::Sync, WriteStage::Rename] {
+        let (root, store) = store_with_timeouts("ftpeach-backup-fault", &[1000, 2000]).await;
+
+        let guard = fault_injection::arm(&root, stage, TargetKind::Backup, None, full_disk);
+        store
+            .set_settings(JsonMap::from_iter([("connectTimeout".into(), json!(3000))]))
+            .await
+            .unwrap();
+        drop(guard);
+
+        assert_eq!(
+            store.get_settings().await.get("connectTimeout"),
+            Some(&json!(3000))
+        );
+        assert_eq!(tmp_leftovers(&root), 0);
+        assert_eq!(read_backup_timeout(&root), Some(json!(1000)));
+        assert_eq!(
+            store.storage_warnings(),
+            vec![StorageWarning {
+                file: "settings.json".into(),
+                code: StorageIssue::BackupNotUpdated,
+            }]
+        );
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn rename_sharing_violation_retries_transient_and_preserves_file_when_locked() {
+    use super::storage::fault_injection::{self, TargetKind, WriteStage};
+    use crate::ipc::{CommandError, ErrorCode};
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let (root, store, settings_path) = store_with_theme("ftpeach-rename-sharing", "dark").await;
+
+    // Transient ERROR_SHARING_VIOLATION (32) during rename succeeds on retry.
+    let guard = fault_injection::arm(&root, WriteStage::Rename, TargetKind::Main, Some(2), || {
+        std::io::Error::from_raw_os_error(32)
+    });
+    assert_saves_theme_cleanly(&store, "light").await;
+    drop(guard);
+    assert_eq!(tmp_leftovers(&root), 0);
+
+    // Brief real Windows FILE_SHARE_READ lock (e.g. AV scanner) is waited out.
+    let brief_lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&settings_path)
+        .unwrap();
+    let releaser = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        drop(brief_lock);
+    });
+    assert_saves_theme_cleanly(&store, "dark").await;
+    releaser.await.unwrap();
+    assert_eq!(tmp_leftovers(&root), 0);
+
+    // Persistent real Windows FILE_SHARE_READ lock lets reads pass but blocks atomic replace.
+    let before = std::fs::read(&settings_path).unwrap();
+    let deny_replace = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&settings_path)
+        .unwrap();
+    let error = store
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .await
+        .unwrap_err();
+    drop(deny_replace);
+
+    assert_eq!(CommandError::from_anyhow(&error).code, ErrorCode::FileInUse);
+    assert_eq!(tmp_leftovers(&root), 0);
+    assert_eq!(std::fs::read(&settings_path).unwrap(), before);
+    assert!(store.storage_warnings().is_empty());
+
+    assert_saves_theme_cleanly(&store, "light").await;
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[tokio::test]
+async fn concurrent_replace_never_exposes_partial_json() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct SetOnDrop(Arc<AtomicBool>);
+    impl Drop for SetOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+
+    let (root, store) = store_with_timeouts("ftpeach-atomic-replace", &[1000]).await;
+    let reader_path = root.join("settings.json");
+    let done = Arc::new(AtomicBool::new(false));
+    let stop_reader = SetOnDrop(Arc::clone(&done));
+    let reader_done = Arc::clone(&done);
+    let reader = tokio::task::spawn_blocking(move || {
+        let mut observed = 0usize;
+        let mut highest = 1000u64;
+        while !reader_done.load(Ordering::Acquire) || observed == 0 {
+            match std::fs::read_to_string(&reader_path) {
+                Ok(raw) => {
+                    let payload: JsonMap = stored_payload(&raw, &reader_path);
+                    let timeout = payload
+                        .get("connectTimeout")
+                        .and_then(Value::as_u64)
+                        .expect("connectTimeout must always be present");
+                    assert!(
+                        timeout >= highest,
+                        "atomic replace moved backwards: saw {timeout} after {highest}"
+                    );
+                    highest = timeout;
+                    observed += 1;
+                }
+                Err(error)
+                    if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) =>
+                {
+                    std::thread::yield_now();
+                }
+                Err(error) => panic!("unexpected read error during atomic replace: {error}"),
+            }
+        }
+        observed
+    });
+
+    for version in 1..=20u64 {
+        store
+            .set_settings(JsonMap::from_iter([(
+                "connectTimeout".into(),
+                json!(1000 + version),
+            )]))
+            .await
+            .unwrap();
+    }
+    drop(stop_reader);
+    let observed = reader.await.unwrap();
+    assert!(observed > 0);
+    assert_eq!(
+        store.get_settings().await.get("connectTimeout"),
+        Some(&json!(1020))
+    );
+    assert!(store.storage_warnings().is_empty());
+    assert_eq!(tmp_leftovers(&root), 0);
+    let _ = tokio::fs::remove_dir_all(root).await;
+}

@@ -11,7 +11,8 @@ same proxy types through its HTTP client. The proxy password follows the secret-
 described in [security](security.md#secret-storage-modes).
 
 SOCKS4 supports IPv4 targets and DNS names through SOCKS4a, but the protocol has no IPv6 address
-type. Use SOCKS5 or HTTP CONNECT for an IPv6 literal. FTP active mode is disabled while a proxy is
+type. Use SOCKS5 or HTTP CONNECT for an IPv6 literal. WebDAV over SOCKS4/4a always sends an empty
+user ID; use SOCKS5 or HTTP CONNECT when a proxy requires authentication. FTP active mode is disabled while a proxy is
 enabled because an outbound proxy tunnel cannot accept the server's reverse data connection; the
 connection uses passive mode and the protocol log says so.
 

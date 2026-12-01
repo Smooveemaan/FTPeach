@@ -283,9 +283,7 @@ the narrow `protocol::known_hosts::KnownHostsStore` trait), `webdav.rs` (with
 `webdav/response.rs` for PROPFIND parsing). FTP and SFTP open every TCP
 connection through `transport.rs`, which applies the proxy: SOCKS4/4a, SOCKS5
 and HTTP CONNECT handshakes are written by hand in `proxy.rs` so no byte of
-the server's greeting is lost. WebDAV uses reqwest; `socks_bridge.rs` exists
-only to work around a SOCKS4 bug in reqwest's dependency and names the
-upstream fix that will retire it.
+the server's greeting is lost. WebDAV uses reqwest directly for HTTP, SOCKS5h, and SOCKS4a proxies.
 
 FTPeach carries a patched copy of `wry` in `src-tauri/vendor/`; its
 `FTPEACH-PATCH.md` lists the changes.

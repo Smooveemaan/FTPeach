@@ -26,16 +26,12 @@ impl WebDavBackend {
         );
 
         let idle = Duration::from_millis(if timeout_ms == 0 { 60_000 } else { timeout_ms });
-        let proxy = match &config.common.proxy {
-            Some(proxy) if proxy.kind == crate::protocol::transport::ProxyKind::Socks4 => {
-                let bridge = crate::protocol::socks_bridge::start(proxy.clone()).await?;
-                let proxy = reqwest::Proxy::all(&bridge.url).context("invalid proxy configuration");
-                self.socks_bridge = Some(bridge);
-                Some(proxy?)
-            }
-            Some(proxy) => Some(Self::build_proxy(proxy)?),
-            None => None,
-        };
+        let proxy = config
+            .common
+            .proxy
+            .as_ref()
+            .map(Self::build_proxy)
+            .transpose()?;
         let build_client = |read_timeout: bool| -> BackendResult<Client> {
             let mut builder = Client::builder().redirect(same_origin_redirects());
             // reqwest reads HTTP_PROXY/HTTPS_PROXY from the environment by

@@ -530,7 +530,7 @@ pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
 /// delete (as Word does) with access denied, not a sharing violation, which
 /// would send the user looking at permissions instead of closing the file.
 /// Opening the file for delete tells the two apart.
-fn held_by_another_program(error: std::io::Error, destination: &Path) -> std::io::Error {
+pub(crate) fn held_by_another_program(error: std::io::Error, destination: &Path) -> std::io::Error {
     #[cfg(windows)]
     if error.raw_os_error() == Some(5) {
         use std::os::windows::fs::OpenOptionsExt;

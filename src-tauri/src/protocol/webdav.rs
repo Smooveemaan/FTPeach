@@ -149,8 +149,6 @@ pub struct WebDavBackend {
     send_credentials: bool,
     connected: bool,
     logger: BackendLogger,
-    /// Carries the connection's SOCKS4 proxy, which reqwest cannot speak.
-    socks_bridge: Option<super::socks_bridge::SocksBridge>,
 }
 
 impl WebDavBackend {
@@ -310,8 +308,7 @@ impl WebDavBackend {
         let scheme = match cfg.kind {
             // The proxy resolves the server's name, as it does for FTP and
             // SFTP: a name only the proxy's network knows still connects.
-            // reqwest cannot speak SOCKS4; connect bridges it as SOCKS5.
-            ProxyKind::Socks4 => bail!("a SOCKS4 proxy has to go through the SOCKS bridge"),
+            ProxyKind::Socks4 => "socks4a",
             ProxyKind::Socks5 => "socks5h",
             ProxyKind::Http => "http",
         };
@@ -319,18 +316,23 @@ impl WebDavBackend {
         // its brackets and the credentials cannot spill into the authority.
         let mut url = reqwest::Url::parse(&format!("{scheme}://{}", cfg.authority()))
             .context("invalid proxy configuration")?;
-        if let Some(user) = &cfg.username {
-            url.set_username(&utf8_percent_encode(user, NON_ALPHANUMERIC).to_string())
-                .ok()
-                .context("invalid proxy user name")?;
-        }
-        if let (Some(_), Some(password)) = (&cfg.username, &cfg.password) {
-            // Encoded first: the URL leaves a `%` as it is, and reqwest would
-            // decode `%20` in a password into a space.
-            let mut encoded = utf8_percent_encode(password.expose(), NON_ALPHANUMERIC).to_string();
-            let set = url.set_password(Some(&encoded));
-            encoded.zeroize();
-            set.ok().context("invalid proxy password")?;
+        // SOCKS4 has no password and hyper-util's SocksV4 connector sends an
+        // empty USERID; keep credentials out of socks4a:// URLs.
+        if cfg.kind != ProxyKind::Socks4 {
+            if let Some(user) = &cfg.username {
+                url.set_username(&utf8_percent_encode(user, NON_ALPHANUMERIC).to_string())
+                    .ok()
+                    .context("invalid proxy user name")?;
+            }
+            if let (Some(_), Some(password)) = (&cfg.username, &cfg.password) {
+                // Encoded first: the URL leaves a `%` as it is, and reqwest would
+                // decode `%20` in a password into a space.
+                let mut encoded =
+                    utf8_percent_encode(password.expose(), NON_ALPHANUMERIC).to_string();
+                let set = url.set_password(Some(&encoded));
+                encoded.zeroize();
+                set.ok().context("invalid proxy password")?;
+            }
         }
         Ok(url)
     }
@@ -388,7 +390,6 @@ impl ProtocolBackend for WebDavBackend {
     async fn disconnect(&mut self) -> BackendResult<()> {
         self.client = None;
         self.upload_client = None;
-        self.socks_bridge = None;
         // The session is over, so its credentials go with it rather than
         // sitting in this struct until something else drops it.
         self.password = super::SensitiveString::default();

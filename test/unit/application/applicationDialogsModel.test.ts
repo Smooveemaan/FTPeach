@@ -32,34 +32,37 @@ test('chmod reports command failures without refreshing the pane', async () => {
   assert.deepEqual(refreshes, []);
 });
 
-test('chmod refreshes the affected pane after a successful command', async () => {
+test('chmod refreshes the originating pane and tab captured before await', async () => {
   const left = makePane('a', 'remote');
   left.connectionId = 'connection-a';
   left.path = '/documents';
   const calls: unknown[][] = [];
+  const context = {
+    panes: { a: left, b: makePane('b', 'local') },
+    activeTabId: 'tab-origin',
+    refreshPane: async (...args: unknown[]) => {
+      calls.push(['refresh', ...args]);
+    },
+    services: {
+      exportDiagnostics: async () => ({ ok: true }),
+      chmod: async (...args: unknown[]) => {
+        calls.push(['chmod', ...args]);
+        context.activeTabId = 'tab-other';
+        return { ok: true };
+      },
+      paneJoin: (pane: typeof left, name: string) => `${pane.path}/${name}`,
+      reportError: () => undefined,
+    },
+  };
 
   await applyPaneMode(
     { id: 'a', entry: { name: 'report.txt', isDirectory: false }, mode: '644' },
     '600',
-    {
-      panes: { a: left, b: makePane('b', 'local') },
-      refreshPane: async (...args: unknown[]) => {
-        calls.push(['refresh', ...args]);
-      },
-      services: {
-        exportDiagnostics: async () => ({ ok: true }),
-        chmod: async (...args) => {
-          calls.push(['chmod', ...args]);
-          return { ok: true };
-        },
-        paneJoin: (pane, name) => `${pane.path}/${name}`,
-        reportError: () => undefined,
-      },
-    },
+    context,
   );
 
   assert.deepEqual(calls, [
     ['chmod', 'connection-a', '/documents/report.txt', '600'],
-    ['refresh', 'a', '/documents'],
+    ['refresh', 'a', '/documents', left, 'tab-origin'],
   ]);
 });

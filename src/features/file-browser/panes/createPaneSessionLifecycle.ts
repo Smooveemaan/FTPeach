@@ -95,9 +95,9 @@ export function createPaneSessionLifecycle({
 
   const startPaneConnect = (id: PaneId, tabId = activeTabId) => {
     const pane = panes[id];
+    ensureRequestIds(tabId)[id] += 1;
     if (pane.kind === 'remote' && (pane.status === 'connected' || pane.status === 'connecting')) {
       reportRejection(closeConnection(pane.connectionId!));
-      if (pane.status === 'connecting') ensureRequestIds(tabId)[id] += 1;
     }
     updatePane(
       id,
@@ -123,10 +123,9 @@ export function createPaneSessionLifecycle({
 
   const switchPaneToLocal = (id: PaneId, tabId = activeTabId, targetPath = '') => {
     const pane = panes[id];
+    ensureRequestIds(tabId)[id] += 1;
     if (pane.kind === 'remote' && (pane.status === 'connected' || pane.status === 'connecting')) {
       reportRejection(closeConnection(pane.connectionId!));
-      // See startPaneConnect's identical bump for why this matters.
-      if (pane.status === 'connecting') ensureRequestIds(tabId)[id] += 1;
     }
     // A jump to a saved path is normal pane navigation, so it joins the Back
     // stack too — unless the pane's kind changes, which resets history/future.
@@ -277,7 +276,6 @@ export function createPaneSessionLifecycle({
         }
         return;
       }
-      updatePane(id, { status: 'error' }, tabId);
       if (res.errorCode === 'vaultLocked') {
         updatePane(id, { status: 'idle', errorMessage: '' }, tabId);
         onVaultUnlockRequired(() => connectPane(id, f, pane, tabId, startPath, options)());
@@ -285,23 +283,27 @@ export function createPaneSessionLifecycle({
       }
       if (res.hostKeyMismatch) {
         // The backend's own window shows both fingerprints and is the
-        // confirmation; a cancelled one rejects and leaves the pane idle.
+        // confirmation; a cancelled one stops without a further error banner.
         const trusted = await client.session.trustHostKey(res.hostKeyMismatch);
+        if (requestId !== requestIds[id]) return;
         if (!trusted.ok) {
-          if (trusted.errorCode !== 'cancelled') {
-            updatePane(
-              id,
-              {
-                errorMessage:
-                  friendlyError(
-                    trusted.errorCode
-                      ? { code: trusted.errorCode, message: trusted.error }
-                      : trusted.error,
-                  ) || '',
-              },
-              tabId,
-            );
-          }
+          updatePane(
+            id,
+            {
+              status: 'error',
+              ...(trusted.errorCode !== 'cancelled'
+                ? {
+                    errorMessage:
+                      friendlyError(
+                        trusted.errorCode
+                          ? { code: trusted.errorCode, message: trusted.error }
+                          : trusted.error,
+                      ) || '',
+                  }
+                : {}),
+            },
+            tabId,
+          );
           return;
         }
         reportRejection(connectPane(id, f, pane, tabId, startPath, options)());
@@ -310,6 +312,7 @@ export function createPaneSessionLifecycle({
       updatePane(
         id,
         {
+          status: 'error',
           errorMessage:
             friendlyConnectError(
               res.errorCode ? { code: res.errorCode, message: res.error } : res.error,

@@ -7,7 +7,7 @@ import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
 import { isConnectionDead, retainConnectionRequest } from '../../transfers/index.ts';
 import { backendFor } from './paneBackend.ts';
 import { isLostConnection, lostConnectionPane } from './paneModel.ts';
-import type { PaneId, PaneState } from './paneModel.ts';
+import type { PaneId, PaneState, TabState } from './paneModel.ts';
 
 type UpdatePane = (
   id: PaneId,
@@ -17,6 +17,7 @@ type UpdatePane = (
 
 interface UsePaneRefreshOptions {
   panes: Record<PaneId, PaneState>;
+  tabs?: TabState[];
   activeTabId: string;
   updatePane: UpdatePane;
   reportError: (error: FriendlyErrorInput, owner?: string) => unknown;
@@ -48,7 +49,7 @@ export interface PaneRefreshModel {
    * when this was made. A transfer that reports or ends after the user browsed
    * elsewhere leaves the pane where it is.
    */
-  refreshPaneIfAt: (id: PaneId, path: string) => Promise<CommandResult | void>;
+  refreshPaneIfAt: (id: PaneId, path: string, tabId?: string) => Promise<CommandResult | void>;
   ensureRequestIds: (tabId: string) => Record<PaneId, number>;
   requestIdsRef: MutableRefObject<PaneRequestIds>;
   inFlightRefreshesRef: MutableRefObject<PaneRefreshes>;
@@ -56,6 +57,7 @@ export interface PaneRefreshModel {
 
 export function usePaneRefresh({
   panes,
+  tabs,
   activeTabId,
   updatePane,
   reportError,
@@ -99,6 +101,9 @@ export function usePaneRefresh({
     return () => releases.forEach((release) => release());
   }, [connectionA, connectionB]);
 
+  const latestRef = useRef({ tabId: activeTabId, panes, tabs });
+  latestRef.current = { tabId: activeTabId, panes, tabs };
+
   // The listing again after a joined one, by the refresh of the latest render.
   const refreshPaneRef = useRef<PaneRefreshModel['refreshPane']>(() => Promise.resolve());
 
@@ -114,7 +119,12 @@ export function usePaneRefresh({
       paneOverride?: PaneState,
       tabId = activeTabId,
     ): Promise<CommandResult | void> => {
-      const pane = paneOverride || panes[id];
+      const pane =
+        paneOverride ||
+        (latestRef.current.tabs
+          ? latestRef.current.tabs.find((t) => t.id === tabId)?.panes[id]
+          : panes[id]);
+      if (!pane) return;
       const localTargetPath = targetPath || defaultLocalPath || '';
       const resolvedPath = pane.kind === 'local' ? localTargetPath : targetPath || '/';
       const refreshKey = `${pane.kind}:${pane.connectionId || ''}:${resolvedPath}`;
@@ -250,14 +260,18 @@ export function usePaneRefresh({
 
   refreshPaneRef.current = refreshPane;
 
-  const latestRef = useRef({ tabId: activeTabId, panes });
-  latestRef.current = { tabId: activeTabId, panes };
   const refreshPaneIfAt = useCallback(
-    (id: PaneId, path: string) => {
+    (id: PaneId, path: string, tabId?: string) => {
       const latest = latestRef.current;
-      const pane = latest.panes[id];
-      if (latest.tabId !== activeTabId || pane.path !== path) return Promise.resolve();
-      return refreshPane(id, path, pane, activeTabId);
+      const targetTabId = tabId ?? activeTabId;
+      const pane = latest.tabs
+        ? latest.tabs.find((tab) => tab.id === targetTabId)?.panes[id]
+        : latest.tabId === targetTabId
+          ? latest.panes[id]
+          : undefined;
+      if (!pane || pane.path !== path || (pane.kind === 'remote' && pane.status !== 'connected'))
+        return Promise.resolve();
+      return refreshPane(id, path, pane, targetTabId);
     },
     [activeTabId, refreshPane],
   );

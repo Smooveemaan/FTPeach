@@ -115,10 +115,11 @@ export function createTransferAttempts({
   ) => {
     if (getTransferRow(id)?.attemptId !== attemptId) return false;
     const intent = cancelIntentRef.current[id];
+    const cancelled = !result.ok && !intent && result.errorCode === 'cancelled';
     const message = result.ok
       ? undefined
       : (notice ?? (friendlyError(commandResultError(result)) || undefined));
-    if (!result.ok && !intent && result.errorCode !== 'cancelled') {
+    if (!result.ok && !intent && !cancelled) {
       setErrorMessage(message, `transfer:${id}`);
       if (message) shownErrors.current.set(id, message);
     }
@@ -133,7 +134,7 @@ export function createTransferAttempts({
             ...previous,
             [id]: {
               ...previous[id],
-              status: result.ok ? 'done' : intent || 'error',
+              status: result.ok ? 'done' : intent || (cancelled ? 'stopped' : 'error'),
               errorCode: result.ok ? undefined : result.errorCode,
               // A stopped row keeps the raw message: for `stagingLeft` it is the path.
               errorMessage: intent && !result.ok ? result.error : message,
@@ -141,7 +142,7 @@ export function createTransferAttempts({
           }
         : previous,
     );
-    return !!intent;
+    return !!(intent || cancelled);
   };
 
   return { startTransfer, beginAttempt, requeueAttempt, settleTransferResult };

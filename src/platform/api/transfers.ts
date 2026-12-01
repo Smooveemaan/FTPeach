@@ -57,11 +57,14 @@ export function createTransferApi(invoke: InvokeFn, onEvent: EventRegistrar) {
     recursive: async (intent: RecursiveIntent): Promise<RecursiveReport> => {
       let authorizationToken: string | undefined;
       if (intent.moving && intent.source.kind === 'local') {
+        const locale = typeof document !== 'undefined' ? document.documentElement.lang : '';
         const grant = await invoke('plugin:sensitive|authorize_sensitive', {
           operation: 'fs_delete',
           target: intent.source.path,
+          locale,
         });
         if (!isCommandRecord(grant) || typeof grant.token !== 'string') {
+          const failure = commandFailure('authorize_sensitive', grant);
           return {
             ok: false,
             outcome: 'failed',
@@ -69,8 +72,8 @@ export function createTransferApi(invoke: InvokeFn, onEvent: EventRegistrar) {
             completed: 0,
             errors: [
               {
-                message:
-                  commandFailure('authorize_sensitive', grant).error || 'Authorization failed',
+                message: failure.error || 'Authorization failed',
+                ...(failure.errorCode ? { code: failure.errorCode } : {}),
               },
             ],
           };
@@ -81,18 +84,21 @@ export function createTransferApi(invoke: InvokeFn, onEvent: EventRegistrar) {
         'transfer_recursive',
         invoke('transfer_recursive', { intent, authorizationToken }),
         isRecursiveReport,
-        (raw) => ({
-          ok: false,
-          outcome: 'failed',
-          scanned: 0,
-          completed: 0,
-          errors: [
-            {
-              message:
-                commandFailure('transfer_recursive', raw).error || 'Recursive operation failed',
-            },
-          ],
-        }),
+        (raw) => {
+          const failure = commandFailure('transfer_recursive', raw);
+          return {
+            ok: false,
+            outcome: 'failed',
+            scanned: 0,
+            completed: 0,
+            errors: [
+              {
+                message: failure.error || 'Recursive operation failed',
+                ...(failure.errorCode ? { code: failure.errorCode } : {}),
+              },
+            ],
+          };
+        },
       );
     },
     /** A pause keeps what the walk has written for a resume; a stop takes it back. */

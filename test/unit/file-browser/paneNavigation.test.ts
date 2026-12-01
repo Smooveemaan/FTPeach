@@ -91,3 +91,50 @@ test('empty history is a no-op and refresh skips a disconnected remote pane', ()
   );
   requests[0]!.resolve({ ok: true });
 });
+
+test('mirrorNavigation reads the originating tab from tabsRef rather than active panes', async () => {
+  const originTab = makeTab('origin');
+  originTab.syncBrowsing = true;
+  originTab.panes.a.kind = 'local';
+  originTab.panes.a.path = 'C:\\work';
+  originTab.panes.b.kind = 'remote';
+  originTab.panes.b.status = 'connected';
+  originTab.panes.b.connectionId = 'remote-1';
+  originTab.panes.b.path = '/srv';
+
+  const otherTab = makeTab('other');
+  otherTab.syncBrowsing = false;
+  otherTab.panes.b.kind = 'local';
+  otherTab.panes.b.path = 'C:\\other';
+
+  const tabsRef = { current: [originTab, otherTab] };
+  const refreshes: unknown[][] = [];
+  let resolveListing!: (_result: { ok: boolean; path?: string }) => void;
+  const navigation = createPaneNavigation({
+    panes: otherTab.panes,
+    tabsRef,
+    activeTabId: otherTab.id,
+    syncBrowsing: false,
+    setTabs: () => {},
+    syncAnchorsRef: { current: { origin: { a: 'C:\\work', b: '/srv' } } },
+    inFlightRefreshesRef: { current: {} },
+    pendingDescendRef: { current: {} },
+    refreshPane: (id, path, paneOverride, tabId) => {
+      refreshes.push([id, path, paneOverride, tabId]);
+      if (id === 'a') {
+        return new Promise((resolve) => {
+          resolveListing = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true, path });
+    },
+    updatePane: () => {},
+  });
+
+  const nav = navigation.navigatePane('a', 'C:\\work\\sub', {}, 'origin');
+  resolveListing({ ok: true, path: 'C:\\work\\sub' });
+  await nav;
+
+  assert.equal(refreshes.length, 2);
+  assert.deepEqual(refreshes[1], ['b', '/srv/sub', originTab.panes.b, 'origin']);
+});

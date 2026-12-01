@@ -467,12 +467,14 @@ export default function AppDialogs({ model }: AppDialogsProps) {
           name={dialogs.nameConflict.name}
           remaining={dialogs.nameConflict.remaining}
           onDecision={(decision) => {
-            dialogs.nameConflict?.onDecision(decision);
-            dialogs.setNameConflict(null);
+            const current = dialogs.nameConflict;
+            dialogs.setNameConflict((prev) => (prev === current ? null : prev));
+            current?.onDecision(decision);
           }}
           onClose={() => {
-            dialogs.nameConflict?.onDecision({ action: 'skip' });
-            dialogs.setNameConflict(null);
+            const current = dialogs.nameConflict;
+            dialogs.setNameConflict((prev) => (prev === current ? null : prev));
+            current?.onDecision({ action: 'skip' });
           }}
         />
       )}
@@ -494,7 +496,10 @@ export default function AppDialogs({ model }: AppDialogsProps) {
           confirmLabel={dialogs.confirmState.confirmLabel}
           danger={dialogs.confirmState.danger}
           onCancel={dialogs.confirmState.onCancel}
-          onClose={() => dialogs.setConfirmState(null)}
+          onClose={() => {
+            const current = dialogs.confirmState;
+            dialogs.setConfirmState((prev) => (prev === current ? null : prev));
+          }}
         />
       )}
       {dialogs.driveMenu && (

@@ -17,12 +17,14 @@ import type { PanesModel } from './usePanes.ts';
 
 interface ClipboardState {
   id: PaneId;
+  tabId?: string;
   pane: PaneState;
   mode: 'copy' | 'cut';
 }
 
 interface FileClipboardOptions {
-  browser: Pick<PanesModel, 'panes' | 'canCopyBetween' | 'refreshPaneIfAt'>;
+  browser: Pick<PanesModel, 'panes' | 'canCopyBetween' | 'refreshPaneIfAt'> &
+    Partial<Pick<PanesModel, 'tabs' | 'activeTabId'>>;
   transfers: Pick<TransfersModel, 'copyEntries'>;
 }
 
@@ -51,7 +53,7 @@ export interface FileClipboardModel {
 
 export function useFileClipboard({ browser, transfers }: FileClipboardOptions): FileClipboardModel {
   const { t } = useTranslation();
-  const { panes, canCopyBetween, refreshPaneIfAt } = browser;
+  const { panes, tabs, activeTabId, canCopyBetween, refreshPaneIfAt } = browser;
   const { copyEntries } = transfers;
   const currentBrowser = useRef(browser);
   currentBrowser.current = browser;
@@ -109,23 +111,64 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
 
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
 
-  const copyToClipboard = (id: PaneId, pane: PaneState) => setClipboard({ id, pane, mode: 'copy' });
+  const copyToClipboard = (id: PaneId, pane: PaneState) =>
+    setClipboard({
+      id,
+      ...(activeTabId === undefined ? {} : { tabId: activeTabId }),
+      pane,
+      mode: 'copy',
+    });
 
-  const cutToClipboard = (id: PaneId, pane: PaneState) => setClipboard({ id, pane, mode: 'cut' });
+  const cutToClipboard = (id: PaneId, pane: PaneState) =>
+    setClipboard({
+      id,
+      ...(activeTabId === undefined ? {} : { tabId: activeTabId }),
+      pane,
+      mode: 'cut',
+    });
+
+  const hasLiveSource = (sourcePane: PaneState): boolean => {
+    if (sourcePane.kind !== 'remote') return true;
+    const connectionId = sourcePane.connectionId;
+    if (!connectionId) return false;
+    const allPanes = tabs
+      ? tabs.flatMap((tab) => PANE_IDS.map((paneId) => tab.panes[paneId]))
+      : PANE_IDS.map((paneId) => panes[paneId]);
+    return allPanes.some(
+      (pane) =>
+        pane.kind === 'remote' && pane.status === 'connected' && pane.connectionId === connectionId,
+    );
+  };
 
   const cutNames = (pane: PaneState): ReadonlySet<string> | undefined =>
-    clipboard && clipboard.mode === 'cut' && clipboard.pane.path === pane.path
+    clipboard &&
+    clipboard.mode === 'cut' &&
+    hasLiveSource(clipboard.pane) &&
+    clipboard.pane.kind === pane.kind &&
+    clipboard.pane.connectionId === pane.connectionId &&
+    clipboard.pane.path === pane.path
       ? clipboard.pane.selected
       : undefined;
   const canPaste = (targetPane: PaneState) =>
-    !!clipboard && clipboard.pane.selected.size > 0 && canCopyBetween(clipboard.pane, targetPane);
+    !!clipboard &&
+    clipboard.pane.selected.size > 0 &&
+    hasLiveSource(clipboard.pane) &&
+    canCopyBetween(clipboard.pane, targetPane);
   const pasteClipboard = (
     targetId: PaneId,
     targetPane: PaneState,
     options?: { move?: boolean },
   ) => {
-    if (!clipboard) return;
-    const { id: sourceId, pane: sourcePane, mode } = clipboard;
+    const pasted = clipboard;
+    if (
+      !pasted ||
+      pasted.pane.selected.size === 0 ||
+      !hasLiveSource(pasted.pane) ||
+      !canCopyBetween(pasted.pane, targetPane)
+    )
+      return;
+    const { id: sourceId, tabId: sourceTabId, pane: sourcePane, mode } = pasted;
+    const targetTabId = activeTabId;
     const isMove = options?.move ?? mode === 'cut';
     // The cut stays on the clipboard, so the user can still copy it instead.
     if (isMove && !canMoveBetween(sourcePane, targetPane)) {
@@ -138,12 +181,19 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
         targetPane,
         names: [...sourcePane.selected],
         move: isMove,
-        refreshSource: () => refreshPaneIfAt(sourceId, sourcePane.path),
-        refreshTarget: () => refreshPaneIfAt(targetId, targetPane.path),
+        refreshSource: () =>
+          sourceTabId === undefined
+            ? refreshPaneIfAt(sourceId, sourcePane.path)
+            : refreshPaneIfAt(sourceId, sourcePane.path, sourceTabId),
+        refreshTarget: () =>
+          targetTabId === undefined
+            ? refreshPaneIfAt(targetId, targetPane.path)
+            : refreshPaneIfAt(targetId, targetPane.path, targetTabId),
       })
         .then((result) => {
           // A skipped or refused move leaves the cut available for another try.
-          if (isMove && result.ok && !result.sourceRetained) setClipboard(null);
+          if (isMove && result.ok && !result.sourceRetained)
+            setClipboard((current) => (current === pasted ? null : current));
         })
         .catch((error: unknown) => console.error('Paste failed', error)),
     );

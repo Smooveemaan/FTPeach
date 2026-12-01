@@ -25,6 +25,7 @@ interface RefreshResult {
 
 interface PaneNavigationOptions {
   panes: Record<PaneId, PaneState>;
+  tabsRef?: MutableRefObject<TabState[]>;
   activeTabId: string;
   syncBrowsing: boolean;
   setTabs: Dispatch<SetStateAction<TabState[]>>;
@@ -47,6 +48,7 @@ export interface NavigateOptions {
 
 export function createPaneNavigation({
   panes,
+  tabsRef,
   activeTabId,
   syncBrowsing,
   setTabs,
@@ -115,10 +117,10 @@ export function createPaneNavigation({
     pane.kind === 'local' ? localCrumbsFor(pane.path) : remoteCrumbs(pane.path);
 
   // Local roots stay in place; remote paths always use Unix separators.
-  const paneParent = (id: PaneId) => {
+  const paneParent = (id: PaneId, tabId = activeTabId) => {
     const pane = panes[id];
     if (pane.kind === 'remote') {
-      reportRejection(navigatePane(id, parentRemotePath(pane.path)));
+      reportRejection(navigatePane(id, parentRemotePath(pane.path), undefined, tabId));
       return;
     }
     if (!pane.path) return;
@@ -127,7 +129,8 @@ export function createPaneNavigation({
         const parts = pane.path.split('/').filter(Boolean);
         if (parts.length <= 2) return; // already at a volume root
       }
-      if (pane.path !== '/') reportRejection(navigatePane(id, parentRemotePath(pane.path)));
+      if (pane.path !== '/')
+        reportRejection(navigatePane(id, parentRemotePath(pane.path), undefined, tabId));
       return;
     }
     const isUnc = pane.path.startsWith('\\\\');
@@ -139,7 +142,7 @@ export function createPaneNavigation({
       : parts.length === 1
         ? `${parts[0]}\\`
         : parts.join('\\');
-    reportRejection(navigatePane(id, next));
+    reportRejection(navigatePane(id, next, undefined, tabId));
   };
 
   const toggleSync = (tabId = activeTabId) =>
@@ -155,10 +158,15 @@ export function createPaneNavigation({
   const syncEligible = !(panes.a.kind === 'local' && panes.b.kind === 'local');
 
   const mirrorNavigation = (sourceId: PaneId, newPath: string, tabId = activeTabId) => {
-    if (!syncBrowsing || !syncEligible) return;
+    const tab = tabsRef ? tabsRef.current.find((t) => t.id === tabId) : undefined;
+    if (tabsRef && !tab) return;
+    const tabPanes = tab ? tab.panes : panes;
+    const tabSyncBrowsing = tab ? tab.syncBrowsing : syncBrowsing;
+    const tabSyncEligible = !(tabPanes.a.kind === 'local' && tabPanes.b.kind === 'local');
+    if (!tabSyncBrowsing || !tabSyncEligible) return;
     const targetId = otherPaneId(sourceId);
-    const sourcePane = panes[sourceId];
-    const targetPane = panes[targetId];
+    const sourcePane = tabPanes[sourceId];
+    const targetPane = tabPanes[targetId];
     const sourceSep = sourcePane.kind === 'local' ? localSeparator() : '/';
     const anchors = syncAnchorsRef.current[tabId] || { a: '', b: '' };
     const anchorSource = anchors[sourceId];
@@ -183,7 +191,7 @@ export function createPaneNavigation({
           ? suffix.reduce((acc, seg) => joinLocalPath(acc, seg), anchorTarget)
           : anchorTarget
         : suffix.reduce((acc, seg) => joinRemotePath(acc, seg), anchorTarget);
-    reportRejection(refreshPane(targetId, target, undefined, tabId));
+    reportRejection(refreshPane(targetId, target, tab ? targetPane : undefined, tabId));
   };
 
   const navigatePane = async (
@@ -192,10 +200,12 @@ export function createPaneNavigation({
     { isHistoryNav = false, historyDirection }: NavigateOptions = {},
     tabId = activeTabId,
   ) => {
-    const pane = panes[id];
+    const tab = tabsRef ? tabsRef.current.find((t) => t.id === tabId) : undefined;
+    if (tabsRef && !tab) return;
+    const pane = (tab ? tab.panes : panes)[id];
     const previousPath = pane.path;
     const shouldPushHistory = !isHistoryNav && previousPath && path !== previousPath;
-    const resPromise = refreshPane(id, path, undefined, tabId);
+    const resPromise = refreshPane(id, path, tab ? pane : undefined, tabId);
     const res = await resPromise;
     if (res?.ok && historyDirection) {
       updatePane(
@@ -258,7 +268,7 @@ export function createPaneNavigation({
       queue.push(name);
       return;
     }
-    reportRejection(navigatePane(id, paneJoin(panes[id], name)));
+    reportRejection(navigatePane(id, paneJoin(panes[id], name), undefined, tabId));
   };
 
   const goPaneBack = (id: PaneId, tabId = activeTabId) => {

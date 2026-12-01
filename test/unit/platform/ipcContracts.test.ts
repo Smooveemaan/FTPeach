@@ -540,3 +540,39 @@ test('failed or malformed executable classification never launches a path', asyn
     assert.deepEqual(commands, ['fs_is_executable']);
   }
 });
+
+test('recursive local move passes display locale and preserves authorization errorCode', async () => {
+  const prevDocument = globalThis.document;
+  (globalThis as unknown as { document: { documentElement: { lang: string } } }).document = {
+    documentElement: { lang: 'ru' },
+  };
+  try {
+    const calls: { command: string; args: unknown }[] = [];
+    const invoke: InvokeFn = async (command, args) => {
+      calls.push({ command, args });
+      return { ok: false, errorCode: 'cancelled', error: 'Cancelled' };
+    };
+    const transfer = createTransferApi(invoke, () => () => readyUnsubscribe(() => {}));
+    const report = await transfer.recursive({
+      id: 'rec-1',
+      source: { kind: 'local', path: 'C:\\src' },
+      target: { kind: 'remote', path: '/dst', connectionId: 'c1' },
+      moving: true,
+      overwrite: false,
+    });
+    assert.deepEqual(calls, [
+      {
+        command: 'plugin:sensitive|authorize_sensitive',
+        args: { operation: 'fs_delete', target: 'C:\\src', locale: 'ru' },
+      },
+    ]);
+    assert.equal(report.ok, false);
+    assert.equal(report.errors[0]?.code, 'cancelled');
+  } finally {
+    if (prevDocument === undefined) {
+      delete (globalThis as unknown as { document?: unknown }).document;
+    } else {
+      globalThis.document = prevDocument;
+    }
+  }
+});

@@ -31,9 +31,12 @@ export function associatedApplication(path: string, associations: Record<string,
 export async function applyPaneMode(
   target: ChmodTarget,
   mode: string,
-  context: Pick<ApplicationDialogsModelOptions, 'panes' | 'refreshPane' | 'services'>,
+  context: Pick<ApplicationDialogsModelOptions, 'panes' | 'refreshPane' | 'services'> & {
+    activeTabId?: string;
+  },
 ): Promise<void> {
   const pane = context.panes[target.id];
+  const tabId = context.activeTabId;
   if (!pane.connectionId) return;
 
   const result = await context.services.chmod(
@@ -45,7 +48,7 @@ export async function applyPaneMode(
     context.services.reportError(commandResultError(result));
     return;
   }
-  await context.refreshPane(target.id, pane.path);
+  await context.refreshPane(target.id, pane.path, pane, tabId);
 }
 
 /** Builds the complete view and workflow contract consumed by AppDialogs. */
@@ -68,6 +71,7 @@ export function buildApplicationDialogsModel({
       chmod: (target, mode) =>
         applyPaneMode(target, mode, {
           panes: model.panes,
+          activeTabId: model.activeTabId,
           refreshPane: model.refreshPane,
           services,
         }),

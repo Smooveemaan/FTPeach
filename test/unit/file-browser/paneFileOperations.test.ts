@@ -188,7 +188,7 @@ test('directory chooser cancellation does not navigate and a chosen home does', 
   await h.operations.chooseLocalDir('a')();
   assert.deepEqual(h.navigations, []);
   await h.operations.goPaneHome('a')();
-  assert.deepEqual(h.navigations, [['a', 'C:\\Users\\me']]);
+  assert.deepEqual(h.navigations, [['a', 'C:\\Users\\me', undefined, 'tab']]);
 });
 
 test('remote deletion serializes case-only siblings without hiding real failures', async () => {
@@ -216,4 +216,18 @@ test('remote deletion serializes case-only siblings without hiding real failures
   assert.equal(h.calls.length, 2);
   assert.equal(h.errors.length, 1);
   assert.equal(h.refreshes.length, 1);
+});
+
+test('chooseLocalDir and goPaneHome navigate the originating tab captured before await', async () => {
+  const h = harness((command) => {
+    if (command === 'dialog_select_local_dir') return '/picked';
+    if (command === 'fs_homedir') return '/home/user';
+    return { ok: true };
+  });
+  await h.operations.chooseLocalDir('a')();
+  await h.operations.goPaneHome('a')();
+  assert.deepEqual(h.navigations, [
+    ['a', '/picked', undefined, 'tab'],
+    ['a', '/home/user', undefined, 'tab'],
+  ]);
 });

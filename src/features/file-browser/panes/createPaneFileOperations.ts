@@ -3,6 +3,7 @@ import { isolate } from '../../../shared/bidi.ts';
 import { commandResultError } from '../../../shared/errorMessages.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
 import type { Translate } from '../components/fileListModel.ts';
+import type { NavigateOptions } from './createPaneNavigation.ts';
 import { backendFor, paneJoin } from './paneBackend.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { PaneId, PaneState } from './paneModel.ts';
@@ -22,7 +23,7 @@ interface PaneFileOperationsOptions {
   ) => unknown;
   reportError: (error: FriendlyErrorInput) => unknown;
   refreshPane: (id: PaneId, path: string, paneOverride?: PaneState, tabId?: string) => unknown;
-  navigatePane: (id: PaneId, path: string) => unknown;
+  navigatePane: (id: PaneId, path: string, options?: NavigateOptions, tabId?: string) => unknown;
   t: Translate;
 }
 
@@ -152,13 +153,15 @@ export function createPaneFileOperations({
   };
 
   const chooseLocalDir = (id: PaneId) => async () => {
+    const tabId = activeTabId;
     const dir = await client.fsLocal.selectDir();
-    if (typeof dir === 'string' && dir) navigatePane(id, dir);
+    if (typeof dir === 'string' && dir) navigatePane(id, dir, undefined, tabId);
   };
 
   const goPaneHome = (id: PaneId) => async () => {
+    const tabId = activeTabId;
     const home = await client.fsLocal.homedir();
-    if (typeof home === 'string') navigatePane(id, home);
+    if (typeof home === 'string') navigatePane(id, home, undefined, tabId);
   };
 
   // Rename

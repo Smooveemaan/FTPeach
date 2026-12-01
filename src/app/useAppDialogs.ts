@@ -112,13 +112,20 @@ export interface AppDialogs extends DialogState, DialogSetters {
 
 export function useAppDialogs(): AppDialogs {
   const pendingCancel = useRef<(() => unknown) | undefined>(undefined);
+  const pendingNameConflict = useRef<((decision: NameConflictDecision) => unknown) | undefined>(
+    undefined,
+  );
   const [state, dispatch] = useReducer(dialogReducer, INITIAL_DIALOG_STATE);
   const setters = useMemo<DialogSetters>(
     () =>
       Object.fromEntries(
         Object.keys(INITIAL_DIALOG_STATE).map((name) => [
           `set${name.slice(0, 1).toUpperCase()}${name.slice(1)}`,
-          (value: unknown) => dispatch({ type: 'set', name, value } as DialogAction),
+          (value: unknown) => {
+            if (name === 'confirmState' && value === null) pendingCancel.current = undefined;
+            if (name === 'nameConflict' && value === null) pendingNameConflict.current = undefined;
+            dispatch({ type: 'set', name, value } as DialogAction);
+          },
         ]),
       ) as DialogSetters,
     [],
@@ -133,19 +140,49 @@ export function useAppDialogs(): AppDialogs {
         onCancel,
       }: { confirmLabel?: string; danger?: boolean; onCancel?: () => unknown } = {},
     ) => {
-      pendingCancel.current?.();
-      pendingCancel.current = onCancel;
+      const previousCancel = pendingCancel.current;
+      pendingCancel.current = undefined;
+      previousCancel?.();
+      let settled = false;
+      const cancel = () => {
+        if (settled) return undefined;
+        settled = true;
+        if (pendingCancel.current === cancel) pendingCancel.current = undefined;
+        return onCancel?.();
+      };
+      const confirm = () => {
+        if (settled) return undefined;
+        settled = true;
+        if (pendingCancel.current === cancel) pendingCancel.current = undefined;
+        return onConfirm();
+      };
+      pendingCancel.current = cancel;
       dispatch({
         type: 'set',
         name: 'confirmState',
-        value: { message, onConfirm, onCancel, confirmLabel, danger },
+        value: { message, onConfirm: confirm, onCancel: cancel, confirmLabel, danger },
       });
     },
     [],
   );
   const requestNameConflict = useCallback(
     (name: string, remaining: number, onDecision: (decision: NameConflictDecision) => unknown) => {
-      dispatch({ type: 'set', name: 'nameConflict', value: { name, remaining, onDecision } });
+      const previousDecision = pendingNameConflict.current;
+      pendingNameConflict.current = undefined;
+      previousDecision?.({ action: 'skip' });
+      let settled = false;
+      const decide = (decision: NameConflictDecision) => {
+        if (settled) return undefined;
+        settled = true;
+        if (pendingNameConflict.current === decide) pendingNameConflict.current = undefined;
+        return onDecision(decision);
+      };
+      pendingNameConflict.current = decide;
+      dispatch({
+        type: 'set',
+        name: 'nameConflict',
+        value: { name, remaining, onDecision: decide },
+      });
     },
     [],
   );

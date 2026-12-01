@@ -1,0 +1,228 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
+import { useAppDialogs } from '../../../src/app/useAppDialogs.ts';
+import { useFileClipboard } from '../../../src/features/file-browser/useFileClipboard.ts';
+import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
+import { createTransferAttempts } from '../../../src/features/transfers/transferAttempts.ts';
+import {
+  getTransferRow,
+  resetTransfersStoreForTests,
+} from '../../../src/features/transfers/transferStore.ts';
+
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+describe('useAppDialogs callback lifecycle', () => {
+  test('confirming or cancelling a dialog clears pendingCancel before the next prompt', () => {
+    const { result } = renderHook(() => useAppDialogs());
+    const firstConfirm = vi.fn();
+    const firstCancel = vi.fn();
+    const secondCancel = vi.fn();
+
+    act(() => {
+      result.current.requestConfirm('First?', firstConfirm, { onCancel: firstCancel });
+    });
+    act(() => {
+      result.current.setConfirmState(null);
+      result.current.confirmState?.onConfirm();
+    });
+    expect(firstConfirm).toHaveBeenCalledOnce();
+
+    act(() => {
+      result.current.requestConfirm('Second?', vi.fn(), { onCancel: secondCancel });
+    });
+    expect(firstCancel).not.toHaveBeenCalled();
+
+    // Replacing a still-open confirm prompt invokes its onCancel once.
+    act(() => {
+      result.current.requestConfirm('Third?', vi.fn());
+    });
+    expect(secondCancel).toHaveBeenCalledOnce();
+  });
+
+  test('overlapping requestNameConflict resolves the previous prompt with skip', () => {
+    const { result } = renderHook(() => useAppDialogs());
+    const firstDecision = vi.fn();
+    const secondDecision = vi.fn();
+
+    act(() => {
+      result.current.requestNameConflict('a.txt', 1, firstDecision);
+    });
+    act(() => {
+      result.current.requestNameConflict('b.txt', 0, secondDecision);
+    });
+    expect(firstDecision).toHaveBeenCalledExactlyOnceWith({ action: 'skip' });
+
+    act(() => {
+      result.current.nameConflict?.onDecision({ action: 'overwrite' });
+      result.current.setNameConflict(null);
+    });
+    expect(secondDecision).toHaveBeenCalledExactlyOnceWith({ action: 'overwrite' });
+
+    // A later request does not re-trigger the already settled second prompt.
+    act(() => {
+      result.current.requestNameConflict('c.txt', 0, vi.fn());
+    });
+    expect(secondDecision).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('transferAttempts cancelled settlement', () => {
+  test('maps errorCode cancelled without cancelIntent to stopped without an error banner', () => {
+    resetTransfersStoreForTests();
+    const setErrorMessage = vi.fn();
+    const attempts = createTransferAttempts({
+      t: (key: string) => key,
+      cancelIntentRef: { current: {} },
+      shownErrors: { current: new Map() },
+      setErrorMessage,
+      withdrawErrorMessage: vi.fn(),
+    });
+    const id = attempts.startTransfer({
+      name: 'folder',
+      direction: 'up',
+      protocol: 'sftp',
+      connectionId: 's1',
+      localFile: 'C:\\folder',
+      remoteTarget: '/folder',
+      total: 100,
+    });
+    const attemptId = attempts.beginAttempt(id);
+
+    const cancelled = attempts.settleTransferResult(
+      id,
+      { ok: false, error: 'Cancelled', errorCode: 'cancelled' },
+      attemptId,
+      { kind: 'remote', connectionId: 's1', path: '/folder' },
+    );
+
+    expect(cancelled).toBe(true);
+    expect(getTransferRow(id)?.status).toBe('stopped');
+    expect(setErrorMessage).not.toHaveBeenCalled();
+    resetTransfersStoreForTests();
+  });
+});
+
+describe('useFileClipboard endpoint identity and live sessions', () => {
+  test('cutNames checks kind and connectionId, disconnected source cannot paste, and cross-tab paste refreshes sourceTabId', async () => {
+    window.api = { dragOut: { onMotion: () => () => {} } } as unknown as Window['api'];
+    const tab1 = makeTab('tab-1');
+    tab1.panes.a.kind = 'remote';
+    tab1.panes.a.status = 'connected';
+    tab1.panes.a.connectionId = 'conn-1';
+    tab1.panes.a.path = '/shared';
+    tab1.panes.a.selected = new Set(['file.txt']);
+
+    const tab2 = makeTab('tab-2');
+    tab2.panes.a.kind = 'remote';
+    tab2.panes.a.status = 'connected';
+    tab2.panes.a.connectionId = 'conn-2';
+    tab2.panes.a.path = '/shared';
+    tab2.panes.b.kind = 'local';
+    tab2.panes.b.path = 'C:\\dest';
+
+    const localSamePath = makeTab('tab-local').panes.a;
+    localSamePath.kind = 'local';
+    localSamePath.path = '/shared';
+
+    const refreshPaneIfAt = vi.fn().mockResolvedValue(undefined);
+    const copyEntries = vi.fn().mockImplementation(async (options) => {
+      await options.refreshSource();
+      await options.refreshTarget();
+      return { ok: true, sourceRetained: false };
+    });
+    const canCopyBetween = vi.fn().mockReturnValue(true);
+
+    const { result, rerender } = renderHook(
+      ({ tabs, activeTabId }: { tabs: (typeof tab1)[]; activeTabId: string }) => {
+        const active = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0]!;
+        return useFileClipboard({
+          browser: {
+            tabs,
+            activeTabId,
+            panes: active.panes,
+            canCopyBetween,
+            refreshPaneIfAt,
+          },
+          transfers: { copyEntries },
+        });
+      },
+      { initialProps: { tabs: [tab1, tab2], activeTabId: 'tab-1' } },
+    );
+
+    act(() => result.current.cutToClipboard('a', tab1.panes.a));
+    expect(result.current.cutNames(tab1.panes.a)).toEqual(new Set(['file.txt']));
+    expect(result.current.cutNames(tab2.panes.a)).toBeUndefined();
+    expect(result.current.cutNames(localSamePath)).toBeUndefined();
+
+    // Switch to tab-2 while conn-1 is still live and paste (copy) into tab-2's local pane.
+    rerender({ tabs: [tab1, tab2], activeTabId: 'tab-2' });
+    expect(result.current.canPaste(tab2.panes.b)).toBe(true);
+    await act(async () => {
+      result.current.pasteClipboard('b', tab2.panes.b, { move: false });
+      await Promise.resolve();
+    });
+    expect(refreshPaneIfAt).toHaveBeenCalledWith('a', '/shared', 'tab-1');
+    expect(refreshPaneIfAt).toHaveBeenCalledWith('b', 'C:\\dest', 'tab-2');
+
+    // Disconnect conn-1: frozen snapshot must not allow paste.
+    const disconnectedTab1 = {
+      ...tab1,
+      panes: {
+        ...tab1.panes,
+        a: { ...tab1.panes.a, status: 'idle' as const, connectionId: null },
+      },
+    };
+    rerender({ tabs: [disconnectedTab1, tab2], activeTabId: 'tab-2' });
+    expect(result.current.canPaste(tab2.panes.b)).toBe(false);
+    copyEntries.mockClear();
+    act(() => result.current.pasteClipboard('b', tab2.panes.b, { move: false }));
+    expect(copyEntries).not.toHaveBeenCalled();
+  });
+
+  test('completing a cut paste does not clear a newer clipboard entry', async () => {
+    window.api = { dragOut: { onMotion: () => () => {} } } as unknown as Window['api'];
+    const tab = makeTab('tab-1');
+    tab.panes.a.kind = 'local';
+    tab.panes.a.path = 'C:\\src';
+    tab.panes.a.selected = new Set(['first.txt']);
+    tab.panes.b.kind = 'local';
+    tab.panes.b.path = 'C:\\dst';
+
+    let finishMove!: (_result: { ok: boolean; sourceRetained: boolean }) => void;
+    const copyEntries = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishMove = resolve;
+        }),
+    );
+
+    const { result } = renderHook(() =>
+      useFileClipboard({
+        browser: {
+          tabs: [tab],
+          activeTabId: 'tab-1',
+          panes: tab.panes,
+          canCopyBetween: () => true,
+          refreshPaneIfAt: vi.fn().mockResolvedValue(undefined),
+        },
+        transfers: { copyEntries },
+      }),
+    );
+
+    act(() => result.current.cutToClipboard('a', tab.panes.a));
+    act(() => result.current.pasteClipboard('b', tab.panes.b));
+
+    const nextPane = { ...tab.panes.a, selected: new Set(['second.txt']) };
+    act(() => result.current.cutToClipboard('a', nextPane));
+
+    await act(async () => {
+      finishMove({ ok: true, sourceRetained: false });
+      await Promise.resolve();
+    });
+
+    expect(result.current.cutNames(nextPane)).toEqual(new Set(['second.txt']));
+  });
+});

@@ -81,7 +81,7 @@ export interface PanesModel {
     paneOverride?: PaneState,
     tabId?: string,
   ) => Promise<CommandResult | void>;
-  refreshPaneIfAt: (id: PaneId, path: string) => Promise<CommandResult | void>;
+  refreshPaneIfAt: (id: PaneId, path: string, tabId?: string) => Promise<CommandResult | void>;
   navigatePane: (
     id: PaneId,
     path: string,
@@ -167,12 +167,15 @@ export function usePanes({
   usePruneHiddenSelection(showHiddenFiles, setTabs);
   const { recentSiteIds, pushRecentSite } = useRecentSites();
 
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const syncAnchorsRef = useRef<Record<string, Record<PaneId, string>>>({});
   const pendingDescendRef = useRef<Record<string, string[]>>({});
 
   const { refreshPane, refreshPaneIfAt, ensureRequestIds, requestIdsRef, inFlightRefreshesRef } =
     usePaneRefresh({
       panes,
+      tabs,
       activeTabId,
       updatePane,
       reportError,
@@ -193,6 +196,7 @@ export function usePanes({
     refreshBothPanes,
   } = createPaneNavigation({
     panes,
+    tabsRef,
     activeTabId,
     syncBrowsing,
     setTabs,
@@ -276,7 +280,12 @@ export function usePanes({
         const nextActive = next[idx - 1] ?? next[0];
         if (nextActive) setActiveTabId(nextActive.id);
       }
-      delete requestIdsRef.current[tabId];
+      const closingIds = requestIdsRef.current[tabId];
+      if (closingIds) {
+        closingIds.a += 1;
+        closingIds.b += 1;
+        delete requestIdsRef.current[tabId];
+      }
       delete syncAnchorsRef.current[tabId];
       // The queue outlives the tab, so settle its transfers the same way a pane
       // disconnect does before tearing the sessions down: cancelled on purpose

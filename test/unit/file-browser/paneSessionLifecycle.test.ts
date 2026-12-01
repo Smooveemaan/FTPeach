@@ -387,3 +387,30 @@ test('choosing a new server or the computer clears the previous fingerprint', ()
   h.lifecycle.switchPaneToLocal('b');
   assert.equal(h.tab.panes.b.sshFingerprint, undefined);
 });
+
+test('superseded trustHostKey resolution does not reconnect or overwrite pane error', async () => {
+  let resolveTrust!: (_result: unknown) => void;
+  let connectCount = 0;
+  const h = harness((command) => {
+    if (command === 'session_connect') {
+      connectCount += 1;
+      return hostKeyUnconfirmed({ host: 'example.test', port: 22, actual: 'bbbb' });
+    }
+    if (command === 'session_trust_host_key') {
+      return new Promise((done) => {
+        resolveTrust = done;
+      });
+    }
+    return { ok: true };
+  });
+
+  const pending = h.lifecycle.connectPane('b')();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  // User cancels or switches away while the host-key prompt is still open.
+  h.lifecycle.cancelConnectPane('b');
+  resolveTrust({ ok: true });
+  await pending;
+
+  assert.equal(connectCount, 1);
+  assert.equal(h.tab.panes.b.status, 'idle');
+});

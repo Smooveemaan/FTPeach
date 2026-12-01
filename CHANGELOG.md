@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   deletions instead of treating them as completed, refuses to permanently delete or show a separate
   Windows dialog when the Recycle Bin is unavailable, and supports paths longer than 260 characters
   where Windows allows recycling them.
+- Temporary file locks from Windows antivirus scanners or indexers no longer turn settings or
+  bookmark files permanently read-only; reads and saves retry briefly, and saves or deletions
+  report the file as in use if the lock persists.
+- Enabling Windows Hello or Touch ID unlock no longer blocks other vault actions while the system
+  prompt is open, bookmarks without saved passwords can be deleted while the vault is locked, and
+  removing a password imported into system storage clears its saved-password indicator cleanly.
+- Bracketed IPv6 addresses (such as `[::1]`) work consistently for FTP, FTPS, SFTP, and proxy
+  connections.
+- Concurrent local file operations on macOS and Linux detect conflicting paths across symlinks and
+  case-insensitive macOS folders.
 
 ## [0.7.1] - 2026-11-30
 

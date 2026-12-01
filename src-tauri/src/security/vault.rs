@@ -135,8 +135,11 @@ struct UnlockedVault {
 #[derive(Clone)]
 pub struct Vault {
     dir: PathBuf,
+    /// Serializes read-modify-write and removal of vault.json. Always acquired
+    /// before `state` whenever both locks are needed.
+    metadata_lock: Arc<Mutex<()>>,
     state: Arc<Mutex<Option<UnlockedVault>>>,
-    /// Advances on every lock, so authorizations issued before it expire.
+    /// Advances on every lock, setup, or password change so stale prompts expire.
     lock_epoch: Arc<AtomicU64>,
     keys: Arc<dyn Keys>,
 }
@@ -192,6 +195,7 @@ impl Vault {
     fn with_keys(dir: PathBuf, keys: Arc<dyn Keys>) -> Self {
         Self {
             dir,
+            metadata_lock: Arc::new(Mutex::new(())),
             state: Arc::new(Mutex::new(None)),
             lock_epoch: Arc::default(),
             keys,
@@ -506,6 +510,7 @@ impl Vault {
 
     pub async fn setup(&self, password: &str) -> Result<()> {
         Self::validate_new_password(password)?;
+        let _meta_guard = self.metadata_lock.lock().await;
         if self.metadata_path().exists() || self.has_secrets_file() {
             bail!("vault is already configured");
         }
@@ -531,7 +536,9 @@ impl Vault {
             let _ = tokio::fs::remove_file(self.data_path()).await;
             return Err(error);
         }
-        *self.state.lock().await = Some(UnlockedVault { secrets, data_key });
+        let mut state = self.state.lock().await;
+        self.lock_epoch.fetch_add(1, Ordering::SeqCst);
+        *state = Some(UnlockedVault { secrets, data_key });
         Ok(())
     }
 
@@ -564,54 +571,134 @@ impl Vault {
     }
 
     pub async fn enable_system_unlock(&self, hwnd: isize) -> Result<()> {
+        let (data_key, epoch) = {
+            let state = self.state.lock().await;
+            let unlocked = state.as_ref().ok_or_else(crate::ipc::vault_locked)?;
+            (unlocked.data_key.clone(), self.lock_epoch())
+        };
+        let metadata = self.read_metadata().await?;
+        let keys = Arc::clone(&self.keys);
+        let already_enabled = tokio::task::spawn_blocking({
+            let keys = Arc::clone(&keys);
+            let metadata = metadata.clone();
+            move || metadata.system_unlock_here(&*keys).is_some()
+        })
+        .await
+        .context("checking system unlock state")?;
+        if already_enabled {
+            return Ok(());
+        }
+        let credential = format!("FTPeach-vault-{}", uuid::Uuid::new_v4());
+        let wrapped = tokio::task::spawn_blocking({
+            let keys = Arc::clone(&keys);
+            let credential = credential.clone();
+            move || keys.register(&credential, &data_key, hwnd)
+        })
+        .await
+        .context("system unlock registration task failed")??;
+
+        // Serialize vault.json commits under metadata_lock -> state so a
+        // concurrent lock, reset, password change, or second enable call cannot
+        // race with this commit while the OS prompt never blocked callers.
+        let meta_guard = self.metadata_lock.lock().await;
         let state = self.state.lock().await;
-        let unlocked = state.as_ref().ok_or_else(crate::ipc::vault_locked)?;
-        let mut metadata = self.read_metadata().await?;
-        if metadata.system_unlock_here(&*self.keys).is_some() {
+        if self.lock_epoch() != epoch || state.is_none() {
+            drop(state);
+            drop(meta_guard);
+            let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
+            return Err(crate::ipc::vault_locked());
+        }
+
+        let mut metadata = match self.read_metadata().await {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                drop(state);
+                drop(meta_guard);
+                let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
+                return Err(error);
+            }
+        };
+        // Another concurrent enable_system_unlock may have already finished
+        // registering a credential for this machine while our prompt was open.
+        if metadata.system_unlock_here(&*keys).is_some() {
+            drop(state);
+            drop(meta_guard);
+            let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
             return Ok(());
         }
         // A credential of a scheme this version cannot use is replaced where
         // its key is; entries of other computers stay for those computers.
-        metadata.system_unlocks.retain(|entry| {
-            entry.scheme == self.keys.scheme() || self.keys.revoke(&entry.credential).is_err()
-        });
-        let credential = format!("FTPeach-vault-{}", uuid::Uuid::new_v4());
-        let wrapped = self.keys.register(&credential, &unlocked.data_key, hwnd)?;
+        let scheme = self.keys.scheme().to_owned();
+        let pruned = tokio::task::spawn_blocking({
+            let keys = Arc::clone(&keys);
+            let entries = std::mem::take(&mut metadata.system_unlocks);
+            move || {
+                entries
+                    .into_iter()
+                    .filter(|entry| {
+                        entry.scheme == keys.scheme() || keys.revoke(&entry.credential).is_err()
+                    })
+                    .collect()
+            }
+        })
+        .await
+        .context("pruning stale system unlock credentials");
+        metadata.system_unlocks = match pruned {
+            Ok(entries) => entries,
+            Err(error) => {
+                drop(state);
+                drop(meta_guard);
+                let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
+                return Err(error);
+            }
+        };
         if metadata.system_unlocks.len() >= MAX_SYSTEM_UNLOCKS {
             metadata.system_unlocks.remove(0);
         }
         metadata.system_unlocks.push(SystemUnlockMetadata {
-            scheme: self.keys.scheme().into(),
+            scheme,
             credential: credential.clone(),
             wrapped_key: BASE64.encode(wrapped),
         });
-        drop(state);
-        if let Err(error) = Self::atomic_write(
-            &self.metadata_path(),
-            &serde_json::to_vec_pretty(&metadata)?,
-        )
-        .await
-        {
-            let _ = self.keys.revoke(&credential);
+        let encoded = match serde_json::to_vec_pretty(&metadata) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                drop(state);
+                drop(meta_guard);
+                let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
+                return Err(error.into());
+            }
+        };
+        if let Err(error) = Self::atomic_write(&self.metadata_path(), &encoded).await {
+            drop(state);
+            drop(meta_guard);
+            let _ = tokio::task::spawn_blocking(move || keys.revoke(&credential)).await;
             return Err(error);
         }
+        drop(state);
+        drop(meta_guard);
         Ok(())
     }
 
     /// The vault key as Windows Hello hands it back; this shows the prompt.
     async fn system_key(&self, hwnd: isize) -> Result<Zeroizing<Vec<u8>>> {
         let metadata = self.read_metadata().await?;
-        let system = metadata
-            .system_unlock_here(&*self.keys)
-            .context("system unlock is not enabled on this computer; use the master password")?;
+        let keys = Arc::clone(&self.keys);
+        let system = tokio::task::spawn_blocking({
+            let keys = Arc::clone(&keys);
+            move || metadata.system_unlock_here(&*keys).cloned()
+        })
+        .await
+        .context("checking system unlock credential")?
+        .context("system unlock is not enabled on this computer; use the master password")?;
         let wrapped = BASE64
             .decode(&system.wrapped_key)
             .context("invalid system credential")?;
-        Ok(Zeroizing::new(self.keys.unwrap(
-            &system.credential,
-            &wrapped,
-            hwnd,
-        )?))
+        let plain =
+            tokio::task::spawn_blocking(move || keys.unwrap(&system.credential, &wrapped, hwnd))
+                .await
+                .context("system unlock task failed")??;
+        Ok(Zeroizing::new(plain))
     }
 
     pub async fn unlock_system(&self, hwnd: isize) -> Result<()> {
@@ -638,6 +725,7 @@ impl Vault {
     /// Removes this computer's credentials and their keys. What other
     /// computers registered stays: their keys cannot be reached from here.
     pub async fn disable_system_unlock(&self) -> Result<()> {
+        let _meta_guard = self.metadata_lock.lock().await;
         let mut metadata = self.read_metadata().await?;
         let (here, elsewhere): (Vec<_>, Vec<_>) =
             metadata.system_unlocks.into_iter().partition(|entry| {
@@ -668,8 +756,15 @@ impl Vault {
         let old = self.read_metadata().await?;
         let data_key = Self::unwrap_data_key(old_password, &old).await?;
         let mut new = Self::make_metadata(new_password, &data_key).await?;
-        new.system_unlocks = old.system_unlocks;
-        Self::atomic_write(&self.metadata_path(), &serde_json::to_vec_pretty(&new)?).await
+        let _meta_guard = self.metadata_lock.lock().await;
+        let latest = self.read_metadata().await?;
+        if latest.kdf.salt != old.kdf.salt || latest.wrapped_key != old.wrapped_key {
+            return Err(refused());
+        }
+        new.system_unlocks = latest.system_unlocks;
+        Self::atomic_write(&self.metadata_path(), &serde_json::to_vec_pretty(&new)?).await?;
+        self.lock_epoch.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 
     pub async fn reset(&self) -> Result<()> {
@@ -686,6 +781,7 @@ impl Vault {
     }
 
     async fn remove_files(&self) -> Result<()> {
+        let _meta_guard = self.metadata_lock.lock().await;
         if self.is_damaged() {
             // The other half may still turn up in a backup, so the file is
             // set aside rather than deleted; one such copy is kept.

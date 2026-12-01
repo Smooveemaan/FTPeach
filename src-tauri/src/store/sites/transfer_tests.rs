@@ -356,3 +356,39 @@ async fn a_change_made_during_an_import_survives_its_undo() {
         .collect();
     assert_eq!(names, vec![json!("Made meanwhile")]);
 }
+
+#[tokio::test]
+async fn system_storage_import_omits_vault_secret_flags_and_allows_password_removal() {
+    let target = Profile::new(false).await;
+    let (file, secrets) = file_with_secret("imported.test", "secret-123");
+    let outcome = target.import(&[file], secrets).await;
+    assert_eq!(outcome.added, 1);
+    assert_eq!(outcome.secrets_saved, 1);
+
+    // Raw sites.json must rely on enc, not persist vault-only hasPassword flags.
+    let raw = std::fs::read_to_string(target.root.join("sites.json")).unwrap();
+    assert!(!raw.contains("\"hasPassword\""));
+    assert!(!raw.contains("\"hasKeyPassphrase\""));
+    assert!(raw.contains("\"enc\""));
+
+    // Listed sites still report hasPassword: true from enc.
+    let listed = target.sites().await;
+    assert_eq!(listed[0].get("hasPassword"), Some(&json!(true)));
+    let id = listed[0]["id"].as_str().unwrap().to_owned();
+
+    // Removing the imported password clears enc and reports hasPassword: false.
+    let mut update = server("Work", "imported.test").as_object().unwrap().clone();
+    update.insert("id".into(), json!(id));
+    update.insert("removePassword".into(), json!(true));
+    target
+        .store
+        .save_site_with_vault(update, None, &target.vault)
+        .await
+        .unwrap();
+
+    let after = target.sites().await;
+    assert_eq!(after[0].get("hasPassword"), Some(&json!(false)));
+    let raw_after = std::fs::read_to_string(target.root.join("sites.json")).unwrap();
+    assert!(!raw_after.contains("\"enc\""));
+    assert!(!raw_after.contains("\"hasPassword\""));
+}

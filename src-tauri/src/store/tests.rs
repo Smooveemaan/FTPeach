@@ -2214,3 +2214,261 @@ fn outside_windows_the_store_uses_the_active_tauri_identifier() {
             .join(crate::app_config::identifier())
     );
 }
+
+#[cfg(windows)]
+async fn store_with_theme(prefix: &str, theme: &str) -> (PathBuf, Store, PathBuf) {
+    let root = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(root.clone());
+    store
+        .set_settings(JsonMap::from_iter([("theme".into(), json!(theme))]))
+        .await
+        .unwrap();
+    let settings_path = root.join("settings.json");
+    (root, store, settings_path)
+}
+
+#[cfg(windows)]
+fn lock_exclusively(path: &std::path::Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(path)
+        .unwrap()
+}
+
+#[cfg(windows)]
+fn hold_brief_lock(path: &std::path::Path) -> tokio::task::JoinHandle<()> {
+    let lock = lock_exclusively(path);
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        drop(lock);
+    })
+}
+
+#[cfg(windows)]
+async fn assert_saves_theme_cleanly(store: &Store, theme: &str) {
+    store
+        .set_settings(JsonMap::from_iter([("theme".into(), json!(theme))]))
+        .await
+        .unwrap();
+    assert_eq!(store.get_settings().await.get("theme"), Some(&json!(theme)));
+    assert!(store.storage_warnings().is_empty());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn transient_sharing_violation_retries_read_and_write() {
+    let (root, store, settings_path) = store_with_theme("ftpeach-sharing-retry", "dark").await;
+
+    let releaser = hold_brief_lock(&settings_path);
+    let loaded = store.get_settings().await;
+    releaser.await.unwrap();
+    assert_eq!(loaded.get("theme"), Some(&json!("dark")));
+    assert!(store.storage_warnings().is_empty());
+
+    let releaser = hold_brief_lock(&settings_path);
+    assert_saves_theme_cleanly(&store, "light").await;
+    releaser.await.unwrap();
+
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn persistent_sharing_violation_does_not_mark_store_unreadable() {
+    let (root, store, settings_path) = store_with_theme("ftpeach-sharing-persist", "dark").await;
+    let lock = lock_exclusively(&settings_path);
+
+    let _fallback = store.get_settings().await;
+    assert!(store.storage_warnings().is_empty());
+
+    let error = store
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&error).code,
+        crate::ipc::ErrorCode::FileInUse
+    );
+
+    drop(lock);
+    assert_eq!(
+        store.get_settings().await.get("theme"),
+        Some(&json!("dark"))
+    );
+    assert_saves_theme_cleanly(&store, "light").await;
+
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[tokio::test]
+async fn locked_vault_deletes_bookmark_without_secrets_and_refuses_one_with_secrets() {
+    let root = std::env::temp_dir().join(format!("ftpeach-delete-locked-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.join("vault"));
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    let plain_site = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "name": "NoSecret",
+                "protocol": "ftp",
+                "host": "plain.test"
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap()
+        .id;
+    let pw_site = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "name": "WithPassword",
+                "protocol": "ftp",
+                "host": "pw.test",
+                "password": "s3cret-password"
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap()
+        .id;
+    let key_site = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "name": "WithKeyPass",
+                "protocol": "sftp",
+                "host": "key.test",
+                "useKeyAuth": true,
+                "keyPath": "/id_ed25519",
+                "keyPassphrase": "key-passphrase"
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap()
+        .id;
+
+    vault.lock().await;
+
+    // A bookmark without saved secrets can be deleted without unlocking the vault.
+    store
+        .delete_site_with_vault(plain_site.clone(), &vault)
+        .await
+        .unwrap();
+
+    // Bookmarks with saved secrets still require the vault to be unlocked.
+    for protected_id in [&pw_site, &key_site] {
+        let error = store
+            .delete_site_with_vault(protected_id.clone(), &vault)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&error).code,
+            crate::ipc::ErrorCode::VaultLocked
+        );
+    }
+
+    let remaining: Vec<String> = store
+        .list_sites()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|site| site.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect();
+    assert!(!remaining.contains(&plain_site));
+    assert!(remaining.contains(&pw_site));
+    assert!(remaining.contains(&key_site));
+
+    // Unlocking still finds the intact secrets.
+    vault.unlock("correct horse battery staple").await.unwrap();
+    assert_eq!(
+        vault
+            .get_secret(&pw_site, "password")
+            .await
+            .unwrap()
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(b"s3cret-password".as_slice())
+    );
+    assert_eq!(
+        vault
+            .get_secret(&key_site, "keyPassphrase")
+            .await
+            .unwrap()
+            .as_deref()
+            .map(Vec::as_slice),
+        Some(b"key-passphrase".as_slice())
+    );
+
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn sharing_violation_past_read_retry_window_refuses_save_and_delete_without_data_loss() {
+    let root = std::env::temp_dir().join(format!("ftpeach-sharing-rmw-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(root.clone());
+    let first = store
+        .save_site(
+            serde_json::from_value(json!({
+                "name": "Existing",
+                "protocol": "ftp",
+                "host": "existing.test"
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+        .id;
+    let sites_path = root.join("sites.json");
+
+    // Hold the lock longer than read_with_retry (~775 ms) so a read-modify-write
+    // save cannot fall back to an empty list and overwrite existing bookmarks.
+    let lock = lock_exclusively(&sites_path);
+    let releaser = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(950)).await;
+        drop(lock);
+    });
+    let save_err = store
+        .save_site(
+            serde_json::from_value(json!({
+                "name": "Second",
+                "protocol": "ftp",
+                "host": "second.test"
+            }))
+            .unwrap(),
+        )
+        .await
+        .err()
+        .unwrap();
+    releaser.await.unwrap();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&save_err).code,
+        crate::ipc::ErrorCode::FileInUse
+    );
+
+    // Deleting while continuously locked must report FileInUse, not silent Ok(()).
+    let lock = lock_exclusively(&sites_path);
+    let delete_err = store.delete_site(&first).await.unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&delete_err).code,
+        crate::ipc::ErrorCode::FileInUse
+    );
+    drop(lock);
+
+    // Original bookmark survived both locked mutations intact.
+    let sites = store.list_sites().await.unwrap();
+    assert_eq!(sites.len(), 1);
+    assert_eq!(sites[0].get("id"), Some(&json!(first)));
+
+    let _ = tokio::fs::remove_dir_all(root).await;
+}

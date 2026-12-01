@@ -143,7 +143,9 @@ impl Store {
         if in_vault && !vault.is_unlocked().await {
             return Err(crate::ipc::vault_locked());
         }
-        let sites: Vec<JsonMap> = self.read_json(&self.sites_file(), Vec::new()).await;
+        let sites: Vec<JsonMap> = self
+            .read_json_for_write(&self.sites_file(), Vec::new())
+            .await?;
         let mut by_id = HashMap::new();
         let mut unreadable = Vec::new();
         for site in &sites {
@@ -212,8 +214,9 @@ impl Store {
         let local_guard = self.lock_for(&local_path).await.lock_owned().await;
         self.ensure_writable(&sites_path).await?;
         self.ensure_writable(&local_path).await?;
-        let bookmarks_before: Vec<JsonMap> = self.read_json(&sites_path, Vec::new()).await;
-        let local_before: Vec<JsonMap> = self.read_json(&local_path, Vec::new()).await;
+        let bookmarks_before: Vec<JsonMap> =
+            self.read_json_for_write(&sites_path, Vec::new()).await?;
+        let local_before: Vec<JsonMap> = self.read_json_for_write(&local_path, Vec::new()).await?;
         let in_vault = vault.is_configured();
         if in_vault && !secrets.is_empty() && !vault.is_unlocked().await {
             return Err(crate::ipc::vault_locked().into());
@@ -323,8 +326,10 @@ impl Store {
             if is_local {
                 local.push(entry);
             } else {
-                for (_, _, _, flag) in FIELDS {
-                    entry.insert(flag.into(), Value::Bool(false));
+                if in_vault {
+                    for (_, _, _, flag) in FIELDS {
+                        entry.insert(flag.into(), Value::Bool(false));
+                    }
                 }
                 if let Some(secret) = secret {
                     place_secret(
@@ -441,7 +446,6 @@ async fn place_secret(
                     enc.into(),
                     Value::String(base64::engine::general_purpose::STANDARD.encode(protected)),
                 );
-                entry.insert(flag.into(), Value::Bool(true));
                 outcome.secrets_saved += 1;
             }
         }

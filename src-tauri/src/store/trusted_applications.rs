@@ -36,7 +36,9 @@ impl Store {
         let lock = self.lock_for(&file).await;
         let _guard = lock.lock().await;
         let key = application_key(path);
-        let mut trusted = self.read_json::<Vec<String>>(&file, Vec::new()).await;
+        let mut trusted = self
+            .read_json_for_write::<Vec<String>>(&file, Vec::new())
+            .await?;
         trusted.retain(|entry| entry != &key);
         trusted.push(key);
         let excess = trusted.len().saturating_sub(MAX_TRUSTED_APPLICATIONS);

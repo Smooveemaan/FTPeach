@@ -51,15 +51,19 @@ impl Store {
         defaults
     }
 
-    pub async fn get_settings(&self) -> JsonMap {
+    fn merge_with_defaults(stored: Option<JsonMap>) -> JsonMap {
         let mut merged = Self::default_settings();
-        let stored: Option<JsonMap> = self.read_json(&self.settings_file(), None).await;
         if let Some(stored) = stored {
             for (k, v) in stored {
                 merged.insert(k, v);
             }
         }
         merged
+    }
+
+    pub async fn get_settings(&self) -> JsonMap {
+        let stored: Option<JsonMap> = self.read_json(&self.settings_file(), None).await;
+        Self::merge_with_defaults(stored)
     }
 
     pub async fn set_settings(&self, patch: JsonMap) -> Result<JsonMap> {
@@ -173,7 +177,8 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut current = self.get_settings().await;
+        let stored: Option<JsonMap> = self.read_json_for_write(&path, None).await?;
+        let mut current = Self::merge_with_defaults(stored);
 
         let mut patch = patch;
         let raw_password = patch.remove("proxyPassword");
@@ -365,7 +370,7 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json(&path, JsonMap::new()).await;
+        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
         if !Self::has_saved_secret(&settings, "proxyPasswordEnc", "proxyPasswordPlain") {
             return Ok(());
         }
@@ -405,7 +410,7 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json(&path, JsonMap::new()).await;
+        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
         let secret: Option<Zeroizing<Vec<u8>>> = vault.get_proxy_password().await?;
         let had_flag = settings.remove("hasProxyPassword").is_some();
         match secret {
@@ -430,7 +435,7 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json(&path, JsonMap::new()).await;
+        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
         if settings.remove("hasProxyPassword").is_none() {
             return Ok(());
         }

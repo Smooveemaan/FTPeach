@@ -29,6 +29,14 @@ use std::net::{IpAddr, Ipv4Addr};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+fn unbracket_ipv6(host: &str) -> &str {
+    let host = host.trim();
+    host.strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .filter(|inner| inner.parse::<std::net::Ipv6Addr>().is_ok())
+        .unwrap_or(host)
+}
+
 // ---------- SOCKS4 / SOCKS4a ----------
 
 /// Sends a CONNECT request. Uses plain SOCKS4 (binary IPv4 in the request)
@@ -41,6 +49,7 @@ pub async fn socks4_handshake(
     target_port: u16,
     username: Option<&str>,
 ) -> Result<()> {
+    let target_host = unbracket_ipv6(target_host);
     if target_host.parse::<std::net::Ipv6Addr>().is_ok() {
         bail!("SOCKS4 cannot connect to an IPv6 address; use SOCKS5 or HTTP CONNECT");
     }
@@ -157,6 +166,7 @@ pub async fn socks5_handshake(
         other => bail!("SOCKS5 proxy selected an unsupported authentication method ({other})"),
     }
 
+    let target_host = unbracket_ipv6(target_host);
     let target = target_host.parse::<IpAddr>().ok();
     if target.is_none() && target_host.len() > 255 {
         bail!("target hostname is too long for SOCKS5 (max 255 bytes)");
@@ -257,6 +267,7 @@ pub async fn http_connect_handshake(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Result<()> {
+    let target_host = unbracket_ipv6(target_host);
     let authority = if target_host.parse::<std::net::Ipv6Addr>().is_ok() {
         format!("[{target_host}]:{target_port}")
     } else {

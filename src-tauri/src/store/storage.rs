@@ -138,11 +138,54 @@ pub(crate) async fn write_synced(tmp: &Path, body: &[u8]) -> std::io::Result<()>
     written
 }
 
+/// Transient Windows sharing/lock errors (`ERROR_SHARING_VIOLATION` = 32,
+/// `ERROR_LOCK_VIOLATION` = 33) when a scanner or indexer briefly holds a
+/// store file.
+fn is_sharing_violation(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+}
+
+/// Short stepped backoff for transient Windows sharing violations (~775 ms max).
+const SHARING_RETRY_DELAYS_MS: [u64; 5] = [25, 50, 100, 200, 400];
+
+async fn retry_sharing_violation<T, F>(mut op: impl FnMut() -> F) -> std::io::Result<T>
+where
+    F: std::future::Future<Output = std::io::Result<T>>,
+{
+    let mut attempt = 0;
+    loop {
+        match op().await {
+            Err(error)
+                if attempt < SHARING_RETRY_DELAYS_MS.len() && is_sharing_violation(&error) =>
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    SHARING_RETRY_DELAYS_MS[attempt],
+                ))
+                .await;
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+async fn read_with_retry(path: &Path) -> std::io::Result<Vec<u8>> {
+    retry_sharing_violation(|| tokio::fs::read(path)).await
+}
+
+async fn read_to_string_with_retry(path: &Path) -> std::io::Result<String> {
+    retry_sharing_violation(|| tokio::fs::read_to_string(path)).await
+}
+
+async fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    retry_sharing_violation(|| tokio::fs::rename(from, to)).await
+}
+
 /// Writes `body` to `tmp`, flushes it and renames it over `target`, so a
 /// reader sees either the old file or the complete new one.
 async fn publish(tmp: &Path, target: &Path, body: &[u8]) -> Result<()> {
     write_synced(tmp, body).await?;
-    if let Err(error) = tokio::fs::rename(tmp, target).await {
+    if let Err(error) = rename_with_retry(tmp, target).await {
         let _ = tokio::fs::remove_file(tmp).await;
         return Err(error.into());
     }
@@ -376,7 +419,7 @@ impl Store {
                 format!("Store is read-only: {detail}")
             ));
         }
-        match tokio::fs::read(path).await {
+        match read_with_retry(path).await {
             Ok(raw) => {
                 let decoded = serde_json::from_slice::<Value>(&raw)
                     .context("parsing JSON")
@@ -396,6 +439,7 @@ impl Store {
                 }
             }
             Err(error) if is_missing(&error) => {}
+            Err(error) if is_sharing_violation(&error) => return Err(error.into()),
             Err(error) => {
                 anyhow::bail!(CommandError::new(
                     ErrorCode::StoreUnreadable,
@@ -408,20 +452,43 @@ impl Store {
 
     pub(super) async fn read_json<T: serde::de::DeserializeOwned>(
         &self,
-        path: &PathBuf,
+        path: &Path,
         fallback: T,
     ) -> T {
-        match tokio::fs::read(path).await {
+        self.read_json_inner(path)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(fallback)
+    }
+
+    /// Reads `path` before a read-modify-write, delete, or snapshot operation.
+    /// Unlike `read_json`, a persistent Windows sharing violation returns
+    /// `Err` (`ErrorCode::FileInUse`) instead of falling back to an empty
+    /// default that the subsequent write could commit over real user data.
+    pub(super) async fn read_json_for_write<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &Path,
+        fallback: T,
+    ) -> Result<T> {
+        Ok(self.read_json_inner(path).await?.unwrap_or(fallback))
+    }
+
+    async fn read_json_inner<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &Path,
+    ) -> Result<Option<T>> {
+        match read_with_retry(path).await {
             Ok(raw) => match serde_json::from_slice::<Value>(&raw)
                 .context("parsing JSON")
                 .and_then(|value| decode_versioned_store(path, value))
                 .and_then(|value| serde_json::from_value(value).context("decoding store payload"))
             {
-                Ok(value) => value,
+                Ok(value) => Ok(Some(value)),
                 Err(error) => {
                     if is_newer(&error) {
                         self.storage_issue(path, StorageIssue::Newer, format!("{error:#}"));
-                        return fallback;
+                        return Ok(None);
                     }
                     // With a copy of its bytes kept, nothing is lost by
                     // saving over it; without one, it stays as it is.
@@ -437,8 +504,8 @@ impl Store {
                     };
                     self.storage_issue(path, issue, format!("{error:#}"));
                     let last_good = path.with_extension("last-good.bak");
-                    match tokio::fs::read_to_string(&last_good).await {
-                        Ok(raw) => serde_json::from_str::<Value>(&raw)
+                    match read_to_string_with_retry(&last_good).await {
+                        Ok(raw) => Ok(serde_json::from_str::<Value>(&raw)
                             .context("parsing last-good JSON")
                             .and_then(|value| decode_versioned_store(&last_good, value))
                             .and_then(|value| {
@@ -451,17 +518,23 @@ impl Store {
                                     format!("{error:#}; recovered from last-good backup"),
                                 );
                             })
-                            .unwrap_or(fallback),
-                        Err(_) => fallback,
+                            .ok()),
+                        Err(_) => Ok(None),
                     }
                 }
             },
             Err(error) => {
-                if !is_missing(&error) {
+                if is_sharing_violation(&error) {
+                    log::warn!(
+                        "Store {} is temporarily locked by another process: {error}",
+                        path.display()
+                    );
+                    return Err(error.into());
+                } else if !is_missing(&error) {
                     self.storage_issue(path, StorageIssue::Unreadable, error.to_string());
                 } else {
                     let backup = path.with_extension("last-good.bak");
-                    match tokio::fs::read_to_string(&backup).await {
+                    match read_to_string_with_retry(&backup).await {
                         Ok(raw) => {
                             let recovered = serde_json::from_str::<Value>(&raw)
                                 .context("parsing last-good JSON")
@@ -478,7 +551,7 @@ impl Store {
                                         "Main store missing; recovered from last-good backup"
                                             .into(),
                                     );
-                                    return value;
+                                    return Ok(Some(value));
                                 }
                                 // The store itself is missing and its backup stays
                                 // as it is: a save makes a new store.
@@ -490,12 +563,19 @@ impl Store {
                             }
                         }
                         Err(error) if is_missing(&error) => {}
+                        Err(error) if is_sharing_violation(&error) => {
+                            log::warn!(
+                                "Store backup {} is temporarily locked by another process: {error}",
+                                backup.display()
+                            );
+                            return Err(error.into());
+                        }
                         Err(error) => {
                             self.storage_issue(path, StorageIssue::Replaced, error.to_string())
                         }
                     }
                 }
-                fallback
+                Ok(None)
             }
         }
     }
@@ -505,7 +585,7 @@ impl Store {
     /// wrong shape never displaces a backup that could be recovered.
     pub(super) async fn write_json<T: serde::Serialize + serde::de::DeserializeOwned>(
         &self,
-        path: &PathBuf,
+        path: &Path,
         data: &T,
     ) -> Result<()> {
         self.write_json_unnamed(path, data).await.map_err(|error| {
@@ -524,7 +604,7 @@ impl Store {
 
     async fn write_json_unnamed<T: serde::Serialize + serde::de::DeserializeOwned>(
         &self,
-        path: &PathBuf,
+        path: &Path,
         data: &T,
     ) -> Result<()> {
         self.ensure_writable(path).await?;
@@ -544,7 +624,7 @@ impl Store {
         write_synced(&tmp, body.as_bytes())
             .await
             .context("writing tmp file")?;
-        if let Some(previous) = tokio::fs::read_to_string(path)
+        if let Some(previous) = read_to_string_with_retry(path)
             .await
             .ok()
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
@@ -559,7 +639,7 @@ impl Store {
                 format!("last-good backup not updated: {error:#}"),
             );
         }
-        if let Err(error) = tokio::fs::rename(&tmp, path).await {
+        if let Err(error) = rename_with_retry(&tmp, path).await {
             let _ = tokio::fs::remove_file(&tmp).await;
             return Err(error).context("renaming tmp file into place");
         }

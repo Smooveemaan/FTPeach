@@ -33,32 +33,68 @@ fn leases() -> &'static Mutex<Vec<Lease>> {
     LEASES.get_or_init(Default::default)
 }
 
+/// Resolves existing Unix path components left-to-right so symlinks are
+/// expanded before any following `..` component (matching POSIX resolution)
+/// while keeping a missing leaf suffix intact.
+#[cfg(unix)]
+fn resolve_unix_ancestors(path: &std::path::Path) -> std::path::PathBuf {
+    use std::path::{Component, PathBuf};
+
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::RootDir => resolved.push(component.as_os_str()),
+            Component::Prefix(_) | Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+                if let Ok(canonical) = std::fs::canonicalize(&resolved) {
+                    resolved = canonical;
+                }
+            }
+            Component::Normal(part) => {
+                resolved.push(part);
+                if let Ok(canonical) = std::fs::canonicalize(&resolved) {
+                    resolved = canonical;
+                }
+            }
+        }
+    }
+    resolved
+}
+
 pub(crate) fn key(server: Option<&str>, path: &str) -> String {
     let local = std::path::Path::new(path);
     // Only a path on this machine can be resolved against its filesystem.
     let resolved = if server.is_none()
         && local.is_absolute()
-        && (path.contains(':') || path.starts_with("\\\\"))
+        && (cfg!(unix) || path.contains(':') || path.starts_with("\\\\"))
     {
-        crate::local_fs::filesystem_safety::resolved_path(local)
-            .ok()
-            .map(|p| p.to_string_lossy().into_owned())
+        #[cfg(unix)]
+        let canonical = Some(resolve_unix_ancestors(local));
+        #[cfg(not(unix))]
+        let canonical = crate::local_fs::filesystem_safety::resolved_path(local).ok();
+        canonical.map(|p| p.to_string_lossy().into_owned())
     } else {
         None
     };
-    let mut parts = Vec::new();
     let unix_local = cfg!(unix) && server.is_none();
-    for part in resolved
-        .as_deref()
-        .unwrap_or(path)
-        .split(|c| c == '/' || (!unix_local && c == '\\'))
-    {
+    let case_sensitive = cfg!(all(unix, not(target_os = "macos"))) && server.is_none();
+    normalize_key(
+        resolved.as_deref().unwrap_or(path),
+        unix_local,
+        case_sensitive,
+    )
+}
+
+fn normalize_key(path: &str, unix_local: bool, case_sensitive: bool) -> String {
+    let mut parts = Vec::new();
+    for part in path.split(|c| c == '/' || (!unix_local && c == '\\')) {
         match part {
             "" | "." => {}
             ".." => {
                 parts.pop();
             }
-            _ => parts.push(if unix_local {
+            _ => parts.push(if case_sensitive {
                 part.to_owned()
             } else {
                 part.to_lowercase()
@@ -166,7 +202,7 @@ mod tests {
         assert!(Reservation::acquire("/reservation-test/./Report.txt").is_err());
         assert_eq!(
             Reservation::acquire("/reservation-test/report.txt").is_err(),
-            cfg!(windows)
+            cfg!(any(windows, target_os = "macos"))
         );
         drop(first);
         assert!(Reservation::acquire("/reservation-test/report.txt").is_ok());
@@ -177,7 +213,10 @@ mod tests {
     fn unix_local_targets_preserve_case_and_literal_backslashes() {
         let path = unique("Case");
         let _first = Reservation::acquire(&path).unwrap();
-        assert!(Reservation::acquire(&path.replace("Case", "case")).is_ok());
+        assert_eq!(
+            Reservation::acquire(&path.replace("Case", "case")).is_ok(),
+            !cfg!(target_os = "macos")
+        );
         let path = unique("back\\slash");
         let _first = Reservation::acquire(&path).unwrap();
         assert!(Reservation::acquire(&path.replace('\\', "/")).is_ok());
@@ -263,5 +302,67 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn normalize_key_respects_platform_separator_and_case_rules() {
+        // Windows local: backslashes are separators and case folds.
+        assert_eq!(
+            normalize_key(r"C:\Users\Alice\Report.txt", false, false),
+            normalize_key("c:/users/bob/../alice/./report.txt", false, false)
+        );
+        // macOS local: case folds for default APFS, while literal backslashes stay distinct.
+        assert_eq!(
+            normalize_key("/Users/Alice/Report.txt", true, false),
+            normalize_key("/users/alice/report.txt", true, false)
+        );
+        assert_ne!(
+            normalize_key(r"/tmp/back\slash", true, false),
+            normalize_key("/tmp/back/slash", true, false)
+        );
+        // Linux local: both case and literal backslashes stay distinct.
+        assert_ne!(
+            normalize_key("/tmp/Report.txt", true, true),
+            normalize_key("/tmp/report.txt", true, true)
+        );
+        assert_ne!(
+            normalize_key(r"/tmp/back\slash", true, true),
+            normalize_key("/tmp/back/slash", true, true)
+        );
+        // Remote paths: case-folded and slash-normalized.
+        assert_eq!(
+            normalize_key("/Pub/Report.txt", false, false),
+            normalize_key("/pub/./report.txt", false, false)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_symlinked_parent_collides_with_real_path() {
+        let root = std::env::temp_dir().join(format!(
+            "ftpeach-reservation-symlink-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let real_dir = root.join("real");
+        let real_sub = real_dir.join("sub");
+        let link_dir = root.join("other").join("link");
+        std::fs::create_dir_all(&real_sub).unwrap();
+        std::fs::create_dir_all(link_dir.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&real_sub, &link_dir).unwrap();
+
+        let real_target = real_sub.join("future.txt");
+        let link_target = link_dir.join("future.txt");
+        let _lease = Reservation::acquire(real_target.to_str().unwrap()).unwrap();
+        let error = Reservation::acquire(link_target.to_str().unwrap()).unwrap_err();
+        assert_eq!(CommandError::from(error).code, ErrorCode::Busy);
+
+        // POSIX resolves `link/..` through the symlink target (`real/sub/..` -> `real`).
+        let parent_target = real_dir.join("sibling.txt");
+        let traversed_target = link_dir.join("..").join("sibling.txt");
+        let _parent_lease = Reservation::acquire(parent_target.to_str().unwrap()).unwrap();
+        let error = Reservation::acquire(traversed_target.to_str().unwrap()).unwrap_err();
+        assert_eq!(CommandError::from(error).code, ErrorCode::Busy);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

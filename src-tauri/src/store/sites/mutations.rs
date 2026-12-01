@@ -31,7 +31,7 @@ impl Store {
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
 
-        let mut sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let id = input
             .get("id")
             .and_then(|v| v.as_str())
@@ -133,7 +133,7 @@ impl Store {
         for path in [self.sites_file(), self.local_paths_file()] {
             let lock = self.lock_for(&path).await;
             let _guard = lock.lock().await;
-            let sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+            let sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
             let Some(entry) = sites
                 .iter()
                 .find(|s| s.get("id").and_then(Value::as_str) == Some(id))
@@ -174,7 +174,7 @@ impl Store {
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
 
-        let mut entries: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut entries: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let id = input
             .get("id")
             .and_then(|v| v.as_str())
@@ -207,7 +207,7 @@ impl Store {
         for path in [self.sites_file(), self.local_paths_file()] {
             let lock = self.lock_for(&path).await;
             let _guard = lock.lock().await;
-            let mut entries: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+            let mut entries: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
             let Some(entry) = entries
                 .iter()
                 .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
@@ -237,10 +237,10 @@ impl Store {
     }
 
     /// Which manager file `layout`'s ids exactly cover.
-    async fn layout_target_file(&self, layout: &[SiteLayoutEntry]) -> PathBuf {
+    async fn layout_target_file(&self, layout: &[SiteLayoutEntry]) -> Result<PathBuf> {
         let ids: std::collections::HashSet<&str> = layout.iter().map(|e| e.id.as_str()).collect();
         for path in [self.sites_file(), self.local_paths_file()] {
-            let current: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+            let current: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
             let covers_current = current.len() == layout.len()
                 && current.iter().all(|e| {
                     e.get("id")
@@ -248,19 +248,19 @@ impl Store {
                         .is_some_and(|id| ids.contains(id))
                 });
             if covers_current {
-                return path;
+                return Ok(path);
             }
         }
         // No exact match — fall back to sites_file() for a precise error below.
-        self.sites_file()
+        Ok(self.sites_file())
     }
 
     pub async fn apply_layout(&self, layout: Vec<SiteLayoutEntry>) -> Result<()> {
         self.ensure_storage_split().await?;
-        let path = self.layout_target_file(&layout).await;
+        let path = self.layout_target_file(&layout).await?;
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let current: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let current: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let mut by_id: HashMap<String, JsonMap> = current
             .into_iter()
             .filter_map(|e| {

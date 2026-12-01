@@ -8,7 +8,7 @@ mod platform {
         Security::Credentials::UI::{
             UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
         },
-        Win32::Foundation::HWND,
+        Win32::Foundation::{HWND, RPC_E_CHANGED_MODE},
         Win32::Security::Cryptography::{
             BCRYPT_OAEP_PADDING_INFO, CERT_KEY_SPEC, MS_PLATFORM_CRYPTO_PROVIDER, NCRYPT_FLAGS,
             NCRYPT_HANDLE, NCRYPT_KEY_HANDLE, NCRYPT_LENGTH_PROPERTY, NCRYPT_PAD_OAEP_FLAG,
@@ -24,27 +24,49 @@ mod platform {
     };
     use windows_future::IAsyncOperation;
 
-    struct WinRtApartment(bool);
+    pub(super) struct WinRtApartment {
+        pub(super) ready: bool,
+        pub(super) owns_init: bool,
+    }
     impl Drop for WinRtApartment {
         fn drop(&mut self) {
-            if self.0 {
+            if self.owns_init {
                 // SAFETY: balances the one `RoInitialize` that succeeded on this
-                // thread (`self.0`). The apartment lives in a `thread_local!`, so
+                // thread (`self.owns_init`). The apartment lives in a `thread_local!`, so
                 // this runs once, on the thread that initialized it, at thread exit.
                 unsafe { RoUninitialize() };
             }
         }
     }
+    pub(super) fn classify_ro_init(result: windows::core::Result<()>) -> WinRtApartment {
+        match result {
+            Ok(()) => WinRtApartment {
+                ready: true,
+                owns_init: true,
+            },
+            // Another subsystem already initialized COM/WinRT on this thread in
+            // another apartment model (e.g. STA): WinRT is still usable here,
+            // and we must not call `RoUninitialize` for an apartment we do not own.
+            Err(error) if error.code() == RPC_E_CHANGED_MODE => WinRtApartment {
+                ready: true,
+                owns_init: false,
+            },
+            Err(_) => WinRtApartment {
+                ready: false,
+                owns_init: false,
+            },
+        }
+    }
     thread_local! {
         // SAFETY: initializes the WinRT apartment for the calling thread. The
         // `thread_local!` initializer runs at most once per thread, and the
-        // outcome is kept so `Drop` only uninitializes after a success.
+        // outcome is kept so `Drop` only uninitializes after a success we own.
         static WINRT_APARTMENT: WinRtApartment =
-            WinRtApartment(unsafe { RoInitialize(RO_INIT_MULTITHREADED).is_ok() });
+            classify_ro_init(unsafe { RoInitialize(RO_INIT_MULTITHREADED) });
     }
 
-    fn winrt_initialized() -> bool {
-        WINRT_APARTMENT.with(|apartment| apartment.0)
+    pub(super) fn winrt_initialized() -> bool {
+        WINRT_APARTMENT.with(|apartment| apartment.ready)
     }
 
     struct Provider(NCRYPT_PROV_HANDLE);
@@ -816,6 +838,48 @@ mod tests {
         assert_eq!(keys.scheme(), TOUCH_ID_SCHEME);
         #[cfg(not(target_os = "macos"))]
         assert_eq!(keys.scheme(), HELLO_SCHEME);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn classify_ro_init_accepts_changed_mode_without_claiming_ownership() {
+        use super::platform;
+        use windows::Win32::Foundation::{E_OUTOFMEMORY, RPC_E_CHANGED_MODE};
+
+        let ok = platform::classify_ro_init(Ok(()));
+        let (ready, owns_init) = (ok.ready, ok.owns_init);
+        // Prevent Drop from calling RoUninitialize for a synthetic Ok(()), even if an assert fails.
+        std::mem::forget(ok);
+        assert!(ready);
+        assert!(owns_init);
+
+        let changed =
+            platform::classify_ro_init(Err(windows::core::Error::from(RPC_E_CHANGED_MODE)));
+        assert!(changed.ready);
+        assert!(!changed.owns_init);
+
+        let failed = platform::classify_ro_init(Err(windows::core::Error::from(E_OUTOFMEMORY)));
+        assert!(!failed.ready);
+        assert!(!failed.owns_init);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn winrt_initialized_accepts_preinitialized_sta_thread() {
+        use super::platform;
+        use windows::Win32::System::WinRT::{RO_INIT_SINGLETHREADED, RoInitialize, RoUninitialize};
+
+        let ready = std::thread::spawn(|| {
+            // SAFETY: fresh test thread with no prior WinRT apartment; balanced below.
+            unsafe { RoInitialize(RO_INIT_SINGLETHREADED) }.unwrap();
+            let ready = platform::winrt_initialized();
+            // SAFETY: balances the single RoInitialize above on this same thread.
+            unsafe { RoUninitialize() };
+            ready
+        })
+        .join()
+        .unwrap();
+        assert!(ready);
     }
 }
 

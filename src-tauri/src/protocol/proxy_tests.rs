@@ -203,36 +203,40 @@ async fn socks5_rejected_connect_surfaces_reply_code() {
 
 #[tokio::test]
 async fn socks5_encodes_ipv6_targets_with_the_native_address_type() {
-    let (mut client, mut server) = loopback_pair().await;
-    let server_task = tokio::spawn(async move {
-        let mut greeting = [0u8; 3];
-        server.read_exact(&mut greeting).await.unwrap();
-        server.write_all(&[0x05, 0x00]).await.unwrap();
-        let mut request = [0u8; 22]; // VER, CMD, RSV, ATYP, IPv6(16), port(2)
-        server.read_exact(&mut request).await.unwrap();
-        assert_eq!(&request[..4], &[0x05, 0x01, 0x00, 0x04]);
-        assert_eq!(&request[4..20], &std::net::Ipv6Addr::LOCALHOST.octets());
-        assert_eq!(u16::from_be_bytes([request[20], request[21]]), 22);
-        server
-            .write_all(&[
-                0x05, 0x00, 0x00, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 22,
-            ])
+    for target in ["::1", "[::1]"] {
+        let (mut client, mut server) = loopback_pair().await;
+        let server_task = tokio::spawn(async move {
+            let mut greeting = [0u8; 3];
+            server.read_exact(&mut greeting).await.unwrap();
+            server.write_all(&[0x05, 0x00]).await.unwrap();
+            let mut request = [0u8; 22]; // VER, CMD, RSV, ATYP, IPv6(16), port(2)
+            server.read_exact(&mut request).await.unwrap();
+            assert_eq!(&request[..4], &[0x05, 0x01, 0x00, 0x04]);
+            assert_eq!(&request[4..20], &std::net::Ipv6Addr::LOCALHOST.octets());
+            assert_eq!(u16::from_be_bytes([request[20], request[21]]), 22);
+            server
+                .write_all(&[
+                    0x05, 0x00, 0x00, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 22,
+                ])
+                .await
+                .unwrap();
+        });
+        socks5_handshake(&mut client, target, 22, None, None)
             .await
-            .unwrap();
-    });
-    socks5_handshake(&mut client, "::1", 22, None, None)
-        .await
-        .expect("IPv6 CONNECT should succeed");
-    server_task.await.unwrap();
+            .unwrap_or_else(|e| panic!("IPv6 CONNECT for {target} should succeed: {e:#}"));
+        server_task.await.unwrap();
+    }
 }
 
 #[tokio::test]
 async fn socks4_rejects_ipv6_with_an_actionable_error() {
-    let (mut client, _server) = loopback_pair().await;
-    let error = socks4_handshake(&mut client, "::1", 21, None)
-        .await
-        .expect_err("SOCKS4 has no IPv6 address type");
-    assert!(error.to_string().contains("use SOCKS5 or HTTP CONNECT"));
+    for target in ["::1", "[::1]"] {
+        let (mut client, _server) = loopback_pair().await;
+        let error = socks4_handshake(&mut client, target, 21, None)
+            .await
+            .expect_err("SOCKS4 has no IPv6 address type");
+        assert!(error.to_string().contains("use SOCKS5 or HTTP CONNECT"));
+    }
 }
 
 #[tokio::test]
@@ -298,24 +302,26 @@ async fn http_connect_non_2xx_status_surfaces_as_error() {
 
 #[tokio::test]
 async fn http_connect_brackets_ipv6_authorities() {
-    let (mut client, mut server) = loopback_pair().await;
-    let server_task = tokio::spawn(async move {
-        let mut request = Vec::new();
-        let mut byte = [0u8; 1];
-        while !request.ends_with(b"\r\n\r\n") {
-            server.read_exact(&mut byte).await.unwrap();
-            request.push(byte[0]);
-        }
-        let request = String::from_utf8(request).unwrap();
-        assert!(request.starts_with("CONNECT [::1]:443 HTTP/1.1\r\n"));
-        assert!(request.contains("\r\nHost: [::1]:443\r\n"));
-        server
-            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+    for target in ["::1", "[::1]"] {
+        let (mut client, mut server) = loopback_pair().await;
+        let server_task = tokio::spawn(async move {
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                server.read_exact(&mut byte).await.unwrap();
+                request.push(byte[0]);
+            }
+            let request = String::from_utf8(request).unwrap();
+            assert!(request.starts_with("CONNECT [::1]:443 HTTP/1.1\r\n"));
+            assert!(request.contains("\r\nHost: [::1]:443\r\n"));
+            server
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        http_connect_handshake(&mut client, target, 443, None, None)
             .await
-            .unwrap();
-    });
-    http_connect_handshake(&mut client, "::1", 443, None, None)
-        .await
-        .expect("IPv6 authority should be accepted");
-    server_task.await.unwrap();
+            .unwrap_or_else(|e| panic!("IPv6 authority for {target} should be accepted: {e:#}"));
+        server_task.await.unwrap();
+    }
 }

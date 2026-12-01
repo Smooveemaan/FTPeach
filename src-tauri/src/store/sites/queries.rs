@@ -10,7 +10,7 @@ impl Store {
         self.ensure_storage_split().await?;
         let mut snapshot = Vec::new();
         for path in [self.sites_file(), self.local_paths_file()] {
-            let entries: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+            let entries: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
             self.ensure_writable(&path).await?;
             snapshot.extend(entries);
         }
@@ -30,7 +30,7 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         if !sites.iter().any(is_local_scope_entry) {
             return Ok(());
         }
@@ -40,7 +40,8 @@ impl Store {
         let local_path = self.local_paths_file();
         let local_lock = self.lock_for(&local_path).await;
         let _local_guard = local_lock.lock().await;
-        let mut merged_local: Vec<JsonMap> = self.read_json(&local_path, Vec::new()).await;
+        let mut merged_local: Vec<JsonMap> =
+            self.read_json_for_write(&local_path, Vec::new()).await?;
         let existing_ids: std::collections::HashSet<String> = merged_local
             .iter()
             .filter_map(|entry| entry.get("id").and_then(Value::as_str).map(str::to_string))
@@ -78,7 +79,7 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let mut changed = false;
 
         for site in &mut sites {
@@ -430,7 +431,7 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let mut migrated = 0usize;
 
         let has_legacy = sites.iter().any(|site| {
@@ -496,8 +497,11 @@ impl Store {
         if migrated > 0
             && let Err(error) = self.write_json(&path, &sites).await
         {
-            if backup.exists() {
-                let original: Vec<JsonMap> = self.read_json(&backup, Vec::new()).await;
+            if backup.exists()
+                && let Ok(original) = self
+                    .read_json_for_write::<Vec<JsonMap>>(&backup, Vec::new())
+                    .await
+            {
                 let _ = self.write_json(&path, &original).await;
             }
             return Err(error).context("committing Stronghold migration");
@@ -526,7 +530,7 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         let mut migrated = 0usize;
         for site in &mut sites {
             if site.get("kind").and_then(Value::as_str) == Some("folder") {
@@ -571,7 +575,7 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut sites: Vec<JsonMap> = self.read_json(&path, Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
         for site in &mut sites {
             site.remove("hasPassword");
             site.remove("hasKeyPassphrase");
@@ -635,7 +639,9 @@ impl Store {
 
     pub async fn delete_site_with_vault(&self, id: String, vault: &Vault) -> Result<()> {
         self.ensure_storage_split().await?;
-        let local: Vec<JsonMap> = self.read_json(&self.local_paths_file(), Vec::new()).await;
+        let local: Vec<JsonMap> = self
+            .read_json_for_write(&self.local_paths_file(), Vec::new())
+            .await?;
         if local
             .iter()
             .any(|s| s.get("id").and_then(Value::as_str) == Some(&id))
@@ -648,6 +654,18 @@ impl Store {
             let _transaction = store.vault_updates.lock().await;
             if !vault.is_configured() {
                 return store.delete_site(&id).await;
+            }
+            if !vault.is_unlocked().await {
+                let sites: Vec<JsonMap> = store
+                    .read_json_for_write(&store.sites_file(), Vec::new())
+                    .await?;
+                if sites.iter().any(|site| {
+                    site.get("id").and_then(Value::as_str) == Some(&id)
+                        && !has_saved_password(site)
+                        && !has_saved_key_passphrase(site)
+                }) {
+                    return store.delete_site(&id).await;
+                }
             }
             let _snapshot = store.snapshot_sites_for_import().await?;
             let old_password = vault.get_secret(&id, "password").await?;

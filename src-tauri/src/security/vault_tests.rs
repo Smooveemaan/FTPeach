@@ -645,3 +645,129 @@ async fn cross_platform_windows_hello_and_touch_id_coexist() {
     win.lock().await;
     assert!(win.unlock_system(0).await.is_ok());
 }
+
+#[tokio::test]
+async fn setup_and_change_password_advance_lock_epoch() {
+    let dir = std::env::temp_dir().join(format!("ftpeach-vault-epoch-{}", uuid::Uuid::new_v4()));
+    let vault = Vault::new(dir.clone());
+    let e0 = vault.lock_epoch();
+
+    vault.setup(PASSWORD).await.unwrap();
+    let e1 = vault.lock_epoch();
+    assert!(e1 > e0);
+
+    // Failed password change leaves lock_epoch unchanged.
+    assert!(
+        vault
+            .change_password("wrong password here", "new correct horse battery")
+            .await
+            .is_err()
+    );
+    assert_eq!(vault.lock_epoch(), e1);
+
+    // Successful password change advances lock_epoch.
+    vault
+        .change_password(PASSWORD, "new correct horse battery")
+        .await
+        .unwrap();
+    assert!(vault.lock_epoch() > e1);
+
+    vault.lock().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn enable_system_unlock_releases_state_lock_and_revokes_if_locked_mid_prompt() {
+    use std::sync::{Mutex, mpsc};
+
+    struct BlockingKeys {
+        started: Mutex<Option<mpsc::Sender<()>>>,
+        release: Mutex<Option<mpsc::Receiver<()>>>,
+        registered: Mutex<Vec<String>>,
+        revoked: Mutex<Vec<String>>,
+    }
+
+    impl crate::security::system_unlock::Keys for BlockingKeys {
+        fn exists(&self, _name: &str) -> bool {
+            false
+        }
+        fn register(&self, name: &str, plaintext: &[u8], _hwnd: isize) -> Result<Vec<u8>> {
+            self.registered.lock().unwrap().push(name.to_owned());
+            if let Some(tx) = self.started.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
+            if let Some(rx) = self.release.lock().unwrap().take() {
+                let _ = rx.recv();
+            }
+            Ok(plaintext.to_vec())
+        }
+        fn unwrap(&self, _name: &str, ciphertext: &[u8], _hwnd: isize) -> Result<Vec<u8>> {
+            Ok(ciphertext.to_vec())
+        }
+        fn revoke(&self, name: &str) -> Result<()> {
+            self.revoked.lock().unwrap().push(name.to_owned());
+            Ok(())
+        }
+    }
+
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let keys = Arc::new(BlockingKeys {
+        started: Mutex::new(Some(started_tx)),
+        release: Mutex::new(Some(release_rx)),
+        registered: Mutex::new(Vec::new()),
+        revoked: Mutex::new(Vec::new()),
+    });
+
+    let dir = std::env::temp_dir().join(format!("ftpeach-vault-nonblock-{}", uuid::Uuid::new_v4()));
+    let vault = Vault::with_keys(dir.clone(), keys.clone());
+    vault.setup(PASSWORD).await.unwrap();
+
+    let enable_task = {
+        let vault = vault.clone();
+        tokio::spawn(async move { vault.enable_system_unlock(0).await })
+    };
+
+    // Wait until Keys::register is actively blocking on the OS prompt.
+    tokio::task::spawn_blocking(move || {
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    })
+    .await
+    .unwrap();
+
+    // Vault state must remain responsive while the OS prompt is open.
+    let unlocked = tokio::time::timeout(std::time::Duration::from_secs(1), vault.is_unlocked())
+        .await
+        .expect("is_unlocked must not block on enable_system_unlock");
+    assert!(unlocked);
+
+    // Locking while the prompt is open must succeed immediately.
+    tokio::time::timeout(std::time::Duration::from_secs(1), vault.lock())
+        .await
+        .expect("lock must not block on enable_system_unlock");
+
+    // Let the OS prompt return; enable_system_unlock must fail and revoke the credential.
+    release_tx.send(()).unwrap();
+    let error = enable_task.await.unwrap().unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&error).code,
+        crate::ipc::ErrorCode::VaultLocked
+    );
+
+    let registered = keys.registered.lock().unwrap().clone();
+    let revoked = keys.revoked.lock().unwrap().clone();
+    assert_eq!(registered.len(), 1);
+    assert_eq!(revoked, registered);
+    assert!(
+        vault
+            .read_metadata()
+            .await
+            .unwrap()
+            .system_unlocks
+            .is_empty()
+    );
+
+    let _ = std::fs::remove_dir_all(dir);
+}

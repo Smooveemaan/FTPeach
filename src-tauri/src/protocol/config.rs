@@ -141,10 +141,12 @@ impl ConnectionConfig {
             proxy: defaults.proxy.clone(),
         };
         let host = || {
-            if server.host.trim().is_empty() {
+            let trimmed = server.host.trim();
+            if trimmed.is_empty() {
                 bail!("host is required");
             }
-            Ok(server.host.clone())
+            Ok(super::transport::parse_ipv6_host(trimmed)
+                .map_or_else(|| trimmed.to_owned(), |address| address.to_string()))
         };
         let file = |path: &str| (!path.is_empty()).then(|| path.to_owned());
 
@@ -589,5 +591,33 @@ mod tests {
             })))
             .is_ok()
         );
+    }
+
+    #[test]
+    fn normalizes_bracketed_ipv6_hosts_for_ftp_and_sftp() {
+        let bare = ConnectionConfig::for_test(&map(json!({
+            "protocol": "sftp", "host": "2001:db8::1", "port": 2222, "user": "alice"
+        })))
+        .unwrap();
+        let bracketed = ConnectionConfig::for_test(&map(json!({
+            "protocol": "sftp", "host": "  [2001:0db8::1]  ", "port": 2222, "user": "alice"
+        })))
+        .unwrap();
+        let ConnectionConfig::Sftp(ref sftp) = bracketed else {
+            panic!("expected SFTP config");
+        };
+        assert_eq!(sftp.host, "2001:db8::1");
+        assert_eq!(bracketed.server(), bare.server());
+        assert_eq!(bracketed.log_label(), "sftp://[2001:db8::1]:2222");
+
+        let ftp_bracketed = ConnectionConfig::for_test(&map(json!({
+            "protocol": "ftp", "host": "[::1]", "port": 2121
+        })))
+        .unwrap();
+        let ConnectionConfig::Ftp(ref ftp) = ftp_bracketed else {
+            panic!("expected FTP config");
+        };
+        assert_eq!(ftp.host, "::1");
+        assert_eq!(ftp_bracketed.log_label(), "ftp://[::1]:2121");
     }
 }

@@ -73,24 +73,27 @@ impl ProxyConfig {
 /// without the brackets a user may have typed (`[::1]` and `::1` are the same
 /// proxy). Anything that is neither a plain host name nor an IP address is
 /// refused, so no URL or socket ever reads more into it than a host.
+pub(super) fn parse_ipv6_host(raw: &str) -> Option<std::net::Ipv6Addr> {
+    raw.strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(raw)
+        .parse()
+        .ok()
+}
+
 pub fn normalize_proxy_host(raw: &str) -> anyhow::Result<String> {
     let trimmed = raw.trim();
-    let inner = trimmed
-        .strip_prefix('[')
-        .and_then(|rest| rest.strip_suffix(']'))
-        .unwrap_or(trimmed);
-    if let Ok(address) = inner.parse::<std::net::Ipv6Addr>() {
+    if let Some(address) = parse_ipv6_host(trimmed) {
         return Ok(address.to_string());
     }
-    let is_name = inner == trimmed
-        && !inner.is_empty()
-        && inner
+    let is_name = !trimmed.is_empty()
+        && trimmed
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'));
     if !is_name {
         anyhow::bail!("proxyHost must be a host name or an IP address");
     }
-    Ok(inner.to_owned())
+    Ok(trimmed.to_owned())
 }
 
 /// Opens a TCP connection to `target_host:target_port`, transparently

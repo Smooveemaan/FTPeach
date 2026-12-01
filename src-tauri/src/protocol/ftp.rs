@@ -411,12 +411,27 @@ impl FtpBackend {
         })
     }
 
-    async fn with_stream<F, T>(&self, f: F) -> BackendResult<T>
+    async fn with_stream<F, T: 'static>(&self, f: F) -> BackendResult<T>
     where
         F: for<'a> FnOnce(
             &'a mut AsyncRustlsFtpStream,
         ) -> std::pin::Pin<
             Box<dyn std::future::Future<Output = BackendResult<T>> + Send + 'a>,
+        >,
+    {
+        self.with_stream_outcome(move |s| {
+            let fut = f(s);
+            Box::pin(async move { (fut.await, false) })
+        })
+        .await
+    }
+
+    async fn with_stream_outcome<F, T>(&self, f: F) -> BackendResult<T>
+    where
+        F: for<'a> FnOnce(
+            &'a mut AsyncRustlsFtpStream,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = (BackendResult<T>, bool)> + Send + 'a>,
         >,
     {
         let _busy = BusyGuard::enter(&self.busy);
@@ -431,11 +446,13 @@ impl FtpBackend {
                 "No active connection to the server",
             )
         })?;
-        let result = f(stream).await;
+        let (result, synced) = f(stream).await;
         // A refusal is the server's complete reply, so the connection stays in
         // step: MLSD can fall back to LIST on it, and a missing file does not
-        // cost a reconnect. Other failures discard it conservatively.
-        operation.reusable = result.is_ok() || result.as_ref().is_err_and(refused_by_server);
+        // cost a reconnect. Other failures discard it conservatively unless
+        // the operation explicitly settled the control channel.
+        operation.reusable =
+            synced || result.is_ok() || result.as_ref().is_err_and(refused_by_server);
         if let Err(error) = &result {
             self.logger.emit(format!("{error:#}"), LogKind::Error);
         }

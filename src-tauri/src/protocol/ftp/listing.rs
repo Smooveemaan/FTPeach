@@ -2,16 +2,41 @@
 //! so a walk cannot leave the tree it was started on.
 use super::*;
 
+fn is_resource_limit(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<crate::ipc::CommandError>(),
+            Some(command_error) if command_error.code == ErrorCode::ResourceLimit
+        )
+    })
+}
+
+/// Whether an aborted listing left the control channel synchronized with a
+/// complete completion/abort reply (`226`/`250`/`426`/`450`/`451`).
+fn listing_abort_settled(
+    settled: Result<suppaftp::FtpResult<()>, tokio::time::error::Elapsed>,
+) -> bool {
+    match settled {
+        Ok(Ok(())) => true,
+        Ok(Err(suppaftp::FtpError::UnexpectedResponse(response))) => matches!(
+            response.status,
+            Status::TransferAborted | Status::RequestFileActionIgnored | Status::ActionAborted
+        ),
+        _ => false,
+    }
+}
+
 impl FtpBackend {
     /// Runs a listing `command` — LIST or MLSD — for `path`, answering with
-    /// the lines the server sent.
+    /// the lines the server sent and whether the control connection ended
+    /// synchronized (reusable for further commands).
     pub(super) async fn list_raw(
         stream: &mut AsyncRustlsFtpStream,
         data: &DataChannel,
         command: &str,
         path: &str,
-    ) -> BackendResult<Vec<String>> {
-        let mut data_stream = tokio::time::timeout(
+    ) -> (BackendResult<Vec<String>>, bool) {
+        let mut data_stream = match tokio::time::timeout(
             GRACEFUL_IO_TIMEOUT,
             data.open(
                 stream,
@@ -20,23 +45,44 @@ impl FtpBackend {
             ),
         )
         .await
-        .with_context(|| format!("FTP {command} command timed out"))?
-        .with_context(|| format!("{command} command failed"))?;
+        .with_context(|| format!("FTP {command} command timed out"))
+        .and_then(|res| res.with_context(|| format!("{command} command failed")))
+        {
+            Ok(stream) => stream,
+            Err(error) => return (Err(error), false),
+        };
 
-        let raw = read_list_data(data_stream.stream(), DATA_IDLE_TIMEOUT).await?;
+        let raw = match read_list_data(data_stream.stream(), DATA_IDLE_TIMEOUT).await {
+            Ok(raw) => raw,
+            Err(error) => {
+                let synced = if is_resource_limit(&error) {
+                    let _ = data_stream.socket().set_zero_linger();
+                    listing_abort_settled(
+                        tokio::time::timeout(GRACEFUL_IO_TIMEOUT, data_stream.settle(stream)).await,
+                    )
+                } else {
+                    false
+                };
+                return (Err(error), synced);
+            }
+        };
         let encoding = data.encoding;
 
-        tokio::time::timeout(GRACEFUL_IO_TIMEOUT, data_stream.settle(stream))
+        if let Err(error) = tokio::time::timeout(GRACEFUL_IO_TIMEOUT, data_stream.settle(stream))
             .await
-            .with_context(|| format!("FTP {command} completion timed out"))?
-            .with_context(|| format!("closing {command} data connection"))?;
+            .with_context(|| format!("FTP {command} completion timed out"))
+            .and_then(|res| res.with_context(|| format!("closing {command} data connection")))
+        {
+            return (Err(error), false);
+        }
 
         let text = crate::protocol::ftp_charset::decode(encoding, &raw);
-        Ok(text
+        let lines = text
             .split(['\r', '\n'])
             .filter(|line| !line.is_empty())
             .map(str::to_string)
-            .collect())
+            .collect();
+        (Ok(lines), true)
     }
 
     /// Whether `folder` can be entered, the working directory put back after.
@@ -255,9 +301,305 @@ impl FtpBackend {
             .emit(format!("{command} {target}"), LogKind::Command);
         let target = target.to_owned();
         let data = self.data_channel()?;
-        self.with_stream(move |s| {
+        self.with_stream_outcome(move |s| {
             Box::pin(async move { Self::list_raw(s, &data, command, &target).await })
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::SocketAddr;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::{TcpListener, TcpStream};
+
+    enum PendingData {
+        Passive(TcpListener),
+        Active(SocketAddr),
+    }
+
+    fn parse_port_command(line: &str) -> SocketAddr {
+        let nums: Vec<u16> = line
+            .strip_prefix("PORT ")
+            .unwrap()
+            .trim()
+            .split(',')
+            .map(|n| n.parse().unwrap())
+            .collect();
+        assert_eq!(nums.len(), 6);
+        let ip =
+            std::net::Ipv4Addr::new(nums[0] as u8, nums[1] as u8, nums[2] as u8, nums[3] as u8);
+        SocketAddr::from((ip, (nums[4] << 8) | nums[5]))
+    }
+
+    async fn spawn_huge_list_server(
+        abort_reply: Option<&'static [u8]>,
+        stream_until_reset: bool,
+    ) -> (
+        u16,
+        Arc<AtomicUsize>,
+        Arc<AtomicBool>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let connections = Arc::new(AtomicUsize::new(0));
+        let write_aborted = Arc::new(AtomicBool::new(false));
+        let count = connections.clone();
+        let aborted = write_aborted.clone();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                count.fetch_add(1, Ordering::SeqCst);
+                let aborted = aborted.clone();
+                tokio::spawn(async move {
+                    let (reader, mut writer) = socket.into_split();
+                    let mut lines = BufReader::new(reader).lines();
+                    let _ = writer.write_all(b"220 ready\r\n").await;
+                    let mut pending_data: Option<PendingData> = None;
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let cmd = line
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_ascii_uppercase();
+                        match cmd.as_str() {
+                            "USER" => {
+                                let _ = writer.write_all(b"331 Password\r\n").await;
+                            }
+                            "PASS" => {
+                                let _ = writer.write_all(b"230 Logged in\r\n").await;
+                            }
+                            "SYST" => {
+                                let _ = writer.write_all(b"215 UNIX Type: L8\r\n").await;
+                            }
+                            "FEAT" => {
+                                let _ = writer.write_all(b"211 End\r\n").await;
+                            }
+                            "TYPE" | "OPTS" | "NOOP" => {
+                                let _ = writer.write_all(b"200 OK\r\n").await;
+                            }
+                            "PWD" => {
+                                let _ = writer.write_all(b"257 \"/\" is current\r\n").await;
+                            }
+                            "PASV" => {
+                                let data_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                                let data_port = data_listener.local_addr().unwrap().port();
+                                pending_data = Some(PendingData::Passive(data_listener));
+                                let reply = format!(
+                                    "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
+                                    data_port / 256,
+                                    data_port % 256
+                                );
+                                let _ = writer.write_all(reply.as_bytes()).await;
+                            }
+                            "PORT" => {
+                                pending_data = Some(PendingData::Active(parse_port_command(&line)));
+                                let _ = writer.write_all(b"200 PORT command successful\r\n").await;
+                            }
+                            "LIST" => {
+                                let arg = line.split_whitespace().nth(1).unwrap_or("/");
+                                let pending = pending_data.take().unwrap();
+                                let mut data_stream = match pending {
+                                    PendingData::Passive(data_listener) => {
+                                        let _ = writer.write_all(b"150 Opening data\r\n").await;
+                                        let Ok((stream, _)) = data_listener.accept().await else {
+                                            return;
+                                        };
+                                        stream
+                                    }
+                                    PendingData::Active(addr) => {
+                                        let _ = writer.write_all(b"150 Opening data\r\n").await;
+                                        let Ok(stream) = TcpStream::connect(addr).await else {
+                                            return;
+                                        };
+                                        stream
+                                    }
+                                };
+                                if arg == "/huge" {
+                                    let chunk =
+                                        "-rw-r--r-- 1 u g 1 Nov 05 2018 f\r\n".repeat(1_000);
+                                    if stream_until_reset {
+                                        // Keep streaming past OS socket buffers until the client's
+                                        // SO_LINGER(0) reset breaks the data socket.
+                                        let streamed =
+                                            tokio::time::timeout(Duration::from_secs(5), async {
+                                                loop {
+                                                    if data_stream
+                                                        .write_all(chunk.as_bytes())
+                                                        .await
+                                                        .is_err()
+                                                    {
+                                                        aborted.store(true, Ordering::SeqCst);
+                                                        break;
+                                                    }
+                                                }
+                                            })
+                                            .await;
+                                        assert!(
+                                            streamed.is_ok(),
+                                            "client did not reset data socket in time"
+                                        );
+                                    } else {
+                                        let needed = (crate::protocol::MAX_RAW_DIRECTORY_ENTRIES
+                                            / 1_000)
+                                            + 10;
+                                        for _ in 0..needed {
+                                            if data_stream
+                                                .write_all(chunk.as_bytes())
+                                                .await
+                                                .is_err()
+                                            {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    drop(data_stream);
+                                    match abort_reply {
+                                        Some(reply) => {
+                                            let _ = writer.write_all(reply).await;
+                                        }
+                                        None => return,
+                                    }
+                                } else {
+                                    let _ = data_stream
+                                        .write_all(b"-rw-r--r-- 1 u g 5 Nov 05 2018 report.txt\r\n")
+                                        .await;
+                                    drop(data_stream);
+                                    let _ = writer.write_all(b"226 Transfer complete\r\n").await;
+                                }
+                            }
+                            "QUIT" => {
+                                let _ = writer.write_all(b"221 Bye\r\n").await;
+                                return;
+                            }
+                            other => panic!("unexpected command: {other}"),
+                        }
+                    }
+                });
+            }
+        });
+        (port, connections, write_aborted, handle)
+    }
+
+    fn connect_config(port: u16, active_mode: bool) -> crate::protocol::config::ConnectionConfig {
+        let map = serde_json::json!({
+            "protocol": "ftp",
+            "host": "127.0.0.1",
+            "port": port,
+            "user": "local",
+            "password": "test",
+            "activeMode": active_mode
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        crate::protocol::config::ConnectionConfig::for_test(&map).unwrap()
+    }
+
+    #[tokio::test]
+    async fn oversized_listing_keeps_browse_session_alive_when_settled() {
+        for (active_mode, reply, stream_until_reset) in [
+            (false, b"426 Transfer aborted\r\n".as_slice(), true),
+            (false, b"450 Transfer aborted\r\n".as_slice(), true),
+            (false, b"451 Local error\r\n".as_slice(), true),
+            (false, b"226 Transfer complete\r\n".as_slice(), false),
+            (true, b"426 Transfer aborted\r\n".as_slice(), true),
+            (true, b"226 Transfer complete\r\n".as_slice(), false),
+        ] {
+            let (port, connections, write_aborted, server) =
+                spawn_huge_list_server(Some(reply), stream_until_reset).await;
+            let mut backend = FtpBackend::new();
+            backend
+                .connect(&connect_config(port, active_mode))
+                .await
+                .unwrap();
+
+            let Err(err) = backend.list("/huge").await else {
+                panic!("expected ResourceLimit");
+            };
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&err).code,
+                ErrorCode::ResourceLimit
+            );
+            if stream_until_reset {
+                assert!(
+                    write_aborted.load(Ordering::SeqCst),
+                    "server stream should have been unblocked by client reset (active_mode={active_mode})"
+                );
+            }
+            assert!(
+                backend.is_connected(),
+                "control connection should stay alive (active_mode={active_mode}) after {:?}",
+                String::from_utf8_lossy(reply)
+            );
+            let pwd = backend
+                .with_stream(|s| Box::pin(async move { Ok(s.pwd().await?) }))
+                .await
+                .unwrap();
+            assert_eq!(pwd, "/");
+            let entries = backend.list("/ok").await.unwrap();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].name, "report.txt");
+            assert_eq!(connections.load(Ordering::SeqCst), 1);
+
+            backend.disconnect().await.unwrap();
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_listing_discards_session_when_control_channel_unsynced() {
+        for reply in [
+            Some(b"421 Service not available, closing control connection\r\n".as_slice()),
+            None,
+        ] {
+            let (port, _connections, _write_aborted, server) =
+                spawn_huge_list_server(reply, true).await;
+            let mut backend = FtpBackend::new();
+            backend.connect(&connect_config(port, false)).await.unwrap();
+
+            let Err(err) = backend.list("/huge").await else {
+                panic!("expected ResourceLimit");
+            };
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&err).code,
+                ErrorCode::ResourceLimit
+            );
+            assert!(
+                !backend.is_connected(),
+                "control connection must be discarded when abort reply is {:?}",
+                reply.map(String::from_utf8_lossy)
+            );
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn listing_abort_settled_accepts_only_synchronized_replies() {
+        let elapsed = tokio::time::timeout(
+            Duration::from_nanos(1),
+            std::future::pending::<suppaftp::FtpResult<()>>(),
+        )
+        .await;
+        assert!(!listing_abort_settled(elapsed));
+        assert!(listing_abort_settled(Ok(Ok(()))));
+
+        let unexpected = |status: Status| {
+            Ok(Err(suppaftp::FtpError::UnexpectedResponse(
+                suppaftp::types::Response::new(status, Vec::new()),
+            )))
+        };
+        assert!(listing_abort_settled(unexpected(Status::TransferAborted)));
+        assert!(listing_abort_settled(unexpected(
+            Status::RequestFileActionIgnored
+        )));
+        assert!(listing_abort_settled(unexpected(Status::ActionAborted)));
+        assert!(!listing_abort_settled(unexpected(Status::NotAvailable)));
+        assert!(!listing_abort_settled(unexpected(Status::BadCommand)));
     }
 }

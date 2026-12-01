@@ -94,7 +94,14 @@ pub async fn start(
         }
     };
     let (client, relay_end) = loopback_pair().await?;
-    tokio::spawn(relay(server, relay_end, encoding, greeting, local.ip()));
+    tokio::spawn(relay(
+        server,
+        relay_end,
+        encoding,
+        greeting,
+        local.ip(),
+        TELNET_PROBE_TIMEOUT,
+    ));
     Ok(client)
 }
 
@@ -125,6 +132,7 @@ async fn relay(
     encoding: &'static Encoding,
     greeting: Vec<u8>,
     local: IpAddr,
+    probe_timeout: Duration,
 ) {
     let (server_read, mut server_write) = tokio::io::split(server);
     let (client_read, client_write) = client.into_split();
@@ -196,14 +204,13 @@ async fn relay(
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sender);
                     server_write.write_all(TELNET_PROBE).await?;
                     let telnet =
-                        tokio::time::timeout(TELNET_PROBE_TIMEOUT, reads_telnet_from(&mut probe))
-                            .await
-                            .unwrap_or(Some(false));
+                        tokio::time::timeout(probe_timeout, reads_telnet_from(&mut probe)).await;
                     *divert
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-                    // The server closed the connection mid-probe.
-                    let Some(telnet) = telnet else {
+                    // End the relay on EOF or timeout: continuing after a timed-out
+                    // probe would let its late 200/257 replies answer later commands.
+                    let Ok(Some(telnet)) = telnet else {
                         return anyhow::Ok(());
                     };
                     *reads_telnet.insert(telnet)
@@ -556,6 +563,80 @@ mod tests {
             let (reply, made) = make_dir_through(telnet, name).await;
             assert_eq!(made, bytes);
             assert_eq!(reply, format!("257 \"{name}\" created\r\n"));
+        }
+    }
+
+    #[tokio::test]
+    async fn slow_telnet_probe_closes_relay_instead_of_desyncing_replies() {
+        for partial_reply in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let peer = listener.local_addr().unwrap();
+            let fake = tokio::spawn(async move {
+                let (mut conn, _) = listener.accept().await.unwrap();
+                conn.write_all(b"220 ready\r\n").await.unwrap();
+                let mut stream = BufReader::new(conn);
+                let mut probe = vec![0u8; TELNET_PROBE.len()];
+                stream.read_exact(&mut probe).await.unwrap();
+                assert_eq!(probe, TELNET_PROBE);
+                if partial_reply {
+                    // Answer NOOP, then stall before PWD so the second reply
+                    // never arrives within the probe timeout.
+                    stream
+                        .get_mut()
+                        .write_all(b"200 NOOP ok\r\n")
+                        .await
+                        .unwrap();
+                }
+                // Wait for the relay to close instead of sending MKD. On Windows,
+                // closing a socket with unread bytes may surface as ConnectionReset.
+                let mut trailing = Vec::new();
+                let _ =
+                    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut trailing))
+                        .await
+                        .unwrap();
+                trailing
+            });
+
+            let tcp = TcpStream::connect(peer).await.unwrap();
+            let local = tcp.local_addr().unwrap().ip();
+            let (client, relay_end) = loopback_pair().await.unwrap();
+            tokio::spawn(relay(
+                Box::new(tcp),
+                relay_end,
+                encoding_rs::WINDOWS_1251,
+                Vec::new(),
+                local,
+                Duration::from_millis(150),
+            ));
+
+            let mut client = BufReader::new(client);
+            let mut line = String::new();
+            client.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "220 ready\r\n");
+
+            // Contains windows-1251 0xFF, triggering the Telnet IAC probe.
+            let name = "\u{421}\u{435}\u{43c}\u{44c}\u{44f}";
+            client
+                .get_mut()
+                .write_all(format!("MKD {name}\r\n").as_bytes())
+                .await
+                .unwrap();
+
+            line.clear();
+            let read = tokio::time::timeout(Duration::from_secs(5), client.read_line(&mut line))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                read, 0,
+                "timed-out probe must close the relay (partial_reply={partial_reply}), got {line:?}"
+            );
+
+            let trailing = fake.await.unwrap();
+            assert!(
+                trailing.is_empty(),
+                "relay must not forward MKD after probe timeout (partial_reply={partial_reply}), got {trailing:?}"
+            );
         }
     }
 }

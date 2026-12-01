@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening an FTP folder that exceeds the listing limit keeps the connection open so navigating back
+  or opening another folder continues working.
+- Non-UTF-8 FTP connections close cleanly for reconnect instead of returning mismatched replies when
+  a slow server stalls while detecting non-ASCII filename handling.
+
 ## [0.7.1] - 2026-11-30
 
 ### Added

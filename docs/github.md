@@ -27,8 +27,7 @@ files do not establish that they are enabled.
 - Protect `master` and the `v*` release tags with the rulesets in
   [`.github/rulesets/`](../.github/rulesets/): on GitHub, open **Settings > Rules >
   Rulesets > New ruleset > Import a ruleset** and import each file.
-  - `master.json` blocks deletion and force pushes, requires linear history and a
-    pull request merged by squash or rebase, with resolved review threads, and
+  - `master.json` blocks deletion and force pushes, requires linear history, and
     requires `mode` plus `checks / result` on a branch that is up to date with
     `master`. `checks / result` runs on every non-cancelled CI run and fails if
     classification failed, if any required gate (or any job during a full run)

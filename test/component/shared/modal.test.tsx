@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import Modal from '../../../src/components/Modal.tsx';
 import PromptDialog from '../../../src/components/PromptDialog.tsx';
+import SelectMenu from '../../../src/components/SelectMenu.tsx';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -258,6 +259,40 @@ describe('critical dialog accessibility', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+
+  test('Escape dismisses an open SelectMenu inside a Modal before closing the Modal', () => {
+    const onClose = vi.fn();
+    const view = render(
+      <Modal title="Settings" onClose={onClose}>
+        <SelectMenu
+          label="Protocol"
+          value="ftp"
+          options={[
+            { value: 'ftp', label: 'FTP' },
+            { value: 'sftp', label: 'SFTP' },
+          ]}
+          onChange={() => {}}
+          rootClassName="protocol-select"
+          triggerClassName="protocol-trigger"
+          dropdownClassName="protocol-dropdown"
+          caretClassName="protocol-caret"
+        />
+      </Modal>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Protocol' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('listbox')).toBeTruthy();
+
+    fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
   });

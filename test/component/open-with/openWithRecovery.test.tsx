@@ -240,6 +240,28 @@ test('deleting recovered edits takes a second, explicit step', () => {
   expect(onDiscard).toHaveBeenCalledTimes(1);
 });
 
+test('Escape during discard confirmation returns to the main recovered edits view before dismissing', () => {
+  const onLater = vi.fn();
+  render(
+    <RecoveredEditsDialog
+      edits={recovered}
+      onReveal={vi.fn()}
+      onDiscard={vi.fn()}
+      onLater={onLater}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'recoveredEdits.discard' }));
+  expect(screen.getByText('recoveredEdits.confirmDiscard')).toBeTruthy();
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(onLater).not.toHaveBeenCalled();
+  expect(screen.getByText('recoveredEdits.message')).toBeTruthy();
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(onLater).toHaveBeenCalledTimes(1);
+});
+
 test('a save made while an upload runs is asked about after it, not during', () => {
   const h = openWithHarness();
   h.open('a');

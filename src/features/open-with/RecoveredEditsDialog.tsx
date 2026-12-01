@@ -25,7 +25,7 @@ export default function RecoveredEditsDialog({
   return (
     <Modal
       title={t('recoveredEdits.title')}
-      onClose={() => onLater()}
+      onClose={() => (confirmingDiscard ? setConfirmingDiscard(false) : onLater())}
       dismissOnBackdrop={false}
       className="modal-confirm"
       footer={

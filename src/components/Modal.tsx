@@ -131,7 +131,14 @@ export default function Modal({
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !closeDisabled && openModals.at(-1) === stackToken) onClose();
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !closeDisabled &&
+        openModals.at(-1) === stackToken
+      ) {
+        onClose();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

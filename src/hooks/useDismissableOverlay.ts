@@ -20,7 +20,9 @@ export default function useDismissableOverlay({
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) onDismiss();
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
       onDismiss();
       const restoreTarget = restoreFocusRef?.current;
       if (restoreTarget instanceof HTMLElement && document.contains(restoreTarget)) {
@@ -28,10 +30,10 @@ export default function useDismissableOverlay({
       }
     };
     document.addEventListener('mousedown', dismissOutside);
-    document.addEventListener('keydown', dismissOnEscape);
+    document.addEventListener('keydown', dismissOnEscape, true);
     return () => {
       document.removeEventListener('mousedown', dismissOutside);
-      document.removeEventListener('keydown', dismissOnEscape);
+      document.removeEventListener('keydown', dismissOnEscape, true);
     };
   }, [onDismiss, open, restoreFocusRef, rootRef]);
 }

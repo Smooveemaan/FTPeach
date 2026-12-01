@@ -85,7 +85,7 @@ export interface PanesModel {
   navigatePane: (
     id: PaneId,
     path: string,
-    { isHistoryNav, historyDirection }?: NavigateOptions,
+    options?: NavigateOptions,
     tabId?: string,
   ) => Promise<void>;
   openDirectory: (id: PaneId, name: string, tabId?: string) => void;

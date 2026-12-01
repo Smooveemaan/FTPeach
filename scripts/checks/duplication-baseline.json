@@ -1,29 +1,29 @@
 {
-  "detector": "jscpd 5.4.2",
+  "detector": "jscpd 5.4.3",
   "minTokens": 60,
   "areas": {
     "frontend-ts": {
-      "sources": 224,
-      "lines": 34873,
+      "sources": 237,
+      "lines": 38876,
       "duplicatedLines": 30,
       "clones": 4
     },
     "css": {
       "sources": 24,
-      "lines": 5868,
+      "lines": 6410,
       "duplicatedLines": 7,
       "clones": 1
     },
     "rust-production": {
-      "sources": 164,
-      "lines": 36316,
-      "duplicatedLines": 386,
-      "clones": 36
+      "sources": 180,
+      "lines": 43405,
+      "duplicatedLines": 309,
+      "clones": 30
     },
     "rust-tests": {
-      "sources": 113,
-      "lines": 25609,
-      "duplicatedLines": 467,
+      "sources": 133,
+      "lines": 31060,
+      "duplicatedLines": 465,
       "clones": 54
     }
   }

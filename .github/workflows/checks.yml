@@ -65,7 +65,7 @@ jobs:
         if: ${{ !inputs.classified || contains(fromJSON(inputs.required-checks || '[]'), 'check:verified-by') }}
       - run: npm run format:check
         if: ${{ !inputs.classified || contains(fromJSON(inputs.required-checks || '[]'), 'format:check') }}
-      - uses: EmbarkStudios/cargo-deny-action@82eb9f621fbc699dd0918f3ea06864c14cc84246 # v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: src-tauri/Cargo.toml
           command: check advisories licenses
@@ -299,7 +299,7 @@ jobs:
 
       - name: Restore pinned cargo-llvm-cov
         id: llvm-cov-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-llvm-cov.exe
           key: cargo-llvm-cov-0.9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
@@ -448,7 +448,7 @@ jobs:
       - name: Restore fixed WebView2 runtime
         if: runner.os == 'Windows'
         id: webview2-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\ftpeach-webview2-156.0.4314.58
           key: webview2-fixed-156.0.4314.58-x64-857dcfd6f7035508

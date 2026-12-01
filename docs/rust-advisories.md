@@ -19,7 +19,6 @@ dated review section below.
 
 | Advisory | Kind | Owner | Reviewed | Review by | Current status | Compensating control |
 | --- | --- | --- | --- | --- | --- | --- |
-| RUSTSEC-2024-0370 | unmaintained | @Smooveemaan | 2026-11-13 | 2027-02-11 | `proc-macro-error` 1.0.4 through `glib-macros` 0.18.5 and `gtk3-macros` 0.18.2; no compatible fixed release | Used only while compiling GTK macros, not at runtime. Remove when Tauri's GTK dependency no longer requires these macros. |
 | RUSTSEC-2026-0370 | unmaintained | @Smooveemaan | 2026-11-13 | 2027-02-11 | `zvariant` 5.15.0 through `zbus` 5.19.0; its replacement is part of zbus 6 | Keep vulnerability advisories enabled; review Tauri plugins, keepawake and KSNI for compatible zbus 6 releases. |
 | RUSTSEC-2026-0371 | unmaintained | @Smooveemaan | 2026-11-13 | 2027-02-11 | `zbus_names` 4.3.4 through `zbus` 5.19.0; its replacement is part of zbus 6 | Keep vulnerability advisories enabled; review Tauri plugins, keepawake and KSNI for compatible zbus 6 releases. |
 | RUSTSEC-2026-0372 | unmaintained | @Smooveemaan | 2026-11-13 | 2027-02-11 | `zvariant_derive` 5.15.0 through `zvariant` 5.15.0; its replacement is part of zbus 6 | Derive macros run only during compilation; review the same zbus consumers before removing this exception. |
@@ -27,6 +26,11 @@ dated review section below.
 The reviews below found no compatible direct upgrade that removes the accepted
 transitive advisories at their recorded dates. Remove an ignore as soon as a compatible
 fix is available; extending a deadline requires a fresh security review.
+
+The `proc-macro-error` exception (RUSTSEC-2024-0370) was removed on 2026-12-01:
+Tauri 2.13, `wry` 0.58.2, `tao` 0.38.0, `tray-icon` 0.27.0 and FTPeach's Linux
+dependencies moved to `gtk` 0.19 (`glib-macros` 0.22 and `gtk3-macros` 0.19),
+removing `proc-macro-error` from all audited targets.
 
 The `chrono` exception (RUSTSEC-2026-0543) was removed on 2026-11-26: FTPeach
 migrated its date and time code to `jiff` 1.0, `russh-sftp` was updated from 3.0.1
@@ -50,6 +54,20 @@ The three `zip` exceptions (RUSTSEC-2026-0367, -0368 and -0369, all in `extract`
 removed on 2026-10-23. `tauri-plugin-updater` needed `zip` 4 only for its `install`, which
 FTPeach never calls: it is built without its `zip` feature, and FTPeach's own unpacking of
 the portable update (`runtime/update_staging.rs`) uses `zip` 9.
+
+## Dependency advisory review, 2026-12-01
+
+Tauri 2.13.0 and its GTK stack (`gtk` 0.19.0, `webkit2gtk` 3.0.0, `tao` 0.38.0,
+`wry` 0.58.2, `tray-icon` 0.27.0) upgraded from `gtk` 0.18 to `gtk` 0.19 (`glib`
+0.22, `gio-unix` 0.22). `proc-macro-error` no longer appears in any of the four
+audited targets, so
+[RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370.html) was
+removed from `src-tauri/deny.toml`.
+
+The three remaining unmaintained exceptions (`zvariant`, `zbus_names` and
+`zvariant_derive` through `zbus` 5.19.0) were checked without extending their
+2027-02-11 deadline: the Tauri notification, opener and single-instance plugins,
+`keepawake` and `ksni` still require `zbus ^5`.
 
 ## Dependency advisory review, 2026-11-26
 

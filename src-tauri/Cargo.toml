@@ -6,7 +6,7 @@ authors = ["Smooveemaan"]
 license = "Apache-2.0"
 repository = "https://github.com/Smooveemaan/ftpeach"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -49,18 +49,18 @@ redundant_clone = "deny"
 duplicated_attributes = "allow"
 
 [build-dependencies]
-tauri-build = { version = "2.7.1", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 serde_json = "1.0.151"
 serde = { version = "1.0.229", features = ["derive"] }
 log = "0.4.34"
-tauri = { version = "2.12.1", features = ["tray-icon"] }
+tauri = { version = "2.13.0", features = ["tray-icon"] }
 tauri-plugin-log = "2.10.0"
 # Without `zip`: Unix updates use native packages, and update_staging.rs
 # unpacks the Windows portable zip itself.
 tauri-plugin-updater = { version = "2.13.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
-tauri-plugin-dialog = "2.8.1"
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-notification = "2.5.1"
 tauri-plugin-opener = "2.7.0"
 tauri-plugin-single-instance = "2.5.2"
@@ -96,7 +96,7 @@ hkdf = "0.13.0"
 hmac = "0.13.0"
 # A staged update is verified against the release key again before it runs
 # (runtime/update_staging.rs); examples/verify_updater.rs uses it as well.
-minisign-verify = "0.2.5"
+minisign-verify = "0.3.0"
 semver = "1.0.28"
 # A portable copy updates itself from a zip (runtime/update_staging.rs), with
 # the one codec it needs.
@@ -106,8 +106,8 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2
 # and its integration tests still compile on Linux runners.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # The vendored copy under [patch.crates-io] below, already in the tree through
-# Tauri; named here only for wry::set_drop_allowed (vendor/wry-0.57.0/FTPEACH-PATCH.md).
-wry = { version = "0.57.0", default-features = false }
+# Tauri; named here only for wry::set_drop_allowed (vendor/wry-0.58.2/FTPEACH-PATCH.md).
+wry = { version = "0.58.2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # Toasts go out through these two rather than through
@@ -144,10 +144,11 @@ zstd = { version = "=0.14.5", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Enable activation events on the same tray-icon instance Tauri uses.
-tray-icon = { version = "0.25.1", default-features = false, features = ["ksni"] }
+tray-icon = { version = "0.27.0", default-features = false, features = ["ksni"] }
 dbus = "0.9.12"
-fuser = { version = "0.18.0", default-features = false }
-gtk = "0.18.2"
+fuser = { version = "0.19.0", default-features = false }
+gio-unix = "0.22.11"
+gtk = "0.19.0"
 zbus = "5.19.0"
 
 # Already in the tree through `trash`: whether a volume has a Trash
@@ -167,7 +168,7 @@ zstd = { version = "=0.14.5", default-features = false }
 keyring = { version = "3.6.3", default-features = false }
 rand = "0.10.2"
 # The mock runtime, for the vault-lock event (runtime/vault_auto_lock.rs).
-tauri = { version = "2.12.1", features = ["test"] }
+tauri = { version = "2.13.0", features = ["test"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # Caps a child test process's memory (protocol/ftp_tests.rs).
@@ -195,5 +196,5 @@ opt-level = 3
 [patch.crates-io]
 # wry reports every allowed drop effect back to the source of an OS drop, so
 # Explorer could treat a copy into FTPeach as a move. See
-# vendor/wry-0.57.0/FTPEACH-PATCH.md.
-wry = { path = "vendor/wry-0.57.0" }
+# vendor/wry-0.58.2/FTPEACH-PATCH.md.
+wry = { path = "vendor/wry-0.58.2" }

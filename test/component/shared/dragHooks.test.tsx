@@ -334,7 +334,7 @@ test.each(['ltr', 'rtl'])(
       act(() => vi.advanceTimersByTime(20));
       expect(cell.style.transform).toBe('');
       expect(cell.style.transition).toBe(size.style.transition);
-      expect(cell.style.transition).toBe('transform 150ms ease');
+      expect(cell.style.transition).toBe('transform 150ms');
     }
     unmount();
     expect(cell.style.transition).toBe('');

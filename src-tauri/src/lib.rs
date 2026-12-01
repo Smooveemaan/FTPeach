@@ -332,9 +332,3 @@ fn fatal(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(1)
 }
-
-// Application-service unit tests can reach native dialogs. Include Tauri's
-// generated manifest so Windows activates Common Controls v6 for this binary.
-#[cfg(all(test, windows))]
-#[link(name = "resource", kind = "static", modifiers = "-bundle")]
-unsafe extern "C" {}

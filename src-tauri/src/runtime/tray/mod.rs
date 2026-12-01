@@ -432,12 +432,16 @@ fn create(app: &AppHandle, model: &TrayModel) -> tauri::Result<LiveMenu> {
         .flatten()
         .map_or(1.0, |monitor| monitor.scale_factor());
     let config = tray_icon_config(cfg!(target_os = "macos"), cfg!(target_os = "linux"));
+    let icon = icon_for_scale(scale);
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon_for_scale(scale))
         .menu(live.menu())
         .tooltip(live.tooltip())
-        .icon_as_template(config.is_template)
         .show_menu_on_left_click(config.show_menu_on_left_click);
+    builder = if config.is_template {
+        builder.icon_templated(icon)
+    } else {
+        builder.icon(icon)
+    };
 
     if config.restore_on_left_click {
         // GNOME's indicator extension reserves a single left click for its menu;

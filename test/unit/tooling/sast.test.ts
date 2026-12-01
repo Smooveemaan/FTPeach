@@ -3,7 +3,7 @@ import test from 'node:test';
 import { runSast, sastDockerArgs, sastFixtureDockerArgs } from '../../../scripts/checks/sast.ts';
 
 const image =
-  'semgrep/semgrep@sha256:34ab619bf1391a24bfda3f05debd0d8a6ce3093c2d5f9d39cfc00f83c1397823';
+  'semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062';
 
 test('SAST passes the repository path to Docker without shell expansion', () => {
   assert.deepEqual(sastDockerArgs('/work/FTPeach'), [

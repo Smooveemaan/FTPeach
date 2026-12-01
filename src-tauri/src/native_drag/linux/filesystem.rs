@@ -527,7 +527,7 @@ impl Filesystem for View {
             Err(error) => reply.error(error),
         }
     }
-    fn open(&self, _: &Request, ino: INodeNo, flags: OpenFlags, reply: ReplyOpen) {
+    fn open(&self, _: &Request, ino: INodeNo, flags: OpenFlags, _: bool, reply: ReplyOpen) {
         self.prepare_open(ino, flags, false, reply);
     }
     fn opendir(&self, _: &Request, ino: INodeNo, flags: OpenFlags, reply: ReplyOpen) {

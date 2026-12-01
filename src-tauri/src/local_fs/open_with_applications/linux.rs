@@ -1,10 +1,11 @@
 use super::ApplicationCandidate;
+use gio_unix::DesktopAppInfo;
 use gtk::{gio, prelude::*};
 use std::path::{Path, PathBuf};
 
 /// Lists desktop applications for the name's MIME type, with the default first.
 pub fn query_applications(file_name: &str) -> Vec<ApplicationCandidate> {
-    let (content_type, _) = gio::content_type_guess(Some(file_name), &[]);
+    let (content_type, _) = gio::content_type_guess(Some(file_name), None);
     let default = gio::AppInfo::default_for_type(&content_type, false);
     let mut apps = gio::AppInfo::all_for_type(&content_type);
     if let Some(default) = &default {
@@ -12,7 +13,7 @@ pub fn query_applications(file_name: &str) -> Vec<ApplicationCandidate> {
     }
     let mut result = Vec::<ApplicationCandidate>::new();
     for app in apps {
-        let Some(desktop) = app.downcast_ref::<gio::DesktopAppInfo>() else {
+        let Some(desktop) = app.downcast_ref::<DesktopAppInfo>() else {
             continue;
         };
         let Some(path) = desktop.filename() else {
@@ -34,7 +35,7 @@ pub fn query_applications(file_name: &str) -> Vec<ApplicationCandidate> {
 
 /// Launches a validated desktop entry using GIO's Exec field expansion.
 pub fn launch(application: &Path, file: &Path) -> anyhow::Result<()> {
-    let app = gio::DesktopAppInfo::from_filename(application)
+    let app = DesktopAppInfo::from_filename(application)
         .ok_or_else(|| anyhow::anyhow!("The desktop application is unavailable"))?;
     app.launch(&[gio::File::for_path(file)], None::<&gio::AppLaunchContext>)?;
     Ok(())
@@ -46,12 +47,12 @@ fn launch_chosen(
     context: Option<&gio::AppLaunchContext>,
 ) -> anyhow::Result<PathBuf> {
     let desktop = app
-        .downcast_ref::<gio::DesktopAppInfo>()
+        .downcast_ref::<DesktopAppInfo>()
         .and_then(|app| app.filename())
         .ok_or_else(|| anyhow::anyhow!("The desktop application is unavailable"))?;
     let application =
         super::super::local_open::ApprovedLocalPaths::default().canonical_application(&desktop)?;
-    let app = gio::DesktopAppInfo::from_filename(&application)
+    let app = DesktopAppInfo::from_filename(&application)
         .ok_or_else(|| anyhow::anyhow!("The desktop application is unavailable"))?;
     app.launch(&[gio::File::for_path(file)], context)?;
     Ok(application)

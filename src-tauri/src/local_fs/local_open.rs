@@ -105,18 +105,18 @@ pub fn external_path(path: &Path) -> String {
 
 /// Classifies a local target; unavailable Unix metadata requires execution authorization.
 pub fn is_executable(path: &Path) -> bool {
-    if is_executable_name(path) {
-        return true;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path).map_or(true, |metadata| {
-            metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
-        })
+        is_executable_name(path)
+            || std::fs::metadata(path).map_or(true, |metadata| {
+                metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+            })
     }
     #[cfg(not(unix))]
-    false
+    {
+        is_executable_name(path)
+    }
 }
 
 /// Classifies a remote download's final name without inspecting a local namesake.
@@ -125,29 +125,23 @@ pub fn is_executable_name(path: &Path) -> bool {
         .extension()
         .and_then(|value| value.to_str())
         .map(str::to_ascii_lowercase);
-    if extension
+    let common = extension
         .as_ref()
-        .is_some_and(|ext| EXECUTABLE_EXTENSIONS.contains(ext))
-    {
-        return true;
-    }
+        .is_some_and(|ext| EXECUTABLE_EXTENSIONS.contains(ext));
     #[cfg(target_os = "macos")]
-    if extension.as_deref().is_some_and(|ext| {
+    let platform = extension.as_deref().is_some_and(|ext| {
         [
             "app", "command", "tool", "sh", "pkg", "mpkg", "terminal", "workflow", "scpt", "jar",
         ]
         .contains(&ext)
-    }) {
-        return true;
-    }
+    });
     #[cfg(target_os = "linux")]
-    if extension
+    let platform = extension
         .as_deref()
-        .is_some_and(|ext| ["desktop", "appimage", "sh", "run"].contains(&ext))
-    {
-        return true;
-    }
-    false
+        .is_some_and(|ext| ["desktop", "appimage", "sh", "run"].contains(&ext));
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let platform = false;
+    common || platform
 }
 
 fn canonicalize_user_path(path: &Path) -> CommandResult<PathBuf> {

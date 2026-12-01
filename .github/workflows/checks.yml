@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     container:
-      image: semgrep/semgrep@sha256:34ab619bf1391a24bfda3f05debd0d8a6ce3093c2d5f9d39cfc00f83c1397823 # 1.176.1
+      image: semgrep/semgrep@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 # 1.187.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -487,7 +487,7 @@ jobs:
           TAURI_DRIVER_DEBUG: '1'
         run: npm run test:packaged-smoke
 
-  full-result:
+  result:
     needs:
       [
         supply-chain,
@@ -501,12 +501,36 @@ jobs:
         i18n-audit-sample,
         packaged-smoke,
       ]
-    if: always() && inputs.force-all
+    if: ${{ !cancelled() }}
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Reject missing or unsuccessful mandatory checks
+      - name: Reject missing or unsuccessful checks
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: node -e 'const results = JSON.parse(process.env.RESULTS); for (const [name, job] of Object.entries(results)) { if (job.result !== "success") throw new Error(`${name} did not succeed`); }'
+          FORCE_ALL: ${{ inputs.force-all }}
+          CLASSIFIED: ${{ inputs.classified }}
+          REQUIRED_GATES: ${{ inputs.required-gates || '[]' }}
+        run: |
+          node - <<'EOF'
+          const results = JSON.parse(process.env.RESULTS);
+          const forceAll = process.env.FORCE_ALL === 'true';
+          const classified = process.env.CLASSIFIED === 'true';
+          if (!classified && !forceAll) {
+            throw new Error('change classification did not succeed');
+          }
+          const required = forceAll
+            ? new Set(Object.keys(results))
+            : new Set(['supply-chain', ...JSON.parse(process.env.REQUIRED_GATES || '[]')]);
+          for (const name of required) {
+            if (!Object.hasOwn(results, name)) throw new Error(`unknown required gate: ${name}`);
+          }
+          for (const [name, job] of Object.entries(results)) {
+            if (required.has(name)) {
+              if (job.result !== 'success') throw new Error(`${name} did not succeed (${job.result})`);
+            } else if (job.result !== 'success' && job.result !== 'skipped') {
+              throw new Error(`${name} finished with ${job.result}`);
+            }
+          }
+          EOF

@@ -405,15 +405,26 @@ test('every selected gate controls its actual workflow job', () => {
       (match) => [match[1], match[2]],
     ),
   );
-  assert.deepEqual([...jobs.keys()].sort(), [...GATES, 'full-result'].sort());
-  const aggregate = jobs.get('full-result')!;
+  assert.deepEqual([...jobs.keys()].sort(), [...GATES, 'result'].sort());
+  const aggregate = jobs.get('result')!;
   const required = aggregate
     .match(/needs:\s*\[([\s\S]*?)\]/)![1]!
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
   assert.deepEqual(required.sort(), [...GATES].sort());
-  assert.ok(aggregate.includes('if: always() && inputs.force-all'));
+  assert.ok(aggregate.includes('if: ${{ !cancelled() }}'));
+  assert.ok(aggregate.includes('if (!classified && !forceAll)'));
+  const ruleset = JSON.parse(readFileSync('.github/rulesets/master.json', 'utf8')) as {
+    rules: Array<{
+      type: string;
+      parameters?: { required_status_checks?: Array<{ context: string }> };
+    }>;
+  };
+  const requiredContexts = ruleset.rules
+    .find((rule) => rule.type === 'required_status_checks')
+    ?.parameters?.required_status_checks?.map((check) => check.context);
+  assert.deepEqual(requiredContexts, ['mode', 'checks / result']);
   assert.doesNotMatch(jobs.get('rust-test-unix')!, /continue-on-error/);
   for (const id of GATES) {
     if (id === 'supply-chain') continue;
@@ -650,4 +661,57 @@ test('the CLI normalizes ./package.json before inspecting manifest diffs', () =>
   const lines = run.stdout.split(/\r?\n/);
   assert.deepEqual(JSON.parse(lines[0]!.replace(/^required-gates=/, '')), BASE);
   assert.equal(lines[3], 'site=false');
+});
+
+test('checks.yml result gate enforces required, skipped, unclassified and full runs', () => {
+  const workflow = readFileSync('.github/workflows/checks.yml', 'utf8').replaceAll('\r\n', '\n');
+  const script = workflow.match(/node - <<'EOF'\n([\s\S]*?)\n\s+EOF/)?.[1];
+  assert.ok(script, 'expected inline node script in checks.yml result job');
+  const runGate = (
+    results: Record<string, { result: string }>,
+    options: { classified?: boolean; forceAll?: boolean; required?: string[] } = {},
+  ) =>
+    spawnSync(process.execPath, ['-e', script], {
+      env: {
+        ...process.env,
+        RESULTS: JSON.stringify(results),
+        CLASSIFIED: String(options.classified ?? true),
+        FORCE_ALL: String(options.forceAll ?? false),
+        REQUIRED_GATES: JSON.stringify(options.required ?? []),
+      },
+      encoding: 'utf8',
+    });
+  const allOf = (status: string, overrides: Record<string, string> = {}) =>
+    Object.fromEntries(GATES.map((gate) => [gate, { result: overrides[gate] ?? status }]));
+
+  assert.equal(
+    runGate(allOf('skipped', { 'supply-chain': 'success', 'lint-test-build': 'success' }), {
+      required: ['supply-chain', 'lint-test-build'],
+    }).status,
+    0,
+  );
+  assert.notEqual(
+    runGate(allOf('skipped', { 'supply-chain': 'success' }), {
+      required: ['supply-chain', 'lint-test-build'],
+    }).status,
+    0,
+  );
+  assert.notEqual(
+    runGate(allOf('skipped', { 'supply-chain': 'success', 'rust-test': 'failure' }), {
+      required: ['supply-chain'],
+    }).status,
+    0,
+  );
+  assert.notEqual(
+    runGate(allOf('skipped', { 'supply-chain': 'success' }), {
+      classified: false,
+      required: ['supply-chain'],
+    }).status,
+    0,
+  );
+  assert.notEqual(
+    runGate(allOf('success', { 'visual-regression': 'skipped' }), { forceAll: true }).status,
+    0,
+  );
+  assert.equal(runGate(allOf('success'), { forceAll: true, classified: false }).status, 0);
 });

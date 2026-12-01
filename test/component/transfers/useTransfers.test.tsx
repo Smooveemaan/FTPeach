@@ -2391,11 +2391,21 @@ test('a stopped macOS folder drag-out with localTarget retries via recursive dow
 });
 
 /** The queue announces its end only after it has stayed idle a moment. */
-async function withSettlingTimers(body: (_settle: () => void) => Promise<void>) {
+async function withSettlingTimers(
+  body: (_settle: () => void, _setFocused: (_focused: boolean) => void) => Promise<void>,
+) {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  // OS notifications fire only while the window is unfocused.
+  const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
   try {
-    await body(() => act(() => void vi.advanceTimersByTime(NOTIFY_SETTLE_MS)));
+    await body(
+      () => act(() => void vi.advanceTimersByTime(NOTIFY_SETTLE_MS)),
+      (focused) => {
+        hasFocus.mockReturnValue(focused);
+      },
+    );
   } finally {
+    hasFocus.mockRestore();
     vi.useRealTimers();
   }
 }
@@ -2439,29 +2449,25 @@ test('OS notification separates errors from the final successful tally', () =>
 test.each(['done', 'error'] as const)(
   'a transfer finishing as %s in the focused window is not announced after minimizing',
   (status) =>
-    withSettlingTimers((settle) =>
+    withSettlingTimers((settle, setFocused) =>
       withHarness(async ({ setSnapshot, calls }) => {
-        const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-        try {
-          setSnapshot(() => ({
-            a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
-          }));
-          setSnapshot((prev) => ({ a: withStatus(prev.a, status) }));
-          focused.mockReturnValue(false);
-          settle();
-          assert.equal(calls.notifyTransfersComplete.length, 0);
+        setFocused(true);
+        setSnapshot(() => ({
+          a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
+        }));
+        setSnapshot((prev) => ({ a: withStatus(prev.a, status) }));
+        setFocused(false);
+        settle();
+        assert.equal(calls.notifyTransfersComplete.length, 0);
 
-          setSnapshot(() => ({
-            b: makeTransferRow({ id: 'b', status: 'progress', direction: 'up', name: 'b' }),
-          }));
-          setSnapshot((prev) => ({ b: withStatus(prev.b, status) }));
-          settle();
-          assert.equal(calls.notifyTransfersComplete.length, 1);
-          assert.equal(calls.notifyTransfersComplete[0]?.succeeded, status === 'done' ? 1 : 0);
-          assert.equal(calls.notifyTransfersComplete[0]?.failed, status === 'error' ? 1 : 0);
-        } finally {
-          focused.mockRestore();
-        }
+        setSnapshot(() => ({
+          b: makeTransferRow({ id: 'b', status: 'progress', direction: 'up', name: 'b' }),
+        }));
+        setSnapshot((prev) => ({ b: withStatus(prev.b, status) }));
+        settle();
+        assert.equal(calls.notifyTransfersComplete.length, 1);
+        assert.equal(calls.notifyTransfersComplete[0]?.succeeded, status === 'done' ? 1 : 0);
+        assert.equal(calls.notifyTransfersComplete[0]?.failed, status === 'error' ? 1 : 0);
       }),
     ),
 );

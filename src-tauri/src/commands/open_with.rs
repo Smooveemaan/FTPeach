@@ -506,7 +506,7 @@ mod tests {
             assert!(intent.executable, "{remote:?}");
             approved.approve_from_listing(&local);
             assert!(authorized_launch(&approved, &intent, &local).is_ok());
-            let mut as_document = intent.clone();
+            let mut as_document = intent;
             as_document.executable = false;
             assert_eq!(
                 authorized_launch(&approved, &as_document, &local)

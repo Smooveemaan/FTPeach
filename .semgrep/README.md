@@ -1,11 +1,12 @@
 # SAST policy
 
-`checks.yml` and `npm run check:sast` run Semgrep 1.176.1 pinned by the same
+`checks.yml` and `npm run check:sast` run Semgrep 1.187.0 pinned by the same
 image digest, with repository-local rules and no registry rules, token or
 telemetry. Only `contents: read` is needed. The job fails on findings and
-scanner errors from the start; repository branch protection must require `sast`
-to prohibit merges (workflow code cannot set that repository setting). Findings
-include source locations in the check log.
+scanner errors from the start; repository branch protection must require
+`checks / result` (which enforces `sast` whenever selected) to prohibit merges
+(workflow code cannot set that repository setting). Findings include source
+locations in the check log.
 
 The local command runs these fixture checks before the source scan:
 

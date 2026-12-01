@@ -15,18 +15,19 @@ use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::*};
 
 pub(crate) fn is_cross_volume(error: &anyhow::Error) -> bool {
     error.chain().any(|e| {
-        if e.downcast_ref::<std::io::Error>()
-            .is_some_and(is_cross_volume_io)
-        {
-            return true;
-        }
+        let is_io = e
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(is_cross_volume_io);
         #[cfg(windows)]
-        if e.downcast_ref::<windows::core::Error>()
-            .is_some_and(|e| e.code().0 as u32 == 0x80070011)
         {
-            return true;
+            is_io
+                || e.downcast_ref::<windows::core::Error>()
+                    .is_some_and(|e| e.code().0 as u32 == 0x80070011)
         }
-        false
+        #[cfg(not(windows))]
+        {
+            is_io
+        }
     })
 }
 

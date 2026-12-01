@@ -2250,3 +2250,84 @@ fn closing_a_connection_stops_only_the_walks_on_it() {
     assert!(!elsewhere.token.is_cancelled());
     assert!(elsewhere.pause.load(Ordering::SeqCst));
 }
+
+#[tokio::test]
+async fn resume_rejects_in_place_source_change_while_paused() {
+    let (root, intent, sessions) = copy_paused_after_first_file().await;
+    let delivered = files_under(&root.join("target"))[0].clone();
+    let source = root.join("source").join(&delivered);
+    let modified = std::fs::metadata(&source).unwrap().modified().unwrap();
+    std::fs::write(&source, b"external").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&source)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let report = run(&sessions, None, resumed(&intent)).await;
+    assert!(!report.ok);
+    assert_eq!(report.errors[0].code, ErrorCode::IntegrityMismatch);
+    assert_eq!(files_under(&root.join("target")), vec![delivered.clone()]);
+    assert_eq!(
+        std::fs::read(root.join("target").join(&delivered)).unwrap(),
+        b"original"
+    );
+    assert_eq!(std::fs::read(&source).unwrap(), b"external");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn remote_skip_existing_keeps_case_distinct_files_separate() {
+    let server = Arc::new(Server {
+        dirs: vec!["/root".into(), "/root/dst".into()],
+        files: HashMap::from([
+            ("/root/dst/Case".into(), b"existing".to_vec()),
+            ("/root/dst/same".into(), b"existing-same".to_vec()),
+        ]),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve(&server).await;
+    let (root, mut intent) = fixture();
+    intent.moving = false;
+    intent.skip_existing = true;
+    intent.target = Endpoint::Remote {
+        path: "/root/dst".into(),
+        connection_id,
+    };
+    std::fs::write(root.join("source/case"), b"new").unwrap();
+    std::fs::write(root.join("source/same"), b"should-skip").unwrap();
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let report = run(&sessions, Some(&progress), intent).await;
+    assert!(report.ok, "{:?}", report.errors);
+    assert_eq!(report.completed, 1);
+    assert_eq!(report.skipped, 1);
+    let written = server.written.lock().unwrap();
+    assert_eq!(
+        written.get("/root/dst/case").map(Vec::as_slice),
+        Some(b"new".as_slice())
+    );
+    assert!(!written.contains_key("/root/dst/Case"));
+    assert!(!written.contains_key("/root/dst/same"));
+    drop(written);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn move_retains_source_when_new_file_appears_before_delete() {
+    let (root, mut intent) = fixture();
+    intent.moving = true;
+    std::fs::write(root.join("source/a"), b"original").unwrap();
+    let late = root.join("source/late");
+    let observer = Arc::new(move |event: Delivery<'_>| -> Result<()> {
+        if matches!(event, Delivery::File(_)) {
+            std::fs::write(&late, b"late")?;
+        }
+        Ok(())
+    });
+    let report = run_observed(&Sessions::default(), None, intent, Some(observer)).await;
+    assert!(!report.ok);
+    assert_eq!(std::fs::read(root.join("source/a")).unwrap(), b"original");
+    assert_eq!(std::fs::read(root.join("source/late")).unwrap(), b"late");
+    assert_eq!(std::fs::read(root.join("target/a")).unwrap(), b"original");
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -303,11 +303,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-llvm-cov.exe
-          key: cargo-llvm-cov-0.9.1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+          key: cargo-llvm-cov-0.9.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Install pinned cargo-llvm-cov
         if: steps.llvm-cov-cache.outputs.cache-hit != 'true'
-        run: cargo install cargo-llvm-cov --locked --force --version 0.9.1
+        run: cargo install cargo-llvm-cov --locked --force --version 0.9.2
 
       - name: Check pinned cargo-llvm-cov
         run: cargo llvm-cov --version

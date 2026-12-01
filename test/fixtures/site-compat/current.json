@@ -2,70 +2,70 @@
   "direct": {
     "anonymous-ftp-default-port": {
       "active-mode-saved": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": null
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       },
       "http-proxy-no-password": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: Some(ProxyConfig { kind: Http, host: \"::1\", port: 3128, username: None, password: None }) }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: Some(ProxyConfig { kind: Http, host: \"::1\", port: 3128, username: None, password: None }) }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": null
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       },
       "none": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": null
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       },
       "proxy-without-host": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": null
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       },
       "socks5-proxy": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: Some(ProxyConfig { kind: Socks5, host: \"proxy.example.test\", port: 1080, username: Some(\"pat\"), password: Some([REDACTED]) }) }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: Some(ProxyConfig { kind: Socks5, host: \"proxy.example.test\", port: 1080, username: Some(\"pat\"), password: Some([REDACTED]) }) }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": "$secret:3"
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       },
       "strict-off": {
-        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \" ftp.example.test \", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
-        "logLabel": "ftp:// ftp.example.test :21",
+        "config": "Ftp(FtpConfig { common: CommonConfig { max_connections: None, timeout_ms: 20000, proxy: None }, host: \"ftp.example.test\", port: 21, user: \"anonymous\", password: [REDACTED], secure: false, allow_invalid_cert: false, ca_cert_path: None, active_mode: false, encoding: None })",
+        "logLabel": "ftp://ftp.example.test:21",
         "protocol": "ftp",
         "secrets": {
           "keyPassphrase": null,
           "password": "<empty>",
           "proxyPassword": null
         },
-        "server": "[\"ftp\",\" ftp.example.test \",21,\"anonymous\"]"
+        "server": "[\"ftp\",\"ftp.example.test\",21,\"anonymous\"]"
       }
     },
     "encoding-and-limit": {
@@ -2159,8 +2159,6 @@
                 "caCertPath": "",
                 "color": "",
                 "encoding": "windows-1251",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "ftp.example.test",
                 "icon": "bookmark",
                 "id": "<new 4>",
@@ -2183,8 +2181,6 @@
                 "caCertPath": "C:\\certs\\ca.pem",
                 "color": "red",
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "ftps.example.test",
                 "icon": "server",
                 "id": "<new 5>",
@@ -2207,8 +2203,6 @@
                 "caCertPath": "",
                 "color": "",
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "sftp.example.test",
                 "icon": "bookmark",
                 "id": "<new 6>",
@@ -2231,8 +2225,6 @@
                 "caCertPath": "",
                 "color": "",
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "",
                 "icon": "bookmark",
                 "id": "<new 7>",
@@ -2255,8 +2247,6 @@
                 "caCertPath": "",
                 "color": "",
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "",
                 "icon": "bookmark",
                 "id": "<new 8>",
@@ -2279,8 +2269,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "l.example.test",
                 "icon": null,
                 "id": "<new 9>",
@@ -7248,8 +7236,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "old.example.test",
                 "icon": null,
                 "id": "<new 4>",
@@ -7272,8 +7258,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "s.example.test",
                 "icon": null,
                 "id": "<new 5>",
@@ -7296,8 +7280,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "np.example.test",
                 "icon": null,
                 "id": "<new 6>",
@@ -7320,8 +7302,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "e.example.test",
                 "icon": null,
                 "id": "<new 7>",
@@ -7344,8 +7324,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "u.example.test",
                 "icon": null,
                 "id": "<new 8>",
@@ -7368,8 +7346,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "b.example.test",
                 "icon": null,
                 "id": "<new 9>",
@@ -7392,8 +7368,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "r.example.test",
                 "icon": null,
                 "id": "<new 10>",
@@ -7416,8 +7390,6 @@
                 "caCertPath": "",
                 "color": null,
                 "encoding": "",
-                "hasKeyPassphrase": false,
-                "hasPassword": false,
                 "host": "",
                 "icon": null,
                 "id": "<new 11>",

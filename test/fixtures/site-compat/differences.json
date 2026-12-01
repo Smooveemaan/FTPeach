@@ -56,5 +56,10 @@
   "/stores/*/list/sites/Ok/*/openTerminalOnConnect": "0.7.0 added openTerminalOnConnect (default false) to SFTP bookmarks so a saved site can open the integrated SSH terminal automatically.",
   "/stores/*/saves/*/filesAfter/sites/data/*/openTerminalOnConnect": "The same, when a bookmark is saved.",
   "/stores/*/import/filesAfter/sites/data/*/openTerminalOnConnect": "The same, when a bookmark is imported.",
-  "/vault/list/*/openTerminalOnConnect": "The same, for vault-backed bookmarks."
+  "/vault/list/*/openTerminalOnConnect": "The same, for vault-backed bookmarks.",
+  "/direct/anonymous-ftp-default-port/*/config": "Connecting trims surrounding whitespace from the host name (and unwraps bracketed IPv6 literals) instead of keeping spaces in the resolved host, server identity and log label (a bug fix).",
+  "/direct/anonymous-ftp-default-port/*/logLabel": "The same.",
+  "/direct/anonymous-ftp-default-port/*/server": "The same.",
+  "/stores/current-save-output/import/filesAfter/sites/data/*/hasPassword": "Import into system-protected storage no longer writes vault-only hasPassword and hasKeyPassphrase flags, matching normal bookmark saves (a bug fix).",
+  "/stores/current-save-output/import/filesAfter/sites/data/*/hasKeyPassphrase": "The same."
 }

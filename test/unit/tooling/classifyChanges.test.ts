@@ -47,6 +47,13 @@ test('ordinary changes select the affected code without release-only suites', ()
   const cases: Array<[string, GateId[]]> = [
     ['docs/security.md', BASE],
     ['site/index.html', BASE],
+    ['.prettierignore', BASE],
+    ['.prettierrc.json', BASE],
+    ['scripts/README.md', BASE],
+    ['scripts/packaged-smoke/README.md', BASE],
+    ['src-tauri/fuzz/README.md', BASE],
+    ['src-tauri/src/protocol/README.md', BASE],
+    ['test/fixtures/updater/README.md', BASE],
     ['src/styles/layout.css', FRONTEND],
     ['src/features/sites/useSites.ts', FRONTEND],
     ['src/main.tsx', FRONTEND],
@@ -55,20 +62,30 @@ test('ordinary changes select the affected code without release-only suites', ()
     ['test/unit/tooling/classifyChanges.test.ts', TOOLING],
     ['scripts/checks/classify-changes.ts', TOOLING],
     ['scripts/checks/check-bundle-budget.ts', FRONTEND],
-    ['scripts/site/build.ts', BASE],
-    ['test/unit/tooling/siteBuild.test.ts', BASE],
-    ['test/visual/website-guide.spec.ts', BASE],
+    ['scripts/checks/bundle-baseline.json', FRONTEND],
+    ['scripts/site/build.ts', TOOLING],
+    ['scripts/cargo.ts', BOTH],
+    ['test/unit/tooling/siteBuild.test.ts', TOOLING],
+    ['test/visual/website-guide.spec.ts', TOOLING],
+    ['test/visual/playwright.site.config.ts', TOOLING],
     ['test/visual/helpers.ts', FRONTEND],
     ['playwright.config.ts', FRONTEND],
     ['tsconfig.json', FRONTEND],
     ['src-tauri/src/runtime/updater.rs', RUST],
     ['src-tauri/Cargo.toml', RUST],
-    ['src-tauri/Cargo.lock', RUST],
+    ['src-tauri/Cargo.lock', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
     ['src-tauri/tauri.conf.json', RUST],
     ['src-tauri/capabilities/main.json', RUST],
     ['rust-toolchain.toml', RUST],
+    ['test/fixtures/site-compat/current.json', RUST],
+    ['test/fixtures/settings-transfer/windows-secrets.json', RUST],
     ['src/platform/ipcContracts.ts', BOTH],
     ['src-tauri/src/commands/sites.rs', BOTH],
+    ['src-tauri/src/ipc.rs', [...FRONTEND, 'parser-regressions', 'rust-test']],
+    ['src-tauri/src/security/auto_lock.rs', BOTH],
+    ['src-tauri/src/store/settings_schema.rs', BOTH],
+    ['src-tauri/src/protocol/config.rs', [...FRONTEND, 'parser-regressions', 'rust-test']],
+    ['src-tauri/assets/disable_context_menu.js', BOTH],
     ['package.json', BOTH],
     ['package-lock.json', BOTH],
     ['.github/workflows/checks.yml', TOOLING],
@@ -76,31 +93,98 @@ test('ordinary changes select the affected code without release-only suites', ()
     ['scripts/checks/sast.ts', TOOLING],
     ['src-tauri/src/protocol/ftp.rs', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
     ['src-tauri/fuzz/src/list.rs', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
+    [
+      'src-tauri/src/runtime/update_staging.rs',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+    ],
+    [
+      'src-tauri/src/runtime/update_package.rs',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+    ],
+    [
+      'src-tauri/src/local_fs/windows_names.rs',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+    ],
     ['unmapped/file.dat', [...FRONTEND, 'parser-regressions', 'rust-test']],
   ];
   for (const [file, gates] of cases) assert.deepEqual(gateIds([file]), gates, file);
 });
 
-test('check tooling does not build the app, while mixed changes still do', () => {
-  assert.equal(classify(['scripts/checks/check-ci-parity.ts']).toolingOnly, true);
-  assert.equal(classify(['scripts/checks/check-ci-parity.ts']).site, false);
-  assert.equal(classify(['scripts/checks/check-ci-parity.ts', 'src/main.tsx']).toolingOnly, false);
-  assert.equal(
-    classify(['scripts/checks/check-ci-parity.ts'], { ...CONTEXT, forceFull: true }).toolingOnly,
-    false,
-  );
+test('every #[path] source compiled into src-tauri/fuzz triggers parser-regressions', () => {
+  const seen = new Set<string>();
+  const pending = ['src-tauri/fuzz/src/lib.rs'];
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    const text = readFileSync(current, 'utf8');
+    for (const match of text.matchAll(/#\[path\s*=\s*"([^"]+)"\]/g)) {
+      const next = path
+        .relative('.', path.resolve(path.dirname(current), match[1]!))
+        .split(path.sep)
+        .join('/');
+      if (seen.has(next)) continue;
+      seen.add(next);
+      pending.push(next);
+    }
+  }
+  assert.ok(seen.size >= 9);
+  assert.ok(seen.has('src-tauri/src/runtime/update_package.rs'));
+  for (const file of seen) {
+    assert.ok(gateIds([file]).includes('parser-regressions'), file);
+  }
 });
 
-test('native safety and smoke fixes select their platform checks without a full run', () => {
-  assert.deepEqual(gateIds(['src-tauri/src/local_fs/filesystem_safety.rs']), [
-    ...RUST,
-    'rust-test-unix',
-  ]);
+test('check tooling and site scripts lint without building the app, while mixed changes still do', () => {
+  assert.equal(classify(['scripts/checks/check-ci-parity.ts']).toolingOnly, true);
+  assert.equal(classify(['scripts/checks/check-ci-parity.ts']).site, false);
+  assert.equal(classify(['scripts/checks/bundle-baseline.json']).toolingOnly, false);
+  assert.equal(classify(['scripts/cargo.ts']).toolingOnly, true);
+  assert.equal(classify(['scripts/cargo.ts']).site, false);
+  assert.equal(classify(['scripts/site/build.ts']).toolingOnly, true);
+  assert.equal(classify(['scripts/site/build.ts']).site, true);
+  assert.equal(classify(['test/unit/tooling/siteBuild.test.ts']).toolingOnly, true);
+  assert.equal(classify(['test/unit/tooling/siteBuild.test.ts']).site, true);
+  assert.equal(classify(['test/visual/website-guide.spec.ts']).toolingOnly, true);
+  assert.equal(classify(['test/visual/website-guide.spec.ts']).site, true);
+  assert.equal(classify(['scripts/checks/check-ci-parity.ts', 'src/main.tsx']).toolingOnly, false);
+  const forced = classify(['scripts/checks/check-ci-parity.ts'], { ...CONTEXT, forceFull: true });
+  assert.equal(forced.toolingOnly, false);
+  assert.equal(forced.site, true);
+});
+
+test('every Pages workflow push path (except classifier self-trigger) sets site=true', () => {
+  const pages = readFileSync('.github/workflows/pages.yml', 'utf8');
+  const pathsBlock = pages.match(/^ {4}paths:\r?\n((?: {6}- .+\r?\n)+)/m)?.[1];
+  assert.ok(pathsBlock, 'expected on.push.paths in .github/workflows/pages.yml');
+  const patterns = [...pathsBlock.matchAll(/^ {6}- '([^']+)'$/gm)].map((match) => match[1]!);
+  assert.ok(patterns.length >= 10);
+  for (const pattern of patterns) {
+    if (pattern === 'scripts/checks/classify-changes.ts') continue;
+    const sample = pattern.replace(/\/\*\*$/, '/sample.txt').replaceAll('*', 'sample');
+    assert.equal(classify([sample]).site, true, `${pattern} (${sample})`);
+  }
+});
+
+test('native safety, unix-only sources and smoke fixes select their platform checks without a full run', () => {
+  for (const file of [
+    'src-tauri/src/local_fs/filesystem_safety.rs',
+    'src-tauri/src/local_fs/unix_file.rs',
+    'src-tauri/src/local_fs/open_with_applications/linux.rs',
+    'src-tauri/src/local_fs/open_with_applications/linux/tests.rs',
+    'src-tauri/src/native_drag/linux/mod.rs',
+    'src-tauri/src/native_drag/macos.rs',
+    'src-tauri/src/runtime/linux_window_frame.rs',
+    'src-tauri/src/runtime/notification/linux.rs',
+    'src-tauri/src/runtime/session_lock/linux.rs',
+    'src-tauri/src/runtime/updater_unix.rs',
+  ]) {
+    assert.deepEqual(gateIds([file]), [...RUST, 'rust-test-unix'], file);
+  }
   for (const file of [
     'src-tauri/src/commands/smoke.rs',
     'src-tauri/src/runtime/shutdown.rs',
     'src-tauri/assets/smoke_test.js',
     'src-tauri/assets/acl_probe.js',
+    'src-tauri/tauri.nobuild.conf.json',
     'scripts/packaged-smoke/harness.ts',
     'scripts/packaged-smoke/smoke.ts',
     'test/unit/tooling/packagedSmoke.test.ts',
@@ -122,13 +206,18 @@ test('baseline quality checks follow their inputs and full runs retain every che
     ['docs/guide/transfers.md', ['check:verified-by']],
     ['docs/manual-checks.md', ['check:verified-by']],
     ['src/i18n/locales/de.json', ['i18n:check', 'format:check']],
-    ['src/features/sites/useSites.ts', ['i18n:check', 'format:check']],
+    ['src/styles/layout.css', ['check:duplicates']],
+    ['src/features/sites/useSites.ts', ['i18n:check', 'format:check', 'check:duplicates']],
     ['src/shared/settingsDefaults.json', ['format:check']],
-    ['src-tauri/src/lib.rs', ['check:docs', 'check:verified-by']],
+    ['src-tauri/src/lib.rs', ['check:docs', 'check:verified-by', 'check:duplicates']],
     ['src-tauri/build.rs', ['check:docs', 'check:verified-by']],
-    ['src-tauri/src/runtime/sensitive_plugin.rs', ['check:docs', 'check:verified-by']],
+    [
+      'src-tauri/src/runtime/sensitive_plugin.rs',
+      ['check:docs', 'check:verified-by', 'check:duplicates'],
+    ],
     ['src-tauri/capabilities/default.json', ['check:docs', 'format:check']],
-    ['src-tauri/src/protocol/ftp.rs', ['check:verified-by']],
+    ['src-tauri/src/protocol/ftp.rs', ['check:verified-by', 'check:duplicates']],
+    ['src-tauri/tests/webdav_proxy_policy.rs', ['check:verified-by', 'check:duplicates']],
     ['test/unit/file-browser/paths.test.ts', ['check:verified-by', 'format:check']],
     ['test/component/file-browser/panes.test.tsx', ['check:verified-by', 'format:check']],
     ['test/visual/panes.spec.ts', ['check:verified-by', 'format:check']],
@@ -157,14 +246,57 @@ test('baseline quality checks follow their inputs and full runs retain every che
   );
 });
 
-test('manifest check commands are isolated, while builds, dependencies and site scripts reach their consumers', () => {
+test('manifest check commands are isolated, while tests, builds, dependencies and site scripts reach their consumers', () => {
   const before = {
     dependencies: { react: '1' },
-    scripts: { check: 'old', build: 'vite build', 'site:test': 'old' },
+    scripts: {
+      check: 'old',
+      build: 'vite build',
+      test: 'npm run test:unit && npm run test:components',
+      'test:unit': 'node --test',
+      'test:components': 'vitest run',
+      'test:parser-regressions': 'cargo test fuzz',
+      'test:updater-fixtures': 'node scripts/cargo.ts verify-updater',
+      'test:packaged-smoke': 'node scripts/packaged-smoke/smoke.ts',
+      'build:packaged-smoke': 'node scripts/cargo.ts smoke-build',
+      'site:test': 'old',
+    },
   };
   const cases: Array<[typeof before, GateId[], boolean, boolean]> = [
     [{ ...before, scripts: { ...before.scripts, check: 'new' } }, TOOLING, true, false],
     [{ ...before, scripts: { ...before.scripts, build: 'new' } }, BOTH, false, false],
+    [{ ...before, scripts: { ...before.scripts, test: 'new' } }, FRONTEND, false, false],
+    [{ ...before, scripts: { ...before.scripts, 'test:unit': 'new' } }, FRONTEND, false, false],
+    [
+      { ...before, scripts: { ...before.scripts, 'test:components': 'new' } },
+      FRONTEND,
+      false,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'test:parser-regressions': 'new' } },
+      [...BASE, 'parser-regressions'],
+      true,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'test:updater-fixtures': 'new' } },
+      RUST,
+      true,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'test:packaged-smoke': 'new' } },
+      [...BASE, 'packaged-smoke'],
+      true,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'build:packaged-smoke': 'new' } },
+      [...BOTH, 'packaged-smoke'],
+      false,
+      false,
+    ],
     [{ ...before, scripts: { ...before.scripts, 'site:test': 'new' } }, BASE, true, true],
     [{ ...before, dependencies: { react: '2' } }, BOTH, false, true],
     [before, BASE, true, false],
@@ -300,12 +432,19 @@ test('every selected gate controls its actual workflow job', () => {
     workflow,
     /run: npm test\r?\n\s+if: \$\{\{ !inputs\.force-all && !inputs\.tooling-only \}\}/,
   );
-  assert.match(workflow, /run: npm run build\r?\n\s+if: \$\{\{ !inputs\.tooling-only \}\}/);
   assert.match(
     workflow,
-    /Test development tooling[\s\S]*?find test\/unit\/tooling.*! -name 'site\*\.test\.ts'/,
+    /name: Test development tooling\r?\n\s+if: \$\{\{ inputs\.tooling-only && !inputs\.force-all \}\}\r?\n\s+run: node --experimental-strip-types --test \$\(find test\/unit\/tooling -name '\*\.test\.ts' ! -name 'site\*\.test\.ts'\)/,
   );
-  assert.match(workflow, /run: npm run check:duplicates/);
+  assert.match(
+    workflow,
+    /run: npm run build\r?\n\s+if: \$\{\{ inputs\.force-all \|\| !inputs\.tooling-only \}\}/,
+  );
+  assert.match(
+    workflow,
+    /name: Keep the startup bundle report\r?\n\s+if: \$\{\{ always\(\) && \(inputs\.force-all \|\| !inputs\.tooling-only\) \}\}/,
+  );
+  assert.doesNotMatch(jobs.get('lint-test-build')!, /check:duplicates/);
   assert.doesNotMatch(jobs.get('lint-test-build')!, /continue-on-error: true/);
   assert.match(workflow, /run: npm run coverage\r?\n\s+if: inputs.force-all/);
   const baseline = jobs.get('supply-chain')!.replaceAll('\r\n', '\n');
@@ -318,6 +457,11 @@ test('every selected gate controls its actual workflow job', () => {
       check,
     );
   }
+  assert.ok(
+    baseline.includes(
+      "name: Keep the duplication report\n        if: ${{ always() && (!inputs.classified || contains(fromJSON(inputs.required-checks || '[]'), 'check:duplicates')) }}",
+    ),
+  );
   for (const check of ['check:tracked-secrets', 'check:command-acl', 'licenses:check']) {
     assert.match(baseline, new RegExp(`run: npm run ${check}\\r?\\n      - `));
   }
@@ -439,10 +583,9 @@ test('releases and manual full runs select every shared check without a base dif
       FORCE_ALL: 'true',
       HEAD_SHA: 'head',
     });
-    assert.deepEqual(
-      classifyChangeSet(collected.paths, collected.context, []).requiredGates,
-      GATES,
-    );
+    const result = classifyChangeSet(collected.paths, collected.context, []);
+    assert.deepEqual(result.requiredGates, GATES);
+    assert.equal(result.site, true);
   }
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   assert.match(ci, /workflow_dispatch:/);
@@ -453,7 +596,7 @@ test('releases and manual full runs select every shared check without a base dif
   assert.ok(ci.includes('needs: [mode, checks, private-check]'));
   const release = readFileSync('.github/workflows/release.yml', 'utf8');
   assert.match(release, /scripts\/release\/candidate\.ts --preflight/);
-  assert.doesNotMatch(release, /uses: \.\/\.github\/workflows\/checks.yml/);
+  assert.doesNotMatch(release, /uses: \.\/\.github\/workflows\/checks\.yml/);
   assert.throws(
     () => collectGitHubChangeSet({ GITHUB_EVENT_NAME: 'workflow_dispatch' }),
     /requires FORCE_ALL/,
@@ -480,13 +623,31 @@ test('the CLI writes the selected job IDs for GitHub and supports explicit full 
       { input: 'src/main.tsx\0', encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '' } },
     );
     assert.equal(run.status, 0, run.stderr);
+    const lines = run.stdout.split(/\r?\n/);
     assert.deepEqual(
-      JSON.parse(run.stdout.split(/\r?\n/)[0]!.replace(/^required-gates=/, '')),
+      JSON.parse(lines[0]!.replace(/^required-gates=/, '')),
       args.includes('--force-all') ? GATES : FRONTEND,
     );
     assert.deepEqual(
-      JSON.parse(run.stdout.split(/\r?\n/)[1]!.replace(/^required-checks=/, '')),
-      args.includes('--force-all') ? CHECKS : ['i18n:check', 'format:check'],
+      JSON.parse(lines[1]!.replace(/^required-checks=/, '')),
+      args.includes('--force-all') ? CHECKS : ['i18n:check', 'format:check', 'check:duplicates'],
     );
+    assert.equal(lines[3], `site=${args.includes('--force-all')}`);
   }
+});
+
+test('the CLI normalizes ./package.json before inspecting manifest diffs', () => {
+  const run = spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', 'scripts/checks/classify-changes.ts'],
+    {
+      input: './package.json\0',
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_OUTPUT: '', BASE_SHA: 'HEAD', HEAD_SHA: 'HEAD' },
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  const lines = run.stdout.split(/\r?\n/);
+  assert.deepEqual(JSON.parse(lines[0]!.replace(/^required-gates=/, '')), BASE);
+  assert.equal(lines[3], 'site=false');
 });

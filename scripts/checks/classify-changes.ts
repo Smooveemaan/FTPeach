@@ -6,7 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { GENERATED_DOC_LINKS, generatedBlockImpacts } from './check-generated-docs.ts';
 
-export const CHECKS = ['i18n:check', 'check:docs', 'check:verified-by', 'format:check'] as const;
+export const CHECKS = [
+  'i18n:check',
+  'check:docs',
+  'check:verified-by',
+  'format:check',
+  'check:duplicates',
+] as const;
 
 export const GATES = [
   'supply-chain',
@@ -40,6 +46,30 @@ export interface PackageChange {
   after: PackageManifest;
 }
 
+// Rust files read directly by frontend unit tests (errorCodeParity, webviewContextMenu).
+const FRONTEND_TESTED_RUST = new Set([
+  'src-tauri/src/ipc.rs',
+  'src-tauri/src/security/auto_lock.rs',
+  'src-tauri/src/store/settings_schema.rs',
+  'src-tauri/src/protocol/config.rs',
+  'src-tauri/assets/disable_context_menu.js',
+]);
+
+// Non-protocol sources compiled into src-tauri/fuzz via #[path], plus the lockfile it checks for drift.
+const FUZZ_INPUTS = new Set([
+  'src-tauri/Cargo.lock',
+  'src-tauri/src/ipc.rs',
+  'src-tauri/src/runtime/update_staging.rs',
+  'src-tauri/src/runtime/update_staging_tests.rs',
+  'src-tauri/src/runtime/update_package.rs',
+  'src-tauri/src/runtime/update_package_tests.rs',
+  'src-tauri/src/local_fs/windows_names.rs',
+]);
+
+function normalizePath(file: string): string {
+  return file.replaceAll('\\', '/').replace(/^\.\//, '');
+}
+
 export function discoverRustIncludes(
   root = fileURLToPath(new URL('../../', import.meta.url)),
 ): string[] {
@@ -70,11 +100,7 @@ export function classifyChangeSet(
   includes: readonly string[] = discoverRustIncludes(),
   packageChange?: PackageChange,
 ) {
-  const changedFiles = [
-    ...new Set(
-      [...paths].map((file) => file.replaceAll('\\', '/').replace(/^\.\//, '')).filter(Boolean),
-    ),
-  ].sort();
+  const changedFiles = [...new Set([...paths].map(normalizePath).filter(Boolean))].sort();
   const selected = new Set<GateId>(['supply-chain']);
   let application = false;
   let site = false;
@@ -127,44 +153,59 @@ export function classifyChangeSet(
       }
       for (const name of changed) {
         if (/^(?:pre|post)?site:/.test(name)) site = true;
+        else if (name === 'test' || name === 'test:unit' || name === 'test:components') frontend();
+        else if (name === 'test:parser-regressions') selected.add('parser-regressions');
         else if (
+          name === 'test:updater-fixtures' ||
+          /^rust:(?:check|clippy|test|coverage)$/.test(name)
+        )
+          rust();
+        else if (name === 'test:packaged-smoke') selected.add('packaged-smoke');
+        else if (name === 'build:packaged-smoke') {
+          both();
+          selected.add('packaged-smoke');
+        } else if (
           /^(?:check(?::|$)|lint$|typecheck$|format(?::|$)|test(?::|$)|coverage$|i18n:|licenses:)/.test(
             name,
           )
         )
           tooling();
-        else if (/^rust:(?:check|clippy|test|coverage)$/.test(name)) rust();
         else both();
       }
     } else if (file === 'package.json' || file === 'package-lock.json') {
       both();
       site = true;
+    } else if (file.endsWith('.md')) {
+      // Documentation only; embedded docs are caught above via includes.
     } else if (
       file === '.github/workflows/release.yml' ||
       file.startsWith('src/platform/') ||
-      file.startsWith('src-tauri/src/commands/')
+      file.startsWith('src-tauri/src/commands/') ||
+      FRONTEND_TESTED_RUST.has(file)
     ) {
       both();
+    } else if (file === 'scripts/cargo.ts') {
+      // TypeScript helper invoked by Rust jobs; lint/typecheck it without rebuilding the renderer.
+      rust();
+      tooling();
     } else if (
       file.startsWith('src-tauri/') ||
       file.startsWith('.cargo/') ||
-      file === 'Cargo.lock' ||
       file === 'rust-toolchain.toml' ||
-      file === 'scripts/cargo.ts'
+      file.startsWith('test/fixtures/site-compat/') ||
+      file.startsWith('test/fixtures/settings-transfer/')
     ) {
       rust();
     } else if (file.startsWith('.semgrep/')) {
       selected.add('sast');
     } else if (
-      file.startsWith('scripts/site/') ||
-      /^test\/unit\/tooling\/site.*\.test\.ts$/.test(file) ||
-      /^test\/visual\/(?:website-.*\.spec\.ts|playwright\.site\.config\.ts)$/.test(file)
-    ) {
-      // Pages checks these inputs independently.
-    } else if (
-      (file.startsWith('scripts/checks/') && file !== 'scripts/checks/check-bundle-budget.ts') ||
+      (file.startsWith('scripts/checks/') &&
+        file !== 'scripts/checks/check-bundle-budget.ts' &&
+        file !== 'scripts/checks/bundle-baseline.json') ||
       file.startsWith('scripts/coverage/') ||
+      file.startsWith('scripts/site/') ||
       file.startsWith('test/unit/tooling/') ||
+      /^test\/visual\/(?:website-.*\.spec\.ts|playwright\.site\.config\.ts)$/.test(file) ||
       file === '.github/workflows/checks.yml' ||
       file === '.github/workflows/ci.yml'
     ) {
@@ -175,27 +216,33 @@ export function classifyChangeSet(
       file.startsWith('test/') ||
       file.startsWith('scripts/') ||
       /^(?:tsconfig.*\.json|(?:eslint|vitest|vite|playwright)\.config\.ts)$/.test(file) ||
-      file === 'index.html' ||
-      file.startsWith('.prettier')
+      file === 'index.html'
     ) {
       frontend();
     } else if (
-      file.endsWith('.md') ||
       file.startsWith('docs/') ||
       file.startsWith('site/') ||
       file.startsWith('assets/') ||
       file.startsWith('.github/') ||
+      file.startsWith('.prettier') ||
       /^(?:LICENSE|NOTICE|\.gitignore|\.gitattributes|\.editorconfig)$/.test(file)
     ) {
-      // Website builds and installer checks have their own workflows.
+      // Website builds, formatting and installer checks have their own workflows or baseline steps.
     } else if (!includes.includes(file)) {
       both();
       selected.add('parser-regressions');
     }
-    if (file.startsWith('src-tauri/src/protocol/') || file.startsWith('src-tauri/fuzz/')) {
+    if (
+      (!file.endsWith('.md') &&
+        (file.startsWith('src-tauri/src/protocol/') || file.startsWith('src-tauri/fuzz/'))) ||
+      FUZZ_INPUTS.has(file)
+    ) {
       selected.add('parser-regressions');
     }
-    if (file === 'src-tauri/src/local_fs/filesystem_safety.rs') {
+    if (
+      file === 'src-tauri/src/local_fs/filesystem_safety.rs' ||
+      /^src-tauri\/src\/(?:.*[_/])?(?:unix|linux|macos)(?:[_/].*)?\.rs$/.test(file)
+    ) {
       selected.add('rust-test-unix');
     }
     if (
@@ -204,9 +251,10 @@ export function classifyChangeSet(
         'src-tauri/src/runtime/shutdown.rs',
         'src-tauri/assets/smoke_test.js',
         'src-tauri/assets/acl_probe.js',
+        'src-tauri/tauri.nobuild.conf.json',
         'test/unit/tooling/packagedSmoke.test.ts',
       ].includes(file) ||
-      file.startsWith('scripts/packaged-smoke/')
+      (file.startsWith('scripts/packaged-smoke/') && !file.endsWith('.md'))
     ) {
       selected.add('packaged-smoke');
     }
@@ -242,6 +290,11 @@ export function classifyChangeSet(
             file === '.editorconfig' ||
             file === '.gitignore',
         );
+      case 'check:duplicates':
+        return changedFiles.some(
+          (file) =>
+            /^src\/.*\.(?:tsx?|css)$/.test(file) || /^src-tauri\/(?:src|tests)\/.*\.rs$/.test(file),
+        );
     }
   });
   return {
@@ -250,7 +303,7 @@ export function classifyChangeSet(
     requiredGates: GATES.filter((gate) => context.forceFull || selected.has(gate)),
     requiredChecks,
     toolingOnly: !context.forceFull && !application,
-    site,
+    site: Boolean(context.forceFull || site),
   };
 }
 
@@ -418,7 +471,7 @@ async function main() {
   if (option(args, 'force-all') === 'true' || args.includes('--force-all')) {
     collected = { paths: [], context: { ...collected.context, forceFull: true } };
   }
-  const packageChange = collected.paths.includes('package.json')
+  const packageChange = collected.paths.some((file) => normalizePath(file) === 'package.json')
     ? collectPackageChange(collected.context)
     : undefined;
   const result = classifyChangeSet(collected.paths, collected.context, undefined, packageChange);

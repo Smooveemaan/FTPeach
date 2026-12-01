@@ -1,5 +1,5 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rustOsWrapperLines } from '../coverage/coverage.ts';
@@ -8,7 +8,7 @@ import { classifyChangeSet, collectChangeSet, splitPaths } from './classify-chan
 const root = path.resolve(fileURLToPath(import.meta.url), '../../..');
 const MAX_CONCURRENCY = 4;
 const MAX_TARGETED_FILES = 200;
-const FORMAT_CONFIG_PATTERN = /^(?:\.prettier.*|\.editorconfig)$/;
+const FORMAT_CONFIG_PATTERN = /^(?:\.prettier.*|\.editorconfig|\.gitignore)$/;
 const FORMATTABLE_PATTERN = /\.(?:[cm]?[jt]sx?|jsonc?|ya?ml)$/;
 const COMPONENT_RELATED_PATTERN = /^(?:src|test\/component)\/.*\.(?:[cm]?[jt]sx?|json|css)$/;
 const COMPONENT_FULL_PATTERN = /^(?:vitest\.config\.ts|test\/component\/helpers\/)/;
@@ -220,10 +220,7 @@ export function buildPreflightPlan(
     });
   }
 
-  if (
-    classification.requiredGates.includes('lint-test-build') ||
-    classification.requiredGates.includes('rust-test')
-  ) {
+  if (classification.requiredChecks.includes('check:duplicates')) {
     parallelSteps.push({
       name: 'check:duplicates',
       command: 'npm',
@@ -235,6 +232,11 @@ export function buildPreflightPlan(
 
   // 3. Frontend TypeScript, linting, and tests
   if (classification.requiredGates.includes('lint-test-build')) {
+    parallelSteps.push({
+      name: 'check:ci-parity',
+      command: 'npm',
+      args: ['run', 'check:ci-parity'],
+    });
     parallelSteps.push({
       name: 'lint',
       command: 'npm',
@@ -264,6 +266,21 @@ export function buildPreflightPlan(
           name: 'test:components (related)',
           command: process.execPath,
           args: [vitestCli, 'related', '--run', '--passWithNoTests', ...relatedTargets],
+        });
+      }
+    } else {
+      const toolingDir = path.join(repoRoot, 'test', 'unit', 'tooling');
+      const toolingTests = existsSync(toolingDir)
+        ? readdirSync(toolingDir)
+            .filter((name) => name.endsWith('.test.ts') && !name.startsWith('site'))
+            .sort()
+            .map((name) => `test/unit/tooling/${name}`)
+        : [];
+      if (toolingTests.length > 0) {
+        parallelSteps.push({
+          name: 'test:tooling',
+          command: process.execPath,
+          args: ['--experimental-strip-types', '--test', ...toolingTests],
         });
       }
     }

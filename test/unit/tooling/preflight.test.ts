@@ -18,16 +18,16 @@ test('preflight targets Prettier to existing changed files and falls back on con
   assert.ok(fmt.args.includes('src/shared/contentZoom.ts'));
   assert.ok(!fmt.args.includes('src/deleted.ts'));
 
-  const onConfig = buildPreflightPlan(['.prettierrc', 'src/shared/contentZoom.ts'], {
-    fileExists: allExist,
-  });
-  const fullFmt = onConfig.parallelSteps.find((step) => step.name === 'format:check');
-  assert.ok(fullFmt);
-  assert.equal(fullFmt.command, 'npm');
-  assert.deepEqual(fullFmt.args, ['run', 'format:check']);
+  for (const configFiles of [['.prettierrc', 'src/shared/contentZoom.ts'], ['.gitignore']]) {
+    const onConfig = buildPreflightPlan(configFiles, { fileExists: allExist });
+    const fullFmt = onConfig.parallelSteps.find((step) => step.name === 'format:check');
+    assert.ok(fullFmt, configFiles.join(', '));
+    assert.equal(fullFmt.command, 'npm');
+    assert.deepEqual(fullFmt.args, ['run', 'format:check']);
+  }
 });
 
-test('preflight schedules vitest related for frontend changes and full components on config/forceAll', () => {
+test('preflight schedules vitest related for frontend changes and tooling tests for tooling-only edits', () => {
   const frontend = buildPreflightPlan(['src/features/settings/useSettings.ts'], {
     fileExists: allExist,
   });
@@ -44,8 +44,30 @@ test('preflight schedules vitest related for frontend changes and full component
   const toolingOnly = buildPreflightPlan(['scripts/checks/preflight.ts'], {
     fileExists: allExist,
   });
+  assert.ok(toolingOnly.parallelSteps.some((step) => step.name === 'check:ci-parity'));
   assert.ok(!toolingOnly.parallelSteps.some((step) => step.name.startsWith('test:components')));
   assert.ok(!toolingOnly.parallelSteps.some((step) => step.name === 'test:unit'));
+  const toolingTests = toolingOnly.parallelSteps.find((step) => step.name === 'test:tooling');
+  assert.ok(toolingTests, 'tooling-only changes should run non-site tooling tests');
+  assert.equal(toolingTests.command, process.execPath);
+  assert.ok(toolingTests.args.includes('test/unit/tooling/classifyChanges.test.ts'));
+  assert.ok(!toolingTests.args.some((arg) => arg.startsWith('test/unit/tooling/site')));
+});
+
+test('preflight schedules check:duplicates only when classified as required', () => {
+  for (const file of [
+    'src/shared/contentZoom.ts',
+    'src/styles/layout.css',
+    'src-tauri/src/lib.rs',
+  ]) {
+    const plan = buildPreflightPlan([file], { fileExists: allExist });
+    assert.ok(
+      plan.parallelSteps.some((step) => step.name === 'check:duplicates'),
+      file,
+    );
+  }
+  const docsOnly = buildPreflightPlan(['docs/security.md'], { fileExists: allExist });
+  assert.ok(!docsOnly.parallelSteps.some((step) => step.name === 'check:duplicates'));
 });
 
 test('preflight isolates Rust checks into the serial rustSteps lane', () => {

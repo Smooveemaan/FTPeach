@@ -1,6 +1,7 @@
 //! Delivers transfer notifications under the application's desktop identity.
-//! Windows uses WinRT `ToastNotification` directly, Linux tracks D-Bus actions
-//! and activation tokens, and macOS uses the notification plugin.
+//! Windows uses WinRT `ToastNotification` directly, macOS uses
+//! `UNUserNotificationCenter` directly, and Linux tracks D-Bus actions and
+//! activation tokens.
 use tauri::AppHandle;
 
 /// Must stay equal to `identifier` in `tauri.conf.json` — the installed app's
@@ -21,6 +22,16 @@ pub const APP_USER_MODEL_ID: &str = "com.smooveemaan.ftpeach";
 /// itself, and that reduction breaks the peach's thin outline into speckles.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const ICON_RESOURCE: &str = "icons/app-icon.ico";
+
+/// Returns `true` when any open FTPeach window currently holds focus.
+#[cfg(any(windows, target_os = "macos"))]
+pub(super) fn any_window_focused(app: &AppHandle) -> bool {
+    use tauri::Manager;
+
+    app.webview_windows()
+        .values()
+        .any(|window| window.is_focused().unwrap_or(false))
+}
 
 /// The package AUMID (`<PackageFamilyName>!FTPeach`) when running inside an
 /// MSIX package, or `None` for unpackaged installs and portable copies.
@@ -153,38 +164,6 @@ fn icon_uri(path: &std::path::Path) -> String {
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
 }
 
-#[cfg(all(not(windows), not(target_os = "linux")))]
-static ACTION_HANDLER_INSTALLED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// Registers the notification action handler on Unix platforms other than Linux
-/// so that clicking a delivered notification restores and focuses the window.
-#[cfg(all(not(windows), not(target_os = "linux")))]
-pub fn register_identity(app: &AppHandle) {
-    install_action_handler(app);
-}
-
-#[cfg(all(not(windows), not(target_os = "linux")))]
-fn install_action_handler(app: &AppHandle) {
-    use std::sync::atomic::Ordering;
-    use tauri_plugin_notification::NotificationExt;
-
-    if ACTION_HANDLER_INSTALLED
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return;
-    }
-
-    let handle = app.clone();
-    if let Err(error) = app.notification().on_action(move |_action| {
-        handle_notification_action(&handle);
-    }) {
-        ACTION_HANDLER_INSTALLED.store(false, Ordering::SeqCst);
-        log::warn!("could not register the notification action listener: {error}");
-    }
-}
-
 /// What action clicking a notification triggers.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum NotificationClickAction {
@@ -203,27 +182,28 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{clear_delivered, register_identity, show};
 
-#[cfg(all(not(windows), not(target_os = "linux")))]
-pub fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
+#[cfg(any(target_os = "macos", test))]
+mod macos;
 
-    install_action_handler(app);
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(all(not(windows), not(target_os = "linux")))]
-pub fn clear_delivered(_app: &AppHandle) {}
+#[cfg(target_os = "macos")]
+pub use macos::{clear_delivered, register_identity, show};
 
 #[cfg(target_os = "linux")]
 mod linux;
 
 #[cfg(target_os = "linux")]
 pub use linux::{clear_delivered, register_identity, show};
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn register_identity(_app: &AppHandle) {}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn show(_app: &AppHandle, _title: &str, _body: &str) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+pub fn clear_delivered(_app: &AppHandle) {}
 
 /// Brings the main window back and focuses it when a notification is clicked or activated.
 pub fn handle_notification_action(app: &AppHandle) {

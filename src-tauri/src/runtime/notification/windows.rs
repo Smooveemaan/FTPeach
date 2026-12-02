@@ -6,7 +6,7 @@
 //! notifications are disabled, and clears delivered cards when FTPeach regains
 //! focus.
 
-use super::{APP_USER_MODEL_ID, handle_notification_action, packaged_aumid};
+use super::{APP_USER_MODEL_ID, any_window_focused, handle_notification_action, packaged_aumid};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Manager};
 use windows::{
@@ -124,12 +124,6 @@ struct WindowsNotifications {
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn any_window_focused(app: &AppHandle) -> bool {
-    app.webview_windows()
-        .values()
-        .any(|window| window.is_focused().unwrap_or(false))
 }
 
 fn release_if_generation(app: &AppHandle, generation: u64) {

@@ -397,7 +397,8 @@
     "programUnavailable": "התוכנה לא נמצאה או שלא ניתן להפעיל אותה.",
     "secretNotProtected": "לא ניתן היה להצפין את הסיסמה, ולכן השינוי לא נשמר. כדי לשמור סיסמאות, הגדר סיסמת מאסטר בהגדרות > אבטחה.",
     "serverRefused": "השרת דחה את הפעולה: {{reply}}",
-    "importRefused": "לא ניתן לייבא את הקובץ."
+    "importRefused": "לא ניתן לייבא את הקובץ.",
+    "restoredFolderUnavailable": "לא ניתן היה לפתוח את {{path}} — תיקיית הבית נפתחה במקום זאת."
   },
   "settings": {
     "openWithAssociations": {

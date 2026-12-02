@@ -425,3 +425,221 @@ test('a refresh asked while the folder is being listed lists it again afterwards
   expect(answers).toHaveLength(2);
   expect(patches(updatePane, tab.panes.a).at(-1)?.entries).toEqual([{ name: 'new.txt' }]);
 });
+
+test.each(['permissionDenied', 'notFound'] as const)(
+  'startup local restore falls back to home folder on %s and names the unavailable path',
+  async (errorCode) => {
+    const tab = makeTab('restore');
+    tab.panes.a.path = 'C:\\Users\\OtherUser\\Documents';
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, errorCode, error: 'Failed', entries: [] })
+      .mockResolvedValueOnce({
+        ok: true,
+        path: 'C:\\Users\\CurrentUser',
+        entries: [{ name: 'Desktop', isDirectory: true }],
+      });
+    window.api = { fsLocal: { list } } as unknown as Window['api'];
+    const updatePane = vi.fn();
+    const { result } = renderHook(() => {
+      const errors = useApplicationError();
+      const refresh = usePaneRefresh({
+        panes: tab.panes,
+        activeTabId: tab.id,
+        updatePane,
+        reportError: errors.reportError,
+        withdrawError: errors.withdrawError,
+        defaultLocalPath: 'C:\\Users\\OtherUser\\Default',
+      });
+      return { errors, refresh };
+    });
+
+    await act(async () => {
+      await result.current.refresh.refreshPane(
+        'a',
+        'C:\\Users\\OtherUser\\Documents',
+        tab.panes.a,
+        tab.id,
+        { fallbackToHome: true },
+      );
+    });
+
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list.mock.calls[0]?.[0]).toBe('C:\\Users\\OtherUser\\Documents');
+    expect(list.mock.calls[1]?.[0]).toBeUndefined();
+    const finalPatch = patches(updatePane, tab.panes.a).at(-1);
+    expect(finalPatch).toMatchObject({
+      loading: false,
+      path: 'C:\\Users\\CurrentUser',
+      entries: [{ name: 'Desktop', isDirectory: true }],
+    });
+    expect(result.current.errors.errorMessage).toContain('C:\\Users\\OtherUser\\Documents');
+    expect(result.current.errors.errorMessage).toContain('home folder');
+  },
+);
+
+test('manual local listing does not fall back to home on permissionDenied', async () => {
+  const tab = makeTab('manual');
+  tab.panes.a.path = 'C:\\Users\\CurrentUser';
+  const list = vi
+    .fn()
+    .mockResolvedValue({ ok: false, errorCode: 'permissionDenied', error: 'Denied', entries: [] });
+  window.api = { fsLocal: { list } } as unknown as Window['api'];
+  const reportError = vi.fn();
+  const { result } = renderHook(() =>
+    usePaneRefresh({
+      panes: tab.panes,
+      activeTabId: tab.id,
+      updatePane: vi.fn(),
+      reportError,
+      defaultLocalPath: '',
+    }),
+  );
+
+  await act(async () => {
+    await result.current.refreshPane('a', 'C:\\Protected');
+  });
+
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(reportError).toHaveBeenCalledWith(
+    { code: 'permissionDenied', message: 'Denied' },
+    'listing:manual:a',
+  );
+});
+
+test('startup local fallback stops cleanly when listing home also fails', async () => {
+  const tab = makeTab('double-fail');
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, errorCode: 'notFound', error: 'Gone', entries: [] })
+    .mockResolvedValueOnce({
+      ok: false,
+      errorCode: 'permissionDenied',
+      error: 'No home',
+      entries: [],
+    });
+  window.api = { fsLocal: { list } } as unknown as Window['api'];
+  const updatePane = vi.fn();
+  const reportError = vi.fn();
+  const { result } = renderHook(() =>
+    usePaneRefresh({
+      panes: tab.panes,
+      activeTabId: tab.id,
+      updatePane,
+      reportError,
+      defaultLocalPath: '',
+    }),
+  );
+
+  await act(async () => {
+    await result.current.refreshPane('a', 'Z:\\OfflineDrive', tab.panes.a, tab.id, {
+      fallbackToHome: true,
+    });
+  });
+
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(patches(updatePane, tab.panes.a).at(-1)).toMatchObject({ loading: false });
+  expect(reportError).toHaveBeenCalledWith(
+    { code: 'notFound', message: 'Gone' },
+    'listing:double-fail:a',
+  );
+});
+
+test('startup local fallback does not overwrite a folder opened by the user meanwhile', async () => {
+  const tab = makeTab('race');
+  const answers: Array<(_value: unknown) => void> = [];
+  window.api = {
+    fsLocal: { list: () => new Promise((resolve) => answers.push(resolve)) },
+  } as unknown as Window['api'];
+  const updatePane = vi.fn();
+  const reportError = vi.fn();
+  const { result } = renderHook(() =>
+    usePaneRefresh({
+      panes: tab.panes,
+      activeTabId: tab.id,
+      updatePane,
+      reportError,
+      defaultLocalPath: '',
+    }),
+  );
+
+  let restored!: ReturnType<typeof result.current.refreshPane>;
+  await act(async () => {
+    restored = result.current.refreshPane('a', 'C:\\Missing', tab.panes.a, tab.id, {
+      fallbackToHome: true,
+    });
+  });
+  // Startup listing fails and starts listing home.
+  await act(async () => {
+    answers[0]!({ ok: false, errorCode: 'notFound', error: 'Gone', entries: [] });
+  });
+  expect(answers).toHaveLength(2);
+
+  // User navigates to D:\Work while the home fallback is still in flight.
+  let userNav!: ReturnType<typeof result.current.refreshPane>;
+  await act(async () => {
+    userNav = result.current.refreshPane('a', 'D:\\Work');
+  });
+  await act(async () => {
+    answers[2]!({ ok: true, path: 'D:\\Work', entries: [{ name: 'plan.md' }] });
+    await userNav;
+    answers[1]!({ ok: true, path: 'C:\\Users\\CurrentUser', entries: [{ name: 'Home' }] });
+    await restored;
+  });
+
+  expect(patches(updatePane, tab.panes.a).at(-1)).toMatchObject({
+    loading: false,
+    path: 'D:\\Work',
+    entries: [{ name: 'plan.md' }],
+  });
+  expect(reportError).not.toHaveBeenCalled();
+});
+
+test('pressing refresh on the dead path during startup fallback does not re-list the dead path', async () => {
+  const tab = makeTab('again-fallback');
+  tab.panes.a.path = 'Z:\\Offline';
+  const answers: Array<(_value: unknown) => void> = [];
+  window.api = {
+    fsLocal: { list: () => new Promise((resolve) => answers.push(resolve)) },
+  } as unknown as Window['api'];
+  const updatePane = vi.fn();
+  const { result } = renderHook(() => {
+    const errors = useApplicationError();
+    const refresh = usePaneRefresh({
+      panes: tab.panes,
+      activeTabId: tab.id,
+      updatePane,
+      reportError: errors.reportError,
+      withdrawError: errors.withdrawError,
+      defaultLocalPath: '',
+    });
+    return { errors, refresh };
+  });
+
+  let startup!: ReturnType<typeof result.current.refresh.refreshPane>;
+  let duplicate!: ReturnType<typeof result.current.refresh.refreshPane>;
+  await act(async () => {
+    startup = result.current.refresh.refreshPane('a', 'Z:\\Offline', tab.panes.a, tab.id, {
+      fallbackToHome: true,
+    });
+    duplicate = result.current.refresh.refreshPane('a', 'Z:\\Offline');
+  });
+  expect(answers).toHaveLength(1);
+
+  await act(async () => {
+    answers[0]!({ ok: false, errorCode: 'notFound', error: 'Gone', entries: [] });
+  });
+  expect(answers).toHaveLength(2);
+
+  await act(async () => {
+    answers[1]!({ ok: true, path: 'C:\\Users\\CurrentUser', entries: [{ name: 'Home' }] });
+    await Promise.all([startup, duplicate]);
+  });
+
+  expect(answers).toHaveLength(2);
+  expect(patches(updatePane, tab.panes.a).at(-1)).toMatchObject({
+    loading: false,
+    path: 'C:\\Users\\CurrentUser',
+  });
+  expect(result.current.errors.errorMessage).toContain('Z:\\Offline');
+});

@@ -397,7 +397,8 @@
     "programUnavailable": "No se encontró el programa o no se puede ejecutar.",
     "secretNotProtected": "No se pudo cifrar la contraseña, así que no se guardó el cambio. Para guardar contraseñas, configura una contraseña maestra en Configuración > Seguridad.",
     "serverRefused": "El servidor rechazó la operación: {{reply}}",
-    "importRefused": "El archivo no se puede importar."
+    "importRefused": "El archivo no se puede importar.",
+    "restoredFolderUnavailable": "No se pudo abrir {{path}}: se abrió la carpeta de inicio en su lugar."
   },
   "settings": {
     "openWithAssociations": {

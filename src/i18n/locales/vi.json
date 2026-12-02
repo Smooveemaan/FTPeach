@@ -394,7 +394,8 @@
     "programUnavailable": "Không tìm thấy chương trình hoặc không thể chạy chương trình.",
     "secretNotProtected": "Không thể mã hóa mật khẩu nên thay đổi chưa được lưu. Để lưu mật khẩu, hãy đặt mật khẩu chính trong Cài đặt > Bảo mật.",
     "serverRefused": "Máy chủ đã từ chối thao tác: {{reply}}",
-    "importRefused": "Không thể nhập tệp này."
+    "importRefused": "Không thể nhập tệp này.",
+    "restoredFolderUnavailable": "Không thể mở {{path}} — đã mở thư mục chính thay thế."
   },
   "settings": {
     "openWithAssociations": {

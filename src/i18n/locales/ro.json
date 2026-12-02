@@ -397,7 +397,8 @@
     "programUnavailable": "Programul nu a fost găsit sau nu poate fi rulat.",
     "secretNotProtected": "Parola nu a putut fi criptată, așa că modificarea nu a fost salvată. Pentru a salva parolele, configurați o parolă principală în Setări > Securitate.",
     "serverRefused": "Serverul a refuzat operația: {{reply}}",
-    "importRefused": "Fișierul nu poate fi importat."
+    "importRefused": "Fișierul nu poate fi importat.",
+    "restoredFolderUnavailable": "Nu s-a putut deschide {{path}} — a fost deschis folderul personal în loc."
   },
   "settings": {
     "openWithAssociations": {

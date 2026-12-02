@@ -394,7 +394,8 @@
     "programUnavailable": "The program wasn't found or can't be run.",
     "secretNotProtected": "The password couldn't be encrypted, so the change wasn't saved. To save passwords, set up a master password in Settings > Security.",
     "serverRefused": "The server refused: {{reply}}",
-    "importRefused": "The file can't be imported."
+    "importRefused": "The file can't be imported.",
+    "restoredFolderUnavailable": "Couldn't open {{path}} — opened the home folder instead."
   },
   "settings": {
     "openWithAssociations": {

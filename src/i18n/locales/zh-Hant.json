@@ -394,7 +394,8 @@
     "programUnavailable": "找不到程式或無法執行。",
     "secretNotProtected": "無法加密密碼，因此未儲存變更。若要儲存密碼，請在「設定 > 安全性」中設定主密碼。",
     "serverRefused": "伺服器拒絕了此操作：{{reply}}",
-    "importRefused": "無法匯入此檔案。"
+    "importRefused": "無法匯入此檔案。",
+    "restoredFolderUnavailable": "無法開啟 {{path}}——已改為開啟主資料夾。"
   },
   "settings": {
     "openWithAssociations": {

@@ -397,7 +397,8 @@
     "programUnavailable": "O programa não foi encontrado ou não pode ser executado.",
     "secretNotProtected": "Não foi possível criptografar a senha, então a alteração não foi salva. Para salvar senhas, defina uma senha mestra em Configurações > Segurança.",
     "serverRefused": "O servidor recusou a operação: {{reply}}",
-    "importRefused": "O arquivo não pode ser importado."
+    "importRefused": "O arquivo não pode ser importado.",
+    "restoredFolderUnavailable": "Não foi possível abrir {{path}} — a pasta pessoal foi aberta no lugar."
   },
   "settings": {
     "openWithAssociations": {

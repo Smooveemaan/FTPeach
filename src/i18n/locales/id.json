@@ -394,7 +394,8 @@
     "programUnavailable": "Program tidak ditemukan atau tidak dapat dijalankan.",
     "secretNotProtected": "Kata sandi tidak dapat dienkripsi, sehingga perubahan tidak disimpan. Untuk menyimpan kata sandi, atur kata sandi utama di Pengaturan > Keamanan.",
     "serverRefused": "Server menolak operasi: {{reply}}",
-    "importRefused": "File tidak dapat diimpor."
+    "importRefused": "File tidak dapat diimpor.",
+    "restoredFolderUnavailable": "Tidak dapat membuka {{path}} — folder beranda dibuka sebagai gantinya."
   },
   "settings": {
     "openWithAssociations": {

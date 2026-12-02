@@ -300,7 +300,9 @@ describe('pane session persistence', () => {
 
       // Either way the tab comes back with its bookmark and the local pane is listed.
       expect(setTabs.mock.lastCall?.[0][0].panes.b).toMatchObject({ siteId: 's1', path: '/pub' });
-      expect(refreshPane).toHaveBeenCalledWith('a', 'C:\\', expect.anything(), 'restored');
+      expect(refreshPane).toHaveBeenCalledWith('a', 'C:\\', expect.anything(), 'restored', {
+        fallbackToHome: true,
+      });
       expect(connectPane).toHaveBeenCalledTimes(connects);
       if (connects) {
         expect(connectPane).toHaveBeenCalledWith(

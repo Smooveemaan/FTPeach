@@ -13,12 +13,14 @@ import { commandResultError } from '../../../shared/errorMessages.ts';
 import type { ConnectionForm, PaneId, PaneState, TabState } from './paneModel.ts';
 import { PANE_IDS } from './paneModel.ts';
 import { restorePaneTabs, serializePaneTabs } from './panePersistenceModel.ts';
+import type { RefreshPaneOptions } from './usePaneRefresh.ts';
 
 type RefreshPane = (
   id: PaneId,
   targetPath?: string,
   paneOverride?: PaneState,
   tabId?: string,
+  options?: RefreshPaneOptions,
 ) => Promise<CommandResult | void>;
 
 type ConnectPane = (
@@ -161,7 +163,9 @@ export function usePaneSessionPersistence({
       if (!restored) {
         PANE_IDS.forEach((id) => {
           if (startPanes[id].kind === 'local' && !opened.includes(id)) {
-            reportRejection(initial.refreshPane(id));
+            reportRejection(
+              initial.refreshPane(id, undefined, undefined, undefined, { fallbackToHome: true }),
+            );
           }
         });
         setHydrated(true);
@@ -192,7 +196,11 @@ export function usePaneSessionPersistence({
           const pane = tab.panes[id];
           if (tab.id === startTabId && opened.includes(id)) return;
           if (pane.kind === 'local') {
-            reportRejection(initial.refreshPane(id, pane.path || undefined, pane, tab.id));
+            reportRejection(
+              initial.refreshPane(id, pane.path || undefined, pane, tab.id, {
+                fallbackToHome: true,
+              }),
+            );
           } else if (pane.siteId && storedSettings.autoReconnectTabs) {
             const site = Array.isArray(siteList)
               ? siteList.find((candidate) => candidate.id === pane.siteId)

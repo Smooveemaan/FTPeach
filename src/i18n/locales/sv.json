@@ -394,7 +394,8 @@
     "programUnavailable": "Programmet hittades inte eller kan inte köras.",
     "secretNotProtected": "Lösenordet kunde inte krypteras, så ändringen sparades inte. Ställ in ett huvudlösenord under Inställningar > Säkerhet för att spara lösenord.",
     "serverRefused": "Servern avvisade åtgärden: {{reply}}",
-    "importRefused": "Filen kan inte importeras."
+    "importRefused": "Filen kan inte importeras.",
+    "restoredFolderUnavailable": "Det gick inte att öppna {{path}} – hemmappen öppnades i stället."
   },
   "settings": {
     "openWithAssociations": {

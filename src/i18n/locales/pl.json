@@ -400,7 +400,8 @@
     "programUnavailable": "Nie znaleziono programu lub nie można go uruchomić.",
     "secretNotProtected": "Nie udało się zaszyfrować hasła, więc zmiana nie została zapisana. Aby zapisywać hasła, ustaw hasło główne w Ustawienia > Bezpieczeństwo.",
     "serverRefused": "Serwer odrzucił operację: {{reply}}",
-    "importRefused": "Nie można zaimportować pliku."
+    "importRefused": "Nie można zaimportować pliku.",
+    "restoredFolderUnavailable": "Nie udało się otworzyć {{path}} — zamiast tego otwarto folder domowy."
   },
   "settings": {
     "openWithAssociations": {

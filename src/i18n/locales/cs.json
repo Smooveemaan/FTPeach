@@ -400,7 +400,8 @@
     "programUnavailable": "Program nebyl nalezen nebo ho nelze spustit.",
     "secretNotProtected": "Heslo se nepodařilo zašifrovat, proto změna nebyla uložena. Chcete-li ukládat hesla, nastavte hlavní heslo v Nastavení > Zabezpečení.",
     "serverRefused": "Server operaci odmítl: {{reply}}",
-    "importRefused": "Soubor nelze importovat."
+    "importRefused": "Soubor nelze importovat.",
+    "restoredFolderUnavailable": "Složku {{path}} se nepodařilo otevřít – místo ní byla otevřena domovská složka."
   },
   "settings": {
     "openWithAssociations": {

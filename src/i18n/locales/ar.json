@@ -406,7 +406,8 @@
     "programUnavailable": "لم يُعثر على البرنامج أو تعذّر تشغيله.",
     "secretNotProtected": "تعذّر تشفير كلمة المرور، لذا لم يُحفظ التغيير. لحفظ كلمات المرور، عيّن كلمة مرور رئيسية في الإعدادات > الأمان.",
     "serverRefused": "رفض الخادم العملية: {{reply}}",
-    "importRefused": "لا يمكن استيراد الملف."
+    "importRefused": "لا يمكن استيراد الملف.",
+    "restoredFolderUnavailable": "تعذّر فتح {{path}} — تم فتح المجلد الرئيسي بدلًا من ذلك."
   },
   "settings": {
     "openWithAssociations": {

@@ -1,6 +1,8 @@
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
+import i18n from '../../../i18n/index.ts';
 import type { CommandResult } from '../../../platform/ipcContracts.ts';
+import { isolate } from '../../../shared/bidi.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
 import { commandResultError, friendlyError } from '../../../shared/errorMessages.ts';
 import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
@@ -14,6 +16,11 @@ type UpdatePane = (
   patch: Partial<PaneState> | ((pane: PaneState) => Partial<PaneState>),
   tabId?: string,
 ) => void;
+
+export interface RefreshPaneOptions {
+  /** When a startup local listing fails, open the OS home folder instead. */
+  fallbackToHome?: boolean;
+}
 
 interface UsePaneRefreshOptions {
   panes: Record<PaneId, PaneState>;
@@ -32,6 +39,8 @@ export type PaneRefreshes = Record<
   {
     key: string;
     promise: Promise<CommandResult | void>;
+    /** True once a startup fallback moved this slot to the OS home folder. */
+    didFallback?: () => boolean;
     /** The listing again, once this one ends, for refreshes asked meanwhile. */
     again?: Promise<CommandResult | void>;
   }
@@ -43,6 +52,7 @@ export interface PaneRefreshModel {
     targetPath?: string,
     paneOverride?: PaneState,
     tabId?: string,
+    options?: RefreshPaneOptions,
   ) => Promise<CommandResult | void>;
   /**
    * Lists a pane again if it still shows `path` on the tab that was active
@@ -118,6 +128,7 @@ export function usePaneRefresh({
       targetPath = '',
       paneOverride?: PaneState,
       tabId = activeTabId,
+      options?: RefreshPaneOptions,
     ): Promise<CommandResult | void> => {
       const pane =
         paneOverride ||
@@ -134,19 +145,23 @@ export function usePaneRefresh({
         // That listing may have been read before whatever this refresh is
         // for, so the folder is listed once more after it, one listing for
         // every refresh asked in the meantime.
-        existing.again ??= existing.promise.then(() =>
-          refreshPaneRef.current(id, targetPath, paneOverride, tabId),
+        existing.again ??= existing.promise.then((settled) =>
+          existing.didFallback?.()
+            ? settled
+            : refreshPaneRef.current(id, targetPath, paneOverride, tabId, options),
         );
         return existing.again;
       }
       localRequests.current.get(slotKey)?.controller.abort();
       const controller = new AbortController();
+      const isAborted = () => controller.signal.aborted;
       localRequests.current.set(slotKey, { controller, tabId, id, kind: pane.kind });
 
       const releaseConnection =
         pane.kind === 'remote' && pane.connectionId
           ? retainConnectionRequest(pane.connectionId)
           : () => {};
+      let fellBack = false;
       const promise = (async () => {
         const requestIds = ensureRequestIds(tabId);
         const requestId = (requestIds[id] += 1);
@@ -157,7 +172,7 @@ export function usePaneRefresh({
           controller.signal,
         );
         if (requestId !== requestIds[id]) return;
-        if (controller.signal.aborted) {
+        if (isAborted()) {
           // Nothing newer took over this slot, so nobody else will clear the
           // spinner this listing turned on.
           updatePane(id, { loading: false }, tabId);
@@ -217,6 +232,46 @@ export function usePaneRefresh({
             tabId,
           );
         } else {
+          if (
+            options?.fallbackToHome &&
+            pane.kind === 'local' &&
+            localTargetPath &&
+            result.errorCode !== 'cancelled'
+          ) {
+            const fallback = await backendFor(pane).list(
+              undefined,
+              `${slotKey}:${crypto.randomUUID()}`,
+              controller.signal,
+            );
+            if (requestId !== requestIds[id]) return;
+            if (isAborted()) {
+              updatePane(id, { loading: false }, tabId);
+              return;
+            }
+            if (fallback.ok && fallback.path) {
+              fellBack = true;
+              const fallbackPath = fallback.path;
+              updatePane(
+                id,
+                () => ({
+                  loading: false,
+                  path: fallbackPath,
+                  entries: fallback.entries,
+                  selected: new Set<string>(),
+                  filterText: '',
+                  history: [],
+                  future: [],
+                  refreshedAt: Date.now(),
+                }),
+                tabId,
+              );
+              reportError(
+                i18n.t('errors.restoredFolderUnavailable', { path: isolate(localTargetPath) }),
+                `listing:${tabId}:${id}`,
+              );
+              return fallback;
+            }
+          }
           updatePane(id, { loading: false }, tabId);
           // A listing that lands after the user closed this session failed for
           // exactly the reason they asked for. Reporting it would blame the
@@ -231,7 +286,11 @@ export function usePaneRefresh({
         return result;
       })();
 
-      inFlightRefreshesRef.current[slotKey] = { key: refreshKey, promise };
+      inFlightRefreshesRef.current[slotKey] = {
+        key: refreshKey,
+        promise,
+        didFallback: () => fellBack,
+      };
       try {
         return await promise;
       } finally {

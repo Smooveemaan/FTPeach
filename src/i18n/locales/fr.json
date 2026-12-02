@@ -397,7 +397,8 @@
     "programUnavailable": "Le programme est introuvable ou ne peut pas être exécuté.",
     "secretNotProtected": "Le mot de passe n'a pas pu être chiffré, la modification n'a donc pas été enregistrée. Pour enregistrer les mots de passe, définissez un mot de passe principal dans Paramètres > Sécurité.",
     "serverRefused": "Le serveur a refusé l'opération : {{reply}}",
-    "importRefused": "Le fichier ne peut pas être importé."
+    "importRefused": "Le fichier ne peut pas être importé.",
+    "restoredFolderUnavailable": "Impossible d'ouvrir {{path}} — le dossier personnel a été ouvert à la place."
   },
   "settings": {
     "openWithAssociations": {

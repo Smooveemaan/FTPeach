@@ -394,7 +394,8 @@
     "programUnavailable": "Program bulunamadı veya çalıştırılamıyor.",
     "secretNotProtected": "Şifre şifrelenemedi, bu nedenle değişiklik kaydedilmedi. Şifreleri kaydetmek için Ayarlar > Güvenlik bölümünde bir ana şifre belirleyin.",
     "serverRefused": "Sunucu işlemi reddetti: {{reply}}",
-    "importRefused": "Dosya içe aktarılamıyor."
+    "importRefused": "Dosya içe aktarılamıyor.",
+    "restoredFolderUnavailable": "{{path}} açılamadı — bunun yerine ana klasör açıldı."
   },
   "settings": {
     "openWithAssociations": {

@@ -394,7 +394,8 @@
     "programUnavailable": "プログラムが見つからないか、実行できません。",
     "secretNotProtected": "パスワードを暗号化できなかったため、変更は保存されませんでした。パスワードを保存するには、「設定 > セキュリティ」でマスターパスワードを設定してください。",
     "serverRefused": "サーバーが操作を拒否しました: {{reply}}",
-    "importRefused": "このファイルはインポートできません。"
+    "importRefused": "このファイルはインポートできません。",
+    "restoredFolderUnavailable": "{{path}} を開けませんでした。代わりにホームフォルダーを開きました。"
   },
   "settings": {
     "openWithAssociations": {

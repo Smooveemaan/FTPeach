@@ -36,13 +36,19 @@ export default function useVirtualizedFileList(isVirtualized: boolean): Virtuali
   useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
+    const update = (width: number, height: number) => {
       setViewportSize((prev) =>
         prev.width === width && prev.height === height ? prev : { width, height },
       );
+    };
+    // Measure synchronously before paint so react-window never mounts a 0×0
+    // scroll container while waiting for the first ResizeObserver callback.
+    const rect = el.getBoundingClientRect();
+    update(rect.width, rect.height);
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      update(entry.contentRect.width, entry.contentRect.height);
     });
     ro.observe(el);
     return () => ro.disconnect();

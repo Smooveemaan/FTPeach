@@ -37,6 +37,7 @@ use tokio_util::sync::CancellationToken;
 /// it has written for a resume (a pause) or take it back (a stop).
 #[derive(Clone, Default)]
 struct Control {
+    sessions_id: u64,
     token: CancellationToken,
     pause: Arc<AtomicBool>,
     connections: Vec<String>,
@@ -293,6 +294,7 @@ async fn run_inner(
     let mut report = Report::default();
     let mut wrote_target = false;
     let control = Control {
+        sessions_id: sessions.id(),
         connections: [&intent.source, &intent.target]
             .iter()
             .filter_map(|endpoint| match endpoint {
@@ -309,7 +311,11 @@ async fn run_inner(
         if let Some(index) = cancelled.iter().position(|(id, _)| id == &intent.id) {
             cancelled.remove(index).map(|(_, how)| how)
         } else if operations.contains_key(&intent.id)
-            || operations.len() >= 16
+            || operations
+                .values()
+                .filter(|entry| entry.sessions_id == sessions.id())
+                .count()
+                >= 16
             || uuid::Uuid::parse_str(&intent.id).is_err()
         {
             report.outcome = "failed".into();
@@ -364,8 +370,7 @@ async fn run_inner(
     let mut leases: Vec<Reservation> = Vec::new();
     let result: Result<()> = crate::local_fs::target_reservation::OWNER.scope(intent.id.clone(), async {
         // Limit concurrent manifests as well as each manifest's own budget.
-        static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
-        let _slot = tokio::select! { slot = SLOTS.acquire() => slot?, _ = token.cancelled() => { check_cancel(&token)?; unreachable!() } };
+        let _slot = tokio::select! { slot = sessions.recursive_slots().acquire() => slot?, _ = token.cancelled() => { check_cancel(&token)?; unreachable!() } };
         if let (Endpoint::Local { path: source }, Endpoint::Local { path: target }) = (&intent.source, &intent.target) {
             safety::validate_copy_relationship(Path::new(source), Path::new(target))?;
         }

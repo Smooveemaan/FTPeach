@@ -771,3 +771,65 @@ async fn enable_system_unlock_releases_state_lock_and_revokes_if_locked_mid_prom
 
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn atomic_write_retries_transient_sharing_violation() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let dir = std::env::temp_dir().join(format!("ftpeach-vault-retry-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("vault.json");
+    std::fs::write(&target, b"old").unwrap();
+
+    // Open without FILE_SHARE_DELETE so MoveFileExW fails with ERROR_SHARING_VIOLATION / ACCESS_DENIED
+    // until the handle closes.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+        .open(&target)
+        .unwrap();
+
+    let tmp = Vault::temporary_path(&target);
+    let releaser = tokio::spawn(async move {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !tmp.exists() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        // Hold briefly past write_synced so the first MoveFileExW hits the sharing violation.
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        drop(held);
+    });
+
+    Vault::atomic_write(&target, b"new").await.unwrap();
+    releaser.await.unwrap();
+
+    assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    assert!(!Vault::temporary_path(&target).exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn atomic_write_cleans_up_temp_file_when_target_stays_locked() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let dir = std::env::temp_dir().join(format!("ftpeach-vault-locked-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("vault.json");
+    std::fs::write(&target, b"original").unwrap();
+
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+        .open(&target)
+        .unwrap();
+
+    assert!(Vault::atomic_write(&target, b"new").await.is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"original");
+    assert!(!Vault::temporary_path(&target).exists());
+    drop(_held);
+    let _ = std::fs::remove_dir_all(dir);
+}

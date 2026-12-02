@@ -387,12 +387,38 @@ impl Vault {
         crate::store::write_synced(&tmp, bytes)
             .await
             .context("writing vault temporary file")?;
-        Self::replace_file(&tmp, path).context("committing vault file")?;
+        if let Err(error) = Self::replace_file_with_retry(&tmp, path).await {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(error).context("committing vault file");
+        }
         Ok(())
     }
 
+    /// Retries transient Windows sharing/access errors (`ERROR_SHARING_VIOLATION`
+    /// = 32, `ERROR_LOCK_VIOLATION` = 33, `ERROR_ACCESS_DENIED` = 5) while a
+    /// scanner or indexer briefly holds the temp or target file.
+    async fn replace_file_with_retry(source: &Path, destination: &Path) -> Result<()> {
+        const DELAYS_MS: [u64; 5] = [25, 50, 100, 200, 400];
+        let mut attempt = 0;
+        loop {
+            match Self::replace_file(source, destination) {
+                Ok(()) => return Ok(()),
+                Err(error)
+                    if cfg!(windows)
+                        && attempt < DELAYS_MS.len()
+                        && (matches!(error.raw_os_error(), Some(32 | 33))
+                            || error.kind() == std::io::ErrorKind::PermissionDenied) =>
+                {
+                    tokio::time::sleep(std::time::Duration::from_millis(DELAYS_MS[attempt])).await;
+                    attempt += 1;
+                }
+                Err(error) => return Err(error).context("replacing file"),
+            }
+        }
+    }
+
     #[cfg(windows)]
-    fn replace_file(source: &Path, destination: &Path) -> Result<()> {
+    fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
         use std::os::windows::ffi::OsStrExt;
         use windows::Win32::Storage::FileSystem::{
             MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
@@ -405,20 +431,20 @@ impl Vault {
             .encode_wide()
             .chain(Some(0))
             .collect();
+        // SAFETY: both buffers are NUL-terminated and live through the call.
         unsafe {
             MoveFileExW(
                 PCWSTR(source.as_ptr()),
                 PCWSTR(destination.as_ptr()),
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )
-            .context("replacing file")?;
         }
-        Ok(())
+        .map_err(|error| std::io::Error::from_raw_os_error(error.code().0 & 0xFFFF))
     }
 
     #[cfg(not(windows))]
-    fn replace_file(source: &Path, destination: &Path) -> Result<()> {
-        std::fs::rename(source, destination).context("replacing file")
+    fn replace_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+        std::fs::rename(source, destination)
     }
 
     async fn commit(&self, secrets: &Secrets, data_key: &[u8]) -> Result<()> {
@@ -450,7 +476,8 @@ impl Vault {
         if self.legacy_path().is_file() {
             // vault.dat is the vault from here on: a snapshot left in place
             // is retried at the next unlock and changes nothing meanwhile.
-            let _ = Self::replace_file(&self.legacy_path(), &self.legacy_backup_path());
+            let _ = Self::replace_file_with_retry(&self.legacy_path(), &self.legacy_backup_path())
+                .await;
         }
         Ok(secrets)
     }
@@ -791,7 +818,8 @@ impl Vault {
                 if path.is_file() {
                     let mut aside = path.as_os_str().to_owned();
                     aside.push(".damaged");
-                    Self::replace_file(&path, Path::new(&aside))
+                    Self::replace_file_with_retry(&path, Path::new(&aside))
+                        .await
                         .context("setting the damaged vault aside")?;
                 }
             }

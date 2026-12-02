@@ -187,7 +187,7 @@ test('unix acceptance helpers validate universal lipo slices, DMG attach, and pr
     150,
   );
   await assert.rejects(
-    launchAndStayAlive(process.execPath, ['-e', 'process.exit(2)'], process.env, 500),
+    launchAndStayAlive(process.execPath, ['-e', 'process.exit(2)'], process.env, 10_000),
     /exited early/,
   );
 

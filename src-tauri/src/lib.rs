@@ -257,7 +257,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(app_context())
         .expect("error while running tauri application")
         .run(|_app, event| match event {
             tauri::RunEvent::Exit => {
@@ -285,6 +285,12 @@ pub fn run() {
             _ => {}
         });
 }
+/// Single expansion of `tauri::generate_context!()`, shared by `run()` and
+/// `acl_tests` so macOS `embed_plist` never defines `_EMBED_INFO_PLIST` twice.
+fn app_context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
+}
+
 /// Where this copy keeps its data: `data\` beside a portable program,
 /// `%APPDATA%\FTPeach` otherwise (Tauri's app data folder outside Windows).
 /// One or the other, never a fallback: data
@@ -389,7 +395,7 @@ mod acl_tests {
                 invoke.resolver.resolve("ok");
                 true
             })
-            .build(tauri::generate_context!())
+            .build(super::app_context())
             .expect("build mock app with real capabilities");
 
         let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -403,6 +409,14 @@ mod acl_tests {
         .build()
         .expect("confirmation window");
 
+        let local_url: tauri::Url = if cfg!(windows) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        }
+        .parse()
+        .unwrap();
+
         let call = |window: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str| {
             get_ipc_response(
                 window,
@@ -410,7 +424,7 @@ mod acl_tests {
                     cmd: cmd.to_owned(),
                     callback: tauri::ipc::CallbackFn(0),
                     error: tauri::ipc::CallbackFn(1),
-                    url: "http://tauri.localhost".parse().unwrap(),
+                    url: local_url.clone(),
                     body: InvokeBody::default(),
                     headers: Default::default(),
                     invoke_key: INVOKE_KEY.to_owned(),

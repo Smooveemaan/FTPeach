@@ -43,11 +43,27 @@ impl Drop for SessionLookup {
     }
 }
 
-#[derive(Clone, Default)]
+static NEXT_SESSIONS_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+#[derive(Clone)]
 pub struct Sessions {
+    id: u64,
     inner: Arc<StdMutex<HashMap<String, SessionSlot>>>,
     pools: Arc<StdMutex<HashMap<String, TransferPool>>>,
     ssh_handles: Arc<StdMutex<HashMap<String, Arc<dyn SshSessionHandle>>>>,
+    recursive_slots: Arc<tokio::sync::Semaphore>,
+}
+
+impl Default for Sessions {
+    fn default() -> Self {
+        Self {
+            id: NEXT_SESSIONS_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            inner: Default::default(),
+            pools: Default::default(),
+            ssh_handles: Default::default(),
+            recursive_slots: Arc::new(tokio::sync::Semaphore::new(2)),
+        }
+    }
 }
 
 impl Sessions {
@@ -108,6 +124,15 @@ impl Sessions {
 
     pub fn ssh_handle_for(&self, connection_id: &str) -> Option<Arc<dyn SshSessionHandle>> {
         self.ssh_handles.lock().unwrap().get(connection_id).cloned()
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// Limits how many recursive folder transfers scan and walk at once.
+    pub(crate) fn recursive_slots(&self) -> &tokio::sync::Semaphore {
+        &self.recursive_slots
     }
     pub fn get_existing(&self, connection_id: &str) -> Option<SessionSlot> {
         self.inner.lock().unwrap().get(connection_id).cloned()

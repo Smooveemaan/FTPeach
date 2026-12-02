@@ -41,6 +41,8 @@ pub(crate) struct Remote {
     pub(crate) lengthen_source: bool,
     /// Optional hook run against the local source path mid-upload.
     pub(crate) on_upload_local: Mutex<Option<UploadLocalHook>>,
+    /// When set, removing a path absent from `files` returns `ErrorCode::NotFound`.
+    pub(crate) error_on_missing_remove: bool,
     /// Removals refused before the server lets go, as a Windows server does
     /// while a stopped upload still holds the file open.
     pub(crate) held_removals: AtomicUsize,
@@ -117,7 +119,13 @@ impl ProtocolBackend for MemoryBackend {
         {
             anyhow::bail!("Permission denied");
         }
-        self.remote.files.lock().unwrap().remove(path);
+        let removed = self.remote.files.lock().unwrap().remove(path);
+        if removed.is_none() && self.remote.error_on_missing_remove {
+            return Err(crate::protocol::fail(
+                ErrorCode::NotFound,
+                format!("{path} not found"),
+            ));
+        }
         Ok(())
     }
     async fn rename(&mut self, old: &str, new: &str) -> BackendResult<()> {
@@ -275,4 +283,45 @@ impl ProtocolBackend for MemoryBackend {
         self.remote.files.lock().unwrap().insert(path.into(), bytes);
         Ok(())
     }
+}
+
+/// A live session over an in-memory server pair, reachable through `Sessions`
+/// the same way real upload and cleanup paths reach it.
+pub(crate) async fn sessions_with_pair(
+    browse_remote: &Arc<Remote>,
+    transfer_remote: &Arc<Remote>,
+) -> (crate::session::Sessions, String) {
+    let sessions = crate::session::Sessions::default();
+    let connection_id = uuid::Uuid::new_v4().to_string();
+    let factory_remote = transfer_remote.clone();
+    let factory_server = connection_id.clone();
+    let pool = crate::transfer::transfer_pool::TransferPool::new(
+        Arc::new(move || {
+            let remote = factory_remote.clone();
+            let server = factory_server.clone();
+            Box::pin(async move {
+                Ok(Box::new(MemoryBackend::over_server(remote, server))
+                    as crate::transfer::transfer_pool::BoxBackend)
+            })
+        }),
+        crate::transfer::transfer_pool::PoolSize::Fixed(1),
+    );
+    let slot = sessions.slot_for(&connection_id);
+    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
+    *slot.lock().await = Some(crate::session::Session {
+        browse_client: Box::new(MemoryBackend::over_server(
+            browse_remote.clone(),
+            connection_id.clone(),
+        )),
+        server: connection_id.clone(),
+        origin_base: String::new(),
+        transfer_pool: pool,
+        browse_timeout_ms: 1_000,
+    });
+    (sessions, connection_id)
+}
+
+/// A live session sharing one in-memory remote for both browse and transfer pool.
+pub(crate) async fn session_for(remote: &Arc<Remote>) -> (crate::session::Sessions, String) {
+    sessions_with_pair(remote, remote).await
 }

@@ -56,6 +56,48 @@ export function smokeProfileEnvironment(
   };
 }
 
+/**
+ * Copies `ftpeach-app.log` out of `isolatedRoot` before cleanup deletes the
+ * temporary run folder, so a smoke failure leaves its backend log behind.
+ */
+export function saveSmokeFailureLog(
+  isolatedRoot: string,
+  portable: boolean,
+  destinationDir = path.join(REPO_ROOT, 'test-results', 'packaged-smoke'),
+): string | null {
+  try {
+    const found = findAppLog(isolatedRoot);
+    if (!found) return null;
+    mkdirSync(destinationDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const mode = portable ? 'portable' : 'installed';
+    const target = path.join(destinationDir, `packaged-smoke-${mode}-${stamp}-ftpeach-app.log`);
+    copyFileSync(found, target);
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+function findAppLog(root: string): string | null {
+  if (!existsSync(root)) return null;
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const entry of entries) {
+    const full = path.join(root, entry.name);
+    if (entry.isFile() && entry.name === 'ftpeach-app.log') return full;
+    if (entry.isDirectory()) {
+      const nested = findAppLog(full);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
 /** What a portable copy must have put beside the program by the time it exits. */
 const PORTABLE_DATA = ['settings.json', 'tabs.json', 'local', 'webview'];
 
@@ -154,6 +196,14 @@ export async function runPackagedSmoke({ portable = false, timeoutMs = 30_000 } 
     throw new Error(
       `packaged smoke test timed out after ${timeoutMs} ms (last phase: ${lastPhase})`,
     );
+  } catch (error) {
+    if (child.exitCode === null) child.kill();
+    const saved = saveSmokeFailureLog(isolatedRoot, portable);
+    if (saved) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`${message} (saved app log: ${saved})`, { cause: error });
+    }
+    throw error;
   } finally {
     if (child.exitCode === null) child.kill();
     await removeWhenReleased(isolatedRoot);

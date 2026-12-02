@@ -2626,6 +2626,14 @@ async fn rename_sharing_violation_retries_transient_and_preserves_file_when_lock
     drop(guard);
     assert_eq!(tmp_leftovers(&root), 0);
 
+    // Transient ERROR_ACCESS_DENIED (5 / PermissionDenied) during rename also retries.
+    let guard = fault_injection::arm(&root, WriteStage::Rename, TargetKind::Main, Some(2), || {
+        std::io::Error::from_raw_os_error(5)
+    });
+    assert_saves_theme_cleanly(&store, "dark").await;
+    drop(guard);
+    assert_eq!(tmp_leftovers(&root), 0);
+
     // Brief real Windows FILE_SHARE_READ lock (e.g. AV scanner) is waited out.
     let brief_lock = std::fs::OpenOptions::new()
         .read(true)
@@ -2636,7 +2644,7 @@ async fn rename_sharing_violation_retries_transient_and_preserves_file_when_lock
         tokio::time::sleep(std::time::Duration::from_millis(80)).await;
         drop(brief_lock);
     });
-    assert_saves_theme_cleanly(&store, "dark").await;
+    assert_saves_theme_cleanly(&store, "light").await;
     releaser.await.unwrap();
     assert_eq!(tmp_leftovers(&root), 0);
 
@@ -2648,7 +2656,7 @@ async fn rename_sharing_violation_retries_transient_and_preserves_file_when_lock
         .open(&settings_path)
         .unwrap();
     let error = store
-        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("system"))]))
         .await
         .unwrap_err();
     drop(deny_replace);

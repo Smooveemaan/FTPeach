@@ -331,3 +331,127 @@ fn fatal(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(1)
 }
+
+#[cfg(test)]
+mod acl_tests {
+    use tauri::ipc::InvokeBody;
+    use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder};
+    use tauri::webview::InvokeRequest;
+
+    fn parse_inventory() -> Vec<(String, String, bool, bool)> {
+        let doc = include_str!("../../docs/ipc-permissions.md");
+        let start = doc
+            .find("<!-- generated:ipc-command-inventory -->")
+            .expect("inventory start marker");
+        let end = doc
+            .find("<!-- /generated:ipc-command-inventory -->")
+            .expect("inventory end marker");
+        let mut rows = Vec::new();
+        for line in doc[start..end].lines() {
+            let trimmed = line.trim();
+            if !trimmed.starts_with("| `") {
+                continue;
+            }
+            let cells: Vec<&str> = trimmed
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect();
+            if cells.len() != 4 {
+                continue;
+            }
+            let command = cells[0].trim_matches('`').to_owned();
+            let kind = cells[1].to_owned();
+            let main_allowed = cells[2] == "Yes";
+            let confirmation_allowed = cells[3] == "Yes";
+            rows.push((command, kind, main_allowed, confirmation_allowed));
+        }
+        assert!(
+            rows.len() > 80,
+            "expected full IPC command inventory, parsed only {}",
+            rows.len()
+        );
+        rows
+    }
+
+    #[test]
+    fn runtime_acl_matches_ipc_inventory_for_main_and_confirmation_windows() {
+        let app = mock_builder()
+            .plugin(
+                tauri::plugin::Builder::<tauri::test::MockRuntime, ()>::new("sensitive")
+                    .invoke_handler(|invoke| {
+                        invoke.resolver.resolve("ok");
+                        true
+                    })
+                    .build(),
+            )
+            .invoke_handler(|invoke| {
+                invoke.resolver.resolve("ok");
+                true
+            })
+            .build(tauri::generate_context!())
+            .expect("build mock app with real capabilities");
+
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .expect("main window");
+        let confirmation = tauri::WebviewWindowBuilder::new(
+            &app,
+            "security-confirmation-test",
+            Default::default(),
+        )
+        .build()
+        .expect("confirmation window");
+
+        let call = |window: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str| {
+            get_ipc_response(
+                window,
+                InvokeRequest {
+                    cmd: cmd.to_owned(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "http://tauri.localhost".parse().unwrap(),
+                    body: InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_owned(),
+                },
+            )
+        };
+
+        for (command, kind, main_allowed, confirmation_allowed) in parse_inventory() {
+            let ipc_cmd = if kind == "sensitive" {
+                format!("plugin:sensitive|{command}")
+            } else {
+                command
+            };
+
+            let main_res = call(&main, &ipc_cmd);
+            assert_eq!(
+                main_res.is_ok(),
+                main_allowed,
+                "main window ACL mismatch for {ipc_cmd}: {main_res:?}"
+            );
+            if !main_allowed {
+                let err = main_res.unwrap_err().to_string();
+                assert!(
+                    err.contains("not allowed"),
+                    "expected ACL refusal for main->{ipc_cmd}, got: {err}"
+                );
+            }
+
+            let conf_res = call(&confirmation, &ipc_cmd);
+            assert_eq!(
+                conf_res.is_ok(),
+                confirmation_allowed,
+                "confirmation window ACL mismatch for {ipc_cmd}: {conf_res:?}"
+            );
+            if !confirmation_allowed {
+                let err = conf_res.unwrap_err().to_string();
+                assert!(
+                    err.contains("not allowed"),
+                    "expected ACL refusal for confirmation->{ipc_cmd}, got: {err}"
+                );
+            }
+        }
+    }
+}

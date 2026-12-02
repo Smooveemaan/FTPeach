@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { withTextMetrics } from '../helpers/canvas.ts';
 
 let scale = 1;
 vi.mock('../../../src/platform/interfaceScale.ts', () => ({ getInterfaceScale: () => scale }));
@@ -9,20 +10,39 @@ vi.mock('../../../src/features/settings/index.ts', () => ({
 }));
 
 import useFileColumns from '../../../src/features/file-browser/components/useFileColumns.ts';
+import type { ColumnKey } from '../../../src/features/file-browser/components/fileListModel.ts';
 
-describe('useFileColumns autoFitColumn', () => {
+const COLUMN_LABELS: Record<ColumnKey, string> = {
+  size: 'Size',
+  modifiedAt: 'Modified',
+  group: 'Group',
+  createdAt: 'Created',
+  type: 'Type',
+  permissions: 'Permissions',
+  owner: 'Owner',
+};
+
+const t = (key: string) => (key === 'filePane.columnName' ? 'Filename' : key);
+
+function makeHeaderEvent(target: HTMLElement): ReactMouseEvent<HTMLElement> {
+  return {
+    preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
+    currentTarget: target,
+    button: 0,
+    clientX: 200,
+  } as unknown as ReactMouseEvent<HTMLElement>;
+}
+
+describe('useFileColumns', () => {
   afterEach(() => {
     scale = 1;
+    document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
 
-  test('divides measured widths by interface scale and reserves room for the header label and sort chevron', () => {
-    // 10px per character so width calculations are deterministic.
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      font: '',
-      letterSpacing: '0px',
-      measureText: (text: string) => ({ width: text.length * 10 }) as TextMetrics,
-    } as unknown as CanvasRenderingContext2D);
+  test('autoFitColumn divides measured widths by interface scale and reserves room for the header label and sort chevron', () => {
+    withTextMetrics((text) => text.length * 10);
 
     const onColumnWidthsChange = vi.fn();
     const { result } = renderHook(() =>
@@ -35,16 +55,8 @@ describe('useFileColumns autoFitColumn', () => {
         sortDir: 'asc',
         nameAscExplicit: false,
         rows: [{ name: 'a.txt', isDirectory: false, size: 12 }],
-        columnLabels: {
-          size: 'Size',
-          modifiedAt: 'Modified',
-          group: 'Group',
-          createdAt: 'Created',
-          type: 'Type',
-          permissions: 'Permissions',
-          owner: 'Owner',
-        },
-        t: (key: string) => (key === 'filePane.columnName' ? 'Filename' : key),
+        columnLabels: COLUMN_LABELS,
+        t,
       }),
     );
 
@@ -53,33 +65,152 @@ describe('useFileColumns autoFitColumn', () => {
     header.appendChild(resizer);
     document.body.appendChild(header);
 
-    const makeEvent = () =>
-      ({
-        preventDefault: vi.fn(),
-        stopPropagation: vi.fn(),
-        currentTarget: resizer,
-      }) as unknown as ReactMouseEvent<HTMLElement>;
-
     // Header "Filename" (8 chars = 80px) is wider than cell "a.txt" (5 chars = 50px):
     // must keep label + 8px padding + 13px sort-chevron reserve = 101px at scale 1.
     scale = 1;
-    act(() => result.current.autoFitColumn('name')(makeEvent()));
+    act(() => result.current.autoFitColumn('name')(makeHeaderEvent(resizer)));
     expect(onColumnWidthsChange).toHaveBeenLastCalledWith({
       name: 101,
       size: 80,
       modifiedAt: 120,
     });
 
-    // At scale 1.25, canvas returns scaled px (80px -> 80 / 1.25 = 64px),
-    // so label min width is ceil(64) + 8 + 13 = 85px rather than inflating to 101px.
-    scale = 1.25;
-    act(() => result.current.autoFitColumn('name')(makeEvent()));
+    // At scale 1.5, canvas returns scaled px (80px -> ceil(80 / 1.5) = 54px),
+    // so label min width is 54 + 8 + 13 = 75px rather than inflating to 101px.
+    scale = 1.5;
+    act(() => result.current.autoFitColumn('name')(makeHeaderEvent(resizer)));
     expect(onColumnWidthsChange).toHaveBeenLastCalledWith({
-      name: 85,
+      name: 75,
       size: 80,
       modifiedAt: 120,
     });
+  });
 
-    header.remove();
+  test('enforces label minimum width during column resize at scale 1 and 1.5', () => {
+    withTextMetrics((text) => text.length * 10);
+
+    const onColumnWidthsChange = vi.fn();
+    const { result } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size', 'modifiedAt'],
+        visibleColumns: ['size', 'modifiedAt'],
+        columnWidths: { name: 200, size: 120, modifiedAt: 140 },
+        onColumnWidthsChange,
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows: [],
+        columnLabels: COLUMN_LABELS,
+        t,
+      }),
+    );
+
+    const header = document.createElement('div');
+    const resizer = document.createElement('div');
+    header.appendChild(resizer);
+    document.body.appendChild(header);
+
+    // "Modified" = 8 chars * 10 = 80px -> min width at scale 1 is 80 + 8 + 13 = 101px.
+    scale = 1;
+    act(() => {
+      result.current.startColumnResize('modifiedAt')(makeHeaderEvent(resizer));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, buttons: 1 }));
+      document.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({
+      name: 200,
+      size: 120,
+      modifiedAt: 101,
+    });
+
+    // At scale 1.5: ceil(80 / 1.5) + 8 + 13 = 75px.
+    scale = 1.5;
+    act(() => {
+      result.current.startColumnResize('modifiedAt')(makeHeaderEvent(resizer));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, buttons: 1 }));
+      document.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({
+      name: 200,
+      size: 120,
+      modifiedAt: 75,
+    });
+  });
+
+  test('auto-fits non-name columns to rendered content, resets widths, toggles and reorders columns', () => {
+    withTextMetrics((text) => text.length * 10);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+
+    const onColumnWidthsChange = vi.fn();
+    const onVisibleColumnsChange = vi.fn();
+    const { result } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size', 'modifiedAt', 'owner'],
+        visibleColumns: ['size', 'modifiedAt'],
+        onVisibleColumnsChange,
+        columnWidths: { name: 200, size: 80, modifiedAt: 120 },
+        onColumnWidthsChange,
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows: [{ name: 'big.bin', isDirectory: false, size: 12_345_678 }],
+        columnLabels: COLUMN_LABELS,
+        t,
+      }),
+    );
+
+    const header = document.createElement('div');
+    const resizer = document.createElement('div');
+    header.appendChild(resizer);
+    document.body.appendChild(header);
+
+    // Formatted date is '2026-01-01' (10 chars = 100px) + 16px cell padding = 116px > 101px header min.
+    act(() => result.current.autoFitColumn('modifiedAt')(makeHeaderEvent(resizer)));
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({
+      name: 200,
+      size: 80,
+      modifiedAt: 116,
+    });
+
+    // Reset clears explicit widths back to defaults.
+    act(() => result.current.resetColumnWidths());
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({});
+
+    // Toggling adds a hidden column and removes a visible one.
+    act(() => result.current.toggleColumn('owner'));
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(['size', 'modifiedAt', 'owner']);
+    act(() => result.current.toggleColumn('size'));
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(['modifiedAt']);
+
+    // Dragging 'size' header past 'modifiedAt' midpoint reorders visible columns.
+    const row = document.createElement('div');
+    row.style.gridTemplateColumns = '100px 120px';
+    row.getBoundingClientRect = () =>
+      ({ left: 0, right: 220, width: 220, top: 0, bottom: 24, height: 24 }) as DOMRect;
+    const sizeHeader = document.createElement('div');
+    const modHeader = document.createElement('div');
+    row.append(sizeHeader, modHeader);
+    document.body.appendChild(row);
+
+    act(() => {
+      result.current.registerHeaderRef('size')(sizeHeader);
+      result.current.registerHeaderRef('modifiedAt')(modHeader);
+    });
+
+    const dragProps = result.current.getDragHandleProps('size');
+    act(() => {
+      dragProps.onMouseDown({
+        button: 0,
+        clientX: 40,
+        target: sizeHeader,
+        preventDefault: vi.fn(),
+      } as unknown as ReactMouseEvent<HTMLElement>);
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 180, buttons: 1 }));
+      document.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(['modifiedAt', 'size']);
   });
 });

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { smokeAppPath, smokeProfileEnvironment } from '../../../scripts/packaged-smoke/harness.ts';
+import {
+  saveSmokeFailureLog,
+  smokeAppPath,
+  smokeProfileEnvironment,
+} from '../../../scripts/packaged-smoke/harness.ts';
 
 test('the smoke harness launches the executable name of each desktop platform', () => {
   for (const platform of ['linux', 'darwin'] as const) {
@@ -41,4 +47,20 @@ test('Windows keeps its existing profile and WebView2 isolation', () => {
     APPDATA: profile,
     LOCALAPPDATA: profile,
   });
+});
+
+test('saveSmokeFailureLog copies ftpeach-app.log before cleanup and returns null when absent', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'ftpeach-smoke-log-test-'));
+  const dest = path.join(root, 'out');
+  try {
+    assert.equal(saveSmokeFailureLog(path.join(root, 'empty'), true, dest), null);
+    const logDir = path.join(root, 'run', 'program', 'data', 'logs');
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(path.join(logDir, 'ftpeach-app.log'), 'shutdown flush line\n');
+    const saved = saveSmokeFailureLog(path.join(root, 'run'), true, dest);
+    assert.ok(saved && saved.startsWith(dest) && saved.endsWith('-ftpeach-app.log'));
+    assert.equal(readFileSync(saved, 'utf8'), 'shutdown flush line\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

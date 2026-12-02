@@ -1,40 +1,8 @@
 use super::*;
-use crate::application::memory_backend::{MemoryBackend as Backend, Remote};
-use crate::session::Session;
-use crate::transfer::transfer_pool::{PoolSize, TransferPool};
+use crate::application::memory_backend::{MemoryBackend as Backend, Remote, session_for};
 use crate::transfer::upload_staging::{MARK_CAP, discard_for_connection};
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// A live session over an in-memory server, reachable through `Sessions` the
-/// same way the real upload path reaches it.
-async fn session_for(remote: &Arc<Remote>) -> (Sessions, String) {
-    let sessions = Sessions::default();
-    let connection_id = uuid::Uuid::new_v4().to_string();
-    let factory_remote = remote.clone();
-    let factory_server = connection_id.clone();
-    let pool = TransferPool::new(
-        Arc::new(move || {
-            let remote = factory_remote.clone();
-            let server = factory_server.clone();
-            Box::pin(async move {
-                Ok(Box::new(Backend::over_server(remote, server))
-                    as crate::transfer::transfer_pool::BoxBackend)
-            })
-        }),
-        PoolSize::Fixed(1),
-    );
-    let slot = sessions.slot_for(&connection_id);
-    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
-    *slot.lock().await = Some(Session {
-        browse_client: Box::new(Backend::over_server(remote.clone(), connection_id.clone())),
-        server: connection_id.clone(),
-        origin_base: String::new(),
-        transfer_pool: pool,
-        browse_timeout_ms: 1_000,
-    });
-    (sessions, connection_id)
-}
 
 struct Fixture {
     sessions: Sessions,

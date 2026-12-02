@@ -48,18 +48,17 @@ async function showPalette(animate = true) {
   const selected = options.find((button) => button.id === palette);
   const appearance = currentMode();
   gallery.querySelector('.palette-error').hidden = true;
+  let cached;
   try {
-    await fetchPreview(palette, appearance);
+    cached = await fetchPreview(palette, appearance);
   } catch {
     if (request === revision) gallery.querySelector('.palette-error').hidden = false;
     return;
   }
-  const next = new Image();
-  next.src = `palettes/${palette}-${appearance}.webp`;
-  next.alt = `FTPeach in ${selected.name}, ${appearance} mode`;
-  await next.decode().catch(() => {});
   // A slower earlier request must never replace the visitor's latest choice.
   if (request !== revision) return;
+  const next = cached.cloneNode();
+  next.alt = `FTPeach in ${selected.name}, ${appearance} mode`;
   const previous = preview.lastElementChild;
   preview.append(next);
   for (const button of modes)

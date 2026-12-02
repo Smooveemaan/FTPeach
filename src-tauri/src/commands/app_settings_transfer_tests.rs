@@ -823,3 +823,444 @@ async fn import_handles_v061_without_terminal_fields_and_round_trips_v070() {
 
     let _ = tokio::fs::remove_dir_all(dir).await;
 }
+
+#[test]
+fn export_target_distinguishes_secret_exports_from_plain_exports() {
+    assert_eq!(export_target(true), "secrets");
+    assert_eq!(export_target(false), "native-dialog");
+}
+
+#[tokio::test]
+async fn seal_secrets_validates_password_counts_secrets_handles_unreadable_and_skips_non_servers() {
+    let dir = std::env::temp_dir().join(format!("ftpeach-seal-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(dir.clone());
+    let vault = Vault::new(dir.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    // No saved secrets -> Ok(None) (after password validation).
+    let folder = serde_json::json!({"id": "f1", "kind": "folder", "name": "Group"});
+    let local = serde_json::json!({
+        "id": "l1", "kind": "local", "name": "Local",
+        "localPath": if cfg!(windows) { "C:\\Work" } else { "/tmp/work" }
+    });
+    let plain_site: JsonMap = serde_json::from_value(serde_json::json!({
+        "id": "plain", "kind": "site", "name": "Plain", "protocol": "ftp", "host": "plain.test"
+    }))
+    .unwrap();
+    store
+        .save_site_with_vault(plain_site.clone(), None, &vault)
+        .await
+        .unwrap();
+
+    // Short export password is rejected before sealing.
+    let short_err = seal_secrets(
+        &store,
+        &vault,
+        &[Value::Object(plain_site.clone())],
+        "short",
+        false,
+    )
+    .await
+    .err()
+    .expect("short password must be refused");
+    assert_eq!(short_err.code, ErrorCode::InvalidInput);
+
+    // No secrets on exported bookmarks -> Ok(None).
+    assert!(
+        seal_secrets(
+            &store,
+            &vault,
+            &[
+                folder.clone(),
+                local.clone(),
+                Value::Object(plain_site.clone())
+            ],
+            "strong export passphrase",
+            false,
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+
+    // Server bookmark with both password and keyPassphrase -> count == 2; local/folder ignored.
+    let sftp_site: JsonMap = serde_json::from_value(serde_json::json!({
+        "id": "s1",
+        "kind": "site",
+        "name": "Prod SFTP",
+        "protocol": "sftp",
+        "host": "prod.test",
+        "port": 22,
+        "user": "deploy",
+        "password": "server-password",
+        "keyPassphrase": "key-passphrase",
+    }))
+    .unwrap();
+    store
+        .save_site_with_vault(sftp_site, None, &vault)
+        .await
+        .unwrap();
+
+    // Bookmark with an unreadable secret (non-UTF-8 bytes in vault).
+    let broken_site: JsonMap = serde_json::from_value(serde_json::json!({
+        "id": "broken",
+        "kind": "site",
+        "name": "Broken Bookmark",
+        "protocol": "ftp",
+        "host": "broken.test",
+        "password": "temp",
+    }))
+    .unwrap();
+    store
+        .save_site_with_vault(broken_site, None, &vault)
+        .await
+        .unwrap();
+    vault
+        .apply_secret_updates(&[crate::security::vault::SecretUpdate::Set {
+            site_id: "broken",
+            field: "password",
+            value: &[0xFF, 0xFE],
+        }])
+        .await
+        .unwrap();
+
+    let listed: Vec<Value> = store
+        .list_sites()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(Value::Object)
+        .chain([folder, local])
+        .collect();
+
+    // skip_unreadable=false refuses and names the unreadable bookmark in details.
+    let unreadable_err = seal_secrets(&store, &vault, &listed, "strong export passphrase", false)
+        .await
+        .err()
+        .expect("unreadable secret must be refused");
+    assert_eq!(unreadable_err.code, ErrorCode::SavedSecretUnreadable);
+    assert!(
+        unreadable_err
+            .details
+            .as_deref()
+            .is_some_and(|d| d.contains("Broken Bookmark")),
+        "{unreadable_err:?}"
+    );
+
+    // skip_unreadable=true seals only the readable server bookmark (2 secrets: password + keyPassphrase).
+    let (block, count) = seal_secrets(&store, &vault, &listed, "strong export passphrase", true)
+        .await
+        .unwrap()
+        .expect("expected sealed secrets block");
+    assert_eq!(count, 2);
+    let opened = export_secrets::open("strong export passphrase", &block)
+        .await
+        .unwrap();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].id, "s1");
+    assert_eq!(
+        opened[0].password.as_ref().map(|s| s.expose()),
+        Some("server-password")
+    );
+    assert_eq!(
+        opened[0].key_passphrase.as_ref().map(|s| s.expose()),
+        Some("key-passphrase")
+    );
+
+    let _ = tokio::fs::remove_dir_all(dir).await;
+}
+
+#[tokio::test]
+async fn export_preview_apply_and_discard_cycle_enforces_window_isolation() {
+    use crate::security::sensitive::{AuthorizationState, SensitiveOperation, issue_test_token};
+
+    let src_dir = std::env::temp_dir().join(format!("ftpeach-xfr-src-{}", uuid::Uuid::new_v4()));
+    let dst_dir = std::env::temp_dir().join(format!("ftpeach-xfr-dst-{}", uuid::Uuid::new_v4()));
+    let out_file = src_dir.join("bundle.json");
+    let src_store = Store::new_at(src_dir.clone());
+    let src_vault = Vault::new(src_dir.clone());
+    src_vault
+        .setup("correct horse battery staple")
+        .await
+        .unwrap();
+    src_store
+        .set_settings(JsonMap::from_iter([(
+            "theme".into(),
+            Value::String("light".into()),
+        )]))
+        .await
+        .unwrap();
+    let site_in: JsonMap = serde_json::from_value(serde_json::json!({
+        "id": "srv-1",
+        "kind": "site",
+        "name": "Alpha",
+        "protocol": "sftp",
+        "host": "alpha.test",
+        "port": 22,
+        "user": "alice",
+        "password": "alpha-secret",
+    }))
+    .unwrap();
+    src_store
+        .save_site_with_vault(site_in, None, &src_vault)
+        .await
+        .unwrap();
+
+    let app = tauri::test::mock_app();
+    let main_win = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let other_win = tauri::WebviewWindowBuilder::new(&app, "other", Default::default())
+        .build()
+        .unwrap();
+
+    // 1. Export settings + bookmarks + secrets.
+    let src_auth = AuthorizationState::new(src_vault.clone());
+    let export_token = issue_test_token(
+        &src_auth,
+        "main",
+        SensitiveOperation::AppExportSettings,
+        export_target(true),
+    );
+    let out_path = out_file.to_string_lossy().into_owned();
+    let exported = export_settings_with_path(
+        &main_win,
+        &src_auth,
+        &export_token,
+        "0.7.1",
+        &src_store,
+        &src_vault,
+        ExportSettingsOptions {
+            include_settings: true,
+            include_bookmarks: true,
+            include_local_paths: false,
+            include_secrets: true,
+            skip_unreadable: false,
+        },
+        Some("file export passphrase".into()),
+        || async { Some(out_path.clone()) },
+    )
+    .await
+    .unwrap();
+    match exported {
+        ExportResult::Ok { ok, path, secrets } => {
+            assert!(ok);
+            assert_eq!(path, out_path);
+            assert_eq!(secrets, 1);
+        }
+        ExportResult::Canceled { .. } => panic!("expected export Ok"),
+    }
+
+    // 2. Preview into a destination profile.
+    let dst_store = Store::new_at(dst_dir.clone());
+    let dst_vault = Vault::new(dst_dir.clone());
+    dst_vault.setup("destination vault password").await.unwrap();
+    let dst_auth = AuthorizationState::new(dst_vault.clone());
+    let staged = StagedImport::default();
+
+    let preview_token = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportPreview,
+        "native-dialog",
+    );
+    let previewed = import_preview_with_path(
+        &main_win,
+        &dst_auth,
+        &preview_token,
+        &staged,
+        ImportSettingsOptions {
+            include_settings: true,
+            include_bookmarks: true,
+            include_local_paths: false,
+        },
+        || async { Some(out_path.clone()) },
+    )
+    .await
+    .unwrap();
+    match previewed {
+        PreviewResult::Ok { ok, has_secrets } => {
+            assert!(ok);
+            assert!(has_secrets);
+        }
+        PreviewResult::Canceled { .. } => panic!("expected preview Ok"),
+    }
+
+    // 3. Another window cannot apply or discard main's staged import.
+    let other_apply_tok = issue_test_token(
+        &dst_auth,
+        "other",
+        SensitiveOperation::AppImportApply,
+        "staged-import",
+    );
+    let err = import_apply_inner(
+        &other_win,
+        &dst_auth,
+        &other_apply_tok,
+        &dst_store,
+        &dst_vault,
+        &staged,
+        Some("file export passphrase".into()),
+        |_| {},
+    )
+    .await
+    .err()
+    .expect("other window must not apply");
+    assert_eq!(err.code, ErrorCode::PermissionDenied);
+
+    let other_discard_tok = issue_test_token(
+        &dst_auth,
+        "other",
+        SensitiveOperation::AppImportDiscard,
+        "staged-import",
+    );
+    let err = import_discard_inner(&other_win, &dst_auth, &other_discard_tok, &staged)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::PermissionDenied);
+    assert!(staged.0.lock().await.is_some());
+
+    // Even if staged belonged to another window, main cannot apply or discard it.
+    staged.0.lock().await.as_mut().unwrap().window = "other".into();
+    let wrong_owner_apply = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportApply,
+        "staged-import",
+    );
+    let err = import_apply_inner(
+        &main_win,
+        &dst_auth,
+        &wrong_owner_apply,
+        &dst_store,
+        &dst_vault,
+        &staged,
+        Some("file export passphrase".into()),
+        |_| {},
+    )
+    .await
+    .err()
+    .expect("mismatched owner must be refused");
+    assert_eq!(err.code, ErrorCode::NotFound);
+    let wrong_owner_discard = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportDiscard,
+        "staged-import",
+    );
+    import_discard_inner(&main_win, &dst_auth, &wrong_owner_discard, &staged)
+        .await
+        .unwrap();
+    assert!(
+        staged.0.lock().await.is_some(),
+        "discard must not drop another window's staged import"
+    );
+    staged.0.lock().await.as_mut().unwrap().window = "main".into();
+
+    // 4. Main applies with the export password -> settings, bookmark, and secret restored.
+    let apply_token = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportApply,
+        "staged-import",
+    );
+    let mut applied_settings = false;
+    let applied = import_apply_inner(
+        &main_win,
+        &dst_auth,
+        &apply_token,
+        &dst_store,
+        &dst_vault,
+        &staged,
+        Some("file export passphrase".into()),
+        |next| {
+            applied_settings = next.get("theme") == Some(&Value::String("light".into()));
+        },
+    )
+    .await
+    .unwrap();
+    match applied {
+        ImportResult::Ok {
+            ok,
+            sites_added,
+            secrets_saved,
+            ..
+        } => {
+            assert!(ok);
+            assert_eq!(sites_added, 1);
+            assert_eq!(secrets_saved, 1);
+        }
+    }
+    assert!(applied_settings);
+    assert!(staged.0.lock().await.is_none());
+    let imported_sites = dst_store.list_sites().await.unwrap();
+    assert_eq!(imported_sites.len(), 1);
+    let imported_id = imported_sites[0]["id"].as_str().unwrap();
+    assert_eq!(
+        dst_vault
+            .get_secret(imported_id, "password")
+            .await
+            .unwrap()
+            .unwrap()
+            .as_slice(),
+        b"alpha-secret"
+    );
+
+    // 5. Preview then discard removes the staged import so a subsequent apply returns NotFound.
+    let preview_token2 = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportPreview,
+        "native-dialog",
+    );
+    import_preview_with_path(
+        &main_win,
+        &dst_auth,
+        &preview_token2,
+        &staged,
+        ImportSettingsOptions {
+            include_settings: true,
+            include_bookmarks: true,
+            include_local_paths: false,
+        },
+        || async { Some(out_path.clone()) },
+    )
+    .await
+    .unwrap();
+    assert!(staged.0.lock().await.is_some());
+
+    let discard_token = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportDiscard,
+        "staged-import",
+    );
+    import_discard_inner(&main_win, &dst_auth, &discard_token, &staged)
+        .await
+        .unwrap();
+    assert!(staged.0.lock().await.is_none());
+
+    let apply_after_discard = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportApply,
+        "staged-import",
+    );
+    let err = import_apply_inner(
+        &main_win,
+        &dst_auth,
+        &apply_after_discard,
+        &dst_store,
+        &dst_vault,
+        &staged,
+        None,
+        |_| {},
+    )
+    .await
+    .err()
+    .expect("discarded import must not apply");
+    assert_eq!(err.code, ErrorCode::NotFound);
+
+    let _ = tokio::fs::remove_dir_all(src_dir).await;
+    let _ = tokio::fs::remove_dir_all(dst_dir).await;
+}

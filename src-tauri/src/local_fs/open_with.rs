@@ -458,7 +458,20 @@ mod tests {
         sink(ProgressInfo::Done);
         assert_eq!(
             *seen.lock().unwrap(),
-            [r#"{"id":"a","connectionId":"server","bytes":1,"total":10}"#]
+            [r#"{"id":"a","connectionId":"server","bytes":1,"total":10}"#],
+            "within throttle window"
+        );
+        std::thread::sleep(PROGRESS_THROTTLE + Duration::from_millis(15));
+        sink(ProgressInfo::Progress {
+            bytes: 5,
+            total: 10,
+        });
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                r#"{"id":"a","connectionId":"server","bytes":1,"total":10}"#,
+                r#"{"id":"a","connectionId":"server","bytes":5,"total":10}"#,
+            ]
         );
     }
 

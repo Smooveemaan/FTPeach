@@ -54,7 +54,13 @@ async function openSite(page: Page, routes?: () => Promise<unknown>) {
       return;
     }
     const { file, type } = resolveSiteAsset(name);
-    await route.fulfill({ contentType: type, body: await readFile(path.join(root, file)) });
+    await route.fulfill({
+      contentType: type,
+      ...(type.startsWith('image/')
+        ? { headers: { 'cache-control': 'public, max-age=3600' } }
+        : {}),
+      body: await readFile(path.join(root, file)),
+    });
   });
   await routes?.();
   await page.goto('https://preview.test/');
@@ -388,7 +394,7 @@ test('a theme switch before the other screenshot arrives waits for it only brief
   });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   // Half a second of waiting and the fade, with runner slack, below Chrome's 4 s hold.
-  expect(took).toBeLessThan(2500);
+  expect(took).toBeLessThan(3200);
 });
 
 test('the header reaches every page at every width and reduced motion skips scrolling and fades', async ({

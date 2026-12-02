@@ -251,16 +251,25 @@ fn is_sharing_violation(error: &std::io::Error) -> bool {
 /// Short stepped backoff for transient Windows sharing violations (~775 ms max).
 const SHARING_RETRY_DELAYS_MS: [u64; 5] = [25, 50, 100, 200, 400];
 
-async fn retry_sharing_violation<T, F>(mut op: impl FnMut() -> F) -> std::io::Result<T>
+/// Transient Windows rename errors: sharing/lock violations plus
+/// `ERROR_ACCESS_DENIED` (5), which `MoveFileExW` also returns while a
+/// scanner or pending-delete handle briefly holds the temp or target file.
+fn is_transient_rename_error(error: &std::io::Error) -> bool {
+    is_sharing_violation(error)
+        || (cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+async fn retry_transient<T, F>(
+    is_transient: impl Fn(&std::io::Error) -> bool,
+    mut op: impl FnMut() -> F,
+) -> std::io::Result<T>
 where
     F: std::future::Future<Output = std::io::Result<T>>,
 {
     let mut attempt = 0;
     loop {
         match op().await {
-            Err(error)
-                if attempt < SHARING_RETRY_DELAYS_MS.len() && is_sharing_violation(&error) =>
-            {
+            Err(error) if attempt < SHARING_RETRY_DELAYS_MS.len() && is_transient(&error) => {
                 tokio::time::sleep(std::time::Duration::from_millis(
                     SHARING_RETRY_DELAYS_MS[attempt],
                 ))
@@ -273,15 +282,15 @@ where
 }
 
 async fn read_with_retry(path: &Path) -> std::io::Result<Vec<u8>> {
-    retry_sharing_violation(|| tokio::fs::read(path)).await
+    retry_transient(is_sharing_violation, || tokio::fs::read(path)).await
 }
 
 async fn read_to_string_with_retry(path: &Path) -> std::io::Result<String> {
-    retry_sharing_violation(|| tokio::fs::read_to_string(path)).await
+    retry_transient(is_sharing_violation, || tokio::fs::read_to_string(path)).await
 }
 
 async fn rename_with_retry(from: &Path, to: &Path) -> std::io::Result<()> {
-    retry_sharing_violation(|| async {
+    retry_transient(is_transient_rename_error, || async {
         #[cfg(test)]
         fault_injection::check(from, fault_injection::WriteStage::Rename)?;
         tokio::fs::rename(from, to)

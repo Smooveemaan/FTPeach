@@ -810,5 +810,23 @@ fn consume_for_label(
 }
 
 #[cfg(test)]
+pub(crate) fn issue_test_token(
+    state: &AuthorizationState,
+    window_label: &str,
+    operation: SensitiveOperation,
+    target: &str,
+) -> String {
+    issue_token_for_label(
+        state,
+        window_label,
+        operation,
+        target.to_owned(),
+        Instant::now(),
+    )
+    .unwrap()
+    .token
+}
+
+#[cfg(test)]
 #[path = "sensitive_tests.rs"]
 mod tests;

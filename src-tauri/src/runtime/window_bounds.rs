@@ -351,6 +351,7 @@ pub(crate) fn capture_window_snapshot<R: tauri::Runtime>(
 pub struct BoundsPersister {
     store: Store,
     generation: Arc<AtomicU64>,
+    debounce: Duration,
 }
 
 impl BoundsPersister {
@@ -358,14 +359,24 @@ impl BoundsPersister {
         Self {
             store,
             generation: Arc::new(AtomicU64::new(0)),
+            debounce: Duration::from_millis(DEBOUNCE_MS),
         }
     }
 
-    pub fn schedule(&self, window: WebviewWindow) {
+    #[cfg(test)]
+    fn with_debounce(store: Store, debounce: Duration) -> Self {
+        Self {
+            store,
+            generation: Arc::new(AtomicU64::new(0)),
+            debounce,
+        }
+    }
+
+    pub fn schedule<R: tauri::Runtime>(&self, window: WebviewWindow<R>) {
         let r#gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let this = self.clone();
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(DEBOUNCE_MS)).await;
+            tokio::time::sleep(this.debounce).await;
             if this.generation.load(Ordering::SeqCst) != r#gen {
                 return; // superseded by a later move/resize
             }
@@ -639,5 +650,131 @@ mod tests {
                 "y": 100.0,
             }))
         );
+    }
+
+    #[test]
+    fn parse_bounds_handles_valid_partial_and_malformed_values() {
+        let cases: Vec<(Option<Value>, Option<Bounds>)> = vec![
+            (None, None),
+            (Some(Value::Null), None),
+            (Some(serde_json::json!([800, 600])), None),
+            (Some(serde_json::json!({ "width": 800 })), None),
+            (Some(serde_json::json!({ "height": 600 })), None),
+            (
+                Some(serde_json::json!({ "width": "800", "height": 600 })),
+                None,
+            ),
+            (
+                Some(serde_json::json!({ "width": 900.5, "height": 650.0 })),
+                Some(bounds(900.5, 650.0, None, None)),
+            ),
+            (
+                Some(serde_json::json!({ "width": 900, "height": 650, "x": 120, "y": -10 })),
+                Some(bounds(900.0, 650.0, Some(120.0), Some(-10.0))),
+            ),
+            (
+                Some(serde_json::json!({ "width": 900, "height": 650, "x": "bad", "y": 50 })),
+                Some(bounds(900.0, 650.0, None, Some(50.0))),
+            ),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(parse_bounds(input.as_ref()), expected, "input={input:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bounds_persister_debounces_schedule_and_keeps_bounds_when_maximized() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-bounds-{}", uuid::Uuid::new_v4()));
+        let store = Store::new_at(dir.clone());
+        let default_persister = BoundsPersister::new(store.clone());
+        assert_eq!(
+            default_persister.debounce,
+            Duration::from_millis(DEBOUNCE_MS)
+        );
+        let debounce = Duration::from_millis(600);
+        let persister = BoundsPersister::with_debounce(store.clone(), debounce);
+        let app = tauri::test::mock_app();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+
+        // Pre-seed windowMaximized=true so the unmaximized mock window flipping it to false
+        // is observable only after the debounce timer completes.
+        store
+            .set_settings(JsonMap::from_iter([(
+                "windowMaximized".into(),
+                Value::Bool(true),
+            )]))
+            .await
+            .unwrap();
+
+        // Rapid schedules supersede earlier generations so nothing writes before debounce.
+        // t=0: schedule #1 (fires at t=600ms) -> t=400ms: schedule #2 (fires at t=1000ms) ->
+        // t=750ms: 150ms past #1 deadline, 250ms before #2 deadline -> t=1200ms: settled.
+        persister.schedule(window.clone());
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(
+            store.get_settings().await.get("windowMaximized"),
+            Some(&Value::Bool(true))
+        );
+        persister.schedule(window.clone());
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        // Past the first schedule's deadline, still suppressed because the second reset the window.
+        assert_eq!(
+            store.get_settings().await.get("windowMaximized"),
+            Some(&Value::Bool(true)),
+            "superseded schedule must not persist early"
+        );
+        tokio::time::sleep(Duration::from_millis(450)).await;
+        let after_debounce = store.get_settings().await;
+        assert_eq!(
+            after_debounce.get("windowMaximized"),
+            Some(&Value::Bool(false))
+        );
+
+        // Pre-saved normal bounds survive when a maximized window persists.
+        let saved_bounds = serde_json::json!({
+            "width": 1100.0,
+            "height": 720.0,
+            "x": 150.0,
+            "y": 80.0,
+        });
+        store
+            .set_settings(JsonMap::from_iter([
+                ("windowBounds".into(), saved_bounds.clone()),
+                ("windowMaximized".into(), Value::Bool(false)),
+            ]))
+            .await
+            .unwrap();
+        persister
+            .persist_snapshot(WindowSnapshot {
+                minimized: false,
+                maximized: true,
+                geometry: Some((
+                    PhysicalPosition::new(0, 0),
+                    PhysicalSize::new(1920, 1040),
+                    1.0,
+                )),
+                state_description: "maximized".into(),
+            })
+            .await;
+        let after_max = store.get_settings().await;
+        assert_eq!(after_max.get("windowMaximized"), Some(&Value::Bool(true)));
+        assert_eq!(after_max.get("windowBounds"), Some(&saved_bounds));
+
+        // Minimized snapshots leave both windowMaximized and windowBounds untouched.
+        persister
+            .persist_snapshot(WindowSnapshot {
+                minimized: true,
+                maximized: false,
+                geometry: None,
+                state_description: "minimized".into(),
+            })
+            .await;
+        let after_min = store.get_settings().await;
+        assert_eq!(after_min.get("windowMaximized"), Some(&Value::Bool(true)));
+        assert_eq!(after_min.get("windowBounds"), Some(&saved_bounds));
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

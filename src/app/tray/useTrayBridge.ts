@@ -11,7 +11,8 @@ import {
   buildTrayModel,
   createTransfersSpeedMeter,
   createTrayModelSender,
-  transfersProgressPercent,
+  deriveTrayAppState,
+  taskbarProgressPercent,
 } from './trayModel.ts';
 import type { TrayModelInput, TrayModelSender } from './trayModel.ts';
 import type { QuitWhenIdleModel } from '../quit/useQuitWhenIdle.ts';
@@ -30,7 +31,10 @@ export interface TrayBridgeOptions {
   transfers: TrayModelInput['transfers'];
   pauseAllTransfers: () => void;
   resumeAllTransfers: () => void;
-  quit: Pick<QuitWhenIdleModel, 'pending' | 'promptOpen' | 'request' | 'cancel'>;
+  quit: Pick<
+    QuitWhenIdleModel,
+    'pending' | 'promptOpen' | 'request' | 'requestInstallUpdate' | 'cancel'
+  >;
   settings: TrayModelInput['settings'];
   updateTransfers: SettingsUpdaters['transfers'];
   updateInterface?: SettingsUpdaters['interface'];
@@ -39,6 +43,8 @@ export interface TrayBridgeOptions {
   connectableSites: readonly ManagedSite[];
   connectSavedSite: (site: ManagedSite, paneId?: PaneId) => void;
   freeConnectTargetPaneId: PaneId | null;
+  /** Downloaded update version ready to install, or `null` when none is staged. */
+  updateVersion?: string | null;
   trayApi?: TrayApi;
   persist?: (patch: Record<string, unknown>) => void;
 }
@@ -62,6 +68,7 @@ export function useTrayBridge({
   connectableSites,
   connectSavedSite,
   freeConnectTargetPaneId,
+  updateVersion = null,
   trayApi = api.tray,
   persist = persistSetting,
 }: TrayBridgeOptions): void {
@@ -74,6 +81,7 @@ export function useTrayBridge({
     settings: { transferSpeedLimitKBps, preventSleepDuringTransfers, notifyOnTransferComplete },
     recentSites,
     quit: { pending: quitPending, promptOpen: quitPromptOpen },
+    updateVersion,
   };
   const inputRef = useRef(input);
   inputRef.current = input;
@@ -89,9 +97,14 @@ export function useTrayBridge({
         clearTimeout(stallTimer);
         stallTimer = speed ? setTimeout(sender.tick, STALL_RECHECK_MS) : undefined;
         const active = input.transfers.activeTransfersCount > 0;
+        const appState = deriveTrayAppState(input.transfers);
         return buildTrayModel({
           ...input,
-          progressPercent: active ? transfersProgressPercent(rows) : null,
+          progressPercent: taskbarProgressPercent(
+            rows,
+            appState,
+            input.transfers.activeTransfersCount,
+          ),
           speedBytesPerSecond: active ? speed : null,
         });
       },
@@ -108,7 +121,13 @@ export function useTrayBridge({
     };
   }, [trayApi]);
 
-  const { activeTransfersCount, hasPausableTransfers, canResumeAllTransfers } = transfers;
+  const {
+    activeTransfersCount,
+    hasPausableTransfers,
+    canResumeAllTransfers,
+    hasPausedTransfers,
+    hasRetryableTransfers,
+  } = transfers;
   useEffect(() => {
     senderRef.current?.update();
   }, [
@@ -116,12 +135,15 @@ export function useTrayBridge({
     activeTransfersCount,
     hasPausableTransfers,
     canResumeAllTransfers,
+    hasPausedTransfers,
+    hasRetryableTransfers,
     transferSpeedLimitKBps,
     preventSleepDuringTransfers,
     notifyOnTransferComplete,
     recentSites,
     quitPending,
     quitPromptOpen,
+    updateVersion,
   ]);
 
   const actions = {
@@ -174,6 +196,9 @@ export function useTrayBridge({
           }
           case 'quitRequested':
             actions.quit.request(action.unsyncedEdits ?? 0);
+            return;
+          case 'installUpdate':
+            actions.quit.requestInstallUpdate(action.unsyncedEdits ?? 0);
             return;
           case 'cancelQuit':
             actions.quit.cancel();

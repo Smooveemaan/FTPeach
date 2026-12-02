@@ -973,6 +973,7 @@
     "notify": "स्थानांतरण समाप्त होने पर सूचित करें",
     "recentConnections": "हाल के कनेक्शन",
     "hideMenuBarIcon": "मेनू बार आइकन छिपाएँ",
+    "installUpdate": "अपडेट {{version}} इंस्टॉल करें",
     "quit": "बाहर निकलें",
     "cancelQuit": "बाहर निकलना रद्द करें"
   },

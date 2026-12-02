@@ -76,7 +76,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         super::browser_keys::disable(&main_window);
     }
     // The icon itself only appears while the window is hidden to the tray.
-    tray::install(app.handle(), shutdown::quit);
+    tray::install(app.handle(), shutdown::quit, shutdown::install_update);
 
     let store = app.state::<Store>().inner().clone();
     let monitor_count = app
@@ -150,8 +150,9 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
                 let store = app.state::<Store>().inner().clone();
                 tauri::async_runtime::spawn(shutdown::on_close_requested(app, window, store));
             }
-            #[cfg(target_os = "linux")]
             tauri::WindowEvent::Focused(true) => {
+                tray::clear_user_attention(&window_for_events);
+                #[cfg(target_os = "linux")]
                 notification::clear_delivered(window_for_events.app_handle());
             }
             tauri::WindowEvent::Destroyed => {
@@ -162,8 +163,10 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         });
 
         let store_for_apply = store.clone();
+        let app_for_show = app.handle().clone();
         tauri::async_runtime::spawn(async move {
             window_bounds::apply_saved_and_show(main_window, store_for_apply).await;
+            tray::sync_window_indicators(&app_for_show);
         });
     }
 

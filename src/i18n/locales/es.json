@@ -979,6 +979,7 @@
     "notify": "Notificar cuando finalicen las transferencias",
     "recentConnections": "Conexiones recientes",
     "hideMenuBarIcon": "Ocultar icono de la barra de menús",
+    "installUpdate": "Instalar actualización {{version}}",
     "quit": "Salir",
     "cancelQuit": "Cancelar la salida"
   },

@@ -973,6 +973,7 @@
     "notify": "傳輸完成時通知",
     "recentConnections": "最近的連線",
     "hideMenuBarIcon": "隱藏選單列圖示",
+    "installUpdate": "安裝更新 {{version}}",
     "quit": "結束",
     "cancelQuit": "取消結束"
   },

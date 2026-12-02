@@ -973,6 +973,7 @@
     "notify": "Beri tahu saat transfer selesai",
     "recentConnections": "Koneksi terbaru",
     "hideMenuBarIcon": "Sembunyikan ikon bilah menu",
+    "installUpdate": "Instal pembaruan {{version}}",
     "quit": "Keluar",
     "cancelQuit": "Batalkan keluar"
   },

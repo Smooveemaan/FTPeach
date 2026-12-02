@@ -17,6 +17,7 @@ pub const ID_SPEED: &str = "tray-speed";
 pub const ID_PREVENT_SLEEP: &str = "tray-prevent-sleep";
 pub const ID_NOTIFY: &str = "tray-notify";
 pub const ID_RECENT: &str = "tray-recent";
+pub const ID_INSTALL_UPDATE: &str = "tray-install-update";
 pub const ID_HIDE_MENU_BAR_ICON: &str = "tray-hide-menu-bar-icon";
 pub const ID_QUIT: &str = "tray-quit";
 pub const ID_CANCEL_QUIT: &str = "tray-cancel-quit";
@@ -84,6 +85,7 @@ impl ItemSpec {
 pub enum MenuCommand {
     Show,
     Quit,
+    InstallUpdate,
     Action(TrayAction),
 }
 
@@ -159,6 +161,17 @@ pub fn menu_spec_for(model: &TrayModel, is_macos: bool) -> Vec<ItemSpec> {
     }
     groups.push(connections);
 
+    if model.update_version.is_some()
+        && !labels.install_update.is_empty()
+        && !model.quit_pending
+        && !model.quit_prompt_open
+    {
+        groups.push(vec![ItemSpec::normal(
+            ID_INSTALL_UPDATE,
+            &labels.install_update,
+        )]);
+    }
+
     // Quit stays last; while quitting waits for transfers it takes the
     // cancellation's place. On macOS, Hide Menu Bar Icon sits right above it.
     let mut footer = Vec::new();
@@ -199,6 +212,7 @@ pub fn command_for_platform(model: &TrayModel, id: &str, is_macos: bool) -> Opti
     let action = match id {
         ID_SHOW => return Some(MenuCommand::Show),
         ID_QUIT => return Some(MenuCommand::Quit),
+        ID_INSTALL_UPDATE => return Some(MenuCommand::InstallUpdate),
         ID_HIDE_MENU_BAR_ICON => TrayAction::HideMenuBarIcon,
         ID_PAUSE_ALL => TrayAction::PauseAll,
         ID_RESUME_ALL => TrayAction::ResumeAll,
@@ -578,6 +592,60 @@ mod tests {
             command_for_platform(&model, ID_HIDE_MENU_BAR_ICON, false),
             None
         );
+    }
+
+    #[test]
+    fn a_downloaded_update_adds_an_install_item_above_the_footer() {
+        let mut model = TrayModel::default();
+        assert_eq!(command_for_platform(&model, ID_INSTALL_UPDATE, false), None);
+
+        model.update_version = Some("0.8.0".into());
+        model.labels.install_update = "Install update 0.8.0".into();
+        let spec = menu_spec_for(&model, false);
+        assert_eq!(
+            ids(&spec),
+            [
+                ID_SHOW,
+                "tray-separator-1",
+                ID_INSTALL_UPDATE,
+                "tray-separator-3",
+                ID_QUIT,
+            ]
+        );
+        assert_eq!(find(&spec, ID_INSTALL_UPDATE).text, "Install update 0.8.0");
+        assert_eq!(
+            command_for_platform(&model, ID_INSTALL_UPDATE, false),
+            Some(MenuCommand::InstallUpdate)
+        );
+
+        let macos = menu_spec_for(&model, true);
+        assert_eq!(
+            ids(&macos),
+            [
+                ID_SHOW,
+                "tray-separator-1",
+                ID_INSTALL_UPDATE,
+                "tray-separator-3",
+                ID_HIDE_MENU_BAR_ICON,
+                ID_QUIT,
+            ]
+        );
+
+        // Hidden while a quit/install confirmation or pending quit is already active.
+        model.quit_pending = true;
+        assert!(!contains_id(
+            &menu_spec_for(&model, false),
+            ID_INSTALL_UPDATE
+        ));
+        assert_eq!(command_for_platform(&model, ID_INSTALL_UPDATE, false), None);
+
+        model.quit_pending = false;
+        model.quit_prompt_open = true;
+        assert!(!contains_id(
+            &menu_spec_for(&model, false),
+            ID_INSTALL_UPDATE
+        ));
+        assert_eq!(command_for_platform(&model, ID_INSTALL_UPDATE, false), None);
     }
 
     #[test]

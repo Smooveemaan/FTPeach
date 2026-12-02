@@ -973,6 +973,7 @@
     "notify": "Melden wanneer overdrachten klaar zijn",
     "recentConnections": "Recente verbindingen",
     "hideMenuBarIcon": "Pictogram in menubalk verbergen",
+    "installUpdate": "Update {{version}} installeren",
     "quit": "Afsluiten",
     "cancelQuit": "Afsluiten annuleren"
   },

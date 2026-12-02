@@ -7,16 +7,30 @@ import {
   setTransfersStore,
 } from '../../../src/features/transfers/transferStore.ts';
 import type { TransferRow } from '../../../src/features/transfers/transferStore.ts';
+import { setAsyncFailureSink } from '../../../src/shared/asyncFailure.ts';
 
 vi.mock('../../../src/platform/api/index.ts', () => ({ api: {} }));
 
-function setup(hasActiveTransfers: boolean) {
-  const quit = vi.fn(async () => ({ ok: true }));
+function setup(
+  hasActiveTransfers: boolean,
+  overrides: {
+    quit?: (_preserveEdits: boolean) => Promise<unknown>;
+    installUpdate?: () => Promise<unknown>;
+  } = {},
+) {
+  const quit = vi.fn(overrides.quit ?? (async () => ({ ok: true })));
+  const installUpdate = vi.fn(overrides.installUpdate ?? (async () => ({ ok: true })));
   const view = renderHook(
-    ({ active }: { active: boolean }) => useQuitWhenIdle({ hasActiveTransfers: active, quit }),
+    ({ active }: { active: boolean }) =>
+      useQuitWhenIdle({ hasActiveTransfers: active, quit, installUpdate }),
     { initialProps: { active: hasActiveTransfers } },
   );
-  return { ...view, quit, setActive: (active: boolean) => view.rerender({ active }) };
+  return {
+    ...view,
+    quit,
+    installUpdate,
+    setActive: (active: boolean) => view.rerender({ active }),
+  };
 }
 
 test('a quit with nothing running goes straight through', () => {
@@ -146,4 +160,84 @@ test('a question left open quits once the transfers are gone', () => {
   view.setActive(false);
   expect(view.result.current.promptOpen).toBe(false);
   expect(view.quit).toHaveBeenCalledOnce();
+});
+
+test('installUpdate runs immediately when idle and asks first while transfers or edits are active', () => {
+  const idleView = setup(false);
+  act(() => idleView.result.current.requestInstallUpdate());
+  expect(idleView.installUpdate).toHaveBeenCalledOnce();
+  expect(idleView.quit).not.toHaveBeenCalled();
+  expect(idleView.result.current.promptOpen).toBe(false);
+
+  const busyView = setup(true);
+  act(() => busyView.result.current.requestInstallUpdate());
+  expect(busyView.result.current.promptOpen).toBe(true);
+  expect(busyView.installUpdate).not.toHaveBeenCalled();
+  act(() => busyView.result.current.quitNow());
+  expect(busyView.installUpdate).toHaveBeenCalledOnce();
+  expect(busyView.quit).not.toHaveBeenCalled();
+
+  const editsView = setup(false);
+  act(() => editsView.result.current.requestInstallUpdate(1));
+  expect(editsView.result.current.promptOpen).toBe(true);
+  expect(editsView.installUpdate).not.toHaveBeenCalled();
+  act(() => editsView.result.current.dismiss());
+  expect(editsView.installUpdate).not.toHaveBeenCalled();
+  act(() => editsView.result.current.request());
+  expect(editsView.quit).toHaveBeenCalledOnce();
+});
+
+test('installUpdate can wait until active transfers finish or be cancelled', () => {
+  const waitView = setup(true);
+  act(() => waitView.result.current.requestInstallUpdate());
+  act(() => waitView.result.current.quitWhenIdle());
+  expect(waitView.result.current.pending).toBe(true);
+  expect(waitView.installUpdate).not.toHaveBeenCalled();
+  waitView.setActive(false);
+  expect(waitView.installUpdate).toHaveBeenCalledOnce();
+  expect(waitView.quit).not.toHaveBeenCalled();
+
+  const cancelView = setup(true);
+  act(() => cancelView.result.current.requestInstallUpdate());
+  act(() => cancelView.result.current.quitWhenIdle());
+  act(() => cancelView.result.current.cancel());
+  cancelView.setActive(false);
+  expect(cancelView.installUpdate).not.toHaveBeenCalled();
+});
+
+test('a failed installUpdate outcome reports the error and allows retrying', async () => {
+  const failures: unknown[] = [];
+  const dispose = setAsyncFailureSink((error) => failures.push(error));
+  try {
+    let calls = 0;
+    const view = setup(false, {
+      installUpdate: async () => {
+        calls += 1;
+        return calls === 1
+          ? { ok: false, error: 'Updater busy', errorCode: 'UPDATER_BUSY' }
+          : { ok: true };
+      },
+    });
+    act(() => view.result.current.requestInstallUpdate());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(failures).toEqual([{ code: 'UPDATER_BUSY', message: 'Updater busy' }]);
+
+    act(() => view.result.current.requestInstallUpdate());
+    expect(view.installUpdate).toHaveBeenCalledTimes(2);
+  } finally {
+    dispose();
+  }
+});
+
+test('a quit request overrides an open installUpdate prompt', () => {
+  const view = setup(true);
+  act(() => view.result.current.requestInstallUpdate());
+  expect(view.result.current.promptOpen).toBe(true);
+  act(() => view.result.current.request());
+  expect(view.result.current.promptOpen).toBe(true);
+  act(() => view.result.current.quitNow());
+  expect(view.quit).toHaveBeenCalledOnce();
+  expect(view.installUpdate).not.toHaveBeenCalled();
 });

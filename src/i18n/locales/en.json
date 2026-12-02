@@ -973,6 +973,7 @@
     "notify": "Notify when transfers finish",
     "recentConnections": "Recent connections",
     "hideMenuBarIcon": "Hide menu bar icon",
+    "installUpdate": "Install update {{version}}",
     "quit": "Quit",
     "cancelQuit": "Cancel quit"
   },

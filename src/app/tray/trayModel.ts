@@ -2,7 +2,7 @@ import { QUICKLIST_LIMIT } from '../../features/sites/index.ts';
 import type { SettingsState } from '../../features/settings/index.ts';
 import { updateSpeedSample } from '../../features/transfers/index.ts';
 import type { SpeedSamples, TransferRow, TransferSummary } from '../../features/transfers/index.ts';
-import type { TrayModel } from '../../platform/api/tray.ts';
+import type { TrayAppState, TrayModel } from '../../platform/api/tray.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { Translate } from '../../shared/translate.ts';
 
@@ -13,7 +13,11 @@ export interface TrayModelInput {
   t: Translate;
   transfers: Pick<
     TransferSummary,
-    'activeTransfersCount' | 'hasPausableTransfers' | 'canResumeAllTransfers'
+    | 'activeTransfersCount'
+    | 'hasPausableTransfers'
+    | 'canResumeAllTransfers'
+    | 'hasPausedTransfers'
+    | 'hasRetryableTransfers'
   >;
   /** Overall progress of the running transfers, `null` when it is unknown. */
   progressPercent: number | null;
@@ -26,6 +30,24 @@ export interface TrayModelInput {
   /** Connectable sites, most recent first: the empty pane's order. */
   recentSites: readonly Pick<ManagedSite, 'id' | 'name'>[];
   quit: { pending: boolean; promptOpen: boolean };
+  /** Downloaded update version ready to install, or `null` when none is staged. */
+  updateVersion?: string | null;
+}
+
+/**
+ * Derives the taskbar indicator state from the transfer summary.
+ * Priority: error > paused > transferring > idle.
+ */
+export function deriveTrayAppState(
+  transfers: Pick<
+    TransferSummary,
+    'activeTransfersCount' | 'hasPausedTransfers' | 'hasRetryableTransfers'
+  >,
+): TrayAppState {
+  if (transfers.hasRetryableTransfers) return 'error';
+  if (transfers.hasPausedTransfers) return 'paused';
+  if (transfers.activeTransfersCount > 0) return 'transferring';
+  return 'idle';
 }
 
 /** "512 KB/s", "5 MB/s", or no limit at all. */
@@ -71,6 +93,7 @@ export function buildTrayModel({
   settings,
   recentSites,
   quit,
+  updateVersion = null,
 }: TrayModelInput): TrayModel {
   // The backend takes a whole, non-negative number; a limit typed in Settings
   // that no preset matches gets a checked entry of its own, under "No limit".
@@ -80,13 +103,21 @@ export function buildTrayModel({
     ? SPEED_LIMIT_PRESETS_KBPS
     : [unlimited, speedLimit, ...limits];
   const active = transfers.activeTransfersCount;
+  const appState = deriveTrayAppState(transfers);
+  const normalizedProgress =
+    appState === 'idle' || progressPercent === null || !Number.isFinite(progressPercent)
+      ? null
+      : Math.min(100, Math.max(0, Math.round(progressPercent)));
+  const stagedVersion = updateVersion?.trim() ? updateVersion.trim() : null;
   const numbers =
-    progressPercent === null ? { count: active } : { count: active, percent: progressPercent };
+    normalizedProgress === null
+      ? { count: active }
+      : { count: active, percent: normalizedProgress };
   const statusKey = quit.pending
-    ? progressPercent === null
+    ? normalizedProgress === null
       ? 'tray.quitWaiting'
       : 'tray.quitWaitingProgress'
-    : progressPercent === null
+    : normalizedProgress === null
       ? 'tray.transferring'
       : 'tray.transferringProgress';
   const status =
@@ -105,8 +136,12 @@ export function buildTrayModel({
       notify: t('tray.notify'),
       recentConnections: t('tray.recentConnections'),
       hideMenuBarIcon: t('tray.hideMenuBarIcon'),
+      installUpdate: stagedVersion ? t('tray.installUpdate', { version: stagedVersion }) : '',
     },
     status: active === 0 ? '' : status,
+    appState,
+    progressPercent: normalizedProgress,
+    updateVersion: stagedVersion,
     transfers: {
       active,
       canPauseAll: transfers.hasPausableTransfers,
@@ -125,6 +160,24 @@ export function buildTrayModel({
 }
 
 const RUNNING: ReadonlySet<TransferRow['status']> = new Set(['queued', 'progress', 'cancelling']);
+const PAUSED: ReadonlySet<TransferRow['status']> = new Set(['paused']);
+const RETRYABLE: ReadonlySet<TransferRow['status']> = new Set(['error', 'stopped']);
+
+function progressPercentForStatuses(
+  rows: Iterable<TransferRow>,
+  statuses: ReadonlySet<TransferRow['status']>,
+): number | null {
+  let bytes = 0;
+  let total = 0;
+  for (const row of rows) {
+    if (!statuses.has(row.status)) continue;
+    if (row.total === undefined || !Number.isFinite(row.total) || row.total < 0) return null;
+    bytes += Math.min(Math.max(0, row.bytes), row.total);
+    total += row.total;
+  }
+  if (total <= 0) return null;
+  return Math.min(100, Math.floor((bytes / total) * 100));
+}
 
 /**
  * Bytes done across the running transfers, as a whole percentage. A single
@@ -132,16 +185,22 @@ const RUNNING: ReadonlySet<TransferRow['status']> = new Set(['queued', 'progress
  * a percentage of what is known would jump back once that size arrives.
  */
 export function transfersProgressPercent(rows: Iterable<TransferRow>): number | null {
-  let bytes = 0;
-  let total = 0;
-  for (const row of rows) {
-    if (!RUNNING.has(row.status)) continue;
-    if (row.total === undefined || !Number.isFinite(row.total) || row.total < 0) return null;
-    bytes += Math.min(Math.max(0, row.bytes), row.total);
-    total += row.total;
-  }
-  if (total <= 0) return null;
-  return Math.min(100, Math.floor((bytes / total) * 100));
+  return progressPercentForStatuses(rows, RUNNING);
+}
+
+/**
+ * Progress for the taskbar indicator: running rows while active, otherwise
+ * paused or failed/stopped rows so pausing at 42% holds a 42% yellow bar.
+ */
+export function taskbarProgressPercent(
+  rows: Iterable<TransferRow>,
+  appState: TrayAppState,
+  activeTransfersCount: number,
+): number | null {
+  if (activeTransfersCount > 0) return progressPercentForStatuses(rows, RUNNING);
+  if (appState === 'paused') return progressPercentForStatuses(rows, PAUSED);
+  if (appState === 'error') return progressPercentForStatuses(rows, RETRYABLE);
+  return null;
 }
 
 /**
@@ -172,10 +231,14 @@ export function createTransfersSpeedMeter(
 
 /**
  * The part of a model that decides which items the menu has and how they
- * read: everything but the status line's changing numbers.
+ * read: everything except changing status/progress numbers.
  */
 export function trayMenuStructure(model: TrayModel): string {
-  return JSON.stringify({ ...model, status: model.status !== '' });
+  return JSON.stringify({
+    ...model,
+    status: model.status !== '',
+    progressPercent: model.progressPercent !== null,
+  });
 }
 
 export interface TrayModelSender {

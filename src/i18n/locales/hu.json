@@ -973,6 +973,7 @@
     "notify": "Értesítés az átvitelek befejezéséről",
     "recentConnections": "Legutóbbi kapcsolatok",
     "hideMenuBarIcon": "Menüsori ikon elrejtése",
+    "installUpdate": "{{version}} frissítés telepítése",
     "quit": "Kilépés",
     "cancelQuit": "Kilépés megszakítása"
   },

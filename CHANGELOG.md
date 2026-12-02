@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The taskbar button shows transfer progress and paused or error states, and flashes when transfers finish while the window is not focused.
+- When an update has finished downloading, the system tray menu includes an "Install update" item that confirms first if transfers or edits not yet uploaded are in progress.
+
 ### Fixed
 
 - Opening an FTP folder that exceeds the listing limit keeps the connection open so navigating back

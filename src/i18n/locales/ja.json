@@ -973,6 +973,7 @@
     "notify": "転送が完了したら通知する",
     "recentConnections": "最近の接続",
     "hideMenuBarIcon": "メニューバーアイコンを隠す",
+    "installUpdate": "アップデート {{version}} をインストール",
     "quit": "終了",
     "cancelQuit": "終了をキャンセル"
   },

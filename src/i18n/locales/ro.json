@@ -979,6 +979,7 @@
     "notify": "Notifică la finalizarea transferurilor",
     "recentConnections": "Conexiuni recente",
     "hideMenuBarIcon": "Ascunde pictograma din bara de meniu",
+    "installUpdate": "Instalează actualizarea {{version}}",
     "quit": "Ieși",
     "cancelQuit": "Anulează ieșirea"
   },

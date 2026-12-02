@@ -997,6 +997,7 @@
     "notify": "إشعار عند انتهاء عمليات النقل",
     "recentConnections": "الاتصالات الأخيرة",
     "hideMenuBarIcon": "إخفاء أيقونة شريط القوائم",
+    "installUpdate": "تثبيت التحديث {{version}}",
     "quit": "خروج",
     "cancelQuit": "إلغاء الخروج"
   },

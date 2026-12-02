@@ -979,6 +979,7 @@
     "notify": "הודעה עם סיום ההעברות",
     "recentConnections": "חיבורים אחרונים",
     "hideMenuBarIcon": "הסתר את סמל שורת התפריטים",
+    "installUpdate": "התקן עדכון {{version}}",
     "quit": "יציאה",
     "cancelQuit": "בטל את היציאה"
   },

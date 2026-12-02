@@ -16,7 +16,13 @@ vi.mock('../../../src/platform/api/index.ts', () => ({ api: {} }));
 const t = ((key: string, options?: Record<string, unknown>) =>
   options ? `${key}${JSON.stringify(options)}` : key) as unknown as Translate;
 
-const idle = { activeTransfersCount: 0, hasPausableTransfers: false, canResumeAllTransfers: false };
+const idle = {
+  activeTransfersCount: 0,
+  hasPausableTransfers: false,
+  canResumeAllTransfers: false,
+  hasPausedTransfers: false,
+  hasRetryableTransfers: false,
+};
 
 function setup() {
   let onAction: ((_action: TrayAction) => void) | undefined;
@@ -39,7 +45,13 @@ function setup() {
     { id: 'prod', name: 'Production' },
     { id: 'stage', name: 'Staging' },
   ];
-  const quit = { pending: false, promptOpen: false, request: vi.fn(), cancel: vi.fn() };
+  const quit = {
+    pending: false,
+    promptOpen: false,
+    request: vi.fn(),
+    requestInstallUpdate: vi.fn(),
+    cancel: vi.fn(),
+  };
   const baseProps: TrayBridgeOptions = {
     t,
     transfers: idle,
@@ -57,6 +69,7 @@ function setup() {
     connectableSites: sites,
     connectSavedSite,
     freeConnectTargetPaneId: 'a',
+    updateVersion: null,
     trayApi,
     persist,
   };
@@ -127,18 +140,56 @@ test('a changed summary is sent at once, an unchanged render is not sent again',
   view.rerender({
     ...view.baseProps,
     transfers: {
+      ...idle,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
-      canResumeAllTransfers: false,
     },
   });
   expect(view.trayApi.setModel).toHaveBeenCalledTimes(calls + 1);
   expect(view.lastModel()?.status).toBe('tray.transferringProgress{"count":1,"percent":10}');
+  expect(view.lastModel()?.appState).toBe('transferring');
+  expect(view.lastModel()?.progressPercent).toBe(10);
   expect(view.lastModel()?.transfers).toEqual({
     active: 1,
     canPauseAll: true,
     canResumeAll: false,
   });
+});
+
+test('appState transitions send immediately and deduplicate repeated states', async () => {
+  const view = setup();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const pausedTransfers = { ...idle, hasPausedTransfers: true, canResumeAllTransfers: true };
+  view.rerender({ ...view.baseProps, transfers: pausedTransfers });
+  expect(view.lastModel()?.appState).toBe('paused');
+  const callsAfterPause = view.trayApi.setModel.mock.calls.length;
+
+  view.rerender({ ...view.baseProps, transfers: { ...pausedTransfers } });
+  expect(view.trayApi.setModel).toHaveBeenCalledTimes(callsAfterPause);
+
+  view.rerender({
+    ...view.baseProps,
+    transfers: { ...pausedTransfers, hasRetryableTransfers: true },
+  });
+  expect(view.trayApi.setModel).toHaveBeenCalledTimes(callsAfterPause + 1);
+  expect(view.lastModel()?.appState).toBe('error');
+});
+
+test('paused transfers keep their progress percentage for the taskbar without a tray status line', async () => {
+  const view = setup();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  act(() => setTransfersStore({ upload: { ...running(420), status: 'paused' } }));
+  view.rerender({
+    ...view.baseProps,
+    transfers: { ...idle, hasPausedTransfers: true, canResumeAllTransfers: true },
+  });
+  expect(view.lastModel()?.appState).toBe('paused');
+  expect(view.lastModel()?.progressPercent).toBe(42);
+  expect(view.lastModel()?.status).toBe('');
 });
 
 test('progress alone reaches the tray at most once a second', async () => {
@@ -150,9 +201,9 @@ test('progress alone reaches the tray at most once a second', async () => {
   view.rerender({
     ...view.baseProps,
     transfers: {
+      ...idle,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
-      canResumeAllTransfers: false,
     },
   });
   const calls = view.trayApi.setModel.mock.calls.length;
@@ -165,6 +216,7 @@ test('progress alone reaches the tray at most once a second', async () => {
   });
   expect(view.trayApi.setModel).toHaveBeenCalledTimes(calls + 1);
   expect(view.lastModel()?.status).toBe('tray.transferringProgress{"count":1,"percent":30}');
+  expect(view.lastModel()?.progressPercent).toBe(30);
 });
 
 test('the status line gains the speed once it is measured and shows 0 when progress stops', async () => {
@@ -176,9 +228,9 @@ test('the status line gains the speed once it is measured and shows 0 when progr
   view.rerender({
     ...view.baseProps,
     transfers: {
+      ...idle,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
-      canResumeAllTransfers: false,
     },
   });
   act(() => setTransfersStore({ upload: running(300) }));
@@ -230,6 +282,23 @@ test('quit requests and cancellations reach the quit model, and its state reache
   view.rerender({ ...view.baseProps, quit: { ...view.quit, pending: true } });
   expect(view.lastModel()?.quitPending).toBe(true);
   expect(view.lastModel()?.quitPromptOpen).toBe(false);
+});
+
+test('downloaded updates reach the tray model and installUpdate routes through quit confirmation', async () => {
+  const view = setup();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(view.lastModel()?.updateVersion).toBeNull();
+  const calls = view.trayApi.setModel.mock.calls.length;
+
+  view.rerender({ ...view.baseProps, updateVersion: '0.8.0' });
+  expect(view.trayApi.setModel).toHaveBeenCalledTimes(calls + 1);
+  expect(view.lastModel()?.updateVersion).toBe('0.8.0');
+  expect(view.lastModel()?.labels.installUpdate).toBe('tray.installUpdate{"version":"0.8.0"}');
+
+  view.fire({ kind: 'installUpdate', unsyncedEdits: 2 });
+  expect(view.quit.requestInstallUpdate).toHaveBeenCalledExactlyOnceWith(2);
 });
 
 test('unmounting stops listening for tray actions', () => {

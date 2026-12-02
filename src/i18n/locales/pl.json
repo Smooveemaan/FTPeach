@@ -985,6 +985,7 @@
     "notify": "Powiadamiaj o zakończeniu transferów",
     "recentConnections": "Ostatnie połączenia",
     "hideMenuBarIcon": "Ukryj ikonę na pasku menu",
+    "installUpdate": "Zainstaluj aktualizację {{version}}",
     "quit": "Wyjdź",
     "cancelQuit": "Anuluj wyjście"
   },

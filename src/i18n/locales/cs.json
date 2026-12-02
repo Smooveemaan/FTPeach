@@ -985,6 +985,7 @@
     "notify": "Upozornit na dokončení přenosů",
     "recentConnections": "Nedávná připojení",
     "hideMenuBarIcon": "Skrýt ikonu v řádku nabídek",
+    "installUpdate": "Nainstalovat aktualizaci {{version}}",
     "quit": "Ukončit",
     "cancelQuit": "Zrušit ukončení"
   },

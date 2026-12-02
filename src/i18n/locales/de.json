@@ -973,6 +973,7 @@
     "notify": "Benachrichtigen, wenn Übertragungen abgeschlossen sind",
     "recentConnections": "Letzte Verbindungen",
     "hideMenuBarIcon": "Symbol in der Menüleiste ausblenden",
+    "installUpdate": "Update {{version}} installieren",
     "quit": "Beenden",
     "cancelQuit": "Beenden abbrechen"
   },

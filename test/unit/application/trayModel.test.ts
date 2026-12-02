@@ -5,9 +5,11 @@ import {
   buildTrayModel,
   createTransfersSpeedMeter,
   createTrayModelSender,
+  deriveTrayAppState,
   formatSpeedLimit,
   formatTransferSpeed,
   SPEED_LIMIT_PRESETS_KBPS,
+  taskbarProgressPercent,
   transfersProgressPercent,
   trayMenuStructure,
 } from '../../../src/app/tray/trayModel.ts';
@@ -27,6 +29,8 @@ function input(overrides: Partial<TrayModelInput> = {}): TrayModelInput {
       activeTransfersCount: 0,
       hasPausableTransfers: false,
       canResumeAllTransfers: false,
+      hasPausedTransfers: false,
+      hasRetryableTransfers: false,
     },
     progressPercent: null,
     speedBytesPerSecond: null,
@@ -37,6 +41,7 @@ function input(overrides: Partial<TrayModelInput> = {}): TrayModelInput {
       notifyOnTransferComplete: false,
     },
     recentSites: [],
+    updateVersion: null,
     ...overrides,
   };
 }
@@ -55,9 +60,74 @@ function row(status: TransferRow['status'], bytes: number, total?: number): Tran
 test('an idle queue has no status line and nothing to pause or resume', () => {
   const model = buildTrayModel(input());
   assert.equal(model.status, '');
+  assert.equal(model.appState, 'idle');
+  assert.equal(model.progressPercent, null);
+  assert.equal(model.updateVersion, null);
+  assert.equal(model.labels.installUpdate, '');
   assert.deepEqual(model.transfers, { active: 0, canPauseAll: false, canResumeAll: false });
   assert.equal(model.labels.show, 'tray.show');
   assert.equal(model.labels.hideMenuBarIcon, 'tray.hideMenuBarIcon');
+});
+
+test('appState prioritizes error > paused > transferring > idle', () => {
+  assert.equal(
+    deriveTrayAppState({
+      activeTransfersCount: 0,
+      hasPausedTransfers: false,
+      hasRetryableTransfers: false,
+    }),
+    'idle',
+  );
+  assert.equal(
+    deriveTrayAppState({
+      activeTransfersCount: 2,
+      hasPausedTransfers: false,
+      hasRetryableTransfers: false,
+    }),
+    'transferring',
+  );
+  assert.equal(
+    deriveTrayAppState({
+      activeTransfersCount: 2,
+      hasPausedTransfers: true,
+      hasRetryableTransfers: false,
+    }),
+    'paused',
+  );
+  assert.equal(
+    deriveTrayAppState({
+      activeTransfersCount: 2,
+      hasPausedTransfers: true,
+      hasRetryableTransfers: true,
+    }),
+    'error',
+  );
+  assert.equal(
+    buildTrayModel(
+      input({
+        transfers: {
+          activeTransfersCount: 1,
+          hasPausableTransfers: true,
+          canResumeAllTransfers: false,
+          hasPausedTransfers: false,
+          hasRetryableTransfers: true,
+        },
+        progressPercent: 120,
+      }),
+    ).progressPercent,
+    100,
+  );
+  assert.equal(buildTrayModel(input({ progressPercent: 50 })).progressPercent, null);
+});
+
+test('a downloaded update populates updateVersion and its tray menu label', () => {
+  const model = buildTrayModel(input({ updateVersion: '0.8.0' }));
+  assert.equal(model.updateVersion, '0.8.0');
+  assert.equal(model.labels.installUpdate, 'tray.installUpdate{"version":"0.8.0"}');
+
+  const blank = buildTrayModel(input({ updateVersion: '   ' }));
+  assert.equal(blank.updateVersion, null);
+  assert.equal(blank.labels.installUpdate, '');
 });
 
 test('running transfers show their count, with progress when it is known', () => {
@@ -65,13 +135,16 @@ test('running transfers show their count, with progress when it is known', () =>
     activeTransfersCount: 3,
     hasPausableTransfers: true,
     canResumeAllTransfers: false,
+    hasPausedTransfers: false,
+    hasRetryableTransfers: false,
   };
-  assert.equal(
-    buildTrayModel(input({ transfers, progressPercent: 42 })).status,
-    'tray.transferringProgress{"count":3,"percent":42}',
-  );
+  const withProgress = buildTrayModel(input({ transfers, progressPercent: 42 }));
+  assert.equal(withProgress.status, 'tray.transferringProgress{"count":3,"percent":42}');
+  assert.equal(withProgress.appState, 'transferring');
+  assert.equal(withProgress.progressPercent, 42);
   const model = buildTrayModel(input({ transfers }));
   assert.equal(model.status, 'tray.transferring{"count":3}');
+  assert.equal(model.progressPercent, null);
   assert.deepEqual(model.transfers, { active: 3, canPauseAll: true, canResumeAll: false });
 });
 
@@ -80,6 +153,8 @@ test('a measured speed follows the rest of the status line', () => {
     activeTransfersCount: 3,
     hasPausableTransfers: true,
     canResumeAllTransfers: false,
+    hasPausedTransfers: false,
+    hasRetryableTransfers: false,
   };
   assert.equal(
     buildTrayModel(input({ transfers, progressPercent: 5, speedBytesPerSecond: 10240 })).status,
@@ -99,10 +174,13 @@ test('a queue that is only paused offers resume-all without a status line', () =
         activeTransfersCount: 0,
         hasPausableTransfers: false,
         canResumeAllTransfers: true,
+        hasPausedTransfers: true,
+        hasRetryableTransfers: false,
       },
     }),
   );
   assert.equal(model.status, '');
+  assert.equal(model.appState, 'paused');
   assert.equal(model.transfers.canResumeAll, true);
 });
 
@@ -111,6 +189,8 @@ test('a pending quit says so in the status line and marks the model', () => {
     activeTransfersCount: 2,
     hasPausableTransfers: true,
     canResumeAllTransfers: false,
+    hasPausedTransfers: false,
+    hasRetryableTransfers: false,
   };
   const quit = { pending: true, promptOpen: false };
   assert.equal(
@@ -151,13 +231,46 @@ test('one running transfer of unknown size makes the progress unknown', () => {
   assert.equal(transfersProgressPercent([row('progress', 50, 100), row('queued', 0)]), null);
 });
 
-test('the menu structure ignores the status numbers but not the status line itself', () => {
+test('taskbar progress preserves paused and retryable progress when nothing is running', () => {
+  assert.equal(
+    taskbarProgressPercent([row('paused', 42, 100), row('done', 500, 500)], 'paused', 0),
+    42,
+  );
+  assert.equal(
+    taskbarProgressPercent([row('error', 30, 100), row('stopped', 10, 100)], 'error', 0),
+    20,
+  );
+  assert.equal(
+    taskbarProgressPercent([row('progress', 50, 100), row('paused', 10, 100)], 'paused', 1),
+    50,
+  );
+  assert.equal(taskbarProgressPercent([row('done', 100, 100)], 'idle', 0), null);
+});
+
+test('the menu structure ignores changing progress numbers but detects state and update changes', () => {
   const model = buildTrayModel(input());
-  const running = { ...model, status: 'Transferring 1' };
+  const running: TrayModel = {
+    ...model,
+    status: 'Transferring 1 · 10%',
+    appState: 'transferring',
+    progressPercent: 10,
+  };
   assert.notEqual(trayMenuStructure(model), trayMenuStructure(running));
   assert.equal(
     trayMenuStructure(running),
-    trayMenuStructure({ ...running, status: 'Transferring 2 · 50%' }),
+    trayMenuStructure({ ...running, status: 'Transferring 2 · 50%', progressPercent: 50 }),
+  );
+  assert.notEqual(
+    trayMenuStructure(running),
+    trayMenuStructure({ ...running, progressPercent: null }),
+  );
+  assert.notEqual(
+    trayMenuStructure(running),
+    trayMenuStructure({ ...running, appState: 'paused' }),
+  );
+  assert.notEqual(
+    trayMenuStructure(running),
+    trayMenuStructure({ ...running, updateVersion: '0.8.0' }),
   );
   assert.notEqual(trayMenuStructure(running), trayMenuStructure({ ...running, quitPending: true }));
 });
@@ -214,33 +327,44 @@ test('the sender sends a new menu at once and never repeats an identical model',
 });
 
 test('the sender holds progress-only changes to one per interval', () => {
-  const running = { ...buildTrayModel(input()), status: 'Transferring 1 · 10%' };
+  const running: TrayModel = {
+    ...buildTrayModel(input()),
+    status: 'Transferring 1 · 10%',
+    appState: 'transferring',
+    progressPercent: 10,
+  };
   const harness = senderHarness(running);
   harness.sender.update();
   assert.equal(harness.sent.length, 1);
 
   harness.advance(100);
-  harness.set({ ...running, status: 'Transferring 1 · 20%' });
+  harness.set({ ...running, status: 'Transferring 1 · 20%', progressPercent: 20 });
   harness.sender.tick();
   harness.sender.tick();
   assert.equal(harness.pending(), 1);
-  harness.set({ ...running, status: 'Transferring 1 · 30%' });
+  harness.set({ ...running, status: 'Transferring 1 · 30%', progressPercent: 30 });
   harness.advance(800);
   assert.equal(harness.sent.length, 1);
   harness.advance(100);
   assert.equal(harness.sent.length, 2);
   assert.equal(harness.sent[1]?.status, 'Transferring 1 · 30%');
+  assert.equal(harness.sent[1]?.progressPercent, 30);
 });
 
 test('a tick that finds nothing new sends nothing, and dispose cancels a pending send', () => {
-  const running = { ...buildTrayModel(input()), status: 'Transferring 1 · 10%' };
+  const running: TrayModel = {
+    ...buildTrayModel(input()),
+    status: 'Transferring 1 · 10%',
+    appState: 'transferring',
+    progressPercent: 10,
+  };
   const harness = senderHarness(running);
   harness.sender.update();
   harness.sender.tick();
   harness.advance(1000);
   assert.equal(harness.sent.length, 1);
 
-  harness.set({ ...running, status: 'Transferring 1 · 90%' });
+  harness.set({ ...running, status: 'Transferring 1 · 90%', progressPercent: 90 });
   harness.sender.tick();
   harness.sender.dispose();
   harness.advance(1000);

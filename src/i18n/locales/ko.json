@@ -973,6 +973,7 @@
     "notify": "전송이 완료되면 알림 보내기",
     "recentConnections": "최근 연결",
     "hideMenuBarIcon": "메뉴 막대 아이콘 숨기기",
+    "installUpdate": "{{version}} 업데이트 설치",
     "quit": "종료",
     "cancelQuit": "종료 취소"
   },

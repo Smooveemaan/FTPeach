@@ -211,6 +211,17 @@ pub fn quit(app: &AppHandle) {
     quit_now(app);
 }
 
+/// Installing a downloaded update from the tray icon's menu. With transfers or
+/// edits in flight the window comes back to confirm using the same quit dialog.
+// coverage: os-wrapper (dispatches tray install-update through Tauri AppHandle)
+pub fn install_update(app: &AppHandle) {
+    let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
+    if quit_route(tray::active_transfers(app), unsynced) == QuitRoute::Ask {
+        tray::restore(app);
+    }
+    tray::ask_to_install_update(app, unsynced);
+}
+
 /// Quits without asking about transfers: nothing is running, or the window
 /// already asked.
 pub fn quit_now(app: &AppHandle) {
@@ -229,13 +240,16 @@ pub fn quit_now(app: &AppHandle) {
     }
 }
 
+// coverage: os-wrapper (emits quit prompt through Tauri AppHandle and spawns timeout)
 fn ask_window(app: &AppHandle) {
-    // The question is already on screen.
-    if tray::quit_prompt_open(app) {
+    let already_open = tray::quit_prompt_open(app);
+    let generation = tray::model_generation(app);
+    // Always notify the renderer even if a prompt is already open (e.g. for an
+    // update install or with an older unsynced-edits count) so quit takes over.
+    tray::ask_to_quit(app, app.state::<OpenWithWatchers>().unsynced_count());
+    if already_open {
         return;
     }
-    let generation = tray::model_generation(app);
-    tray::ask_to_quit(app, app.state::<OpenWithWatchers>().unsynced_count());
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(QUIT_PROMPT_TIMEOUT).await;

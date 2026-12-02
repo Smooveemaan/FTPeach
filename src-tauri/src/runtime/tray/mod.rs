@@ -3,15 +3,16 @@ pub(crate) mod model;
 
 use crate::runtime::{app_log, window_bounds};
 use menu::{LiveMenu, MenuCommand};
-use model::{TrayAction, TrayModel};
+use model::{AppState, TrayAction, TrayModel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, Manager, WebviewWindow,
+    AppHandle, Emitter, Manager, UserAttentionType, WebviewWindow,
     image::Image,
     include_image,
     menu::MenuEvent,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    window::{ProgressBarState, ProgressBarStatus},
 };
 
 const TRAY_ID: &str = "main";
@@ -21,6 +22,89 @@ const MENU_CALLBACK_SETTLE: Duration = Duration::from_millis(100);
 fn restores_on_click(button: MouseButton, state: MouseButtonState, is_linux: bool) -> bool {
     state == MouseButtonState::Up
         && (button == MouseButton::Left || (is_linux && button == MouseButton::Middle))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TaskbarProgressStatus {
+    None,
+    Normal,
+    Indeterminate,
+    Paused,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TaskbarProgress {
+    pub status: TaskbarProgressStatus,
+    pub progress: Option<u64>,
+}
+
+impl TaskbarProgress {
+    pub(crate) const NONE: Self = Self {
+        status: TaskbarProgressStatus::None,
+        progress: None,
+    };
+
+    fn to_tauri(self) -> ProgressBarState {
+        let status = match self.status {
+            TaskbarProgressStatus::None => ProgressBarStatus::None,
+            TaskbarProgressStatus::Normal => ProgressBarStatus::Normal,
+            TaskbarProgressStatus::Indeterminate => ProgressBarStatus::Indeterminate,
+            TaskbarProgressStatus::Paused => ProgressBarStatus::Paused,
+            TaskbarProgressStatus::Error => ProgressBarStatus::Error,
+        };
+        ProgressBarState {
+            status: Some(status),
+            progress: self.progress,
+        }
+    }
+}
+
+impl Default for TaskbarProgress {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+pub(crate) fn taskbar_progress(
+    app_state: AppState,
+    progress_percent: Option<u8>,
+) -> TaskbarProgress {
+    match app_state {
+        AppState::Idle => TaskbarProgress::NONE,
+        AppState::Transferring => match progress_percent {
+            Some(percent) => TaskbarProgress {
+                status: TaskbarProgressStatus::Normal,
+                progress: Some(u64::from(percent.min(100))),
+            },
+            None => TaskbarProgress {
+                status: TaskbarProgressStatus::Indeterminate,
+                progress: None,
+            },
+        },
+        // On Windows, ITaskbarList3 renders an invisible bar for Paused/Error when
+        // progress is 0 or unset, so fall back to a full bar until progress is known.
+        AppState::Paused => TaskbarProgress {
+            status: TaskbarProgressStatus::Paused,
+            progress: Some(
+                progress_percent
+                    .filter(|&percent| percent > 0)
+                    .map_or(100, |percent| u64::from(percent.min(100))),
+            ),
+        },
+        AppState::Error => TaskbarProgress {
+            status: TaskbarProgressStatus::Error,
+            progress: Some(
+                progress_percent
+                    .filter(|&percent| percent > 0)
+                    .map_or(100, |percent| u64::from(percent.min(100))),
+            ),
+        },
+    }
+}
+
+pub(crate) fn should_request_attention(previous: AppState, next: AppState) -> bool {
+    previous == AppState::Transferring && next == AppState::Idle
 }
 
 /// Keeps the tray menu and icon state across window visibility changes.
@@ -45,6 +129,14 @@ struct TrayInner {
     /// while the user has `showMenuBarIcon` enabled.
     persistent_icon: bool,
     last_menu_event: Option<Instant>,
+    /// Taskbar progress last applied to the main window.
+    applied_progress_bar: TaskbarProgress,
+    /// Last `app_state` received from the renderer, for transition detection.
+    last_app_state: AppState,
+    /// Set when transfers finish while the window is visible, consumed on the main thread.
+    pending_attention: bool,
+    /// Whether user attention was requested on the main window and not yet cleared.
+    attention_requested: bool,
 }
 
 impl TrayInner {
@@ -64,21 +156,110 @@ pub fn is_hidden(app: &AppHandle) -> bool {
     app.state::<TrayState>().lock().hidden
 }
 
+/// Clears any pending taskbar/dock user-attention request when the main window gains focus.
+pub fn clear_user_attention(window: &WebviewWindow) {
+    let should_clear = {
+        let state = window.app_handle().state::<TrayState>();
+        let mut inner = state.lock();
+        inner.pending_attention = false;
+        std::mem::take(&mut inner.attention_requested)
+    };
+    if should_clear && let Err(error) = window.request_user_attention(None) {
+        log::warn!("could not clear user attention on main window: {error}");
+    }
+}
+
+pub(crate) fn sync_window_indicators(app: &AppHandle) {
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window("main") else {
+            return;
+        };
+        // On Windows/Linux, a hidden window has no taskbar button: applying progress
+        // or attention before it is visible drops the bar while poisoning the cache.
+        // macOS keeps its Dock icon even when the window is closed/hidden.
+        if !cfg!(target_os = "macos") && !window.is_visible().unwrap_or(false) {
+            return;
+        }
+        let (desired_progress, apply_progress, request_attention) = {
+            let state = handle.state::<TrayState>();
+            let mut inner = state.lock();
+            let hidden = inner.hidden;
+            let model = inner.model();
+            let desired = taskbar_progress(model.app_state, model.progress_percent);
+            let apply_progress = !hidden && inner.applied_progress_bar != desired;
+            let request_attention = !hidden
+                && model.app_state == AppState::Idle
+                && std::mem::take(&mut inner.pending_attention);
+            (desired, apply_progress, request_attention)
+        };
+        if apply_progress {
+            match window.set_progress_bar(desired_progress.to_tauri()) {
+                Ok(()) => {
+                    let state = handle.state::<TrayState>();
+                    let mut inner = state.lock();
+                    if !inner.hidden {
+                        inner.applied_progress_bar = desired_progress;
+                    }
+                }
+                Err(error) => {
+                    log::warn!("could not update taskbar progress bar: {error}");
+                }
+            }
+        }
+        if request_attention && !window.is_focused().unwrap_or(true) {
+            match window.request_user_attention(Some(UserAttentionType::Informational)) {
+                Ok(()) => {
+                    let state = handle.state::<TrayState>();
+                    let mut inner = state.lock();
+                    if !inner.hidden {
+                        inner.attention_requested = true;
+                    }
+                }
+                Err(error) => {
+                    log::warn!("could not request user attention on main window: {error}");
+                }
+            }
+        }
+    });
+    if let Err(error) = result {
+        log::warn!("could not schedule taskbar indicator update: {error}");
+    }
+}
+
 /// Stores the renderer's model for an icon created later and applies it to
-/// the current one.
+/// the current icon and taskbar indicator.
 pub fn set_model(app: &AppHandle, model: TrayModel) {
-    let (has_icon, defer) = {
+    let (has_icon, defer, sync_window, restore_for_prompt) = {
         let state = app.state::<TrayState>();
         let mut inner = state.lock();
+        let desired_progress = taskbar_progress(model.app_state, model.progress_percent);
+        if model.app_state != AppState::Idle {
+            inner.pending_attention = false;
+        } else if !inner.hidden && should_request_attention(inner.last_app_state, model.app_state) {
+            inner.pending_attention = true;
+        }
+        inner.last_app_state = model.app_state;
+        let was_prompt_open = inner.model.as_ref().is_some_and(|m| m.quit_prompt_open);
+        let restore_for_prompt = inner.hidden && model.quit_prompt_open && !was_prompt_open;
         inner.model = Some(model);
         inner.generation += 1;
+        let sync_window = !inner.hidden
+            && (inner.applied_progress_bar != desired_progress || inner.pending_attention);
         (
             inner.live.is_some(),
             inner
                 .last_menu_event
                 .is_some_and(|at| at.elapsed() < MENU_CALLBACK_SETTLE),
+            sync_window,
+            restore_for_prompt,
         )
     };
+    if restore_for_prompt {
+        restore(app);
+    } else if sync_window {
+        sync_window_indicators(app);
+    }
     if !has_icon {
         return;
     }
@@ -145,6 +326,11 @@ pub fn ask_to_quit(app: &AppHandle, unsynced_edits: usize) {
     send_action(app, &TrayAction::QuitRequested { unsynced_edits });
 }
 
+/// Asks the window to install a downloaded update (confirming first if busy).
+pub fn ask_to_install_update(app: &AppHandle, unsynced_edits: usize) {
+    send_action(app, &TrayAction::InstallUpdate { unsynced_edits });
+}
+
 fn show_and_focus(app: &AppHandle) {
     log::debug!("window: restore started");
     crate::runtime::confirmation_window::ensure_main_enabled_if_idle(app);
@@ -186,7 +372,7 @@ fn show_and_focus(app: &AppHandle) {
 }
 
 /// Installs tray menu callbacks; [`TrayState`] must be registered before plugins start.
-pub fn install(app: &AppHandle, quit: fn(&AppHandle)) {
+pub fn install(app: &AppHandle, quit: fn(&AppHandle), install_update: fn(&AppHandle)) {
     // Once, here: a menu handler given to the tray builder is added to a
     // global list on every build, so each re-created icon would stack another.
     app.on_menu_event(move |app, event: MenuEvent| {
@@ -212,6 +398,7 @@ pub fn install(app: &AppHandle, quit: fn(&AppHandle)) {
         match command {
             Some(MenuCommand::Show) => restore(app),
             Some(MenuCommand::Quit) => quit(app),
+            Some(MenuCommand::InstallUpdate) => install_update(app),
             Some(MenuCommand::Action(action)) => {
                 // Connecting needs the window: it may ask before replacing a
                 // connection, and it is where the result shows.
@@ -262,10 +449,18 @@ pub fn hide_to_tray(window: WebviewWindow) {
             let _ = window.minimize();
             return;
         }
-        inner.hidden = true;
+        inner.pending_attention = false;
+        if std::mem::take(&mut inner.attention_requested)
+            && let Err(error) = window.request_user_attention(None)
+        {
+            log::warn!("could not clear user attention before hiding to tray: {error}");
+        }
         if let Err(error) = window.hide() {
             log::warn!("could not hide main window: {error}");
         } else {
+            inner.hidden = true;
+            // Hiding removes the Windows taskbar button; reset the cache so restoring re-applies progress.
+            inner.applied_progress_bar = TaskbarProgress::NONE;
             log::info!("window: hidden to tray");
             app_log::record_event("tray", "window: hidden to tray");
         }
@@ -352,13 +547,14 @@ pub fn set_macos_menu_bar_icon(app: &AppHandle, visible: bool) {
 
 /// Restores the window and hides its tray icon unless it is pinned on macOS.
 pub fn restore(app: &AppHandle) {
+    show_and_focus(app);
     let persistent = {
         let state = app.state::<TrayState>();
         let mut inner = state.lock();
         inner.hidden = false;
         inner.persistent_icon
     };
-    show_and_focus(app);
+    sync_window_indicators(app);
     log::info!("window: restored from tray");
     app_log::record_event("tray", "window: restored from tray");
     if persistent {
@@ -497,6 +693,108 @@ fn icon_for_scale(scale: f64) -> Image<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn taskbar_progress_maps_every_app_state_and_progress_value() {
+        assert_eq!(
+            taskbar_progress(AppState::Idle, None),
+            TaskbarProgress::NONE
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Idle, Some(50)),
+            TaskbarProgress::NONE
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Transferring, Some(0)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Normal,
+                progress: Some(0),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Transferring, Some(42)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Normal,
+                progress: Some(42),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Transferring, Some(150)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Normal,
+                progress: Some(100),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Transferring, None),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Indeterminate,
+                progress: None,
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Paused, Some(42)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Paused,
+                progress: Some(42),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Paused, Some(0)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Paused,
+                progress: Some(100),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Paused, None),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Paused,
+                progress: Some(100),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Error, Some(42)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Error,
+                progress: Some(42),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Error, Some(0)),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Error,
+                progress: Some(100),
+            }
+        );
+        assert_eq!(
+            taskbar_progress(AppState::Error, None),
+            TaskbarProgress {
+                status: TaskbarProgressStatus::Error,
+                progress: Some(100),
+            }
+        );
+    }
+
+    #[test]
+    fn user_attention_triggers_only_on_transferring_to_idle() {
+        let states = [
+            AppState::Idle,
+            AppState::Transferring,
+            AppState::Paused,
+            AppState::Error,
+        ];
+        for previous in states {
+            for next in states {
+                let expected = previous == AppState::Transferring && next == AppState::Idle;
+                assert_eq!(
+                    should_request_attention(previous, next),
+                    expected,
+                    "{previous:?} -> {next:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn linux_secondary_activation_restores_without_changing_other_mouse_actions() {

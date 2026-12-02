@@ -973,6 +973,7 @@
     "notify": "Aktarımlar bittiğinde bildirim gönder",
     "recentConnections": "Son bağlantılar",
     "hideMenuBarIcon": "Menü çubuğu simgesini gizle",
+    "installUpdate": "{{version}} güncellemesini yükle",
     "quit": "Çık",
     "cancelQuit": "Çıkışı iptal et"
   },

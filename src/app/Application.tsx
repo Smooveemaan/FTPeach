@@ -226,7 +226,15 @@ export default function Application() {
     transfersEmpty,
   } = transfers;
 
-  const quitWhenIdle = useQuitWhenIdle({ hasActiveTransfers });
+  const {
+    status: updateStatus,
+    checkForUpdates: runUpdateCheck,
+    installUpdate,
+    downloadUpdate,
+    banner: updateBanner,
+  } = useUpdateBanner(settings.updates.autoCheckUpdates, hasActiveTransfers);
+
+  const quitWhenIdle = useQuitWhenIdle({ hasActiveTransfers, installUpdate });
 
   // `connectTimeout` and `ftpActiveMode` come from the live settings on every
   // render: the settings dialog previews them before they are saved.
@@ -303,7 +311,13 @@ export default function Application() {
 
   useTrayBridge({
     t,
-    transfers: { activeTransfersCount, hasPausableTransfers, canResumeAllTransfers },
+    transfers: {
+      activeTransfersCount,
+      hasPausableTransfers,
+      canResumeAllTransfers,
+      hasPausedTransfers,
+      hasRetryableTransfers,
+    },
     pauseAllTransfers,
     resumeAllTransfers: () => resumeAllTransfers(browser.refreshBothPanes),
     quit: quitWhenIdle,
@@ -314,6 +328,7 @@ export default function Application() {
     connectableSites: savedSites.connectableSites,
     connectSavedSite: browser.connectSavedSite,
     freeConnectTargetPaneId: browser.freeConnectTargetPaneId,
+    updateVersion: updateStatus?.state === 'downloaded' ? updateStatus.version : null,
   });
 
   const [statusNotice, showStatusNotice] = useStatusNotice();
@@ -327,13 +342,6 @@ export default function Application() {
     updatePane: browser.updatePane,
   });
 
-  const {
-    status: updateStatus,
-    checkForUpdates: runUpdateCheck,
-    installUpdate,
-    downloadUpdate,
-    banner: updateBanner,
-  } = useUpdateBanner(settings.updates.autoCheckUpdates, hasActiveTransfers);
   // A check the user asked for says so when there is nothing new; the status
   // bar otherwise only speaks up about an update.
   const manualUpdateCheck = useRef(false);

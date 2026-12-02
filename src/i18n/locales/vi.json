@@ -973,6 +973,7 @@
     "notify": "Thông báo khi các lượt truyền hoàn tất",
     "recentConnections": "Các kết nối gần đây",
     "hideMenuBarIcon": "Ẩn biểu tượng trên thanh menu",
+    "installUpdate": "Cài đặt bản cập nhật {{version}}",
     "quit": "Thoát",
     "cancelQuit": "Hủy thoát"
   },

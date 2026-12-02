@@ -973,6 +973,7 @@
     "notify": "แจ้งเตือนเมื่อการโอนเสร็จสิ้น",
     "recentConnections": "การเชื่อมต่อล่าสุด",
     "hideMenuBarIcon": "ซ่อนไอคอนบนแถบเมนู",
+    "installUpdate": "ติดตั้งอัปเดต {{version}}",
     "quit": "ออกจากโปรแกรม",
     "cancelQuit": "ยกเลิกการออก"
   },

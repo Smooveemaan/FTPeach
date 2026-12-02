@@ -973,6 +973,7 @@
     "notify": "Giv besked, når overførslerne er afsluttet",
     "recentConnections": "Seneste forbindelser",
     "hideMenuBarIcon": "Skjul ikon på menulinjen",
+    "installUpdate": "Installer opdatering {{version}}",
     "quit": "Afslut",
     "cancelQuit": "Annuller afslutning"
   },

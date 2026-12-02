@@ -1,6 +1,9 @@
 import { isRecord } from '../ipcContracts.ts';
 import type { EventRegistrar, InvokeFn } from '../ipcContracts.ts';
 
+/** Overall transfer state for the taskbar indicator: error > paused > transferring > idle. */
+export type TrayAppState = 'idle' | 'transferring' | 'paused' | 'error';
+
 /**
  * What the tray icon shows. The renderer owns the queue, settings and vault,
  * so every string arrives finished and localized; the backend only draws it.
@@ -17,9 +20,16 @@ export interface TrayModel {
     notify: string;
     recentConnections: string;
     hideMenuBarIcon: string;
+    installUpdate: string;
   };
   /** The finished status line, empty while nothing is transferring. */
   status: string;
+  /** Overall transfer state for the taskbar progress indicator. */
+  appState: TrayAppState;
+  /** Overall transfer progress in 0..100, or `null` when idle or unknown. */
+  progressPercent: number | null;
+  /** Downloaded update version ready to install, or `null` when none is staged. */
+  updateVersion: string | null;
   transfers: { active: number; canPauseAll: boolean; canResumeAll: boolean };
   /** A whole number; one of the presets always matches it. */
   speedLimitKBps: number;
@@ -47,6 +57,7 @@ export type TrayAction =
   | { kind: 'setNotifyOnComplete'; enabled: boolean }
   | { kind: 'connect'; siteId: string }
   | { kind: 'quitRequested'; unsyncedEdits?: number }
+  | { kind: 'installUpdate'; unsyncedEdits?: number }
   | { kind: 'cancelQuit' }
   | { kind: 'hideMenuBarIcon' };
 
@@ -61,6 +72,7 @@ function isTrayAction(value: unknown): value is TrayAction {
   if (!isRecord(value) || typeof value.kind !== 'string') return false;
   switch (value.kind) {
     case 'quitRequested':
+    case 'installUpdate':
       return (
         value.unsyncedEdits === undefined ||
         (typeof value.unsyncedEdits === 'number' &&

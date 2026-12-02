@@ -985,6 +985,7 @@
     "notify": "Уведомлять о завершении передач",
     "recentConnections": "Недавние подключения",
     "hideMenuBarIcon": "Скрыть значок в строке меню",
+    "installUpdate": "Установить обновление {{version}}",
     "quit": "Выйти",
     "cancelQuit": "Отменить выход"
   },

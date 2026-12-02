@@ -18,7 +18,8 @@ export interface TrayModelInput {
     | 'canResumeAllTransfers'
     | 'hasPausedTransfers'
     | 'hasRetryableTransfers'
-  >;
+  > &
+    Partial<Pick<TransferSummary, 'hasActiveTransfers'>>;
   /** Overall progress of the running transfers, `null` when it is unknown. */
   progressPercent: number | null;
   /** Combined speed of the running transfers in bytes per second, `null` until measured. */
@@ -42,11 +43,12 @@ export function deriveTrayAppState(
   transfers: Pick<
     TransferSummary,
     'activeTransfersCount' | 'hasPausedTransfers' | 'hasRetryableTransfers'
-  >,
+  > &
+    Partial<Pick<TransferSummary, 'hasActiveTransfers'>>,
 ): TrayAppState {
   if (transfers.hasRetryableTransfers) return 'error';
   if (transfers.hasPausedTransfers) return 'paused';
-  if (transfers.activeTransfersCount > 0) return 'transferring';
+  if (transfers.activeTransfersCount > 0 || transfers.hasActiveTransfers) return 'transferring';
   return 'idle';
 }
 

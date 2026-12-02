@@ -58,6 +58,7 @@ function fakeBackend() {
       });
     },
     onDragOutStarted: () => readyUnsubscribe(() => undefined),
+    onDragOutBatch: () => readyUnsubscribe(() => undefined),
     upload: (connectionId: string, id: string) =>
       new Promise<CommandResult>((resolve) => {
         assert.ok(!attempts.has(id), `attempt ${id} sent twice`);

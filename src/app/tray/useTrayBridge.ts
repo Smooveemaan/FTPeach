@@ -122,6 +122,7 @@ export function useTrayBridge({
   }, [trayApi]);
 
   const {
+    hasActiveTransfers,
     activeTransfersCount,
     hasPausableTransfers,
     canResumeAllTransfers,
@@ -132,6 +133,7 @@ export function useTrayBridge({
     senderRef.current?.update();
   }, [
     t,
+    hasActiveTransfers,
     activeTransfersCount,
     hasPausableTransfers,
     canResumeAllTransfers,

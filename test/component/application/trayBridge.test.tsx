@@ -17,6 +17,7 @@ const t = ((key: string, options?: Record<string, unknown>) =>
   options ? `${key}${JSON.stringify(options)}` : key) as unknown as Translate;
 
 const idle = {
+  hasActiveTransfers: false,
   activeTransfersCount: 0,
   hasPausableTransfers: false,
   canResumeAllTransfers: false,
@@ -141,6 +142,7 @@ test('a changed summary is sent at once, an unchanged render is not sent again',
     ...view.baseProps,
     transfers: {
       ...idle,
+      hasActiveTransfers: true,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
     },
@@ -154,6 +156,59 @@ test('a changed summary is sent at once, an unchanged render is not sent again',
     canPauseAll: true,
     canResumeAll: false,
   });
+});
+
+test('an open batch holds transferring across micro-gaps without bouncing through idle', async () => {
+  const view = setup();
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  // File 1 running inside an open batch.
+  act(() => setTransfersStore({ upload: running(500) }));
+  view.rerender({
+    ...view.baseProps,
+    transfers: {
+      ...idle,
+      hasActiveTransfers: true,
+      activeTransfersCount: 1,
+      hasPausableTransfers: true,
+    },
+  });
+  expect(view.lastModel()?.appState).toBe('transferring');
+
+  // File 1 finishes while the batch is still admitting file 2: activeTransfersCount
+  // drops to 0, but hasActiveTransfers stays true so the taskbar never flashes idle.
+  act(() => setTransfersStore({ upload: { ...running(1000), status: 'done' } }));
+  view.rerender({
+    ...view.baseProps,
+    transfers: {
+      ...idle,
+      hasActiveTransfers: true,
+      activeTransfersCount: 0,
+    },
+  });
+  expect(view.lastModel()?.appState).toBe('transferring');
+
+  // File 2 starts, then finishes and the batch closes -> single transition to idle.
+  act(() => setTransfersStore({ upload: running(200) }));
+  view.rerender({
+    ...view.baseProps,
+    transfers: {
+      ...idle,
+      hasActiveTransfers: true,
+      activeTransfersCount: 1,
+      hasPausableTransfers: true,
+    },
+  });
+  expect(view.lastModel()?.appState).toBe('transferring');
+
+  act(() => setTransfersStore({ upload: { ...running(1000), status: 'done' } }));
+  view.rerender({ ...view.baseProps, transfers: idle });
+  expect(view.lastModel()?.appState).toBe('idle');
+
+  const states = view.trayApi.setModel.mock.calls.map(([model]) => model.appState);
+  expect(states).toEqual(['idle', 'transferring', 'transferring', 'transferring', 'idle']);
 });
 
 test('appState transitions send immediately and deduplicate repeated states', async () => {
@@ -202,6 +257,7 @@ test('progress alone reaches the tray at most once a second', async () => {
     ...view.baseProps,
     transfers: {
       ...idle,
+      hasActiveTransfers: true,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
     },
@@ -229,6 +285,7 @@ test('the status line gains the speed once it is measured and shows 0 when progr
     ...view.baseProps,
     transfers: {
       ...idle,
+      hasActiveTransfers: true,
       activeTransfersCount: 1,
       hasPausableTransfers: true,
     },

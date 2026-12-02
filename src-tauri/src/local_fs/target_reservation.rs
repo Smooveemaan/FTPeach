@@ -112,6 +112,7 @@ fn overlaps(a: &str, b: &str) -> bool {
         || b.starts_with(&format!("{a}/"))
 }
 
+#[derive(Debug)]
 pub struct Reservation(u64);
 impl Reservation {
     /// Leases a local path for writing.

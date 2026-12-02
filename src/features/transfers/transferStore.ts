@@ -108,6 +108,23 @@ const counts = {
   completed: 0,
   retryable: 0,
 };
+/**
+ * Selections still admitting their items. A big selection admits a few dozen
+ * transfers at a time, and native drag-out streams files sequentially, so the
+ * queue can sit empty between two items while the selection itself is far from
+ * done. Each open batch tracks whether it has seen a row enter an active state
+ * so an empty batch (e.g. a cancelled prompt) never keeps `hasActiveTransfers`
+ * stuck `true` after an unrelated active batch ends.
+ */
+const openBatchStates = new Set<{ active: boolean }>();
+function hasActiveOpenBatch(): boolean {
+  for (const batch of openBatchStates) {
+    if (batch.active) return true;
+  }
+  return false;
+}
+/** Bumped by "Stop all": a selection that began before it admits nothing more. */
+let stopGeneration = 0;
 export interface TransferSummary {
   transfersEmpty: boolean;
   hasCompletedTransfers: boolean;
@@ -124,7 +141,7 @@ function makeSummary(): TransferSummary {
   return {
     transfersEmpty: counts.total === 0,
     hasCompletedTransfers: counts.completed > 0,
-    hasActiveTransfers: counts.active > 0,
+    hasActiveTransfers: counts.active > 0 || hasActiveOpenBatch(),
     activeTransfersCount: counts.active,
     hasPausableTransfers: counts.pausable > 0,
     hasPausedTransfers: counts.paused > 0,
@@ -206,17 +223,11 @@ function publish(deferred = false): void {
   if (deferred) publishTimer ??= setTimeout(flushTransferUpdates, 16);
   else flushTransferUpdates();
 }
-/**
- * Selections still admitting their items. A big selection admits a few dozen
- * transfers at a time, so the queue can sit empty between two of them while
- * the selection itself is far from done.
- */
-let openBatches = 0;
-/** Bumped by "Stop all": a selection that began before it admits nothing more. */
-let stopGeneration = 0;
 export function beginTransferBatch(): { stopped: () => boolean; end: () => void } {
   const generation = stopGeneration;
-  openBatches++;
+  const entry = { active: false };
+  openBatchStates.add(entry);
+  refreshSummary();
   // Published like its end, so a listener sees the queue busy from the start.
   structureRevision++;
   structurePending = true;
@@ -227,14 +238,15 @@ export function beginTransferBatch(): { stopped: () => boolean; end: () => void 
     end: () => {
       if (ended) return;
       ended = true;
-      openBatches--;
+      openBatchStates.delete(entry);
+      refreshSummary();
       structureRevision++;
       structurePending = true;
       publish();
     },
   };
 }
-export const hasOpenTransferBatches = (): boolean => openBatches > 0;
+export const hasOpenTransferBatches = (): boolean => openBatchStates.size > 0;
 export function stopOpenTransferBatches(): void {
   stopGeneration++;
 }
@@ -567,6 +579,9 @@ function replaceRow(id: string, row: TransferRow | undefined): boolean {
       if (row.status === 'progress') progressIds.add(id);
       attempts.set(row.attemptId || row.id, id);
       if (isActive(row)) {
+        if (!previous || !isActive(previous)) {
+          for (const batch of openBatchStates) batch.active = true;
+        }
         const target = transferTargetKey(row);
         if (target) {
           let owners = targets.get(target);
@@ -617,7 +632,7 @@ export function resetTransfersStoreForTests(): void {
   revision = 0;
   structureRevision = 0;
   idsCache = undefined;
-  openBatches = 0;
+  openBatchStates.clear();
   for (const key of Object.keys(counts)) counts[key as keyof typeof counts] = 0;
   summary = makeSummary();
   state = {};

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import {
+  beginTransferBatch,
   getTransfersSnapshot,
   resetTransfersStoreForTests,
   setTransfersStore,
@@ -551,6 +552,36 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, true);
   markConnectionDead('c');
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, false);
+  resetTransfersStoreForTests();
+});
+
+test('open transfer batches hold hasActiveTransfers across item gaps without flagging empty batches', () => {
+  resetTransfersStoreForTests();
+
+  // An empty batch (e.g. cancelled before admitting any file) must never look active.
+  const empty = beginTransferBatch();
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, false);
+  empty.end();
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, false);
+
+  // Once a batch has admitted an active row, hasActiveTransfers stays true
+  // between sequential items until the batch closes.
+  const batch = beginTransferBatch();
+  setTransfersStore({ a: upload('a', 'sftp', 'progress') });
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, true);
+  assert.equal(getTransferSummarySnapshot().activeTransfersCount, 1);
+
+  // An unrelated empty batch opened while another transfer is already running
+  // must not keep hasActiveTransfers stuck true once the active batch ends.
+  const overlappingEmpty = beginTransferBatch();
+  updateTransferRow('a', (row) => ({ ...row, status: 'done' }));
+  assert.equal(getTransferSummarySnapshot().activeTransfersCount, 0);
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, true);
+
+  batch.end();
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, false);
+  overlappingEmpty.end();
+  assert.equal(getTransferSummarySnapshot().hasActiveTransfers, false);
   resetTransfersStoreForTests();
 });
 

@@ -152,7 +152,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             }
             tauri::WindowEvent::Focused(true) => {
                 tray::clear_user_attention(&window_for_events);
-                #[cfg(target_os = "linux")]
                 notification::clear_delivered(window_for_events.app_handle());
             }
             tauri::WindowEvent::Destroyed => {

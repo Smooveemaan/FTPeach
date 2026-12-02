@@ -3,7 +3,12 @@ import { useEffect } from 'react';
 import { api } from '../../platform/api/index.ts';
 import { friendlyError } from '../../shared/errorMessages.ts';
 import type { TransferRow, TransferStatus } from './transferStore.ts';
-import { setTransfersStore, transferForAttempt, updateTransferRow } from './transferStore.ts';
+import {
+  beginTransferBatch,
+  setTransfersStore,
+  transferForAttempt,
+  updateTransferRow,
+} from './transferStore.ts';
 
 /**
  * Statuses a row reaches only once its attempt is over. A terminal payload may
@@ -97,4 +102,28 @@ export function useTransferProgressAdapter(
       }),
     [],
   );
+
+  // Native drag-out streams files one after another from the OS receiver, so
+  // the queue can momentarily empty between file i and file i+1. Hold an open
+  // transfer batch for the lifetime of each OS drag-out session so the taskbar
+  // and end-of-queue notification wait for the whole drop.
+  useEffect(() => {
+    const openBatches = new Map<string, () => void>();
+    const unsubscribe = api.transfer.onDragOutBatch(({ id, open }) => {
+      if (open) {
+        if (!openBatches.has(id)) openBatches.set(id, beginTransferBatch().end);
+      } else {
+        const end = openBatches.get(id);
+        if (end) {
+          openBatches.delete(id);
+          end();
+        }
+      }
+    });
+    return () => {
+      unsubscribe();
+      for (const end of openBatches.values()) end();
+      openBatches.clear();
+    };
+  }, []);
 }

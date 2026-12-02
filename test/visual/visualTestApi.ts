@@ -348,6 +348,7 @@ export const visualTestApi = {
     cancelRemoteCopy: () => resolved(ok),
     onProgress: () => unsubscribe,
     onDragOutStarted: () => unsubscribe,
+    onDragOutBatch: () => unsubscribe,
     recursive: () => new Promise<never>(() => {}),
     cancelRecursive: () => resolved(ok),
     discardRecursive: () => resolved(ok),

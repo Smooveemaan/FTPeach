@@ -76,7 +76,7 @@ pub(crate) use self::local::start_local_drag;
 mod stream;
 use self::stream::VirtualFileStream;
 mod report;
-pub(crate) use self::report::TransferReporter;
+pub(crate) use self::report::{DragOutBatchGuard, TransferReporter};
 
 const CHUNK_BUF: usize = 64 * 1024;
 
@@ -294,6 +294,7 @@ struct VirtualDataObject {
     /// The mark that format hands over.
     zone: String,
     reporter: TransferReporter,
+    batch: StdMutex<Option<DragOutBatchGuard>>,
     async_mode: AtomicBool,
     in_operation: AtomicBool,
     /// Dropped with the object; the keeper thread's `recv` on the other end
@@ -303,6 +304,20 @@ struct VirtualDataObject {
 }
 
 impl VirtualDataObject {
+    /// Opens the drag-out batch lazily once the drop target actually starts
+    /// pulling files, so a cancelled drag never emits batch events.
+    fn ensure_batch(&self) {
+        let mut batch = self.batch.lock().unwrap();
+        if batch.is_none() {
+            *batch = Some(self.reporter.begin_batch());
+        }
+    }
+
+    fn close_batch(&self) {
+        let guard = self.batch.lock().unwrap().take();
+        drop(guard);
+    }
+
     /// The rows of the folders dragged out whole, announced the first time
     /// anything needs them: the drop target starting its copy, or, for one
     /// that copies without saying so, the first file it pulls.
@@ -372,6 +387,7 @@ impl VirtualDataObject {
     }
 
     fn open_stream(&self, file: &DragOutFile) -> IStream {
+        self.ensure_batch();
         let (writer, reader) = tokio::io::duplex(CHUNK_BUF);
         let (outcome_tx, outcome_rx) = oneshot::channel();
         let pool = self.pool.clone();
@@ -428,6 +444,7 @@ impl Drop for VirtualDataObject {
         // A target can release the object without saying how its operation
         // ended; the folders' own files then tell.
         self.finish_folders(None);
+        self.close_batch();
     }
 }
 
@@ -581,6 +598,7 @@ impl IDataObjectAsyncCapability_Impl for VirtualDataObject_Impl {
         &self,
         _pbcreserved: windows::core::Ref<'_, IBindCtx>,
     ) -> windows::core::Result<()> {
+        self.ensure_batch();
         self.start_folders();
         self.in_operation.store(true, Ordering::SeqCst);
         Ok(())
@@ -597,6 +615,7 @@ impl IDataObjectAsyncCapability_Impl for VirtualDataObject_Impl {
         dweffects: u32,
     ) -> windows::core::Result<()> {
         self.finish_folders(Some(copy_result(hresult, dweffects)));
+        self.close_batch();
         self.in_operation.store(false, Ordering::SeqCst);
         log::debug!("drag-out: drop target finished its async copy with {hresult}");
         Ok(())
@@ -671,6 +690,7 @@ pub async fn start_drag(
                     cf_zone,
                     zone,
                     reporter,
+                    batch: StdMutex::new(None),
                     async_mode: AtomicBool::new(true),
                     in_operation: AtomicBool::new(false),
                     _keepalive: keep_tx,

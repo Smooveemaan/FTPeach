@@ -7,6 +7,7 @@ import { friendlyError } from '../../../src/shared/errorMessages.ts';
 import { act, renderHook } from '@testing-library/react';
 import { getTransfersSnapshot, useTransfers } from '../../../src/features/transfers/index.ts';
 import {
+  beginTransferBatch,
   COMPLETED_RETENTION,
   flushTransferUpdates,
   PENDING_TRANSFER_LIMIT,
@@ -17,9 +18,10 @@ import { tauriApi } from '../../../src/platform/tauriApi.ts';
 import { useOverwriteApproval } from '../../../src/features/transfers/useOverwriteApproval.ts';
 import { useFileClipboard } from '../../../src/features/file-browser/useFileClipboard.ts';
 import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
-import { NOTIFY_SETTLE_MS } from '../../../src/features/transfers/useTransferNotifications.ts';
+import { ERROR_COALESCE_MS } from '../../../src/features/transfers/useTransferNotifications.ts';
 import type {
   CommandResult,
+  DragOutBatch,
   DragOutTransferStarted,
   TransferProgress,
 } from '../../../src/platform/ipcContracts.ts';
@@ -987,6 +989,7 @@ interface HarnessContext {
   errors: string[];
   emitProgress: (_payload: TransferProgress) => void;
   emitDragOutStarted: (_payload: DragOutTransferStarted) => void;
+  emitDragOutBatch: (_payload: DragOutBatch) => void;
 }
 
 function createDeferred<T>(): Deferred<T> {
@@ -1042,6 +1045,7 @@ function makeMockApi() {
   };
   let progressListener: ((_payload: TransferProgress) => void) | null = null;
   let dragOutListener: ((_payload: DragOutTransferStarted) => void) | null = null;
+  let dragOutBatchListener: ((_payload: DragOutBatch) => void) | null = null;
   const api: MockApi = {
     _nextUpload: createDeferred<CommandResult>(),
     _nextDownload: createDeferred<CommandResult>(),
@@ -1057,6 +1061,12 @@ function makeMockApi() {
         dragOutListener = cb;
         return readyUnsubscribe(() => {
           dragOutListener = null;
+        });
+      },
+      onDragOutBatch: (cb: (_payload: DragOutBatch) => void) => {
+        dragOutBatchListener = cb;
+        return readyUnsubscribe(() => {
+          dragOutBatchListener = null;
         });
       },
       upload: (connectionId, id, localFile, remoteTarget, resume, overwrite) => {
@@ -1101,6 +1111,7 @@ function makeMockApi() {
     calls,
     emitProgress: (payload: TransferProgress) => progressListener?.(payload),
     emitDragOutStarted: (payload: DragOutTransferStarted) => dragOutListener?.(payload),
+    emitDragOutBatch: (payload: DragOutBatch) => dragOutBatchListener?.(payload),
   };
 }
 
@@ -1112,7 +1123,7 @@ async function withHarness(
   // attempt/target indexes are module state too, and 'c1'-style fixture ids
   // get reused across tests in this file, unlike real connection ids.
   resetTransfersStoreForTests();
-  const { api: mockApi, calls, emitProgress, emitDragOutStarted } = makeMockApi();
+  const { api: mockApi, calls, emitProgress, emitDragOutStarted, emitDragOutBatch } = makeMockApi();
   const previousApi = window.api;
   window.api = {
     ...tauriApi,
@@ -1146,6 +1157,7 @@ async function withHarness(
       errors,
       emitProgress,
       emitDragOutStarted,
+      emitDragOutBatch,
     });
   } finally {
     unmount();
@@ -2390,16 +2402,16 @@ test('a stopped macOS folder drag-out with localTarget retries via recursive dow
   );
 });
 
-/** The queue announces its end only after it has stayed idle a moment. */
-async function withSettlingTimers(
-  body: (_settle: () => void, _setFocused: (_focused: boolean) => void) => Promise<void>,
+/** Fake timers and controllable window focus for OS transfer notifications. */
+async function withNotificationTimers(
+  body: (_advanceErrors: () => void, _setFocused: (_focused: boolean) => void) => Promise<void>,
 ) {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   // OS notifications fire only while the window is unfocused.
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
   try {
     await body(
-      () => act(() => void vi.advanceTimersByTime(NOTIFY_SETTLE_MS)),
+      () => act(() => void vi.advanceTimersByTime(ERROR_COALESCE_MS)),
       (focused) => {
         hasFocus.mockReturnValue(focused);
       },
@@ -2410,8 +2422,8 @@ async function withSettlingTimers(
   }
 }
 
-test('OS notification separates errors from the final successful tally', () =>
-  withSettlingTimers((settle) =>
+test('OS notification combines mixed success and error immediately with notifyBoth', () =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2422,15 +2434,13 @@ test('OS notification separates errors from the final successful tally', () =>
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
       assert.equal(calls.notifyTransfersComplete.length, 0, 'queue still has an active transfer');
 
+      // Ending the last transfer fires immediately (0 ms) with one combined summary.
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'error') }));
-      assert.equal(calls.notifyTransfersComplete.length, 0, 'the queue has not stayed idle yet');
-      settle();
-      assert.equal(calls.notifyTransfersComplete.length, 2);
-      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 0);
+      assert.equal(calls.notifyTransfersComplete.length, 1);
+      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.failed, 1);
-      assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 1);
-      assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
-      assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Error');
+      assert.equal(calls.notifyTransfersComplete[0]?.title, 'Transfer Error');
+      assert.equal(calls.notifyTransfersComplete[0]?.body, '1 file transferred, Transfer failed');
 
       // A later, independent transfer draining on its own must not re-tally
       // rows already reported in the previous drain.
@@ -2439,17 +2449,18 @@ test('OS notification separates errors from the final successful tally', () =>
         c: makeTransferRow({ id: 'c', status: 'progress', direction: 'up', name: 'c' }),
       }));
       setSnapshot((prev) => ({ ...prev, c: withStatus(prev.c, 'done') }));
-      settle();
-      assert.equal(calls.notifyTransfersComplete.length, 3);
-      assert.equal(calls.notifyTransfersComplete[2]?.succeeded, 1);
-      assert.equal(calls.notifyTransfersComplete[2]?.failed, 0);
+      assert.equal(calls.notifyTransfersComplete.length, 2);
+      assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 1);
+      assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
+      assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Complete');
+      assert.equal(calls.notifyTransfersComplete[1]?.body, '1 file transferred');
     }),
   ));
 
 test.each(['done', 'error'] as const)(
   'a transfer finishing as %s in the focused window is not announced after minimizing',
   (status) =>
-    withSettlingTimers((settle, setFocused) =>
+    withNotificationTimers((advanceErrors, setFocused) =>
       withHarness(async ({ setSnapshot, calls }) => {
         setFocused(true);
         setSnapshot(() => ({
@@ -2457,14 +2468,13 @@ test.each(['done', 'error'] as const)(
         }));
         setSnapshot((prev) => ({ a: withStatus(prev.a, status) }));
         setFocused(false);
-        settle();
+        advanceErrors();
         assert.equal(calls.notifyTransfersComplete.length, 0);
 
         setSnapshot(() => ({
           b: makeTransferRow({ id: 'b', status: 'progress', direction: 'up', name: 'b' }),
         }));
         setSnapshot((prev) => ({ b: withStatus(prev.b, status) }));
-        settle();
         assert.equal(calls.notifyTransfersComplete.length, 1);
         assert.equal(calls.notifyTransfersComplete[0]?.succeeded, status === 'done' ? 1 : 0);
         assert.equal(calls.notifyTransfersComplete[0]?.failed, status === 'error' ? 1 : 0);
@@ -2472,8 +2482,44 @@ test.each(['done', 'error'] as const)(
     ),
 );
 
+test('minimizing mid-batch still counts files that finished while the window was focused', () =>
+  withNotificationTimers((_advanceErrors, setFocused) =>
+    withHarness(async ({ setSnapshot, calls }) => {
+      setFocused(true);
+      const ids = Array.from({ length: 10 }, (_, i) => `f${i}`);
+      setSnapshot(() =>
+        Object.fromEntries(
+          ids.map((id) => [
+            id,
+            makeTransferRow({ id, status: 'progress', direction: 'down', name: id }),
+          ]),
+        ),
+      );
+      // First 3 files complete while the user watches the window.
+      setSnapshot((prev) => {
+        const next = { ...prev };
+        for (const id of ids.slice(0, 3)) next[id] = withStatus(next[id], 'done');
+        return next;
+      });
+      assert.equal(calls.notifyTransfersComplete.length, 0);
+
+      // User minimizes FTPeach for the remaining 7 files.
+      setFocused(false);
+      setSnapshot((prev) => {
+        const next = { ...prev };
+        for (const id of ids.slice(3)) next[id] = withStatus(next[id], 'done');
+        return next;
+      });
+      assert.equal(calls.notifyTransfersComplete.length, 1);
+      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 10);
+      assert.equal(calls.notifyTransfersComplete[0]?.failed, 0);
+      assert.equal(calls.notifyTransfersComplete[0]?.title, 'Transfer Complete');
+      assert.equal(calls.notifyTransfersComplete[0]?.body, '10 files transferred');
+    }),
+  ));
+
 test('notification delivery failures are reported once without replacing the transfer error', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, getSnapshot, mockApi }) => {
       const reported: unknown[] = [];
       let deliveries = 0;
@@ -2493,7 +2539,6 @@ test('notification delivery failures are reported once without replacing the tra
           setSnapshot((previous) => ({
             a: { ...withStatus(previous.a, 'error'), errorMessage: 'Original transfer failure' },
           }));
-          settle();
           await act(async () => Promise.resolve());
           assert.equal(getSnapshot().a?.errorMessage, 'Original transfer failure');
         }
@@ -2510,7 +2555,7 @@ test('notification delivery failures are reported once without replacing the tra
   ));
 
 test('a folder counts every file it delivered in the notification', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ getApi, mockApi, calls }) => {
       mockApi.transfer.recursive = async () => ({
         ok: true,
@@ -2525,32 +2570,69 @@ test('a folder counts every file it delivered in the notification', () =>
           move: false,
         });
       });
-      settle();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 10000);
     }),
   ));
 
-test('files that start one after another in quick succession make one notification', () =>
-  withSettlingTimers((settle) =>
-    withHarness(async ({ setSnapshot, calls }) => {
-      setSnapshot(() => ({
-        a: makeTransferRow({ id: 'a', status: 'progress', direction: 'down', name: 'a' }),
-      }));
-      setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
-      setSnapshot((prev) => ({
-        ...prev,
-        b: makeTransferRow({ id: 'b', status: 'progress', direction: 'down', name: 'b' }),
-      }));
-      setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'done') }));
-      settle();
-      assert.equal(calls.notifyTransfersComplete.length, 1);
-      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 2);
-    }),
+test('sequential files inside an open batch or native drag-out session make one immediate notification', () =>
+  withNotificationTimers(() =>
+    withHarness(
+      async ({ setSnapshot, calls, emitDragOutBatch, emitDragOutStarted, emitProgress }) => {
+        // Explicit batch (used by copyEntries / handleOsDropFiles).
+        let batch!: ReturnType<typeof beginTransferBatch>;
+        act(() => {
+          batch = beginTransferBatch();
+        });
+        setSnapshot(() => ({
+          a: makeTransferRow({ id: 'a', status: 'progress', direction: 'down', name: 'a' }),
+        }));
+        setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
+        assert.equal(calls.notifyTransfersComplete.length, 0, 'batch still open between items');
+        setSnapshot((prev) => ({
+          ...prev,
+          b: makeTransferRow({ id: 'b', status: 'progress', direction: 'down', name: 'b' }),
+        }));
+        setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'done') }));
+        assert.equal(calls.notifyTransfersComplete.length, 0, 'batch has not closed yet');
+        act(() => batch.end());
+        assert.equal(calls.notifyTransfersComplete.length, 1);
+        assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 2);
+
+        // Native drag-out session events from Rust hold the batch across sequential OS pulls.
+        act(() => emitDragOutBatch({ id: 'drag-session', open: true }));
+        act(() =>
+          emitDragOutStarted({
+            id: 'drag-1',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            name: 'one.txt',
+            remoteFile: '/one.txt',
+          }),
+        );
+        act(() => emitProgress({ id: 'drag-1', connectionId: 'c1', status: 'done', bytes: 10 }));
+        assert.equal(calls.notifyTransfersComplete.length, 1, 'drag-out session still open');
+        act(() =>
+          emitDragOutStarted({
+            id: 'drag-2',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            name: 'two.txt',
+            remoteFile: '/two.txt',
+          }),
+        );
+        act(() => emitProgress({ id: 'drag-2', connectionId: 'c1', status: 'done', bytes: 20 }));
+        assert.equal(calls.notifyTransfersComplete.length, 1, 'waiting for drag-out session close');
+        act(() => emitDragOutBatch({ id: 'drag-session', open: false }));
+        assert.equal(calls.notifyTransfersComplete.length, 2);
+        assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 2);
+        assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
+      },
+    ),
   ));
 
 test('a finished row the queue no longer keeps still counts in the notification', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2560,13 +2642,13 @@ test('a finished row the queue no longer keeps still counts in the notification'
       // The store drops its oldest finished rows past a limit.
       setSnapshot((prev) => ({ b: prev.b! }));
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'done') }));
-      settle();
+      assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 2);
     }),
   ));
 
 test('a pause is not the end of the queue, so it sends no notification', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2574,31 +2656,31 @@ test('a pause is not the end of the queue, so it sends no notification', () =>
       }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'paused') }));
-      settle();
+      advanceErrors();
       assert.equal(calls.notifyTransfersComplete.length, 0);
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'done') }));
-      settle();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 2);
     }),
   ));
 
 test('an error is not held back by a paused row', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
         b: makeTransferRow({ id: 'b', status: 'paused', direction: 'up', name: 'b' }),
       }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
-      settle();
+      assert.equal(calls.notifyTransfersComplete.length, 0, 'waits ERROR_COALESCE_MS while active');
+      advanceErrors();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.failed, 1);
     }),
   ));
 
-test('a folder that failed part way counts what it delivered and one failure', () =>
-  withSettlingTimers((settle) =>
+test('a folder that failed part way sends one combined notification with delivered files and failure', () =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2608,18 +2690,16 @@ test('a folder that failed part way counts what it delivered and one failure', (
         a: { ...withStatus(prev.a, 'error'), files: 99 },
         empty: { ...withStatus(prev.empty, 'done'), files: 0 },
       }));
-      settle();
-      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 0);
+      assert.equal(calls.notifyTransfersComplete.length, 1);
+      assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 99);
       assert.equal(calls.notifyTransfersComplete[0]?.failed, 1);
-      assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 99);
-      assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
-      assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Error');
-      assert.equal(calls.notifyTransfersComplete[1]?.body, '99 files transferred');
+      assert.equal(calls.notifyTransfersComplete[0]?.title, 'Transfer Error');
+      assert.equal(calls.notifyTransfersComplete[0]?.body, '99 files transferred, Transfer failed');
     }),
   ));
 
-test('close errors arrive together during a long transfer and are not repeated in its final tally', () =>
-  withSettlingTimers((settle) =>
+test('close errors arrive together during a long transfer and unresolved failures stay in the final summary', () =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2628,41 +2708,66 @@ test('close errors arrive together during a long transfer and are not repeated i
       }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'error') }));
-      settle();
+      advanceErrors();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.failed, 2);
+      assert.equal(calls.notifyTransfersComplete[0]?.title, 'Transfer Error');
+      assert.equal(calls.notifyTransfersComplete[0]?.body, 'Transfer failed');
+
       setSnapshot((prev) => ({ ...prev, long: withStatus(prev.long, 'done') }));
-      settle();
       assert.equal(calls.notifyTransfersComplete.length, 2);
       assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 1);
       assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
       assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Error');
+      assert.equal(calls.notifyTransfersComplete[1]?.body, '1 file transferred, Transfer failed');
     }),
   ));
 
-test('a retry after an announced error replaces it instead of announcing it again', () =>
-  withSettlingTimers((settle) =>
+test('clearing an earlier announced error before the queue finishes yields a clean completion', () =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
         long: makeTransferRow({ id: 'long', status: 'progress', direction: 'up', name: 'long' }),
       }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
-      settle();
+      advanceErrors();
+      assert.equal(calls.notifyTransfersComplete.length, 1);
+
+      // User clears the failed row before the remaining transfer finishes.
+      setSnapshot((prev) => ({ long: prev.long! }));
+      setSnapshot((prev) => ({ ...prev, long: withStatus(prev.long, 'done') }));
+      assert.equal(calls.notifyTransfersComplete.length, 2);
+      assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 1);
+      assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
+      assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Complete');
+      assert.equal(calls.notifyTransfersComplete[1]?.body, '1 file transferred');
+    }),
+  ));
+
+test('a retry after an announced error replaces it instead of announcing it again', () =>
+  withNotificationTimers((advanceErrors) =>
+    withHarness(async ({ setSnapshot, calls }) => {
+      setSnapshot(() => ({
+        a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
+        long: makeTransferRow({ id: 'long', status: 'progress', direction: 'up', name: 'long' }),
+      }));
+      setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
+      advanceErrors();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'queued') }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
       setSnapshot((prev) => ({ ...prev, long: withStatus(prev.long, 'done') }));
-      settle();
       assert.equal(calls.notifyTransfersComplete.length, 2);
       assert.equal(calls.notifyTransfersComplete[1]?.succeeded, 2);
       assert.equal(calls.notifyTransfersComplete[1]?.failed, 0);
       assert.equal(calls.notifyTransfersComplete[1]?.title, 'Transfer Complete');
+      assert.equal(calls.notifyTransfersComplete[1]?.body, '2 files transferred');
     }),
   ));
 
 test('a failure that a retry fixed counts only as the success', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       setSnapshot(() => ({
         a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
@@ -2672,23 +2777,30 @@ test('a failure that a retry fixed counts only as the success', () =>
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'queued') }));
       setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'done') }));
       setSnapshot((prev) => ({ ...prev, b: withStatus(prev.b, 'done') }));
-      settle();
+      advanceErrors();
+      assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 2);
       assert.equal(calls.notifyTransfersComplete[0]?.failed, 0);
+      assert.equal(calls.notifyTransfersComplete[0]?.title, 'Transfer Complete');
     }),
   ));
 
 test('a retry discards the old result before pausing or stopping', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers((advanceErrors) =>
     withHarness(async ({ setSnapshot, calls }) => {
       for (const status of ['paused', 'stopped'] as const) {
+        let batch!: ReturnType<typeof beginTransferBatch>;
+        act(() => {
+          batch = beginTransferBatch();
+        });
         setSnapshot(() => ({
           a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
         }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'queued') }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, status) }));
-        settle();
+        act(() => batch.end());
+        advanceErrors();
         assert.equal(calls.notifyTransfersComplete.length, 0);
         setSnapshot(() => ({}));
       }
@@ -2696,16 +2808,20 @@ test('a retry discards the old result before pausing or stopping', () =>
   ));
 
 test('only the latest retry result reaches the notification', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, calls }) => {
       for (const status of ['done', 'error'] as const) {
+        let batch!: ReturnType<typeof beginTransferBatch>;
+        act(() => {
+          batch = beginTransferBatch();
+        });
         setSnapshot(() => ({
           a: makeTransferRow({ id: 'a', status: 'progress', direction: 'up', name: 'a' }),
         }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'error') }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, 'queued') }));
         setSnapshot((prev) => ({ ...prev, a: withStatus(prev.a, status) }));
-        settle();
+        act(() => batch.end());
         assert.equal(calls.notifyTransfersComplete.at(-1)?.succeeded, status === 'done' ? 1 : 0);
         assert.equal(calls.notifyTransfersComplete.at(-1)?.failed, status === 'error' ? 1 : 0);
       }
@@ -2713,7 +2829,7 @@ test('only the latest retry result reaches the notification', () =>
   ));
 
 test('a long transfer that ends after a thousand short ones is kept and counted', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ setSnapshot, getSnapshot, calls }) => {
       const short = Array.from({ length: COMPLETED_RETENTION }, (_, i) => `s${i}`);
       setSnapshot(() =>
@@ -2735,7 +2851,7 @@ test('a long transfer that ends after a thousand short ones is kept and counted'
       );
       setSnapshot((prev) => ({ ...prev, long: withStatus(prev.long, 'done') }));
       assert.equal(getSnapshot().long?.status, 'done');
-      settle();
+      assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, COMPLETED_RETENTION + 1);
     }),
   ));
@@ -2756,14 +2872,13 @@ const remoteDropTarget = {
 };
 
 test('a selection larger than one admission round notifies once, when all of it is done', () =>
-  withSettlingTimers((settle) =>
+  withNotificationTimers(() =>
     withHarness(async ({ getApi, mockApi, calls }) => {
       mockApi._nextUpload.resolve({ ok: true });
       await act(async () => {
         await getApi().handleOsDropFiles(remoteDropTarget, dropFiles(150));
       });
       assert.equal(calls.upload.length, 150);
-      settle();
       assert.equal(calls.notifyTransfersComplete.length, 1);
       assert.equal(calls.notifyTransfersComplete[0]?.succeeded, 150);
     }),

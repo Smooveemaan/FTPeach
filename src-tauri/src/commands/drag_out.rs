@@ -94,6 +94,7 @@ pub async fn drag_out_start(
             Box::new(move |directory, publisher| {
                 let work = directory.with_extension("download");
                 std::fs::create_dir(&work)?;
+                let _batch = reporter.begin_batch();
                 tauri::async_runtime::block_on(async move {
                     for file in files {
                         let id = uuid::Uuid::new_v4().to_string();

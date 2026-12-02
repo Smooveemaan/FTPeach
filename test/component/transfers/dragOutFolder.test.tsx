@@ -2,10 +2,17 @@ import { readyUnsubscribe } from '../../../src/platform/ipcContracts.ts';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 vi.mock('../../../src/platform/api/index.ts', () => ({
-  api: { transfer: { onDragOutStarted: vi.fn(), onProgress: vi.fn() } },
+  api: {
+    transfer: {
+      onDragOutStarted: vi.fn(),
+      onDragOutBatch: vi.fn(),
+      onProgress: vi.fn(),
+    },
+  },
 }));
 import { api } from '../../../src/platform/api/index.ts';
 import type {
+  DragOutBatch,
   DragOutTransferStarted,
   TransferProgress,
 } from '../../../src/platform/ipcContracts.ts';
@@ -13,6 +20,7 @@ import { useTransferProgressAdapter } from '../../../src/features/transfers/useT
 import type { TransferStatus } from '../../../src/features/transfers/transferStore.ts';
 import {
   getTransfersSnapshot,
+  hasOpenTransferBatches,
   resetTransfersStoreForTests,
   updateTransferRow,
 } from '../../../src/features/transfers/transferStore.ts';
@@ -29,6 +37,7 @@ test('an empty dragged folder appears and completes without any file content eve
     started = callback;
     return readyUnsubscribe(() => {});
   });
+  vi.spyOn(api.transfer, 'onDragOutBatch').mockImplementation(() => readyUnsubscribe(() => {}));
   vi.spyOn(api.transfer, 'onProgress').mockImplementation((callback) => {
     progress = callback;
     return readyUnsubscribe(() => {});
@@ -61,6 +70,7 @@ test('drag-out keeps localTarget, ignores live ticks while cancelling, and lets 
     started = callback;
     return readyUnsubscribe(() => {});
   });
+  vi.spyOn(api.transfer, 'onDragOutBatch').mockImplementation(() => readyUnsubscribe(() => {}));
   vi.spyOn(api.transfer, 'onProgress').mockImplementation((callback) => {
     progress = callback;
     return readyUnsubscribe(() => {});
@@ -99,4 +109,36 @@ test('drag-out keeps localTarget, ignores live ticks while cancelling, and lets 
   expect(getTransfersSnapshot()['mac-file']?.status).toBe('done');
   expect(getTransfersSnapshot()['mac-file']?.bytes).toBe(1000);
   expect(cancelIntentRef.current['mac-file']).toBeUndefined();
+});
+
+test('drag-out batch events hold an open transfer batch idempotently and release on unmount', () => {
+  let batch!: (_payload: DragOutBatch) => void;
+  vi.spyOn(api.transfer, 'onDragOutStarted').mockImplementation(() => readyUnsubscribe(() => {}));
+  vi.spyOn(api.transfer, 'onDragOutBatch').mockImplementation((callback) => {
+    batch = callback;
+    return readyUnsubscribe(() => {});
+  });
+  vi.spyOn(api.transfer, 'onProgress').mockImplementation(() => readyUnsubscribe(() => {}));
+
+  const { unmount } = renderHook(() => useTransferProgressAdapter({ current: {} }));
+  expect(hasOpenTransferBatches()).toBe(false);
+
+  act(() => {
+    batch({ id: 'session-1', open: true });
+    // Duplicate open for the same id must not leak an extra open batch.
+    batch({ id: 'session-1', open: true });
+  });
+  expect(hasOpenTransferBatches()).toBe(true);
+
+  act(() => {
+    batch({ id: 'session-1', open: false });
+    batch({ id: 'session-1', open: false });
+  });
+  expect(hasOpenTransferBatches()).toBe(false);
+
+  // Unmounting while a batch is still open must release it cleanly.
+  act(() => batch({ id: 'session-2', open: true }));
+  expect(hasOpenTransferBatches()).toBe(true);
+  unmount();
+  expect(hasOpenTransferBatches()).toBe(false);
 });

@@ -107,6 +107,21 @@ pub(crate) fn should_request_attention(previous: AppState, next: AppState) -> bo
     previous == AppState::Transferring && next == AppState::Idle
 }
 
+fn any_window_focused_from<'a>(windows: impl IntoIterator<Item = (&'a str, Option<bool>)>) -> bool {
+    windows
+        .into_iter()
+        .any(|(label, focused)| focused.unwrap_or(label == "main"))
+}
+
+fn any_window_focused(app: &AppHandle) -> bool {
+    let windows = app.webview_windows();
+    any_window_focused_from(
+        windows
+            .iter()
+            .map(|(label, window)| (label.as_str(), window.is_focused().ok())),
+    )
+}
+
 /// Keeps the tray menu and icon state across window visibility changes.
 #[derive(Default)]
 pub struct TrayState {
@@ -207,7 +222,7 @@ pub(crate) fn sync_window_indicators(app: &AppHandle) {
                 }
             }
         }
-        if request_attention && !window.is_focused().unwrap_or(true) {
+        if request_attention && !any_window_focused(&handle) {
             match window.request_user_attention(Some(UserAttentionType::Informational)) {
                 Ok(()) => {
                     let state = handle.state::<TrayState>();
@@ -794,6 +809,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn taskbar_attention_checks_focus_across_main_and_child_windows() {
+        assert!(any_window_focused_from([
+            ("main", Some(false)),
+            ("confirmation", Some(true)),
+        ]));
+        assert!(any_window_focused_from([("main", Some(true))]));
+        assert!(any_window_focused_from([("main", None)]));
+        assert!(!any_window_focused_from([
+            ("main", Some(false)),
+            ("confirmation", Some(false)),
+        ]));
+        assert!(!any_window_focused_from([
+            ("main", Some(false)),
+            ("confirmation", None),
+        ]));
     }
 
     #[test]

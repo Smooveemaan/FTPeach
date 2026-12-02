@@ -9,8 +9,8 @@ import {
   subscribeTransferStructure,
 } from './transferStore.ts';
 
-/** How long results collect before their notification is sent. */
-export const NOTIFY_SETTLE_MS = 1500;
+/** How long mid-queue errors coalesce before announcing while other transfers still run. */
+export const ERROR_COALESCE_MS = 300;
 
 interface Tally {
   succeeded: number;
@@ -32,15 +32,13 @@ export function useTransferNotifications(t: Translate): void {
   const pendingRef = useRef(new Map<string, Tally>());
   const evictedRef = useRef<Tally>({ succeeded: 0, failed: 0 });
   const announcedErrorsRef = useRef(new Map<string, number>());
-  const announcedEvictedErrorsRef = useRef(0);
-  const finalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const deliver = useEffectEvent((succeeded: number, failed: number, earlierError = false) => {
-    const title =
-      failed || earlierError ? t('transfers.notifyErrorTitle') : t('transfers.notifyCompleteTitle');
+    const hasFailure = failed > 0 || earlierError;
+    const title = hasFailure ? t('transfers.notifyErrorTitle') : t('transfers.notifyCompleteTitle');
     const succeededText = succeeded ? t('transfers.notifySucceeded', { count: succeeded }) : '';
-    const failedText = failed ? t('transfers.notifyFailed') : '';
+    const failedText = hasFailure ? t('transfers.notifyFailed') : '';
     const body =
       succeededText && failedText
         ? t('transfers.notifyBoth', { succeeded: succeededText, failed: failedText })
@@ -62,7 +60,6 @@ export function useTransferNotifications(t: Translate): void {
   const announceErrors = useEffectEvent(() => {
     errorTimerRef.current = null;
     let failed = evictedRef.current.failed;
-    announcedEvictedErrorsRef.current += evictedRef.current.failed;
     evictedRef.current.failed = 0;
     for (const [id, result] of pendingRef.current) {
       if (!result.failed) continue;
@@ -70,24 +67,21 @@ export function useTransferNotifications(t: Translate): void {
       announcedErrorsRef.current.set(id, result.failed);
       pendingRef.current.set(id, { succeeded: result.succeeded, failed: 0 });
     }
-    if (failed) deliver(0, failed);
+    if (failed && !document.hasFocus()) deliver(0, failed);
   });
 
   const announceFinal = useEffectEvent(() => {
-    finalTimerRef.current = null;
     let succeeded = evictedRef.current.succeeded;
     let failed = evictedRef.current.failed;
     for (const result of pendingRef.current.values()) {
       succeeded += result.succeeded;
       failed += result.failed;
     }
-    const earlierError =
-      announcedEvictedErrorsRef.current > 0 || announcedErrorsRef.current.size > 0;
+    const earlierError = announcedErrorsRef.current.size > 0;
     pendingRef.current.clear();
     evictedRef.current = { succeeded: 0, failed: 0 };
     announcedErrorsRef.current.clear();
-    announcedEvictedErrorsRef.current = 0;
-    if (succeeded + failed) deliver(succeeded, failed, earlierError);
+    if (succeeded + failed > 0 && !document.hasFocus()) deliver(succeeded, failed, earlierError);
   });
 
   useEffect(() => {
@@ -103,11 +97,7 @@ export function useTransferNotifications(t: Translate): void {
           evictedRef.current.failed += result.failed;
           pendingRef.current.delete(id);
         }
-        const announced = announcedErrorsRef.current.get(id);
-        if (announced) {
-          announcedEvictedErrorsRef.current += announced;
-          announcedErrorsRef.current.delete(id);
-        }
+        announcedErrorsRef.current.delete(id);
       }
       for (const item of values) {
         const finished = item.status === 'done' || item.status === 'error';
@@ -118,8 +108,10 @@ export function useTransferNotifications(t: Translate): void {
         }
         if (!finished || notifiedRef.current.get(item.id) === item.status) continue;
         notifiedRef.current.set(item.id, item.status);
-        // Results seen in the window must not surface after it loses focus during settling.
-        if (!document.hasFocus()) pendingRef.current.set(item.id, tally(item));
+        // Record every finished row of the active run regardless of current focus:
+        // minimizing mid-batch still reports the whole run, while finishing while
+        // focused suppresses delivery and resets cleanly in announceFinal.
+        pendingRef.current.set(item.id, tally(item));
       }
       const active =
         hasOpenTransferBatches() ||
@@ -127,19 +119,36 @@ export function useTransferNotifications(t: Translate): void {
       const hasPendingErrors =
         evictedRef.current.failed > 0 ||
         [...pendingRef.current.values()].some((result) => result.failed > 0);
-      if (hasPendingErrors && !errorTimerRef.current)
-        errorTimerRef.current = setTimeout(announceErrors, NOTIFY_SETTLE_MS);
-      if (active && finalTimerRef.current) {
-        clearTimeout(finalTimerRef.current);
-        finalTimerRef.current = null;
-      } else if (wasActiveRef.current && !active) {
-        finalTimerRef.current = setTimeout(announceFinal, NOTIFY_SETTLE_MS);
+      if (active) {
+        if (hasPendingErrors && !errorTimerRef.current)
+          errorTimerRef.current = setTimeout(announceErrors, ERROR_COALESCE_MS);
+        else if (!hasPendingErrors && errorTimerRef.current) {
+          clearTimeout(errorTimerRef.current);
+          errorTimerRef.current = null;
+        }
+      } else {
+        if (errorTimerRef.current) {
+          clearTimeout(errorTimerRef.current);
+          errorTimerRef.current = null;
+        }
+        if (wasActiveRef.current) {
+          announceFinal();
+        } else if (
+          pendingRef.current.size > 0 ||
+          evictedRef.current.succeeded + evictedRef.current.failed > 0 ||
+          announcedErrorsRef.current.size > 0
+        ) {
+          // Rows inserted directly in a terminal state outside any active run
+          // must not linger and skew the next transfer run's summary.
+          pendingRef.current.clear();
+          evictedRef.current = { succeeded: 0, failed: 0 };
+          announcedErrorsRef.current.clear();
+        }
       }
       wasActiveRef.current = active;
     });
     return () => {
       stopListening();
-      if (finalTimerRef.current) clearTimeout(finalTimerRef.current);
       if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
     };
   }, []);

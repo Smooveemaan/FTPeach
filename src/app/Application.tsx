@@ -312,6 +312,7 @@ export default function Application() {
   useTrayBridge({
     t,
     transfers: {
+      hasActiveTransfers,
       activeTransfersCount,
       hasPausableTransfers,
       canResumeAllTransfers,

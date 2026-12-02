@@ -61,6 +61,7 @@ pub fn clean_file_name(name: &str) -> String {
 
 #[cfg(target_os = "macos")]
 mod macos_impl {
+    use super::super::report::DragOutBatchGuard;
     use super::*;
     use crate::ipc::{CommandError, ErrorCode};
     use crate::transfer::progress::{FolderFile, ProgressInfo};
@@ -398,11 +399,88 @@ mod macos_impl {
         }
     }
 
+    /// Coordinates `transfer:dragOutBatch` across active `promise_write` tasks
+    /// belonging to one drag session. Opens lazily when the first write starts
+    /// (so cancelled drags and Finder-skipped promises emit nothing) and closes
+    /// once no write from this session remains in flight.
+    struct PromiseBatch {
+        reporter: TransferReporter,
+        state: Mutex<PromiseBatchState>,
+    }
+
+    struct PromiseBatchState {
+        in_flight: usize,
+        guard: Option<DragOutBatchGuard>,
+    }
+
+    impl PromiseBatch {
+        fn new(reporter: TransferReporter) -> Arc<Self> {
+            Arc::new(Self {
+                reporter,
+                state: Mutex::new(PromiseBatchState {
+                    in_flight: 0,
+                    guard: None,
+                }),
+            })
+        }
+
+        fn begin_write(self: &Arc<Self>) -> PromiseWriteGuard {
+            let mut state = self.state.lock().unwrap();
+            state.in_flight += 1;
+            if state.guard.is_none() {
+                state.guard = Some(self.reporter.begin_batch());
+            }
+            PromiseWriteGuard(self.clone())
+        }
+
+        fn finish_write(&self) {
+            let guard = {
+                let mut state = self.state.lock().unwrap();
+                state.in_flight = state.in_flight.saturating_sub(1);
+                if state.in_flight == 0 {
+                    state.guard.take()
+                } else {
+                    None
+                }
+            };
+            drop(guard);
+        }
+    }
+
+    /// Ensures a started `promise_write` task releases its batch slot when it
+    /// completes, exits early, or panics.
+    struct PromiseWriteGuard(Arc<PromiseBatch>);
+
+    impl Drop for PromiseWriteGuard {
+        fn drop(&mut self) {
+            self.0.finish_write();
+        }
+    }
+
     struct PromiseContext {
         file: DragOutFile,
         reporter: TransferReporter,
         pool: TransferPool,
         origin_base: String,
+        batch: Arc<PromiseBatch>,
+    }
+
+    impl PromiseContext {
+        fn new(
+            file: DragOutFile,
+            reporter: TransferReporter,
+            pool: TransferPool,
+            origin_base: String,
+            batch: Arc<PromiseBatch>,
+        ) -> Arc<Self> {
+            Arc::new(Self {
+                file,
+                reporter,
+                pool,
+                origin_base,
+                batch,
+            })
+        }
     }
 
     extern "C" fn drag_source_mask(
@@ -553,9 +631,11 @@ mod macos_impl {
                 return;
             }
         };
+        let write_guard = ctx_arc.batch.begin_write();
         let retained_handler = unsafe { _Block_copy(completion_handler) as usize };
 
         tauri::async_runtime::spawn(async move {
+            let _write_guard = write_guard;
             let outcome = perform_promise_download(ctx_arc, dest_path).await;
             let handler = retained_handler as *const c_void;
             unsafe {
@@ -1086,6 +1166,7 @@ mod macos_impl {
             let sel_init = sel_registerName(c"init".as_ptr());
             let sel_init_provider = sel_registerName(c"initWithFileType:delegate:".as_ptr());
 
+            let batch = PromiseBatch::new(reporter.clone());
             let image_types: Vec<_> = files
                 .iter()
                 .map(|file| uti_for_file(&file.name, file.is_directory))
@@ -1095,12 +1176,13 @@ mod macos_impl {
                 if delegate.as_ptr().is_null() {
                     bail!("Failed to allocate FTPeachFilePromiseDelegate");
                 }
-                let promise_ctx = Arc::new(PromiseContext {
-                    file: file.clone(),
-                    reporter: reporter.clone(),
-                    pool: pool.clone(),
-                    origin_base: origin_base.clone(),
-                });
+                let promise_ctx = PromiseContext::new(
+                    file.clone(),
+                    reporter.clone(),
+                    pool.clone(),
+                    origin_base.clone(),
+                    batch.clone(),
+                );
                 objc_setAssociatedObject(
                     delegate.as_ptr(),
                     &PROMISE_CONTEXT_KEY as *const _ as *const c_void,
@@ -1270,17 +1352,19 @@ mod macos_impl {
                     ..Default::default()
                 });
                 let pool = mock_pool(remote);
-                let ctx = Arc::new(PromiseContext {
-                    file: DragOutFile {
+                let batch = PromiseBatch::new(reporter.clone());
+                let ctx = PromiseContext::new(
+                    DragOutFile {
                         remote_path: "/remote/archive.zip".into(),
                         name: "archive.zip".into(),
                         is_directory: false,
                         size: Some(4096),
                     },
                     reporter,
-                    pool: pool.clone(),
-                    origin_base: "sftp://example.test".into(),
-                });
+                    pool.clone(),
+                    "sftp://example.test".into(),
+                    batch,
+                );
 
                 let err = perform_promise_download(ctx, dest.clone())
                     .await
@@ -1311,17 +1395,19 @@ mod macos_impl {
                     ..Default::default()
                 });
                 let pool = mock_pool(remote.clone());
-                let ctx = Arc::new(PromiseContext {
-                    file: DragOutFile {
+                let batch = PromiseBatch::new(reporter.clone());
+                let ctx = PromiseContext::new(
+                    DragOutFile {
                         remote_path: "/remote/video.mp4".into(),
                         name: "video.mp4".into(),
                         is_directory: false,
                         size: Some(1024),
                     },
                     reporter,
-                    pool: pool.clone(),
-                    origin_base: "sftp://example.test".into(),
-                });
+                    pool.clone(),
+                    "sftp://example.test".into(),
+                    batch,
+                );
 
                 let dest_for_task = dest.clone();
                 let handle =
@@ -1399,17 +1485,19 @@ mod macos_impl {
                 ..Default::default()
             });
             let pool = mock_pool(remote);
-            let ctx = Arc::new(PromiseContext {
-                file: DragOutFile {
+            let batch = PromiseBatch::new(reporter.clone());
+            let ctx = PromiseContext::new(
+                DragOutFile {
                     remote_path: "/remote/Photos".into(),
                     name: "Photos".into(),
                     is_directory: true,
                     size: None,
                 },
                 reporter,
-                pool: pool.clone(),
-                origin_base: "sftp://example.test".into(),
-            });
+                pool.clone(),
+                "sftp://example.test".into(),
+                batch,
+            );
 
             let err = perform_promise_download(ctx, dest_dir.clone())
                 .await

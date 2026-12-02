@@ -1,5 +1,6 @@
 //! Delivers transfer notifications under the application's desktop identity.
-//! Linux tracks D-Bus actions and activation tokens; other platforms use their native notifier.
+//! Windows uses WinRT `ToastNotification` directly, Linux tracks D-Bus actions
+//! and activation tokens, and macOS uses the notification plugin.
 use tauri::AppHandle;
 
 /// Must stay equal to `identifier` in `tauri.conf.json` — the installed app's
@@ -27,10 +28,10 @@ pub const ICON_RESOURCE: &str = "icons/app-icon.ico";
 /// and must post toasts under that package AUMID rather than an HKCU key.
 #[cfg(windows)]
 pub(crate) fn packaged_aumid() -> Option<&'static str> {
+    use ::windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
+    use ::windows::Win32::Storage::Packaging::Appx::GetCurrentApplicationUserModelId;
+    use ::windows::core::PWSTR;
     use std::sync::OnceLock;
-    use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS};
-    use windows::Win32::Storage::Packaging::Appx::GetCurrentApplicationUserModelId;
-    use windows::core::PWSTR;
 
     static AUMID: OnceLock<Option<String>> = OnceLock::new();
     AUMID
@@ -62,7 +63,7 @@ pub(crate) fn packaged_aumid() -> Option<&'static str> {
 /// Best-effort by design: a machine that refuses the write still gets its
 /// notifications, just plainer ones, which is no reason to fail startup.
 #[cfg(windows)]
-pub fn register_identity(app: &AppHandle) {
+fn register_windows_registry_identity(app: &AppHandle) {
     if packaged_aumid().is_some() {
         return;
     }
@@ -196,26 +197,11 @@ pub fn notification_click_action() -> NotificationClickAction {
     NotificationClickAction::RestoreWindow
 }
 
-/// Shows the toast. `title` and `body` arrive already localized. A click on
-/// it brings the window back the way the tray icon does, from the taskbar or
-/// the tray alike, while FTPeach runs.
 #[cfg(windows)]
-pub fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    use tauri_winrt_notification::{Duration, Toast};
+mod windows;
 
-    let app = app.clone();
-    let aumid = packaged_aumid().unwrap_or(APP_USER_MODEL_ID);
-    Toast::new(aumid)
-        .title(title)
-        .text1(body)
-        .duration(Duration::Short)
-        .on_activated(move |_| {
-            handle_notification_action(&app);
-            Ok(())
-        })
-        .show()
-        .map_err(|error| error.to_string())
-}
+#[cfg(windows)]
+pub use windows::{clear_delivered, register_identity, show};
 
 #[cfg(all(not(windows), not(target_os = "linux")))]
 pub fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
@@ -230,6 +216,9 @@ pub fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+#[cfg(all(not(windows), not(target_os = "linux")))]
+pub fn clear_delivered(_app: &AppHandle) {}
+
 #[cfg(target_os = "linux")]
 mod linux;
 
@@ -241,6 +230,7 @@ pub fn handle_notification_action(app: &AppHandle) {
     match notification_click_action() {
         NotificationClickAction::RestoreWindow => {
             crate::runtime::tray::restore(app);
+            clear_delivered(app);
         }
     }
 }

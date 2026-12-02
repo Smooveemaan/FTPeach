@@ -134,6 +134,11 @@ export interface DragOutTransferStarted {
   localTarget?: string | undefined;
   total?: number;
 }
+/** Marks the start (`open: true`) and end (`open: false`) of one native OS drag-out operation. */
+export interface DragOutBatch {
+  id: string;
+  open: boolean;
+}
 export interface OpenWithProgress {
   id: string;
   connectionId: string;
@@ -429,6 +434,10 @@ export function isDragOutTransferStarted(value: unknown): value is DragOutTransf
     (value.isDirectory === undefined || typeof value.isDirectory === 'boolean') &&
     (value.total == null || (typeof value.total === 'number' && Number.isFinite(value.total)))
   );
+}
+
+export function isDragOutBatch(value: unknown): value is DragOutBatch {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.open === 'boolean';
 }
 
 export function isOpenWithProgress(value: unknown): value is OpenWithProgress {

@@ -2,6 +2,7 @@ import {
   checkedResponse,
   commandFailure,
   isCommandRecord,
+  isDragOutBatch,
   isDragOutTransferStarted,
   isTransferProgress,
   voidOutcome,
@@ -195,5 +196,6 @@ export function createTransferApi(invoke: InvokeFn, onEvent: EventRegistrar) {
       }),
     onProgress: onEvent('transfer:progress', isTransferProgress),
     onDragOutStarted: onEvent('transfer:dragOutStarted', isDragOutTransferStarted),
+    onDragOutBatch: onEvent('transfer:dragOutBatch', isDragOutBatch),
   };
 }

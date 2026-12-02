@@ -80,6 +80,16 @@ test('appState prioritizes error > paused > transferring > idle', () => {
   );
   assert.equal(
     deriveTrayAppState({
+      activeTransfersCount: 0,
+      hasActiveTransfers: true,
+      hasPausedTransfers: false,
+      hasRetryableTransfers: false,
+    }),
+    'transferring',
+    'an open batch holds transferring across micro-gaps when activeTransfersCount hits 0',
+  );
+  assert.equal(
+    deriveTrayAppState({
       activeTransfersCount: 2,
       hasPausedTransfers: false,
       hasRetryableTransfers: false,

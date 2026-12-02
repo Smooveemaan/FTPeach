@@ -25,11 +25,16 @@ fn wants_notification(settings: &crate::store::JsonMap, summary: &TransferSummar
     enabled && (summary.succeeded > 0 || summary.failed > 0)
 }
 
+fn any_focused(states: impl IntoIterator<Item = Option<bool>>) -> bool {
+    states.into_iter().any(|focused| focused.unwrap_or(false))
+}
+
 fn should_notify(app: &AppHandle) -> bool {
-    match app.get_webview_window("main") {
-        Some(w) => !w.is_focused().unwrap_or(false),
-        None => true,
-    }
+    !any_focused(
+        app.webview_windows()
+            .values()
+            .map(|window| window.is_focused().ok()),
+    )
 }
 
 #[tauri::command]
@@ -42,7 +47,12 @@ pub async fn notifications_transfers_complete(
         return Ok(());
     }
 
-    notification::show(&app, &summary.title, &summary.body)
+    let handle = app.clone();
+    let title = summary.title;
+    let body = summary.body;
+    tauri::async_runtime::spawn_blocking(move || notification::show(&handle, &title, &body))
+        .await
+        .map_err(|error| CommandError::from_anyhow(&anyhow::anyhow!(error)))?
         .map_err(|error| CommandError::from_anyhow(&anyhow::anyhow!(error)))?;
     Ok(())
 }
@@ -75,5 +85,17 @@ mod tests {
             &crate::store::JsonMap::new(),
             &summary(0, 0)
         ));
+    }
+
+    #[test]
+    fn focus_on_any_open_window_suppresses_notification() {
+        // Main unfocused, child confirmation dialog focused -> suppress.
+        assert!(any_focused([Some(false), Some(true)]));
+        // Main focused, no other windows -> suppress.
+        assert!(any_focused([Some(true)]));
+        // Both windows unfocused or unreadable -> allow notification.
+        assert!(!any_focused([Some(false), Some(false)]));
+        assert!(!any_focused([Some(false), None]));
+        assert!(!any_focused([]));
     }
 }

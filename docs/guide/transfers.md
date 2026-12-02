@@ -142,16 +142,19 @@ cleanup or cannot be reached can leave that temporary file behind.
 ## Transfer notifications
 
 Enable **Edit > Settings > Transfers > Notify when transfers finish** to receive
-system notifications while the FTPeach window is not focused.
+system notifications while no FTPeach window is focused.
 
 <!-- verified-by: pr src-tauri/src/commands/notifications.rs::switching_the_setting_off_silences_finished_transfers -->
+<!-- verified-by: pr src-tauri/src/commands/notifications.rs::focus_on_any_open_window_suppresses_notification -->
 
 Errors are reported while other transfers continue; errors arriving close
-together share one notification. When the queue finishes, any successfully
-transferred files are counted in a separate notification. If errors remain, its title still
-indicates an error. Open **Transfers** to read the reason beside each failed job.
+together share one notification. When the queue finishes, FTPeach sends one
+final notification for the run; if any error remains unresolved, both its title
+and text note the failure alongside the transferred file count. Open
+**Transfers** to read the reason beside each failed job.
 
-<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::close errors arrive together during a long transfer and are not repeated in its final tally -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::OS notification combines mixed success and error immediately with notifyBoth -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::close errors arrive together during a long transfer and unresolved failures stay in the final summary -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a real (non-user-initiated) transfer failure reports the error and marks the row -->
 
 A retry replaces the previous attempt's result. If it succeeds, the final total
@@ -163,11 +166,11 @@ jobs.
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a pause is not the end of the queue, so it sends no notification -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::an error is not held back by a paused row -->
 
-If a folder transfer fails part way through, the successful total still includes
-the files it delivered. The error notification does not claim a number of files
-that failed.
+If a folder transfer fails part way through, the combined notification counts
+the files it delivered alongside the failure, without claiming a number of
+files that failed.
 
-<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a folder that failed part way counts what it delivered and one failure -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a folder that failed part way sends one combined notification with delivered files and failure -->
 
 ## Interrupted downloads
 

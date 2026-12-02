@@ -28,7 +28,8 @@
   display: flex;
   flex-direction: column;
   border-inline-start: 1px solid var(--border-soft);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
   overflow: hidden;
 }
 .number-stepper-btns button {

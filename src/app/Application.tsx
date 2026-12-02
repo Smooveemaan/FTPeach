@@ -241,6 +241,7 @@ export default function Application() {
     saveSessionOnExit: settings.connection.saveSessionOnExit,
     defaultLocalPath: settings.interface.defaultLocalPath,
     showHiddenFiles: layout.showHiddenFiles,
+    sites,
     onVaultUnlockRequired: handler(handleVaultUnlockRequired),
     stopTransfersForConnection,
   });

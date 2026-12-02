@@ -2,12 +2,14 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { usePanes } from '../../../src/features/file-browser/usePanes.ts';
 import { initialForm } from '../../../src/features/file-browser/panes/paneModel.ts';
+import { terminalStore } from '../../../src/features/terminal/index.ts';
 import {
   resetTransfersStoreForTests,
   setTransfersStore,
 } from '../../../src/features/transfers/transferStore.ts';
 import type { CommandResult } from '../../../src/platform/ipcContracts.ts';
 import type { FileEntry } from '../../../src/shared/paneContracts.ts';
+import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 import { persistSetting } from '../../../src/platform/persistSetting.ts';
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -83,6 +85,7 @@ async function open() {
     showHiddenFiles: true,
     onVaultUnlockRequired: vi.fn(),
     stopTransfersForConnection: vi.fn().mockResolvedValue(undefined),
+    sites: [] as ManagedSite[],
   };
   const hook = renderHook(() => usePanes(options));
   await waitFor(() => expect(hook.result.current.panes.a.path).toBe('C:\\home'));
@@ -485,4 +488,33 @@ test('turning off hidden files drops hidden selections across tabs while keeping
   expect([...result.current.panes.a.selected]).toEqual([]);
   const firstTab = result.current.tabs.find((tab) => tab.id === firstTabId);
   expect([...(firstTab?.panes.a.selected ?? [])]).toEqual(['Users']);
+});
+test('reopenClosedTab opens the integrated terminal for SFTP bookmarks with openTerminalOnConnect', async () => {
+  const openSpy = vi.spyOn(terminalStore, 'open').mockResolvedValue(undefined);
+  try {
+    const sftpSite = {
+      id: 'sftp-term',
+      name: 'Shell Box',
+      protocol: 'sftp' as const,
+      host: 'shell.example.test',
+      port: 22,
+      user: 'ops',
+      openTerminalOnConnect: true,
+    };
+    const { result, options, rerender } = await open();
+    options.sites = [sftpSite];
+    rerender();
+    act(() => result.current.openNewTab());
+    const tabToClose = result.current.activeTabId;
+    await act(async () => result.current.siteConnectPane('b', sftpSite));
+    await waitFor(() => expect(result.current.panes.b.status).toBe('connected'));
+    openSpy.mockClear();
+
+    act(() => result.current.closeTab(tabToClose));
+    await act(async () => result.current.reopenClosedTab());
+    await waitFor(() => expect(result.current.panes.b.status).toBe('connected'));
+    expect(openSpy).toHaveBeenCalledExactlyOnceWith(result.current.panes.b.connectionId);
+  } finally {
+    openSpy.mockRestore();
+  }
 });

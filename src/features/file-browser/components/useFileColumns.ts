@@ -271,9 +271,16 @@ export default function useFileColumns({
     const headerEl = e.currentTarget.parentElement;
     if (!headerEl) return;
 
+    const scale = getInterfaceScale();
     const headerCs = getComputedStyle(headerEl);
     const label = key === 'name' ? t('filePane.columnName') : COLUMN_LABELS[key];
-    let maxWidth = measureTextWidth(label, headerCs.font, headerCs.letterSpacing);
+    const minHeaderWidth = computeLabelMinWidth(
+      label,
+      headerCs.font,
+      headerCs.letterSpacing,
+      scale,
+    );
+    let maxWidth = 0;
 
     const paneEl = headerEl.closest('.pane');
     const sampleCell = paneEl?.querySelector(
@@ -294,7 +301,9 @@ export default function useFileColumns({
       if (w > maxWidth) maxWidth = w;
     }
 
-    const nextWidth = Math.max(MIN_COLUMN_WIDTH, Math.ceil(maxWidth) + 16);
+    const contentWidth = Math.ceil(maxWidth / scale) + 16;
+    const nextWidth = Math.max(minHeaderWidth, contentWidth);
+    if (autoWidenRef.current?.key === key) autoWidenRef.current = null;
     onColumnWidthsChange && onColumnWidthsChange({ ...columnWidths, [key]: nextWidth });
   };
 

@@ -99,6 +99,8 @@ export default function SettingsDialog({
 
   const hasPasswordChanges = proxyPassword.proxyPasswordDirty || proxyPassword.proxyPasswordRemoved;
   const hasUnsavedChanges = draft.hasUnsavedChanges || hasPasswordChanges;
+  const saveDisabled =
+    vault.vaultBusy || draft.saving || (draft.proxyEnabledValue && !draft.proxyHostValue.trim());
   const requestClose = () => draft.requestClose(vault.vaultBusy, hasPasswordChanges);
   const handleCancel = () => {
     if (vault.vaultBusy || draft.saving) return;
@@ -156,11 +158,7 @@ export default function SettingsDialog({
                 className="btn btn-primary"
                 tabIndex={hasUnsavedChanges ? undefined : -1}
                 onClick={() => handleSave(false)}
-                disabled={
-                  vault.vaultBusy ||
-                  draft.saving ||
-                  (draft.proxyEnabledValue && !draft.proxyHostValue.trim())
-                }
+                disabled={saveDisabled}
               >
                 {t('common.save')}
               </button>
@@ -310,6 +308,7 @@ export default function SettingsDialog({
       {draft.confirmCloseArmed && (
         <UnsavedChangesDialog
           message={t('settings.unsavedChangesMessage')}
+          saveDisabled={saveDisabled}
           onCancel={() => draft.setConfirmCloseArmed(false)}
           onDiscard={() => {
             proxyPassword.resetProxyPassword();

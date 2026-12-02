@@ -961,4 +961,19 @@ describe('SettingsDialog unsaved-changes gate', () => {
     renderDialog({ updateStatus: { state: 'store-managed' } });
     expect(screen.queryByRole('button', { name: 'settings.categories.updates' })).toBeNull();
   });
+
+  test('closing with proxy enabled and an empty host disables Save in UnsavedChangesDialog', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog({ proxyEnabled: false, proxyHost: '' });
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    await user.click(screen.getByRole('checkbox', { name: 'settings.proxy.enable' }));
+
+    await user.click(screen.getByRole('button', { name: 'common.close' }));
+    expect(screen.getByText('settings.unsavedChangesMessage')).toBeTruthy();
+
+    const saveButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'common.save' });
+    expect(saveButtons.length).toBeGreaterThanOrEqual(2);
+    expect(saveButtons.every((button) => button.disabled)).toBe(true);
+    expect(props.onSave).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,4 @@
-import { lastProtocol } from '../../../shared/siteContracts.ts';
+import { DEFAULT_PORTS, lastProtocol } from '../../../shared/siteContracts.ts';
 import type { ConnectionForm, ManagedSite, SiteProtocol } from '../../../shared/siteContracts.ts';
 import type { PaneKind, PaneStatus, FileEntry, PaneId } from '../../../shared/paneContracts.ts';
 
@@ -50,20 +50,23 @@ export const initialForm: ConnectionForm = {
   keyPassphrase: '',
 };
 
-export const buildFormFromSite = (site: ManagedSite): ConnectionForm => ({
-  protocol: site.protocol ?? 'ftp',
-  host: site.host ?? '',
-  port: String(site.port || (site.protocol === 'sftp' ? '22' : '21')),
-  webdavUrl: site.webdavUrl || '',
-  user: site.user || '',
-  password: '',
-  allowInvalidCert: !!site.allowInvalidCert,
-  allowCleartextAuth: !!site.allowCleartextAuth,
-  caCertPath: site.caCertPath || '',
-  useKeyAuth: !!site.useKeyAuth,
-  keyPath: site.keyPath || '',
-  keyPassphrase: '',
-});
+export const buildFormFromSite = (site: ManagedSite): ConnectionForm => {
+  const protocol = site.protocol ?? 'ftp';
+  return {
+    protocol,
+    host: site.host ?? '',
+    port: site.port ? String(site.port) : DEFAULT_PORTS[protocol],
+    webdavUrl: site.webdavUrl || '',
+    user: site.user || '',
+    password: '',
+    allowInvalidCert: !!site.allowInvalidCert,
+    allowCleartextAuth: !!site.allowCleartextAuth,
+    caCertPath: site.caCertPath || '',
+    useKeyAuth: !!site.useKeyAuth,
+    keyPath: site.keyPath || '',
+    keyPassphrase: '',
+  };
+};
 
 // A server reply such as "[425] ... data socket ..." came over a control
 // connection that is still alive; only a lost connection sends none.

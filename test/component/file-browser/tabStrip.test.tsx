@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { DndContextProps, Modifier } from '@dnd-kit/core';
 
-import TabStrip from '../../../src/features/file-browser/TabStrip.tsx';
+import TabStrip, { clampTabDragX } from '../../../src/features/file-browser/TabStrip.tsx';
 import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
 
 const drag = vi.hoisted(() => ({ modifier: undefined as Modifier | undefined }));
@@ -78,7 +78,7 @@ test.each([
   ['rtl', 1, 0],
   ['rtl', 1.5, -120],
 ] as const)(
-  'tab drag respects the left inset in %s at scale %s and scroll %s',
+  'tab drag respects the inline-start inset in %s at scale %s and scroll %s',
   (direction, scale, scrollLeft) => {
     document.documentElement.dir = direction;
     document.documentElement.style.setProperty('--interface-scale', String(scale));
@@ -93,7 +93,11 @@ test.each([
       />,
     );
     const strip = screen.getByRole('tablist');
-    strip.style.paddingLeft = '10px';
+    if (direction === 'rtl') {
+      strip.style.paddingRight = '10px';
+    } else {
+      strip.style.paddingLeft = '10px';
+    }
     strip.scrollLeft = scrollLeft;
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 800 });
     vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 0, 400, 40));
@@ -108,12 +112,17 @@ test.each([
       scrollableAncestorRects: [],
       windowRect: null,
       activeNodeRect: new DOMRect(200, 0, 100, 40),
-      transform: { x: -1000, y: 100, scaleX: 1, scaleY: 1 },
+      transform: { x: direction === 'rtl' ? 1000 : -1000, y: 100, scaleX: 1, scaleY: 1 },
     };
     const bounded = drag.modifier!(args);
-    expect(200 + bounded.x).toBe(50 + 10 * scale);
+    if (direction === 'rtl') {
+      expect(300 + bounded.x).toBe(450 - 10 * scale);
+      expect(drag.modifier!({ ...args, transform: { ...args.transform, x: 20 } }).x).toBe(20);
+    } else {
+      expect(200 + bounded.x).toBe(50 + 10 * scale);
+      expect(drag.modifier!({ ...args, transform: { ...args.transform, x: -20 } }).x).toBe(-20);
+    }
     expect(bounded.y).toBe(0);
-    expect(drag.modifier!({ ...args, transform: { ...args.transform, x: -20 } }).x).toBe(-20);
   },
 );
 for (const os of ['Macintosh; Intel Mac OS X', 'X11; Linux x86_64']) {
@@ -136,3 +145,70 @@ for (const os of ['Macintosh; Intel Mac OS X', 'X11; Linux x86_64']) {
     expect(screen.getByRole('tab').textContent).toContain('back\\slash');
   });
 }
+test('clampTabDragX constrains tab dragging inside the inline-start inset and content edge in LTR and RTL', () => {
+  // LTR: 2 tabs of total width 220 inside 500px viewport with 10px start inset.
+  expect(
+    clampTabDragX({
+      transformX: -200,
+      activeNodeRect: { left: 10, right: 110 },
+      viewport: { left: 0, right: 500 },
+      paddingStart: 10,
+      scrollWidth: 220,
+      scrollLeft: 0,
+      scale: 1,
+      rtl: false,
+    }),
+  ).toBe(0);
+  expect(
+    clampTabDragX({
+      transformX: 500,
+      activeNodeRect: { left: 10, right: 110 },
+      viewport: { left: 0, right: 500 },
+      paddingStart: 10,
+      scrollWidth: 220,
+      scrollLeft: 0,
+      scale: 1,
+      rtl: false,
+    }),
+  ).toBe(110);
+
+  // RTL: tabs start at right edge (490 after 10px paddingRight) and end at 280.
+  expect(
+    clampTabDragX({
+      transformX: 100,
+      activeNodeRect: { left: 390, right: 490 },
+      viewport: { left: 0, right: 500 },
+      paddingStart: 10,
+      scrollWidth: 220,
+      scrollLeft: 0,
+      scale: 1,
+      rtl: true,
+    }),
+  ).toBe(0);
+  expect(
+    clampTabDragX({
+      transformX: -300,
+      activeNodeRect: { left: 390, right: 490 },
+      viewport: { left: 0, right: 500 },
+      paddingStart: 10,
+      scrollWidth: 220,
+      scrollLeft: 0,
+      scale: 1,
+      rtl: true,
+    }),
+  ).toBe(-110);
+
+  // RTL scrolled left (negative scrollLeft): leftmost tab aligns with viewport.left (0).
+  expect(
+    clampTabDragX({
+      transformX: -100,
+      activeNodeRect: { left: 0, right: 100 },
+      viewport: { left: 0, right: 500 },
+      paddingStart: 10,
+      scrollWidth: 800,
+      scrollLeft: -300,
+      scale: 1,
+      rtl: true,
+    }),
+  ).toBe(0);
+});

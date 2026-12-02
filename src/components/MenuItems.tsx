@@ -1,5 +1,5 @@
 import { focusMenuItem } from './focusMenuItem.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import TruncatedText from './TruncatedText.tsx';
 import { getInterfaceScale } from '../platform/interfaceScale.ts';
@@ -32,16 +32,42 @@ interface MenuItemsProps {
 }
 
 /** Every item keyboard navigation moves through, whatever kind it is. */
-const ENTRIES =
-  ':is(button[role="menuitem"], button[role="menuitemcheckbox"], button[role="menuitemradio"]):not(:disabled)';
+const ENTRIES = [
+  ':scope > .menu-item-row > button[role="menuitem"]:not(:disabled)',
+  ':scope > .menu-item-row > button[role="menuitemcheckbox"]:not(:disabled)',
+  ':scope > .menu-item-row > button[role="menuitemradio"]:not(:disabled)',
+  ':scope > .menu-items-scroll > .menu-item-row > button[role="menuitem"]:not(:disabled)',
+  ':scope > .menu-items-scroll > .menu-item-row > button[role="menuitemcheckbox"]:not(:disabled)',
+  ':scope > .menu-items-scroll > .menu-item-row > button[role="menuitemradio"]:not(:disabled)',
+].join(', ');
 
 const itemRole = (item: MenuItem) =>
   item.checked === undefined ? 'menuitem' : item.radio ? 'menuitemradio' : 'menuitemcheckbox';
 
 export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItemsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const [activeSubmenu, setActiveSubmenu] = useState<number | null>(null);
+  const [submenuSize, setSubmenuSize] = useState<{
+    index: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useLayoutEffect(() => {
+    if (activeSubmenu === null) {
+      setSubmenuSize(null);
+      return;
+    }
+    const width = submenuRef.current?.offsetWidth ?? 0;
+    const height = submenuRef.current?.offsetHeight ?? 0;
+    setSubmenuSize((prev) =>
+      prev && prev.index === activeSubmenu && prev.width === width && prev.height === height
+        ? prev
+        : { index: activeSubmenu, width, height },
+    );
+  }, [activeSubmenu, items]);
 
   useEffect(() => {
     const first = rootRef.current?.querySelector<HTMLButtonElement>(ENTRIES);
@@ -103,23 +129,33 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
     const rect = el.getBoundingClientRect();
     const scale = getInterfaceScale();
     const minWidth = 220;
+    const submenuItems = items[index]?.submenu ?? [];
     const localRight = rect.right / scale;
     const localLeft = rect.left / scale;
     const localTop = rect.top / scale;
     const viewportWidth = window.innerWidth / scale;
-    const fitsOnRight = localRight + minWidth <= viewportWidth;
+    const viewportHeight = window.innerHeight / scale;
+    const measured = submenuSize?.index === index ? submenuSize : null;
+    const menuWidth = Math.min(Math.max(minWidth, measured?.width ?? 0), viewportWidth);
+    const estimatedHeight = measured?.height || submenuItems.length * 28 + 12;
+    const fitsOnRight = localRight + menuWidth <= viewportWidth;
     const left = rtl
-      ? localLeft - minWidth >= 0
-        ? localLeft - minWidth
-        : localRight
+      ? localLeft - menuWidth >= 0
+        ? localLeft - menuWidth
+        : Math.min(localRight, Math.max(0, viewportWidth - menuWidth))
       : fitsOnRight
         ? localRight - 2
-        : Math.max(0, localLeft - minWidth);
+        : Math.max(0, localLeft - menuWidth);
+    const top = Math.max(0, Math.min(localTop - 4, viewportHeight - estimatedHeight));
     return {
       position: 'fixed',
       left: `${left}px`,
-      top: `${Math.max(0, localTop - 4)}px`,
+      top: `${top}px`,
       minWidth: `${minWidth}px`,
+      width: 'max-content',
+      maxWidth: `${viewportWidth}px`,
+      maxHeight: `${viewportHeight}px`,
+      overflowY: 'auto',
       zIndex: 250,
     };
   };
@@ -184,7 +220,7 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
           )}
         </button>
         {hasSubmenu && isOpen && (
-          <div className="context-menu context-submenu" style={getSubmenuStyle(i)}>
+          <div ref={submenuRef} className="context-menu context-submenu" style={getSubmenuStyle(i)}>
             <MenuItems
               items={item.submenu!}
               onAction={onAction}

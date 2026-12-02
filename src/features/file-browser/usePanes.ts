@@ -50,6 +50,7 @@ interface UsePanesOptions {
   saveSessionOnExit: boolean;
   defaultLocalPath: string;
   showHiddenFiles?: boolean;
+  sites?: readonly ManagedSite[];
   onVaultUnlockRequired: (retry: () => unknown) => void;
   stopTransfersForConnection: (connectionId: string) => Promise<unknown>;
 }
@@ -145,6 +146,7 @@ export function usePanes({
   saveSessionOnExit,
   defaultLocalPath,
   showHiddenFiles = false,
+  sites = [],
   onVaultUnlockRequired,
   stopTransfersForConnection,
 }: UsePanesOptions): PanesModel {
@@ -320,7 +322,16 @@ export function usePanes({
       if (pane.kind === 'local') {
         reportRejection(refreshPane(id, pane.path || undefined, pane, tab.id));
       } else if (closed.panes[id].reconnect) {
-        reportRejection(connectPane(id, pane.form, pane, tab.id, pane.path || '/')());
+        const site = pane.siteId
+          ? sites.find((candidate) => candidate.id === pane.siteId)
+          : undefined;
+        const openTerminal =
+          pane.form.protocol === 'sftp' &&
+          site?.protocol === 'sftp' &&
+          Boolean(site.openTerminalOnConnect);
+        reportRejection(
+          connectPane(id, pane.form, pane, tab.id, pane.path || '/', { openTerminal })(),
+        );
       }
     });
   };

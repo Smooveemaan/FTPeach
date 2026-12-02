@@ -136,6 +136,71 @@ test('buildPaneSitePayload falls back to the protocol default port for unparsabl
   assert.equal(payload.port, 21);
 });
 
+test('buildPaneSitePayload keeps WebDAV port null when empty and reuses matching WebDAV site', () => {
+  const pane: PaneSiteSource = {
+    path: '/docs',
+    form: {
+      protocol: 'webdav',
+      host: '',
+      port: '',
+      user: 'alice',
+      password: 'secret',
+      webdavUrl: 'https://dav.example.test/files',
+      allowInvalidCert: false,
+      allowCleartextAuth: false,
+      caCertPath: '',
+      useKeyAuth: false,
+      keyPath: '',
+      keyPassphrase: '',
+    },
+  };
+  const payload = buildPaneSitePayload('Cloud', pane, [
+    {
+      id: 'dav-saved',
+      name: 'Saved Cloud',
+      protocol: 'webdav',
+      host: '',
+      port: null,
+      webdavUrl: 'https://dav.example.test/files',
+      user: 'alice',
+    },
+  ]);
+
+  assert.equal(payload.id, 'dav-saved');
+  assert.equal(payload.port, null);
+
+  // Whitespace or zero port falls back to defaultPort and still matches existing sites with port: null.
+  const ftpPayload = buildPaneSitePayload(
+    'New Name',
+    {
+      path: '/',
+      form: { ...pane.form, protocol: 'ftp', host: 'ftp.example.test', port: '   ', webdavUrl: '' },
+    },
+    [
+      {
+        id: 'ftp-saved',
+        name: 'Old Name',
+        protocol: 'ftp',
+        host: 'ftp.example.test',
+        port: null,
+        user: 'alice',
+      },
+    ],
+  );
+  assert.equal(ftpPayload.id, 'ftp-saved');
+  assert.equal(ftpPayload.port, 21);
+
+  const zeroPortPayload = buildPaneSitePayload(
+    'Zero Port',
+    {
+      path: '/',
+      form: { ...pane.form, protocol: 'sftp', host: 'ssh.example.test', port: '0', webdavUrl: '' },
+    },
+    [],
+  );
+  assert.equal(zeroPortPayload.port, 22);
+});
+
 test('every dialog counts as open for global shortcuts; the drive menu does not', () => {
   assert.equal(anyDialogOpen(INITIAL_DIALOG_STATE), false);
   const opened: Partial<typeof INITIAL_DIALOG_STATE>[] = [

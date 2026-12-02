@@ -212,7 +212,7 @@ body.native-confirmation-visible::after {
 /* Bookmarks an export or import names: their passwords stayed behind. */
 .settings-transfer-names {
   margin: 0;
-  padding-left: 20px;
+  padding-inline-start: 20px;
   max-height: 160px;
   overflow-y: auto;
   overflow-wrap: anywhere;

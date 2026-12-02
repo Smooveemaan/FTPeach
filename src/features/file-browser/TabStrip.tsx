@@ -179,6 +179,38 @@ function SortableTab({
   );
 }
 
+export function clampTabDragX({
+  transformX,
+  activeNodeRect,
+  viewport,
+  paddingStart,
+  scrollWidth,
+  scrollLeft,
+  scale,
+  rtl,
+}: {
+  transformX: number;
+  activeNodeRect: { left: number; right: number };
+  viewport: { left: number; right: number };
+  paddingStart: number;
+  scrollWidth: number;
+  scrollLeft: number;
+  scale: number;
+  rtl: boolean;
+}): number {
+  const inset = paddingStart * scale;
+  if (rtl) {
+    const contentLeft = viewport.right - (scrollWidth + scrollLeft) * scale;
+    const maxX = viewport.right - inset - activeNodeRect.right;
+    const minX = Math.min(maxX, contentLeft - activeNodeRect.left);
+    return Math.min(maxX, Math.max(minX, transformX));
+  }
+  const contentRight = viewport.left + (scrollWidth - scrollLeft) * scale;
+  const minX = viewport.left + inset - activeNodeRect.left;
+  const maxX = Math.max(minX, contentRight - activeNodeRect.right);
+  return Math.min(maxX, Math.max(minX, transformX));
+}
+
 export default function TabStrip({
   tabs,
   activeTabId,
@@ -212,19 +244,21 @@ export default function TabStrip({
         const strip = scrollRef.current;
         if (!strip || !activeNodeRect) return { ...transform, y: 0 };
         const viewport = strip.getBoundingClientRect();
-        const scale = getInterfaceScale();
-        const paddingLeft = (parseFloat(getComputedStyle(strip).paddingLeft) || 0) * scale;
+        const style = getComputedStyle(strip);
         const rtl = document.documentElement.dir === 'rtl';
-        const contentRight = rtl
-          ? viewport.right - strip.scrollLeft * scale
-          : viewport.left + (strip.scrollWidth - strip.scrollLeft) * scale;
-        // Keep the dragged tab inside the visible left inset, even when the
-        // strip is scrolled. Content bounds alone let it cross that inset.
-        const minX = viewport.left + paddingLeft - activeNodeRect.left;
-        const maxX = Math.max(minX, contentRight - activeNodeRect.right);
+        const paddingStart = parseFloat(rtl ? style.paddingRight : style.paddingLeft) || 0;
         return {
           ...transform,
-          x: Math.min(maxX, Math.max(minX, transform.x)),
+          x: clampTabDragX({
+            transformX: transform.x,
+            activeNodeRect,
+            viewport,
+            paddingStart,
+            scrollWidth: strip.scrollWidth,
+            scrollLeft: strip.scrollLeft,
+            scale: getInterfaceScale(),
+            rtl,
+          }),
           y: 0,
         };
       },

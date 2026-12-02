@@ -42,7 +42,8 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   /* Room for "+" is kept whatever the tabs measure, so a new tab can always
      be opened. */
   max-width: calc(100% - 40px);
-  padding: 0 0 0 10px;
+  padding-block: 0;
+  padding-inline: 10px 0;
   overflow: hidden;
   cursor: grab;
 }

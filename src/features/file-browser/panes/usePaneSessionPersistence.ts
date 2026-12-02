@@ -27,6 +27,7 @@ type ConnectPane = (
   paneOverride?: PaneState,
   tabId?: string,
   startPath?: string,
+  options?: { openTerminal?: boolean },
 ) => () => Promise<void>;
 
 /** Tells one failed write from a different one, so a repeat can stay quiet. */
@@ -193,7 +194,19 @@ export function usePaneSessionPersistence({
           if (pane.kind === 'local') {
             reportRejection(initial.refreshPane(id, pane.path || undefined, pane, tab.id));
           } else if (pane.siteId && storedSettings.autoReconnectTabs) {
-            reportRejection(initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/')());
+            const site = Array.isArray(siteList)
+              ? siteList.find((candidate) => candidate.id === pane.siteId)
+              : undefined;
+            const openTerminal =
+              pane.form.protocol === 'sftp' &&
+              site?.protocol === 'sftp' &&
+              Boolean(site.openTerminalOnConnect);
+            const connect = openTerminal
+              ? initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/', {
+                  openTerminal: true,
+                })
+              : initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/');
+            reportRejection(connect());
           }
         });
       });

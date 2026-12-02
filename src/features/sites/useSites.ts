@@ -57,15 +57,20 @@ export function buildPaneSitePayload(
   pane: PaneSiteSource,
   sites: readonly ManagedSite[],
 ): SavedSite {
-  const defaultPort = pane.form.protocol === 'sftp' ? 22 : 21;
-  const parsedPort = Number(pane.form.port);
-  const port = pane.form.port && !Number.isNaN(parsedPort) ? parsedPort : defaultPort;
+  const defaultPort =
+    pane.form.protocol === 'webdav' ? null : pane.form.protocol === 'sftp' ? 22 : 21;
+  const trimmedPort = pane.form.port.trim();
+  const parsedPort = Number(trimmedPort);
+  const port =
+    trimmedPort && Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
+      ? parsedPort
+      : defaultPort;
   const existing = sites.find(
     (site) =>
       site.name === name ||
       (site.protocol === pane.form.protocol &&
         site.host === pane.form.host &&
-        site.port === port &&
+        (pane.form.protocol === 'webdav' || (site.port ?? defaultPort) === port) &&
         site.user === pane.form.user &&
         (pane.form.protocol !== 'webdav' || site.webdavUrl === pane.form.webdavUrl)),
   );

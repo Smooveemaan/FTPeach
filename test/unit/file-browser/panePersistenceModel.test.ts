@@ -5,7 +5,7 @@ import {
   restorePaneTabs,
   serializePaneTabs,
 } from '../../../src/features/file-browser/panes/panePersistenceModel.ts';
-import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
+import { buildFormFromSite, makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
 
 test('pane persistence restores local paths and saved remote site metadata', () => {
   const restored = restorePaneTabs(
@@ -118,4 +118,24 @@ test('pane persistence gives a repeated tab id a fresh one', () => {
     ['same', 'generated-1'],
   );
   assert.equal(restored.activeTabId, 'same');
+});
+test('buildFormFromSite leaves WebDAV port empty when unset instead of defaulting to 21', () => {
+  const form = buildFormFromSite({
+    id: 'dav-1',
+    name: 'Cloud',
+    protocol: 'webdav',
+    webdavUrl: 'https://dav.example.test/files',
+    user: 'alice',
+  });
+  assert.equal(form.port, '');
+  assert.equal(
+    buildFormFromSite({
+      id: 'dav-2',
+      name: 'Cloud port',
+      protocol: 'webdav',
+      port: 8443,
+      webdavUrl: 'https://dav.example.test:8443/files',
+    }).port,
+    '8443',
+  );
 });

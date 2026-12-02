@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { makePane, makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
@@ -382,4 +382,54 @@ test('a folder opened while a saved session loads stays open in the restored tab
   expect(setActiveTabId).toHaveBeenLastCalledWith('start');
   // The other tab is listed as saved; the pane the user opened is not listed again.
   expect(refreshPane.mock.calls.map((call) => [call[0], call[1]])).toEqual([['a', 'C:\\other']]);
+});
+test('startup restore forwards openTerminalOnConnect for SFTP bookmarks', async () => {
+  installApi({
+    tabs_get: () => ({
+      activeTabId: 'saved',
+      tabs: [
+        {
+          id: 'saved',
+          panes: {
+            a: { kind: 'local', path: 'C:\\work' },
+            b: { kind: 'remote', siteId: 'sftp-term', path: '/srv' },
+          },
+        },
+      ],
+    }),
+    tabs_set: () => ({ ok: true }),
+  });
+  window.api.sites.list = async () =>
+    [
+      {
+        id: 'sftp-term',
+        name: 'Shell Box',
+        protocol: 'sftp',
+        host: 'shell.example.test',
+        port: 22,
+        user: 'ops',
+        openTerminalOnConnect: true,
+      },
+    ] as never;
+  window.api.settings.get = async () =>
+    ({ saveSessionOnExit: true, autoReconnectTabs: true }) as never;
+  const connectPane = vi.fn<Parameters<typeof usePaneSessionPersistence>[0]['connectPane']>(
+    () => async () => undefined,
+  );
+  const tab = makeTab('start');
+  renderHook(() =>
+    usePaneSessionPersistence({
+      tabs: [tab],
+      activeTabId: tab.id,
+      setTabs: vi.fn(),
+      setActiveTabId: vi.fn(),
+      panes: tab.panes,
+      saveSessionOnExit: true,
+      refreshPane: vi.fn(async () => undefined),
+      connectPane,
+    }),
+  );
+
+  await waitFor(() => expect(connectPane).toHaveBeenCalledOnce());
+  expect(connectPane.mock.calls[0]?.[5]).toEqual({ openTerminal: true });
 });

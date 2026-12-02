@@ -4,6 +4,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ToolbarOverflowMenu from '../../../src/components/ToolbarOverflowMenu.tsx';
 import MenuBar from '../../../src/components/MenuBar.tsx';
+import MenuItems from '../../../src/components/MenuItems.tsx';
 import { placeBelowAnchor, useMenuPosition } from '../../../src/hooks/useMenuPosition.ts';
 
 vi.mock('../../../src/platform/interfaceScale.ts', () => ({ getInterfaceScale: () => scale }));
@@ -175,5 +176,59 @@ describe('application menu bar', () => {
     expect(document.querySelector<HTMLElement>('.menu-dropdown')?.style.insetInlineStart).toBe(
       '192px',
     );
+  });
+});
+describe('MenuItems submenu keyboard navigation and viewport clamping', () => {
+  test('ArrowDown in a parent menu ignores items inside an open submenu and reaches scrollable items', () => {
+    render(
+      <MenuItems
+        items={[
+          { label: 'First', submenu: [{ label: 'Child 1' }, { label: 'Child 2' }] },
+          { label: 'Second', scrollStart: true },
+        ]}
+        onAction={vi.fn()}
+      />,
+    );
+    const first = screen.getByRole('menuitem', { name: 'First' });
+    const second = screen.getByRole('menuitem', { name: 'Second' });
+    // Open the submenu via mouse hover on the parent row while keeping focus in parent menu.
+    fireEvent.mouseEnter(first.closest('.menu-item-row')!);
+    expect(screen.getByRole('menuitem', { name: 'Child 1' })).toBeTruthy();
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(second);
+  });
+
+  test('submenu near the bottom edge clamps top inside window.innerHeight', () => {
+    vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('innerHeight', 200);
+    render(
+      <MenuItems
+        items={[
+          {
+            label: 'Parent',
+            submenu: [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }, { label: 'Four' }],
+          },
+        ]}
+        onAction={vi.fn()}
+      />,
+    );
+    const parent = screen.getByRole('menuitem', { name: 'Parent' });
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue({
+      left: 20,
+      right: 160,
+      top: 180,
+      bottom: 204,
+      width: 140,
+      height: 24,
+      x: 20,
+      y: 180,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent.click(parent);
+    const submenu = document.querySelector<HTMLElement>('.context-submenu');
+    expect(submenu).toBeTruthy();
+    expect(parseFloat(submenu!.style.top)).toBeLessThanOrEqual(200 - (4 * 28 + 12));
+    expect(parseFloat(submenu!.style.top)).toBeGreaterThanOrEqual(0);
   });
 });

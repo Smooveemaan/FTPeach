@@ -2,11 +2,11 @@
 
 ## Files and backups
 
-For the upcoming macOS/Linux builds, the data directories are described in
-[architecture](architecture.md). The existing `enc`, `keyEnc` and
+On macOS and Linux, the data directories are described in
+[architecture](architecture.md). The `enc`, `keyEnc` and
 `proxyPasswordEnc` fields hold versioned, authenticated ciphertext whose key
 stays in Keychain or Secret Service; see
-[Unix system protection](security.md#system-protection-in-the-upcoming-unix-builds)
+[Unix system protection](security.md#system-protection-on-macos-and-linux)
 for its format and failure behavior. `system-protection.lock` in the default
 data directory coordinates key access across processes; it contains no secret.
 There is no key file to copy with the data.

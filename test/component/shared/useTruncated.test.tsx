@@ -72,7 +72,9 @@ test('resize bursts defer text measurements and unmount cancels pending work', (
     });
   }
   expect(measure).not.toHaveBeenCalled();
-  act(() => vi.advanceTimersByTime(50));
+  act(() => {
+    vi.advanceTimersByTime(50);
+  });
   expect(measure).toHaveBeenCalledTimes(1);
   expect(result.current[1]).toBe(true);
 
@@ -85,6 +87,8 @@ test('resize bursts defer text measurements and unmount cancels pending work', (
     resize();
   });
   unmount();
-  act(() => vi.advanceTimersByTime(100));
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
   expect(measure).not.toHaveBeenCalled();
 });

@@ -1,6 +1,5 @@
 // Native WebView zoom keeps pointer, viewport and authored CSS coordinates
 // aligned, so menu placement uses raw viewport values at every preference.
-import React from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ContextMenu from '../../../src/components/ContextMenu.tsx';

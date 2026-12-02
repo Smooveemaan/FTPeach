@@ -37,10 +37,14 @@ afterEach(() => {
 test('hover waits, uses the latest pointer position and leaves without a delayed popup', () => {
   render(<Harness />);
   fireEvent.mouseOver(screen.getByText('anchor'), { clientX: 120 });
-  act(() => vi.advanceTimersByTime(499));
+  act(() => {
+    vi.advanceTimersByTime(499);
+  });
   expect(visible()).toBe(false);
   fireEvent.mouseMove(document, { clientX: 170 });
-  act(() => vi.advanceTimersByTime(1));
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
   expect(visible()).toBe(true);
   expect(bubble().textContent).toBe('Help');
   expect(bubble().style.left).toBe('120px');
@@ -49,7 +53,9 @@ test('hover waits, uses the latest pointer position and leaves without a delayed
   expect(visible()).toBe(false);
   fireEvent.mouseOver(screen.getByText('anchor'));
   fireEvent.mouseOut(screen.getByText('anchor'));
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 });
 
@@ -57,10 +63,14 @@ test('moving between children of an anchor neither dismisses nor restarts its to
   render(<Harness />);
   const anchor = screen.getByText('anchor');
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(400));
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
   fireEvent.mouseOver(anchor.parentElement!);
   fireEvent.mouseOut(anchor.parentElement!, { relatedTarget: anchor });
-  act(() => vi.advanceTimersByTime(100));
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
   expect(visible()).toBe(true);
 });
 
@@ -70,11 +80,15 @@ test('mouse focus does not show a tooltip but keyboard focus does', () => {
   // jsdom does not determine keyboard focus visibility from native input.
   vi.spyOn(anchor, 'matches').mockImplementation((selector) => selector === ':focus-visible');
   act(() => anchor.focus());
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
   document.documentElement.setAttribute('data-keyboard-navigation', '');
   fireEvent.focusIn(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
   expect(bubble().style.left).toBe('100px');
   fireEvent.focusOut(anchor, { relatedTarget: screen.getByText('other') });
@@ -87,13 +101,17 @@ test('returning focus from another window does not redisplay the same focused to
   const anchor = screen.getByRole('button', { name: 'anchor' });
   vi.spyOn(anchor, 'matches').mockImplementation((selector) => selector === ':focus-visible');
   act(() => anchor.focus());
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
   fireEvent.blur(window);
   fireEvent.focusOut(anchor);
   fireEvent.focus(window);
   fireEvent.focusIn(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 });
 
@@ -101,7 +119,9 @@ test('removed anchors and unmounted listeners cannot leave floating tooltips beh
   const { unmount } = render(<Harness />);
   const anchor = screen.getByRole('button', { name: 'anchor' });
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
   await act(async () => anchor.remove());
   expect(visible()).toBe(false);
@@ -113,14 +133,18 @@ test('pointer down dismisses active tooltip and allows redisplay on re-hover', (
   render(<Harness />);
   const anchor = screen.getByRole('button', { name: 'anchor' });
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 
   fireEvent.pointerDown(anchor);
   expect(visible()).toBe(false);
 
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 });
 
@@ -129,17 +153,23 @@ test('drag and resize sessions suppress hover tooltips until finished', () => {
   const anchor = screen.getByRole('button', { name: 'anchor' });
 
   fireEvent.mouseOver(anchor, { buttons: 1 });
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 
   document.body.classList.add('resize-active');
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 
   document.body.classList.remove('resize-active');
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 });
 
@@ -147,7 +177,9 @@ test('inert container dismisses active tooltip and prevents re-hover until remov
   const { container } = render(<Harness />);
   const anchor = screen.getByRole('button', { name: 'anchor' });
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 
   await act(async () => {
@@ -156,21 +188,27 @@ test('inert container dismisses active tooltip and prevents re-hover until remov
   expect(visible()).toBe(false);
 
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 
   await act(async () => {
     container.removeAttribute('inert');
   });
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 });
 
 test('an empty tooltip does not display stale text from a previous anchor', () => {
   render(<Harness text="" />);
   fireEvent.mouseOver(screen.getByText('anchor'));
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(false);
 });
 
@@ -180,12 +218,18 @@ test('flash messages replace the previous timeout, expire and dismiss on pointer
   act(() => flashTooltip(anchor, 'Copied', 100));
   expect(visible()).toBe(true);
   expect(bubble().style.top).toBe('138px');
-  act(() => vi.advanceTimersByTime(50));
+  act(() => {
+    vi.advanceTimersByTime(50);
+  });
   act(() => flashTooltip(anchor, 'Copied again', 200));
-  act(() => vi.advanceTimersByTime(100));
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
   expect(visible()).toBe(true);
   expect(bubble().textContent).toBe('Copied again');
-  act(() => vi.advanceTimersByTime(100));
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
   expect(visible()).toBe(false);
   act(() => flashTooltip(anchor, 'Copied'));
   fireEvent.mouseDown(document);
@@ -198,9 +242,13 @@ test('hovering after a flash cannot be hidden by the old flash timeout', () => {
   const anchor = screen.getByRole('button', { name: 'anchor' });
   act(() => flashTooltip(anchor, 'Copied', 800));
   fireEvent.mouseOver(anchor);
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(bubble().textContent).toBe('Help');
-  act(() => vi.advanceTimersByTime(500));
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
   expect(visible()).toBe(true);
 });
 
@@ -215,7 +263,9 @@ test.each([false, true])(
     });
     render(<Harness below={below} />);
     fireEvent.mouseOver(screen.getByText('anchor'), { clientX: 0 });
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(bubble().style.left).toBe('8px');
     expect(Number.parseFloat(bubble().style.top)).toBe(below ? window.innerHeight - 58 : 28);
   },
@@ -238,7 +288,9 @@ test.each([600, 1200])(
     bubble().style.padding = '0px';
     bubble().style.border = '0px solid';
     fireEvent.mouseOver(screen.getByText('anchor'));
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(bubble().style.width).toBe(naturalWidth === 600 ? '300px' : '400px');
     expect(visible()).toBe(true);
   },

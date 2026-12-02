@@ -39,7 +39,7 @@ export async function measureTransferDataWidth(
   for (const row of rows) {
     if (cancelled()) return 0;
     const speed = speeds.get(row.id) ?? null;
-    let next = 0;
+    let next: number;
     if (key === 'file') {
       const sub =
         row.status === 'error'

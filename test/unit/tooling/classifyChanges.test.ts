@@ -21,8 +21,10 @@ import {
 const BASE: GateId[] = ['supply-chain'];
 const TOOLING: GateId[] = [...BASE, 'lint-test-build'];
 const RUST: GateId[] = [...BASE, 'sast', 'rust-test'];
+const RUST_UNIX: GateId[] = [...RUST, 'rust-test-unix'];
 const FRONTEND: GateId[] = [...BASE, 'lint-test-build', 'sast'];
 const BOTH: GateId[] = [...FRONTEND, 'rust-test'];
+const BOTH_UNIX: GateId[] = [...BOTH, 'rust-test-unix'];
 const CONTEXT: ClassificationContext = { source: 'push', base: 'base-sha', head: 'head-sha' };
 
 function classify(paths: string[], context = CONTEXT) {
@@ -71,39 +73,51 @@ test('ordinary changes select the affected code without release-only suites', ()
     ['test/visual/helpers.ts', FRONTEND],
     ['playwright.config.ts', FRONTEND],
     ['tsconfig.json', FRONTEND],
-    ['src-tauri/src/runtime/updater.rs', RUST],
-    ['src-tauri/Cargo.toml', RUST],
-    ['src-tauri/Cargo.lock', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
-    ['src-tauri/tauri.conf.json', RUST],
-    ['src-tauri/capabilities/main.json', RUST],
+    ['src-tauri/src/runtime/updater.rs', RUST_UNIX],
+    ['src-tauri/Cargo.toml', RUST_UNIX],
+    [
+      'src-tauri/Cargo.lock',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
+    ],
+    ['src-tauri/tauri.conf.json', RUST_UNIX],
+    ['src-tauri/capabilities/main.json', RUST_UNIX],
     ['rust-toolchain.toml', RUST],
     ['test/fixtures/site-compat/current.json', RUST],
     ['test/fixtures/settings-transfer/windows-secrets.json', RUST],
     ['src/platform/ipcContracts.ts', BOTH],
-    ['src-tauri/src/commands/sites.rs', BOTH],
-    ['src-tauri/src/ipc.rs', [...FRONTEND, 'parser-regressions', 'rust-test']],
-    ['src-tauri/src/security/auto_lock.rs', BOTH],
-    ['src-tauri/src/store/settings_schema.rs', BOTH],
-    ['src-tauri/src/protocol/config.rs', [...FRONTEND, 'parser-regressions', 'rust-test']],
-    ['src-tauri/assets/disable_context_menu.js', BOTH],
+    ['src-tauri/src/commands/sites.rs', BOTH_UNIX],
+    ['src-tauri/src/ipc.rs', [...FRONTEND, 'parser-regressions', 'rust-test', 'rust-test-unix']],
+    ['src-tauri/src/security/auto_lock.rs', BOTH_UNIX],
+    ['src-tauri/src/store/settings_schema.rs', BOTH_UNIX],
+    [
+      'src-tauri/src/protocol/config.rs',
+      [...FRONTEND, 'parser-regressions', 'rust-test', 'rust-test-unix'],
+    ],
+    ['src-tauri/assets/disable_context_menu.js', BOTH_UNIX],
     ['package.json', BOTH],
     ['package-lock.json', BOTH],
     ['.github/workflows/checks.yml', TOOLING],
     ['.semgrep/security.yml', [...BASE, 'sast']],
     ['scripts/checks/sast.ts', TOOLING],
-    ['src-tauri/src/protocol/ftp.rs', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
-    ['src-tauri/fuzz/src/list.rs', [...BASE, 'sast', 'parser-regressions', 'rust-test']],
+    [
+      'src-tauri/src/protocol/ftp.rs',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
+    ],
+    [
+      'src-tauri/fuzz/src/list.rs',
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
+    ],
     [
       'src-tauri/src/runtime/update_staging.rs',
-      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
     ],
     [
       'src-tauri/src/runtime/update_package.rs',
-      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
     ],
     [
       'src-tauri/src/local_fs/windows_names.rs',
-      [...BASE, 'sast', 'parser-regressions', 'rust-test'],
+      [...BASE, 'sast', 'parser-regressions', 'rust-test', 'rust-test-unix'],
     ],
     ['unmapped/file.dat', [...FRONTEND, 'parser-regressions', 'rust-test']],
   ];
@@ -164,7 +178,7 @@ test('every Pages workflow push path (except classifier self-trigger) sets site=
   }
 });
 
-test('native safety, unix-only sources and smoke fixes select their platform checks without a full run', () => {
+test('native safety, rust-unix coverage and smoke fixes select their platform checks without a full run', () => {
   for (const file of [
     'src-tauri/src/local_fs/filesystem_safety.rs',
     'src-tauri/src/local_fs/unix_file.rs',
@@ -177,7 +191,14 @@ test('native safety, unix-only sources and smoke fixes select their platform che
     'src-tauri/src/runtime/session_lock/linux.rs',
     'src-tauri/src/runtime/updater_unix.rs',
   ]) {
-    assert.deepEqual(gateIds([file]), [...RUST, 'rust-test-unix'], file);
+    assert.deepEqual(gateIds([file]), RUST_UNIX, file);
+  }
+  for (const file of [
+    'src-tauri/src/native_drag/windows.rs',
+    'src-tauri/src/native_drag/windows/stream.rs',
+    'src-tauri/src/native_drag/windows/local.rs',
+  ]) {
+    assert.deepEqual(gateIds([file]), RUST, file);
   }
   for (const file of [
     'src-tauri/src/commands/smoke.rs',
@@ -357,7 +378,7 @@ test('manifest comparison reads both revisions and uses working contents locally
 test('mixed paths union their checks and normalize Windows paths without duplicates', () => {
   assert.deepEqual(
     gateIds(['README.md', './src/main.tsx', 'src-tauri\\src\\runtime\\updater.rs', 'src/main.tsx']),
-    BOTH,
+    BOTH_UNIX,
   );
   assert.deepEqual(classify(splitPaths('docs/a.md\0src/main.tsx\0')).changedFiles, [
     'docs/a.md',
@@ -510,6 +531,7 @@ test('branch collection diffs the merge base through HEAD, not the last commit',
   assert.equal(result.base, 'base-sha');
   assert.equal(result.head, 'head-sha');
   assert.ok(result.requiredGates.includes('rust-test'));
+  assert.ok(result.requiredGates.includes('rust-test-unix'));
   assert.ok(
     calls.some((args) => args.join(' ') === 'diff --no-renames --name-only -z base-sha head-sha'),
   );
@@ -536,7 +558,7 @@ test('pull-request collection uses the supplied full base/head diff and records 
   );
   assert.deepEqual(before.context, { source: 'pull-request', base: 'base-1', head: 'head-1' });
   assert.deepEqual(after.context, { source: 'pull-request', base: 'base-2', head: 'head-2' });
-  assert.deepEqual(classifyChangeSet(after.paths, after.context, []).requiredGates, BOTH);
+  assert.deepEqual(classifyChangeSet(after.paths, after.context, []).requiredGates, BOTH_UNIX);
 });
 
 test('local and pull-request modes make the same decision for the same files', () => {
@@ -623,7 +645,10 @@ test('a first push classifies the whole tree without automatically running relea
     { GITHUB_EVENT_NAME: 'push', BASE_SHA: '000000', HEAD_SHA: 'head' },
     run,
   );
-  assert.deepEqual(classifyChangeSet(collected.paths, collected.context, []).requiredGates, BOTH);
+  assert.deepEqual(
+    classifyChangeSet(collected.paths, collected.context, []).requiredGates,
+    BOTH_UNIX,
+  );
 });
 
 test('the CLI writes the selected job IDs for GitHub and supports explicit full runs', () => {

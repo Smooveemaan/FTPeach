@@ -156,7 +156,7 @@ test('legacy guide links still reach their topic headings', async () => {
   const links = [...legacy.matchAll(/\]\((guide\/[\w-]+\.md)#([^)]*)\)/g)];
   assert.ok(links.length > 0);
   for (const [, target, fragment] of links) {
-    new Marked(gfmHeadingId()).parse(await readFile(path.join(docs, target!), 'utf8'));
+    await new Marked(gfmHeadingId()).parse(await readFile(path.join(docs, target!), 'utf8'));
     assert.ok(
       getHeadingList().some((heading) => heading.id === fragment),
       `${target}#${fragment}`,

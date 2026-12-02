@@ -159,8 +159,9 @@ are performed only when changes touch those specific areas.
 
 After the owner approves `release-tag`, `finalize.ts` revalidates the candidate
 and acceptance evidence, creates the annotated tag `vX.Y.Z`, creates the draft
-release with clean `release-notes.md` text, uploads only user-facing assets and
-`latest.json` (verifying SHA-256 digests directly from the GitHub API response),
+release with clean `release-notes.md` text, uploads the user-facing packages,
+`release-audit.zip` and `latest.json` (verifying SHA-256 digests directly from
+the GitHub API response),
 and leaves the draft ready for publication. After the owner publishes the draft,
 `release-published.yml` verifies the public assets, `latest.json`, Ed25519
 updater signatures and Pages on `ubuntu-24.04`, and runs real public-feed

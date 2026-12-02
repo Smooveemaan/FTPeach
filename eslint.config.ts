@@ -1,5 +1,5 @@
 import js from '@eslint/js';
-import react from 'eslint-plugin-react';
+import eslintReact from '@eslint-react/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
@@ -50,14 +50,21 @@ export default [
       },
     },
     plugins: {
-      react,
+      '@eslint-react': eslintReact,
       'react-hooks': reactHooks,
       '@typescript-eslint': tseslint.plugin,
     },
     rules: {
       ...js.configs.recommended.rules,
-      ...presetRules('react/recommended', react.configs.flat.recommended),
-      ...presetRules('react/jsx-runtime', react.configs.flat['jsx-runtime']),
+      ...presetRules(
+        '@eslint-react/recommended-typescript',
+        eslintReact.configs['recommended-typescript'],
+      ),
+      ...presetRules(
+        '@eslint-react/disable-naming-convention',
+        eslintReact.configs['disable-naming-convention'],
+      ),
+      ...presetRules('@eslint-react/disable-web-api', eslintReact.configs['disable-web-api']),
       ...presetRules('react-hooks/recommended', reactHooks.configs.recommended),
       ...presetRules(
         'typescript-eslint/recommended-type-checked',
@@ -78,7 +85,27 @@ export default [
           message: 'Exported hooks must declare an explicit return type.',
         },
       ],
-      'react/prop-types': 'off', // codebase doesn't use PropTypes anywhere
+      // `eslint-plugin-react-hooks` remains the single source of truth for
+      // hooks and React Compiler rules; disable the overlapping `@eslint-react`
+      // mirrors so suppressions and compiler policy stay in one place.
+      '@eslint-react/error-boundaries': 'off',
+      '@eslint-react/exhaustive-deps': 'off',
+      '@eslint-react/purity': 'off',
+      '@eslint-react/rules-of-hooks': 'off',
+      '@eslint-react/set-state-in-effect': 'off',
+      '@eslint-react/set-state-in-render': 'off',
+      '@eslint-react/static-components': 'off',
+      '@eslint-react/unsupported-syntax': 'off',
+      '@eslint-react/use-memo': 'off',
+      // Deliberate idioms not flagged by `eslint-plugin-react`: synchronous
+      // layout/focus `flushSync`, static index keys, `cloneElement` in
+      // PaneTitleBar, `forwardRef` wrappers, and non-hook `use*` API methods.
+      '@eslint-react/dom-no-flush-sync': 'off',
+      '@eslint-react/no-array-index-key': 'off',
+      '@eslint-react/no-clone-element': 'off',
+      '@eslint-react/no-forward-ref': 'off',
+      '@eslint-react/no-unnecessary-use-prefix': 'off',
+      '@eslint-react/use-state': 'off',
       // Every remaining suppression of this rule carries a written reason for
       // why including the dependency would produce wrong behaviour. `error`
       // rather than the preset's `warn` so that stays a deliberate act.
@@ -120,9 +147,6 @@ export default [
       ],
       '@typescript-eslint/no-unused-expressions': 'off',
     },
-    settings: {
-      react: { version: 'detect' },
-    },
   },
 
   // Tests — Node + node:test globals, either module system depending on extension.
@@ -145,12 +169,27 @@ export default [
       sourceType: 'module',
       globals: { ...globals.node, ...globals.browser },
       parser: tseslint.parser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
     },
     rules: {
       ...js.configs.recommended.rules,
       'no-empty': 'off',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-redeclare': 'off',
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          allowForKnownSafeCalls: [
+            { from: 'package', name: ['describe', 'it', 'suite', 'test'], package: 'node:test' },
+          ],
+        },
+      ],
     },
   },
 
@@ -162,6 +201,29 @@ export default [
       sourceType: 'module',
       globals: globals.node,
       parser: tseslint.parser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: {
+      '@typescript-eslint': tseslint.plugin,
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-empty': 'off',
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-floating-promises': 'error',
+    },
+  },
+
+  // Plain ESM scripts (if any) — Node, without TypeScript project service.
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
     },
     rules: {
       ...js.configs.recommended.rules,

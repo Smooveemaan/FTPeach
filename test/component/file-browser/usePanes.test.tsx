@@ -214,7 +214,9 @@ test('closing an active transfer tab waits for confirmation and settles work bef
         settled = resolve;
       }),
   );
-  act(() => options.requestConfirm.mock.calls[0]![1]());
+  act(() => {
+    options.requestConfirm.mock.calls[0]![1]();
+  });
   expect(result.current.tabs).toHaveLength(1);
   expect(options.stopTransfersForConnection).toHaveBeenCalledWith(connectionId);
   expect(client.session.disconnect).not.toHaveBeenCalled();

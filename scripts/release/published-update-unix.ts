@@ -345,8 +345,8 @@ export async function runUnixPublishedUpdate(mode: UpdateMode) {
   }
   const work = mkdtempSync(path.join(process.env.RUNNER_TEMP!, 'ftpeach-published-'));
   let running: ChildProcess | undefined;
-  let observedPrevious = '';
-  let observedNew = '';
+  let observedPrevious: string;
+  let observedNew: string;
 
   try {
     const env = await isolatedEnv(work, mode);

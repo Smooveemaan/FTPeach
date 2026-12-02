@@ -10,11 +10,11 @@ const secretPathPatterns = [
   /(^|\/)\.env(?:\.|$)/i,
   /(^|\/)(?:id_rsa|id_ed25519)(?:\.|$)/i,
   /(^|\/)(?:credentials?|secrets?)(?:\.|$)/i,
-  /\.(?:key|pem|p12|pfx)$/i,
+  /\.(?:key|pem|p12|pfx|p8)$/i,
 ];
 const allowedExamplePatterns = [/\.env\.(?:example|sample|template)$/i];
 const secretContentPatterns = [
-  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\r?\n(?:[A-Za-z0-9+/]{32,}={0,2}\r?\n)+-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\r?\n(?:[A-Za-z0-9+/]{32,}={0,2}\r?\n)+(?:[A-Za-z0-9+/]{1,31}={0,2}\r?\n)?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /untrusted comment: rsign encrypted secret key/i,
 ];
 const safeContentFragments: Record<string, string[]> = {

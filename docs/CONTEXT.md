@@ -1,6 +1,6 @@
 # FTPeach
 
-A Windows desktop file manager for local files and remote FTP, FTPS, SFTP, and WebDAV servers. This glossary fixes the words used in the product, its security documents, and its code.
+A desktop file manager for Windows, macOS, and Linux covering local files and remote FTP, FTPS, SFTP, and WebDAV servers. This glossary fixes the words used in the product, its security documents, and its code.
 
 ## Security
 

@@ -134,7 +134,7 @@ for (const mode of ['installed', 'portable'] as const) {
     const candidate = await verifyCandidate(directory);
     const version = candidate.readiness.version;
     const previous = await previousRelease(version);
-    let previousExe = installedExe;
+    let previousExe: string;
     let targetExe = installedExe;
     let data = dataDir;
     let updates = updatesDir;

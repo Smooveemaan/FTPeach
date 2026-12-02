@@ -10,11 +10,27 @@ const root = path.resolve(import.meta.dirname, '../..');
 const html = fillPage(
   await readFile(path.join(root, 'site/index.html'), 'utf8'),
   {
-    tag_name: 'v0.4.0',
+    tag_name: 'v0.7.0',
     assets: [
       {
-        name: 'FTPeach_0.4.0_x64-setup.exe',
-        browser_download_url: 'https://example.com/setup.exe',
+        name: 'FTPeach_0.7.0_x64-setup.exe',
+        browser_download_url: 'https://example.com/FTPeach_0.7.0_x64-setup.exe',
+      },
+      {
+        name: 'FTPeach_0.7.0_x64-portable.zip',
+        browser_download_url: 'https://example.com/FTPeach_0.7.0_x64-portable.zip',
+      },
+      {
+        name: 'FTPeach_0.7.0_universal.dmg',
+        browser_download_url: 'https://example.com/FTPeach_0.7.0_universal.dmg',
+      },
+      {
+        name: 'FTPeach_0.7.0_amd64.AppImage',
+        browser_download_url: 'https://example.com/FTPeach_0.7.0_amd64.AppImage',
+      },
+      {
+        name: 'FTPeach_0.7.0_amd64.deb',
+        browser_download_url: 'https://example.com/FTPeach_0.7.0_amd64.deb',
       },
     ],
   },

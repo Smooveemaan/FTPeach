@@ -32,10 +32,14 @@ files do not establish that they are enabled.
     `master`. `checks / result` runs on every non-cancelled CI run and fails if
     classification failed, if any required gate (or any job during a full run)
     did not succeed, or if any skipped matrix/job failed or was cancelled.
-  - `release-tags.json` blocks creating, moving and deleting `v*` tags, which
-    trigger a signed release.
-  - Repository administrators bypass both rulesets, so the maintainer can still
-    push to `master` and tag releases directly.
+  - `release-tags.json` restricts creating, moving and deleting `v*` tags to
+    repository administrators; on GitHub, the live creation rule permits the
+    `RELEASE_TAG_KEY` deploy key used by `release.yml` after `release-tag`
+    approval while updates and deletions remain administrator-only (tags never
+    trigger a release build).
+  - Repository administrators bypass `master.json` for direct pushes to `master`,
+    while `release-tag` approval disallows administrator bypass (see
+    [release-trust.md](release-trust.md#the-release-environment)).
 - Enable private vulnerability reporting so the route in [SECURITY.md](../.github/SECURITY.md)
   is available. Enable secret scanning and push protection where available.
 - Configure the protected `release` environment and its signing secrets as
@@ -49,12 +53,12 @@ files do not establish that they are enabled.
 
 `ci.yml` uses `pull_request`, with read-only checkout permissions and
 `persist-credentials: false`. Keep pull-request jobs independent of signing
-secrets. Release signing belongs to the protected release environment and the
-tag-triggered release workflow.
+secrets. Release signing belongs to the protected `release` environment and
+`release.yml`, triggered by a `Release-Check: true` push to `master` after full CI.
 
 ## Public release review
 
 Review the draft release's version, installer, signatures, update manifest,
-SBOMs and release notes before publishing. Check a clean Windows installation
-and the update path, and record the local and manual rows of the
-[release matrix](release-trust.md#release-matrix).
+SBOMs and release notes before publishing. Verify the release assets and release notes against the
+[release matrix](release-trust.md#release-matrix); post-publication update
+checks run automatically through `release-published.yml`.

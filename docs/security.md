@@ -4,9 +4,9 @@ This document describes the trust boundaries and defensive decisions of the curr
 
 ## Scope
 
-The model covers the React/WebView renderer, Tauri IPC commands, the Rust backend, the local Windows filesystem, the installed or portable data folder, remote FTP/FTPS/SFTP/WebDAV servers, the updater endpoint, and applications that receive files through **Open with**.
+The model covers the React/WebView renderer, Tauri IPC commands, the Rust backend, the local filesystem, the installed or portable data folder, remote FTP/FTPS/SFTP/WebDAV servers, the updater endpoint, and applications that receive files through **Open with**.
 
-The security of Windows and the user's account, vulnerabilities in WebView2 or an external editor after it receives a file, and compromise of the FTPeach process with full memory access are outside the model.
+The security of the operating system and the user's account, vulnerabilities in the system WebView or an external editor after it receives a file, and compromise of the FTPeach process with full memory access are outside the model.
 
 ## Protected data
 
@@ -58,7 +58,7 @@ FTPS and WebDAV verify TLS certificates by default. SFTP pins the server's key i
 
 A downloaded file is marked with where it came from: Windows' `Zone.Identifier` alternate data stream, the Mark of the Web, which SmartScreen, Office Protected View and the script hosts read. FTPeach's own extension checks decide whether to hand a file to a program; this decides how that program then treats it. The mark is written to the download artifact the moment it exists, so committing it under its final name carries the stream along and a resumed download keeps the one it has. It records the scheme, host and remote path and never a user name, a password or a query string, because it is a file attribute any program can read and it travels with the file. A host that cannot be routed off the local network — a private or loopback address, or a single-label name — is marked as the intranet; everything else, including a name FTPeach cannot classify, as the internet.
 
-The macOS implementation under development marks downloaded artifacts with
+On macOS, FTPeach marks downloaded artifacts with
 `com.apple.quarantine` before writing their contents. Recursive downloads mark
 their directories too, including the root of a downloaded `.app` bundle.
 The attribute records a download flag, timestamp and FTPeach as the agent;
@@ -88,7 +88,7 @@ A downloaded update waits in `%LOCALAPPDATA%\com.smooveemaan.ftpeach\updates` un
 
 A portable copy asks the feed for its own entry, `windows-x86_64-portable`, so neither kind of copy can take the other's artifact, and `pending.json` may name only `FTPeach-<version>-portable.zip`. The zip waits in `data\local\updates` under the same checks: the release key signed it, it is pinned while it is checked and unpacked, and the `FTPeach.exe` inside it carries the announced version, newer than the running build. In addition every entry must stay inside the program's folder and outside `data\`, links are refused, and the unpacked size is bounded by what actually comes out, not by what the zip declares. The files are unpacked into the staging folder first and moved into place with the program last; a new program that cannot be put in place or started gives way to the old one.
 
-The unreleased Unix updater accepts Mac app tarballs, AppImages and Debian
+The macOS and Linux updater accepts Mac app tarballs, AppImages and Debian
 packages, selected by the installed bundle type. It rechecks the release
 signature and reads the version inside those signed bytes before handing that
 same memory buffer to the plugin's installer. A file changed after the read
@@ -96,8 +96,7 @@ cannot change what is installed. Symbolic links and non-regular staged files
 are refused. A fresh server offer must still name the saved version and
 signature; an unavailable server leaves the download waiting. This is an
 availability check, not a cryptographic revocation protocol: the embedded
-public key remains the trust anchor. Package formats, bounds and target-OS
-acceptance requirements are described in [updater signing](updater-signing.md#unix-packages-in-development).
+public key remains the trust anchor. Package formats and bounds are described in [updater signing](updater-signing.md#macos-and-linux-packages).
 
 A portable copy's `data\` folder holds what `%APPDATA%\FTPeach` holds, so whoever can copy the folder gets the same files. Under system protection that includes DPAPI blobs only the saving Windows account can open; no key file is written beside them to make them travel, since it would be the passwords in plain text for anyone holding the folder.
 
@@ -116,7 +115,7 @@ In both modes the renderer never receives a secret on ordinary IPC: it supplies 
 
 Switching modes moves every saved secret. Turning on enhanced protection moves DPAPI and plaintext values into the vault. A value still left in DPAPI, for example after an interrupted migration, moves at the next unlock; saving a new secret while the vault is locked is refused rather than written to DPAPI. Turning it off copies every vault secret back to DPAPI before the vault is removed, so a failure leaves the vault intact: sites and settings are put back as they were, with no DPAPI copy left behind. It goes through the sensitive `vault_use_system_protection` command, whose backend confirmation window always asks for the master password, even when the vault is already unlocked; the renderer cannot supply or skip it. The switch is serialized with other vault updates, and removing the vault locks it, which withdraws every token issued before. Connections that are already open keep the credentials they authenticated with.
 
-## System protection in the upcoming Unix builds
+## System protection on macOS and Linux
 
 Windows keeps its existing DPAPI format. On macOS, a random 32-byte key lives
 in the signed-in user's Keychain; on Linux it lives in the desktop's Secret
@@ -148,9 +147,8 @@ not copies of account-bound ciphertext. Import decrypts the export and saves
 its secrets under the destination's system protection or unlocked vault.
 The regression fixture is exported from a Windows DPAPI profile and imported
 by the same test on every target; its KDF parameters are the unit-test profile.
-Unit tests use an in-memory credential entry and do not touch a real keychain.
-Real Keychain prompts and desktop Secret Service availability need native
-acceptance runs.
+Unit tests use an in-memory credential entry and do not touch a real keychain;
+live Keychain and Secret Service paths are checked on target-OS runners.
 
 ## The vault and the master password
 
@@ -214,8 +212,8 @@ Under enhanced protection, DPAPI fields migrate into the vault only while it is 
 | WebDAV password on a cleartext connection | `http://` is probed unauthenticated and upgraded to `https://` before credentials are sent | Users can explicitly enable `allowCleartextAuth`; a server reached over plain HTTP still sees the request itself |
 | Changed SSH host key | Fail-closed mismatch; a replacement is confirmed in a backend window that shows both keys | A user may approve a malicious replacement without verification |
 | Poisoned update | HTTPS endpoint and signature verification | Release signing and publication still require operational discipline |
-| Secrets at rest under system protection | DPAPI bound to the Windows account | Anyone acting as that Windows user can read them without a master password |
-| Secrets at rest under enhanced protection | Stronghold vault behind the master password, fail-closed behavior | Same-session malware may act as the Windows user while the vault is unlocked |
+| Secrets at rest under system protection | Account-bound encryption (Windows DPAPI, macOS Keychain, Linux Secret Service) | Anyone acting as that signed-in OS user can read them without a master password |
+| Secrets at rest under enhanced protection | Master-password vault (`vault.dat`, Argon2id + XChaCha20-Poly1305), fail-closed behavior | Same-session malware may act as the signed-in user while the vault is unlocked |
 | Secrets in memory and in logs | Every credential is a self-clearing `SensitiveString` that formats as `[REDACTED]`; connections release theirs on disconnect | Library, WebView and OS copies are outside FTPeach's reach, and a process dump while the vault is unlocked still exposes what is in use |
 | Secrets in renderer | Backend-side decryption by `siteId` | Unsaved manual passwords necessarily pass through the renderer |
 | Backend memory compromise | `zeroize` for connection configs and temporary buffers | Active protocol sessions need secrets; process-memory compromise is out of scope |
@@ -232,7 +230,7 @@ The backend distinguishes three operations: reveal a path in Explorer, open a no
 
 Executable classification is extension-based and includes Windows programs, installers, shortcuts, scripts, control-panel/registry/help/disk-image formats, and other shell-active types such as `.exe`, `.com`, `.bat`, `.cmd`, `.ps1`, `.msi`, `.lnk`, `.url`, `.hta`, `.js`, `.vbs`, `.scr`, `.cpl`, `.reg`, `.chm`, and `.iso`. Such a path is rejected by the ordinary document command and must use the separate execute command. Remote **Open with** downloads to an isolated temporary path and applies the same classification.
 
-For the Unix ports under development, macOS also guards `.app`, `.command`,
+On macOS, FTPeach also guards `.app`, `.command`,
 `.tool`, `.sh`, `.pkg`, `.mpkg`, `.terminal`, `.workflow` and `.scpt`; Linux adds
 `.desktop`, `.AppImage`, `.sh` and `.run`. Matching is ASCII case-insensitive;
 Windows shell-active formats, including `.jar`, remain guarded on every host.

@@ -1,6 +1,6 @@
 # FTPeach architecture
 
-FTPeach is a Windows desktop file manager for local folders and FTP, FTPS,
+FTPeach is a desktop file manager for Windows, macOS, and Linux covering local folders and FTP, FTPS,
 SFTP and WebDAV servers. It is a Tauri 2 application: a React/TypeScript
 renderer draws the interface and expresses what the user wants, and a Rust
 backend owns everything with consequences — connections, files, settings,
@@ -72,7 +72,7 @@ import the headless part without JSX. `npm run lint` enforces the import rules.
 
 ## Backend ownership
 
-### Sleep prevention (in development)
+### Sleep prevention
 
 `runtime/sleep_guard.rs` counts running transfer-pool tasks across connections.
 When `preventSleepDuringTransfers` is enabled, the first task requests an
@@ -95,8 +95,7 @@ fail transfers. The next acquisition request tries again.
 Tests in `runtime::sleep_guard::tests` check concurrent transfers, live preference
 changes, creation/release on one worker thread, release on worker shutdown,
 recovery after an acquisition error, Linux backend fallback/combination, and
-bounded notification coalescing under load. Actual power-manager behavior still
-needs native acceptance on each platform before release.
+bounded notification coalescing under load.
 
 ### Module responsibilities
 
@@ -112,7 +111,7 @@ needs native acceptance on each platform before release.
 | `transfer/` | Worker pools, server-to-server relay, progress events, rate and concurrency limits, upload staging. |
 | `local_fs/` | Every operation on the user's own disk: listing, create, rename, delete, recycle bin, staged copy, verified move, reservations, open-with copies. |
 | `store/` | JSON persistence in the installed or portable data folder and secret-field placement. |
-| `security/` | Vault, DPAPI, Windows Hello unlock, sensitive-operation grants, path and name guards, redaction. |
+| `security/` | Vault, system protection (DPAPI, Keychain, Secret Service), Windows Hello and Touch ID system unlock, sensitive-operation grants, path and name guards, redaction. |
 | `runtime/` | Process lifecycle: startup, shutdown, tray, window geometry and scale, logging, updater staging, auto-lock. |
 | `native_drag/` | Dragging files out through Windows OLE, macOS file promises and Linux GTK/FUSE. |
 | `domain/`, `ipc.rs` | Shared data types, and the IPC wire types (`ErrorCode`, `CommandError`). |
@@ -124,7 +123,7 @@ anything two of them need lives with its owner. `npm run check:rust-boundaries`
 enforces the table of allowed edges in `scripts/checks/check-rust-boundaries.ts`
 and rejects cycles.
 
-### Local roots in the Unix port
+### Local roots and hidden entries
 
 `local_fs::roots` supplies the home directory to both `fs_homedir` and the
 default `fs_list` target. Windows retains its drive-letter menu. The Unix
@@ -132,15 +131,13 @@ backend supplies `/` and the home directory, followed by sorted directory
 entries under `/Volumes` on macOS, or `/media/$USER`, `/run/media/$USER` and
 `/mnt` on Linux. Missing or unreadable mount parents, files and broken links
 are skipped; duplicate paths appear once. These are navigation shortcuts,
-not an inventory of mounted filesystems. Frontend Unix path handling remains
-separate port work.
+not an inventory of mounted filesystems.
 
 `fs_listing` marks dot-prefixed names as hidden on every platform, also
 respecting the Windows hidden attribute and macOS `UF_HIDDEN`. Tests in
 `roots.rs` cover navigation roots, mount folders and deduplication;
 `hidden_entries_include_dot_names_and_platform_attributes` in `fs_listing.rs`
-checks actual filesystem attributes on the platform running it. The public
-user guide continues to describe the released Windows application.
+checks actual filesystem attributes on the platform running it.
 
 ## IPC
 

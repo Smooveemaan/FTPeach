@@ -67,10 +67,10 @@ test('previous published copy updates through Help using the unchanged public fe
   expect(event.action).toBe('published');
   expect(event.release.tag_name).toBe(`v${version}`);
   const previous = await downloadPrevious(version, mode);
-  let observedPrevious = '',
-    observedNew = '',
-    previousAbout = '',
-    newAbout = '';
+  let observedPrevious: string;
+  let observedNew: string;
+  let previousAbout: string;
+  let newAbout: string;
   const work = mkdtempSync(path.join(process.env.RUNNER_TEMP!, 'ftpeach-published-'));
   const portable = path.join(work, 'portable');
   const helper = path.join(work, 'uia.exe');

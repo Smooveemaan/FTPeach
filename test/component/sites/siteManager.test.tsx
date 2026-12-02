@@ -559,7 +559,9 @@ describe('Site Manager workflows', () => {
 
     await waitFor(() => expect(onVaultUnlockRequired).toHaveBeenCalledOnce());
     // Windows Hello takes the focus, and the password field clears with it.
-    act(() => window.dispatchEvent(new Event('blur')));
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
     onVaultUnlockRequired.mock.calls[0]?.[0]();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ password: 'secret' }));

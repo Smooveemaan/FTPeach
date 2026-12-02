@@ -6,29 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The taskbar button shows transfer progress and paused or error states, and flashes when transfers finish while the window is not focused.
-- When an update has finished downloading, the system tray menu includes an "Install update" item that confirms first if transfers or edits not yet uploaded are in progress.
+- The taskbar button shows transfer progress and paused or error states, and flashes when transfers
+  finish in the background.
+- When an update is ready, the system tray menu includes an "Install update" item that confirms
+  before closing active transfers or unsaved remote edits.
+
+### Changed
+
+- Finished transfer batches send one immediate summary notification (combining delivered files and
+  failures when both occur) and stay quiet while any FTPeach window is focused.
+- When a saved local folder is unavailable on startup, FTPeach opens your home folder and shows a
+  notice.
 
 ### Fixed
 
-- Opening an FTP folder that exceeds the listing limit keeps the connection open so navigating back
-  or opening another folder continues working.
-- Non-UTF-8 FTP connections close cleanly for reconnect instead of returning mismatched replies when
-  a slow server stalls while detecting non-ASCII filename handling.
-- Moving local files or folders to the Recycle Bin on Windows now reports cancelled or blocked
-  deletions instead of treating them as completed, refuses to permanently delete or show a separate
-  Windows dialog when the Recycle Bin is unavailable, and supports paths longer than 260 characters
-  where Windows allows recycling them.
-- Temporary file locks from Windows antivirus scanners or indexers no longer turn settings or
-  bookmark files permanently read-only; reads and saves retry briefly, and saves or deletions
-  report the file as in use if the lock persists.
-- Enabling Windows Hello or Touch ID unlock no longer blocks other vault actions while the system
-  prompt is open, bookmarks without saved passwords can be deleted while the vault is locked, and
-  removing a password imported into system storage clears its saved-password indicator cleanly.
-- Bracketed IPv6 addresses (such as `[::1]`) work consistently for FTP, FTPS, SFTP, and proxy
-  connections.
+- Bracketed IPv6 addresses (such as `[::1]`) work for FTP, FTPS, SFTP, and proxy connections.
+- Opening an FTP folder that exceeds the listing limit keeps the connection open, and slow
+  non-UTF-8 FTP servers close cleanly for reconnect.
+- Moving local files or folders to the Windows Recycle Bin reports cancelled or blocked deletions,
+  refuses silent permanent deletion when the Recycle Bin is unavailable, and supports paths longer
+  than 260 characters where Windows allows recycling them.
+- Brief Windows file locks no longer turn settings or bookmark files permanently read-only, and
+  persistent locks report the file as in use.
 - Concurrent local file operations on macOS and Linux detect conflicting paths across symlinks and
   case-insensitive macOS folders.
+- Saving a WebDAV connection as a bookmark keeps its URL port instead of saving port 21, and
+  restoring or reopening an SFTP tab with "Open SSH terminal automatically on connect" opens its
+  terminal.
+- Enabling Windows Hello or Touch ID no longer blocks other vault actions, bookmarks without saved
+  passwords can be deleted while the vault is locked, and clearing a system-stored password removes
+  its saved-password indicator.
+- Pressing `Escape` closes the topmost menu, confirmation step, or dialog one level at a time, and
+  submenus stay inside the window bounds.
 
 ## [0.7.1] - 2026-11-30
 

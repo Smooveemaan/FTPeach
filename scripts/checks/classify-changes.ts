@@ -240,8 +240,10 @@ export function classifyChangeSet(
       selected.add('parser-regressions');
     }
     if (
-      file === 'src-tauri/src/local_fs/filesystem_safety.rs' ||
-      /^src-tauri\/src\/(?:.*[_/])?(?:unix|linux|macos)(?:[_/].*)?\.rs$/.test(file)
+      !file.endsWith('.md') &&
+      file.startsWith('src-tauri/') &&
+      file !== 'src-tauri/src/native_drag/windows.rs' &&
+      !file.startsWith('src-tauri/src/native_drag/windows/')
     ) {
       selected.add('rust-test-unix');
     }

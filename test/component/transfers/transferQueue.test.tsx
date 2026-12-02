@@ -32,7 +32,9 @@ test('speed ordering follows progress and invalidates when both transfers stall'
     fireEvent.click(header);
     expect(names(container)).toEqual(['b', 'a']);
     clock.mockReturnValue(4000);
-    act(() => vi.advanceTimersByTime(1000));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(names(container)).toEqual(['a', 'b']);
   } finally {
     unmount();

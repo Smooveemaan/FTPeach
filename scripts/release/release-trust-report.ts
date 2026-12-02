@@ -136,7 +136,7 @@ async function renderReport(options: {
     '',
     '### Release matrix',
     '',
-    "Record the local and manual results in the draft release's notes before publishing the draft.",
+    'Draft release notes remain clean user-facing notes (`release-notes.md`); keep verification evidence in CI artifacts and local records.',
     '',
     '| Cell | Result |',
     '| --- | --- |',

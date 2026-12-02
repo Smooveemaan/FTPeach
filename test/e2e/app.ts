@@ -771,7 +771,7 @@ export const test = base.extend<{
       timings,
       appEnv,
     );
-    let held: string[] = [];
+    let held: string[];
     try {
       await timed(timings, 'scenarioMs', () => use(app));
     } finally {

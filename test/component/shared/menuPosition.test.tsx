@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ToolbarOverflowMenu from '../../../src/components/ToolbarOverflowMenu.tsx';
 import MenuBar from '../../../src/components/MenuBar.tsx';
@@ -59,7 +58,9 @@ describe('appearance menu position', () => {
     );
     const remove = vi.spyOn(window, 'removeEventListener');
     vi.stubGlobal('innerWidth', 200);
-    act(() => window.dispatchEvent(new Event('resize')));
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
     expect(result.current?.left).toBe(84);
     rerender({ open: false });
     expect(result.current).toBeNull();

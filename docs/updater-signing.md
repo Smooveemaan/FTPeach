@@ -2,9 +2,9 @@
 
 Updater artifact signatures protect FTPeach updates from substitution. This is not Windows Authenticode: without a separate code-signing certificate, SmartScreen may still warn about an unknown publisher. [release-trust.md](release-trust.md) separates the two and describes key rotation.
 
-## Unix packages in development
+## macOS and Linux packages
 
-The unreleased macOS/Linux updater uses the plugin's native `install` method
+The macOS and Linux updater uses the plugin's native `install` method
 after FTPeach verifies the saved bytes again. It obtains a fresh server offer
 before installation, requires its version and signature to match the saved
 manifest, and passes the verified memory buffer to the plugin. Network errors
@@ -29,8 +29,8 @@ The startup request runs in the background. If a connection, transfer or edited
 external file is already active when it completes, installation waits for the
 user or the next launch. Installation follows orderly shutdown and requests a
 restart. An unsuccessful installation is recorded so it cannot repeat on every
-launch. These paths have automated parser, signature and server-response tests;
-native installation and restart still need acceptance on each target OS.
+launch. These paths have automated parser, signature and server-response tests
+alongside target-OS acceptance checks.
 
 ## Keys
 
@@ -59,15 +59,16 @@ closed when they differ ([release-trust.md](release-trust.md)).
 
 A push of `master` whose last commit contains the exact line `Release-Check: true`
 runs full public and closed checks, then calls `.github/workflows/release.yml`
-in the same CI run. It builds and signs Windows NSIS and portable packages,
+in the same CI run. It builds and signs Windows NSIS, portable and Microsoft Store MSIX packages alongside macOS universal and Linux AppImage/Debian packages,
 verifies every updater signature, and retains the exact files before attestation
 and package acceptance. Signing never exposes the key to acceptance runners.
 
-After automatic and recorded manual acceptance, one protected deploy approval
-permits an annotated application tag and a draft. The finalizer resumes missing
-uploads, rejects conflicting files and verifies the downloaded draft and feed.
-The draft includes the installer, portable ZIP, `latest.json`, audit archive,
-candidate manifest and verification record. Signatures are carried in the feed.
+After automatic candidate acceptance across Windows, macOS and Linux, one
+protected deploy approval permits an annotated application tag and a draft. The
+finalizer resumes missing uploads, rejects conflicting files and verifies the
+downloaded draft and feed. The draft includes the user-facing platform packages,
+`release-audit.zip` and `latest.json` (signatures are carried in the feed;
+`candidate.json` and acceptance records stay in the retained Actions artifact).
 The owner publishes the draft and checks real updates from the public feed.
 Tags never start another build. See [release recovery](release-trust.md) for
 retained candidates; a failed checker does not require rebuilding their bytes.

@@ -31,6 +31,7 @@ test('preflight schedules vitest related for frontend changes and tooling tests 
   const frontend = buildPreflightPlan(['src/features/settings/useSettings.ts'], {
     fileExists: allExist,
   });
+  assert.ok(frontend.parallelSteps.some((step) => step.name === 'check:release-config'));
   const related = frontend.parallelSteps.find((step) => step.name === 'test:components (related)');
   assert.ok(related, 'vitest related should run for src/ edits');
   assert.equal(related.command, process.execPath);
@@ -45,6 +46,7 @@ test('preflight schedules vitest related for frontend changes and tooling tests 
     fileExists: allExist,
   });
   assert.ok(toolingOnly.parallelSteps.some((step) => step.name === 'check:ci-parity'));
+  assert.ok(toolingOnly.parallelSteps.some((step) => step.name === 'check:release-config'));
   assert.ok(!toolingOnly.parallelSteps.some((step) => step.name.startsWith('test:components')));
   assert.ok(!toolingOnly.parallelSteps.some((step) => step.name === 'test:unit'));
   const toolingTests = toolingOnly.parallelSteps.find((step) => step.name === 'test:tooling');

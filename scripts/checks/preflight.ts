@@ -191,6 +191,11 @@ export function buildPreflightPlan(
   // 2. Supply chain & hygiene (if supply-chain gate triggered)
   if (classification.requiredGates.includes('supply-chain')) {
     parallelSteps.push({
+      name: 'check:release-config',
+      command: 'npm',
+      args: ['run', 'check:release-config'],
+    });
+    parallelSteps.push({
       name: 'check:tracked-secrets',
       command: 'npm',
       args: ['run', 'check:tracked-secrets'],

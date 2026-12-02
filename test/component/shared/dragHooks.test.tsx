@@ -185,10 +185,14 @@ test.each(['ltr', 'rtl'])(
         .onMouseDown(down(header, direction === 'rtl' ? 250 : 50)),
     );
     fireEvent.mouseMove(header, { clientX: 150, buttons: 1 });
-    act(() => vi.advanceTimersByTime(20));
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
     expect(reorder).not.toHaveBeenCalled();
     fireEvent.mouseMove(header, { clientX: direction === 'rtl' ? 130 : 170, buttons: 1 });
-    act(() => vi.advanceTimersByTime(20));
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
     expect(reorder).toHaveBeenLastCalledWith(['size', 'name']);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(reorder).toHaveBeenLastCalledWith(['name', 'size']);
@@ -214,7 +218,9 @@ test.each([
     result.current.registerHeaderRef('name')(name);
     act(() => result.current.getDragHandleProps('name').onMouseDown(down(header, from)));
     fireEvent.mouseMove(header, { clientX: to, buttons: 1 });
-    act(() => vi.advanceTimersByTime(20));
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
     expect(reorder).toHaveBeenLastCalledWith(['size', 'name']);
   },
 );
@@ -247,13 +253,17 @@ test.each([
     clientY,
     buttons: 1,
   });
-  act(() => vi.advanceTimersByTime(20));
+  act(() => {
+    vi.advanceTimersByTime(20);
+  });
   expect(reorder).toHaveBeenLastCalledWith(['size', 'name']);
   fireEvent.mouseUp(document);
   expect(result.current.draggedColumn).toBeNull();
   reorder.mockClear();
   fireEvent.mouseMove(document, { clientX: 170, clientY, buttons: 0 });
-  act(() => vi.advanceTimersByTime(20));
+  act(() => {
+    vi.advanceTimersByTime(20);
+  });
   expect(reorder).not.toHaveBeenCalled();
 });
 
@@ -290,7 +300,9 @@ test.each(['ltr', 'rtl'])(
               ? 170
               : 30;
       fireEvent.mouseMove(document, { clientX, clientY: i % 2 ? -500 : 1000, buttons: 1 });
-      act(() => vi.advanceTimersByTime(20));
+      act(() => {
+        vi.advanceTimersByTime(20);
+      });
       const order = forward ? ['size', 'name'] : ['name', 'size'];
       expect(reorder).toHaveBeenCalledTimes(i + 1);
       expect(reorder).toHaveBeenLastCalledWith(order);
@@ -331,7 +343,9 @@ test.each(['ltr', 'rtl'])(
       expect(size.style.transform).toBe(`translateX(${dx}px)`);
       expect(cell.style.transform).toBe(size.style.transform);
       expect(otherCell.style.transform).toBe('');
-      act(() => vi.advanceTimersByTime(20));
+      act(() => {
+        vi.advanceTimersByTime(20);
+      });
       expect(cell.style.transform).toBe('');
       expect(cell.style.transition).toBe(size.style.transition);
       expect(cell.style.transition).toBe('transform 150ms');
@@ -357,7 +371,9 @@ test('a column slides one slot after a sideways scroll, and hiding one does not 
   container.append(size, name);
   rerender({ order: ['size', 'name'] });
   expect(size.style.transform).toBe('translateX(100px)');
-  act(() => vi.advanceTimersByTime(200));
+  act(() => {
+    vi.advanceTimersByTime(200);
+  });
   size.remove();
   result.current.registerHeaderRef('size')(null);
   container.style.gridTemplateColumns = '100px';

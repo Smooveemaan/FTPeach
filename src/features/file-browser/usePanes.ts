@@ -1,10 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../platform/api/index.ts';
 import type { CommandResult } from '../../platform/ipcContracts.ts';
 import { reportRejection } from '../../shared/asyncFailure.ts';
 import type { FriendlyErrorInput } from '../../shared/errorMessages.ts';
+import { friendlyError } from '../../shared/errorMessages.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import { getTransfersSnapshot, transferTouchesConnection } from '../transfers/index.ts';
@@ -24,7 +25,14 @@ import { createPaneSessionLifecycle } from './panes/createPaneSessionLifecycle.t
 import { paneJoin } from './panes/paneBackend.ts';
 import { buildPaneConnectionModel } from './panes/paneConnectionModel.ts';
 import { connectionLabel } from '../../shared/siteContracts.ts';
-import type { ConnectionForm, PaneId, PaneState, PaneStatus, TabState } from './panes/paneModel.ts';
+import type {
+  ConnectionForm,
+  PaneErrorOrigin,
+  PaneId,
+  PaneState,
+  PaneStatus,
+  TabState,
+} from './panes/paneModel.ts';
 import { PANE_IDS, makeTab } from './panes/paneModel.ts';
 import { usePaneRefresh } from './panes/usePaneRefresh.ts';
 import {
@@ -35,7 +43,11 @@ import {
 import { usePaneSessionPersistence } from './panes/usePaneSessionPersistence.ts';
 import { usePaneTabs } from './panes/usePaneTabs.ts';
 import { useRecentSites } from './panes/useRecentSites.ts';
+
+const LISTING_OWNER_PATTERN = /^listing:(.+):(a|b)$/;
+
 interface ConfirmOptions {
+  title?: string;
   confirmLabel?: string;
   danger?: boolean;
 }
@@ -67,6 +79,13 @@ export interface PanesModel {
     patch: Partial<PaneState> | ((pane: PaneState) => Partial<PaneState>),
     tabId?: string,
   ) => void;
+  reportPaneError: (
+    id: PaneId,
+    error: FriendlyErrorInput,
+    origin?: Exclude<PaneErrorOrigin, 'connection'>,
+    tabId?: string,
+  ) => void;
+  clearPaneOperationError: (id: PaneId, tabId?: string) => void;
   updateTab: (
     tabId: string,
     patch: Partial<TabState> | ((tab: TabState) => Partial<TabState>),
@@ -174,14 +193,69 @@ export function usePanes({
   const syncAnchorsRef = useRef<Record<string, Record<PaneId, string>>>({});
   const pendingDescendRef = useRef<Record<string, string[]>>({});
 
+  const reportPaneError = useCallback(
+    (
+      id: PaneId,
+      error: FriendlyErrorInput,
+      origin: Exclude<PaneErrorOrigin, 'connection'> = 'operation',
+      tabId = activeTabId,
+    ) => {
+      const message = friendlyError(error);
+      if (!message) return;
+      updatePane(id, { errorMessage: message, errorOrigin: origin }, tabId);
+    },
+    [activeTabId, updatePane],
+  );
+
+  const clearPaneOperationError = useCallback(
+    (id: PaneId, tabId = activeTabId) => {
+      updatePane(
+        id,
+        (current) =>
+          current.errorOrigin === 'operation' ? { errorMessage: '', errorOrigin: undefined } : {},
+        tabId,
+      );
+    },
+    [activeTabId, updatePane],
+  );
+
+  const reportListingError = useCallback(
+    (error: FriendlyErrorInput, owner?: string) => {
+      const match = owner ? LISTING_OWNER_PATTERN.exec(owner) : null;
+      if (match) {
+        reportPaneError(match[2] as PaneId, error, 'listing', match[1]);
+        return;
+      }
+      reportError(error, owner);
+    },
+    [reportError, reportPaneError],
+  );
+
+  const withdrawListingError = useCallback(
+    (error: FriendlyErrorInput, owner: string) => {
+      const match = LISTING_OWNER_PATTERN.exec(owner);
+      if (match) {
+        updatePane(
+          match[2] as PaneId,
+          (current) =>
+            current.errorOrigin === 'listing' ? { errorMessage: '', errorOrigin: undefined } : {},
+          match[1],
+        );
+        return;
+      }
+      withdrawError(error, owner);
+    },
+    [updatePane, withdrawError],
+  );
+
   const { refreshPane, refreshPaneIfAt, ensureRequestIds, requestIdsRef, inFlightRefreshesRef } =
     usePaneRefresh({
       panes,
       tabs,
       activeTabId,
       updatePane,
-      reportError,
-      withdrawError,
+      reportError: reportListingError,
+      withdrawError: withdrawListingError,
       defaultLocalPath,
       showHiddenFiles,
     });
@@ -300,6 +374,7 @@ export function usePanes({
     };
     if (hasActive) {
       requestConfirm(t('confirm.closeTabWithActiveTransfers'), proceed, {
+        title: t('confirm.closeTabTitle'),
         confirmLabel: t('confirm.closeTabLabel'),
         danger: true,
       });
@@ -375,7 +450,11 @@ export function usePanes({
           next: site.name,
         }),
         () => siteConnectPane(targetId, site),
-        { confirmLabel: t('confirm.replaceConnectionLabel'), danger: true },
+        {
+          title: t('confirm.replaceConnectionTitle'),
+          confirmLabel: t('confirm.replaceConnectionLabel'),
+          danger: true,
+        },
       );
       return;
     }
@@ -394,7 +473,9 @@ export function usePanes({
     panes,
     activeTabId,
     requestConfirm,
-    reportError,
+    reportError: (error, id, tabId) =>
+      id ? reportPaneError(id, error, 'operation', tabId) : reportError(error),
+    clearOperationError: clearPaneOperationError,
     refreshPane,
     navigatePane,
     t,
@@ -407,6 +488,8 @@ export function usePanes({
     syncBrowsing,
     syncEligible,
     updatePane,
+    reportPaneError,
+    clearPaneOperationError,
     updateTab,
     reorderTab,
     setPaneForm,

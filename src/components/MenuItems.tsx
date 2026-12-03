@@ -1,6 +1,7 @@
 import { focusMenuItem } from './focusMenuItem.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import Icon from './Icon.tsx';
 import TruncatedText from './TruncatedText.tsx';
 import { getInterfaceScale } from '../platform/interfaceScale.ts';
 
@@ -215,7 +216,7 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
           {item.shortcut && <span className="menu-item-shortcut">{item.shortcut}</span>}
           {hasSubmenu && (
             <span className="menu-item-arrow" aria-hidden="true">
-              ›
+              <Icon name="chevronRight" size={12} />
             </span>
           )}
         </button>

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import ProtocolSelect from './ProtocolSelect.tsx';
 import Icon from '../../components/Icon.tsx';
 import PasswordInput from '../../components/PasswordInput.tsx';
-import DismissibleError from '../../components/DismissibleError.tsx';
 import {
   DEFAULT_PORTS,
   portAfterProtocolChange,
@@ -22,8 +21,6 @@ interface ConnectionBarProps {
   form: ConnectionForm;
   onChange: (form: ConnectionForm) => void;
   status: PaneStatus;
-  errorMessage?: string;
-  onDismissError?: () => void;
   onConnect: () => unknown;
   onDisconnect: () => unknown;
   onCancelConnect: () => unknown;
@@ -40,8 +37,6 @@ export default function ConnectionBar({
   form,
   onChange,
   status,
-  errorMessage,
-  onDismissError,
   onConnect,
   onDisconnect,
   onCancelConnect,
@@ -90,7 +85,7 @@ export default function ConnectionBar({
     <button
       key="save-connection"
       type="button"
-      className="btn btn-ghost btn-icon"
+      className="btn btn-icon"
       data-tooltip={t('menu.file.saveConnection')}
       aria-label={t('menu.file.saveConnection')}
       disabled={!(isWebdav ? form.webdavUrl : form.host)}
@@ -110,7 +105,7 @@ export default function ConnectionBar({
     <button
       key="toggle-terminal"
       type="button"
-      className={`btn btn-ghost btn-icon terminal-toggle-btn ${terminalActive ? 'active' : ''}`}
+      className={`btn btn-icon terminal-toggle-btn ${terminalActive ? 'active' : ''}`}
       data-action="toggle-terminal"
       data-tooltip={terminalTooltip}
       aria-label={terminalTooltip}
@@ -209,7 +204,7 @@ export default function ConnectionBar({
     <React.Fragment key="keypath">
       <button
         type="button"
-        className="btn btn-ghost btn-icon"
+        className="btn btn-icon"
         aria-label={t('siteManagerDialog.fields.keyFile')}
         data-tooltip={form.keyPath || t('connectionBar.fields.chooseKeyFile')}
         onClick={handler(chooseKeyFile)}
@@ -284,7 +279,7 @@ export default function ConnectionBar({
     <button
       key="cacert"
       type="button"
-      className="btn btn-ghost btn-icon"
+      className="btn btn-icon"
       aria-label={t('siteManagerDialog.fields.caCertFile')}
       data-tooltip={form.caCertPath || t('connectionBar.fields.chooseCaCertFile')}
       onClick={handler(chooseCaCertFile)}
@@ -374,13 +369,21 @@ export default function ConnectionBar({
     <button
       key="manage-bookmarks"
       type="button"
-      className="btn btn-ghost btn-icon"
+      className="btn btn-icon"
       data-tooltip={t('menu.file.manageBookmarks')}
       aria-label={t('menu.file.manageBookmarks')}
       onClick={onOpenSiteManager}
     >
       <Icon name="bookmark" size={14} />
     </button>
+  );
+
+  const utilityGroup = (
+    <div className="btn-group">
+      {manageBookmarksButton}
+      {saveConnectionButton}
+      {terminalButton}
+    </div>
   );
 
   return (
@@ -393,9 +396,7 @@ export default function ConnectionBar({
           <div className="connection-row">
             {leadingSlot}
             {connectButton}
-            {manageBookmarksButton}
-            {saveConnectionButton}
-            {terminalButton}
+            {utilityGroup}
             {protocolSelect}
             {protocolWarning}
             {isWebdav ? (
@@ -425,9 +426,7 @@ export default function ConnectionBar({
       ) : (
         <>
           {connectButton}
-          {manageBookmarksButton}
-          {saveConnectionButton}
-          {terminalButton}
+          {utilityGroup}
           {protocolSelect}
           {protocolWarning}
           {isWebdav ? (
@@ -444,15 +443,6 @@ export default function ConnectionBar({
           {cleartextToggle}
           {authToggle}
         </>
-      )}
-
-      {errorMessage && onDismissError && (
-        <DismissibleError
-          className="conn-error"
-          message={errorMessage}
-          closeLabel={t('common.close')}
-          onDismiss={onDismissError}
-        />
       )}
     </form>
   );

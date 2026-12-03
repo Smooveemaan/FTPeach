@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px var(--chrome-inset);
   background: var(--bg-panel);
 
   overflow: hidden;
@@ -13,9 +13,9 @@
 
 [inert] .view-toolbar-settings:hover,
 body:has(.modal-overlay) .view-toolbar-settings:hover {
-  background: var(--btn-fill);
-  border-color: transparent;
-  color: var(--btn-fill-text);
+  background: color-mix(in srgb, var(--bg-raised) 52%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--border) 70%, var(--border-soft));
+  color: var(--text-secondary);
   transition: none;
 }
 
@@ -43,7 +43,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
      be opened. */
   max-width: calc(100% - 40px);
   padding-block: 0;
-  padding-inline: 10px 0;
+  padding-inline: var(--chrome-inset) 0;
   overflow: hidden;
   cursor: grab;
 }
@@ -68,8 +68,9 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   background: transparent;
   color: var(--text-secondary);
   /* One pixel higher than even: the label's capitals, and the dot and icon
-     centered on them, then sit in the middle of the tab. */
-  padding: 6px 10px 8px;
+     centered on them, then sit in the middle of the tab. Sized so .tab-strip
+     matches .view-toolbar and .pane-titlebar's 38px surface height. */
+  padding: 7px 10px 8px;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   cursor: pointer;
   font-size: 12px;
@@ -158,21 +159,13 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 .tab-strip-label.idle { color: var(--text-faint); }
 .tab-strip-item.active .tab-strip-label.idle { color: var(--text-secondary); }
-.tab-strip-item.muted-identity .tab-strip-label,
-.tab-strip-item.muted-identity .tab-strip-content > svg {
-  color: var(--text-faint);
-}
-.tab-strip-item.active.muted-identity .tab-strip-label,
-.tab-strip-item.active.muted-identity .tab-strip-content > svg {
-  color: var(--text-secondary);
-}
 .tab-strip-rename-input {
   min-width: 0;
   flex: 0 1 auto;
   max-width: 22ch;
   height: 18px;
   padding: 1px 4px;
-  border: 1px solid var(--accent-primary);
+  border: 1px solid var(--control-border-active);
   border-radius: 3px;
   background: var(--bg-base);
   color: var(--text-primary);
@@ -263,34 +256,119 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .tab-strip-add:hover { background: var(--bg-raised); color: var(--text-primary); }
 
 
-.app-error-bar {
+.app-banners {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes status-strip-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+@keyframes status-strip-out {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+.status-strip-error {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  background: var(--bg-base);
+  animation: status-strip-in 180ms ease;
+}
+.status-strip-error.is-closing {
+  pointer-events: none;
+  animation: status-strip-out 180ms ease forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-strip-error,
+  .status-strip-error.is-closing {
+    animation: none;
+  }
+}
+
+.status-strip-error-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.status-strip-error-inner {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  background: var(--bg-panel);
+  padding-block: 4px;
+  padding-inline: var(--chrome-inset);
+  border-top: 1px solid var(--border-soft);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
+  color: var(--text-secondary);
 }
 
-.app-error-bar-close {
+/* Pane strips sit directly above .section-resizer's --bg-base track; a
+   matching bottom hairline bounds the strip so top and bottom insets
+   remain visually symmetric. In maximized terminal mode the terminal
+   header directly below already draws its own top border. */
+.pane:not(.has-maximized-terminal-pane) .pane-error-bar .status-strip-error-inner {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.status-strip-error-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: 2px;
+  max-height: calc(1.4em * 4 + 4px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.status-strip-error .conn-error {
+  font-size: inherit;
+  margin-inline-start: 0;
+}
+.status-strip-error.is-error .status-strip-error-text {
+  color: var(--status-error);
+}
+.status-strip-error.is-notice .status-strip-error-text {
+  color: var(--status-warning);
+}
+
+.status-strip-error-actions {
   flex: 0 0 auto;
+  align-self: flex-end;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  background: transparent;
-  color: var(--text-faint);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
+  gap: 2px;
 }
-.app-error-bar-close:hover { background: var(--bg-raised); color: var(--status-error); }
+
+.btn.btn-icon.status-strip-error-btn {
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--text-faint);
+}
+.btn.btn-icon.status-strip-error-btn.is-close:hover:not(:disabled) {
+  color: var(--status-error);
+}
 
 
 .pane-area-divider {
@@ -305,22 +383,4 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   top: 2px;
   height: 2px;
   background: var(--divider-color);
-}
-
-
-.btn-icon.active {
-  background: var(--accent-fill);
-  border-color: var(--accent-primary);
-  color: var(--accent-fill-text);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);
-}
-
-.btn-icon.active:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline-color: var(--accent-fill-text);
-}
-
-
-.btn-icon.armed {
-  color: var(--text-primary);
-  border-color: var(--border);
 }

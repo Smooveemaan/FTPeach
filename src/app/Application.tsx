@@ -197,6 +197,7 @@ export default function Application() {
     confirmMerge: (path) =>
       new Promise<boolean>((resolve) =>
         requestConfirm(t('confirm.mergeFolder', { name: isolate(path) }), () => resolve(true), {
+          title: t('confirm.mergeFolderTitle'),
           confirmLabel: t('confirm.mergeLabel'),
           danger: true,
           onCancel: () => resolve(false),
@@ -366,6 +367,7 @@ export default function Application() {
   const resetLayout = createResetLayout({
     onReset: () => setTransferLayoutVersion((version) => version + 1),
     confirm: requestConfirm,
+    confirmTitle: t('confirm.resetLayoutTitle'),
     confirmMessage: t('confirm.resetLayout'),
     confirmLabel: t('common.reset'),
     reportError,
@@ -557,7 +559,9 @@ export default function Application() {
       exportDiagnostics: api.log.exportDiagnostics,
       chmod: api.session.chmod,
       paneJoin: browser.paneJoin,
-      reportError,
+      reportError: (error, paneId, tabId) =>
+        paneId ? browser.reportPaneError(paneId, error, 'operation', tabId) : reportError(error),
+      clearOperationError: browser.clearPaneOperationError,
     },
   });
 
@@ -610,19 +614,20 @@ export default function Application() {
         openSettings={() => dialogs.setShowSettings(true)}
       />
 
-      <AppBanners
-        errorMessages={errorMessages}
-        onDismissError={dismissError}
-        legacyPasswordNotice={legacyPasswordNotice}
-        onDismissLegacyPasswordNotice={() => setLegacyPasswordNotice(false)}
-        plaintextSecretNotice={plaintextSecretNotice}
-        onDismissPlaintextSecretNotice={() => setPlaintextSecretNotice(false)}
-        secretNotPersistedNotice={secretNotPersistedNotice}
-        onDismissSecretNotPersistedNotice={() => setSecretNotPersistedNotice(false)}
-      />
-
       <Workspace
         {...workspaceModel}
+        banners={
+          <AppBanners
+            errorMessages={errorMessages}
+            onDismissError={dismissError}
+            legacyPasswordNotice={legacyPasswordNotice}
+            onDismissLegacyPasswordNotice={() => setLegacyPasswordNotice(false)}
+            plaintextSecretNotice={plaintextSecretNotice}
+            onDismissPlaintextSecretNotice={() => setPlaintextSecretNotice(false)}
+            secretNotPersistedNotice={secretNotPersistedNotice}
+            onDismissSecretNotPersistedNotice={() => setSecretNotPersistedNotice(false)}
+          />
+        }
         statusBar={{
           ...workspaceModel.statusBar,
           update: (

@@ -5,6 +5,8 @@ import type { PaneKind, PaneStatus, FileEntry, PaneId } from '../../../shared/pa
 export type { ConnectionForm } from '../../../shared/siteContracts.ts';
 export type { PaneId, PaneKind, PaneStatus } from '../../../shared/paneContracts.ts';
 
+export type PaneErrorOrigin = 'listing' | 'operation' | 'connection';
+
 export interface PaneState {
   id: PaneId;
   kind: PaneKind;
@@ -16,6 +18,7 @@ export interface PaneState {
   form: ConnectionForm;
   status: PaneStatus;
   errorMessage: string;
+  errorOrigin?: PaneErrorOrigin | undefined;
   path: string;
   entries: FileEntry[];
   loading: boolean;
@@ -93,6 +96,7 @@ export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => 
   status: 'error',
   loading: false,
   errorMessage,
+  errorOrigin: 'connection',
   entries: [],
   selected: new Set(),
   filterText: '',

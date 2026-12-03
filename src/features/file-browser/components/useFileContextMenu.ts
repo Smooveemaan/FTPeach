@@ -1,5 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { MenuItem } from '../../../components/MenuItems.tsx';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import { preloadOpenWithCandidates } from '../../open-with/index.ts';
@@ -38,6 +38,10 @@ export interface OpenContextMenu {
   items: MenuItem[];
 }
 
+type StoredMenu =
+  | { kind: 'files'; x: number; y: number; items: MenuItem[] }
+  | { kind: 'columns'; x: number; y: number };
+
 export interface FileContextMenuModel {
   menu: OpenContextMenu | null;
   close: () => void;
@@ -57,7 +61,7 @@ export default function useFileContextMenu({
   resetColumnWidths,
   t,
 }: FileContextMenuOptions): FileContextMenuModel {
-  const [menu, setMenu] = useState<OpenContextMenu | null>(null);
+  const [stored, setStored] = useState<StoredMenu | null>(null);
 
   const optionsRef = useRef({ getContextMenuItems, folderOrder, onRename, rename });
   optionsRef.current = { getContextMenuItems, folderOrder, onRename, rename };
@@ -75,7 +79,7 @@ export default function useFileContextMenu({
         })
       : [];
     if (items.length === 0) return;
-    setMenu({ x: event.clientX, y: event.clientY, items });
+    setStored({ kind: 'files', x: event.clientX, y: event.clientY, items });
 
     if (entry && !entry.isDirectory) {
       void preloadOpenWithCandidates(entry.name).then((candidates) => {
@@ -88,7 +92,9 @@ export default function useFileContextMenu({
               : undefined,
           });
           if (currentItems) {
-            setMenu((current) => (current ? { ...current, items: currentItems } : null));
+            setStored((current) =>
+              current?.kind === 'files' ? { ...current, items: currentItems } : current,
+            );
           }
         }
       });
@@ -99,17 +105,29 @@ export default function useFileContextMenu({
     if (availableColumns.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const items: MenuItem[] = [
-      ...availableColumns.map((key) => ({
-        label: columnLabels[key],
-        checked: visibleColumns.includes(key),
-        onClick: () => toggleColumn(key),
-      })),
-      { separator: true },
-      { label: t('filePane.resetColumnWidths'), onClick: resetColumnWidths },
-    ];
-    setMenu({ x: event.clientX, y: event.clientY, items });
+    setStored({ kind: 'columns', x: event.clientX, y: event.clientY });
   };
 
-  return { menu, close: () => setMenu(null), openFiles, openColumns };
+  const menu = useMemo<OpenContextMenu | null>(() => {
+    if (!stored) return null;
+    if (stored.kind === 'files') {
+      return { x: stored.x, y: stored.y, items: stored.items };
+    }
+    return {
+      x: stored.x,
+      y: stored.y,
+      items: [
+        ...availableColumns.map((key) => ({
+          label: columnLabels[key],
+          checked: visibleColumns.includes(key),
+          keepOpen: true,
+          onClick: () => toggleColumn(key),
+        })),
+        { separator: true },
+        { label: t('filePane.resetColumnWidths'), onClick: resetColumnWidths },
+      ],
+    };
+  }, [availableColumns, columnLabels, resetColumnWidths, stored, t, toggleColumn, visibleColumns]);
+
+  return { menu, close: () => setStored(null), openFiles, openColumns };
 }

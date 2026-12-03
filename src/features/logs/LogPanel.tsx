@@ -204,13 +204,12 @@ export default function LogPanel({
     });
   };
 
-  // The search field stays open beside the title. In the narrow layout it is
-  // a button instead, whose field covers the buttons, as the file panes'
-  // search covers their toolbar; closing it drops the search, so nothing
-  // stays filtered out of sight.
+  // Search expands flush to the right of its toggle button in the filter/search
+  // group, matching the file panes' search control; closing it drops the query
+  // so nothing stays filtered out of sight.
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const searchFieldShown = !narrow || searchOpen || search !== '';
+  const searchFieldShown = searchOpen || search !== '';
   const searchInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
@@ -308,8 +307,8 @@ export default function LogPanel({
   const connectionStateKey = useMemo(
     () =>
       [...(connectionLabels ?? [])]
-        .map(([id, label]) => `${id}${label}${activeConnectionIds?.has(id) ? 1 : 0}`)
-        .join(''),
+        .map(([id, label]) => `${id}\u0001${label}\u0001${activeConnectionIds?.has(id) ? 1 : 0}`)
+        .join('\u0002'),
     [connectionLabels, activeConnectionIds],
   );
   // Filters belong here too: a different query can keep a block's first line,
@@ -321,7 +320,7 @@ export default function LogPanel({
     [...hiddenKinds].join(','),
     query,
     connectionStateKey,
-  ].join('');
+  ].join('\u0003');
 
   const handleCopy = async (e: MouseEvent<HTMLButtonElement>) => {
     // React nulls currentTarget once the handler yields, so grab it before the await.
@@ -392,13 +391,15 @@ export default function LogPanel({
     <div className={`log-panel ${narrow ? 'narrow' : ''}`} style={rootStyle}>
       {/* The title, kind filter and search at the line's start, then the
           connection filter pill; the other buttons at its end. */}
-      <div className="section-panel-header log-panel-header">
+      <div
+        className={`section-panel-header log-panel-header${searchFieldShown ? ' search-open' : ''}`}
+      >
         <span className="log-panel-title">{t('menu.view.log')}</span>
         <span className="toolbar-divider" />
-        {!(narrow && searchFieldShown) && (
+        <div className="btn-group">
           <button
             type="button"
-            className="btn btn-ghost btn-icon header-icon-btn"
+            className={`btn btn-icon header-icon-btn ${kindMenu !== null ? 'active' : ''}`}
             data-tooltip={t('logPanel.filterKinds')}
             aria-label={t('logPanel.filterKinds')}
             aria-haspopup="menu"
@@ -420,22 +421,31 @@ export default function LogPanel({
           >
             <Icon name="funnel" size={12} />
           </button>
-        )}
-        {narrow && (
           <button
             type="button"
-            className={`btn btn-ghost btn-icon header-icon-btn ${searchFieldShown ? 'active' : ''}`}
+            className={`btn btn-icon header-icon-btn log-panel-search-toggle ${searchFieldShown ? 'active' : ''}`}
             data-tooltip={t('logPanel.searchPlaceholder')}
             aria-label={t('logPanel.searchPlaceholder')}
             aria-expanded={searchFieldShown}
+            aria-pressed={searchFieldShown}
             onClick={() => (searchFieldShown ? closeSearch() : setSearchOpen(true))}
           >
             <Icon name="search" size={12} />
           </button>
-        )}
+        </div>
         {searchFieldShown && (
-          <label className="log-panel-search">
-            {!narrow && <Icon name="search" size={11} />}
+          <div
+            className="log-panel-search"
+            onMouseDown={(event) => {
+              if (
+                event.target === event.currentTarget ||
+                (event.target instanceof Element && !event.target.closest('button, input'))
+              ) {
+                event.preventDefault();
+                searchInputRef.current?.focus();
+              }
+            }}
+          >
             <input
               ref={searchInputRef}
               type="text"
@@ -445,16 +455,25 @@ export default function LogPanel({
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== 'Escape') return;
-                if (narrow) {
-                  event.stopPropagation();
-                  closeSearch();
-                } else if (search) {
-                  event.stopPropagation();
-                  setSearch('');
-                }
+                event.stopPropagation();
+                closeSearch();
               }}
             />
-          </label>
+            {search && (
+              <button
+                type="button"
+                className="filter-clear"
+                aria-label={t('siteManagerDialog.clearSearch')}
+                data-tooltip={t('siteManagerDialog.clearSearch')}
+                onClick={() => {
+                  setSearch('');
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <Icon name="x" size={10} />
+              </button>
+            )}
+          </div>
         )}
         {filterConnection && (
           <button
@@ -474,36 +493,38 @@ export default function LogPanel({
         )}
         {!(narrow && searchFieldShown) && (
           <span className="log-panel-actions">
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon header-icon-btn"
-              data-tooltip={t('logPanel.copyToClipboard')}
-              aria-label={t('logPanel.copyToClipboard')}
-              onClick={handler(handleCopy)}
-              disabled={visibleLines.length === 0}
-            >
-              <Icon name="copy" size={12} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon header-icon-btn"
-              data-tooltip={t('logPanel.saveToFile')}
-              aria-label={t('logPanel.saveToFile')}
-              onClick={handler(handleSave)}
-              disabled={visibleLines.length === 0}
-            >
-              <Icon name="save" size={12} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon header-icon-btn"
-              data-tooltip={t('logPanel.clearLog')}
-              aria-label={t('logPanel.clearLog')}
-              onClick={onClear}
-              disabled={lines.length === 0}
-            >
-              <Icon name="broom" size={12} />
-            </button>
+            <div className="btn-group">
+              <button
+                type="button"
+                className="btn btn-icon header-icon-btn"
+                data-tooltip={t('logPanel.copyToClipboard')}
+                aria-label={t('logPanel.copyToClipboard')}
+                onClick={handler(handleCopy)}
+                disabled={visibleLines.length === 0}
+              >
+                <Icon name="copy" size={12} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon header-icon-btn"
+                data-tooltip={t('logPanel.saveToFile')}
+                aria-label={t('logPanel.saveToFile')}
+                onClick={handler(handleSave)}
+                disabled={visibleLines.length === 0}
+              >
+                <Icon name="save" size={12} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon header-icon-btn"
+                data-tooltip={t('logPanel.clearLog')}
+                aria-label={t('logPanel.clearLog')}
+                onClick={onClear}
+                disabled={lines.length === 0}
+              >
+                <Icon name="broom" size={12} />
+              </button>
+            </div>
           </span>
         )}
       </div>

@@ -161,9 +161,8 @@ test('rtl cuts a long file name at its end', async ({ page }) => {
   }
 });
 
-/* The pane toolbar clips to fold its buttons into the overflow menu, and a
-   pressed button shifts 1px down — which must stay inside that clip, or the
-   button loses its bottom border while held. */
+/* Pressing a pane toolbar button changes its surface fill without shifting it
+   vertically, so its bottom border stays inside the clipped toolbar row. */
 test('pressed pane toolbar button stays inside the toolbar clip', async ({ page }) => {
   await openHarness(page);
   const home = page
@@ -174,14 +173,22 @@ test('pressed pane toolbar button stays inside the toolbar clip', async ({ page 
   const box = await home.boundingBox();
   expect(box).not.toBeNull();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  const hovered = await home.evaluate((button) => ({
+    background: getComputedStyle(button).backgroundColor,
+    top: button.getBoundingClientRect().top,
+  }));
   await page.mouse.down();
   const geometry = await home.evaluate((button) => ({
-    pressed: getComputedStyle(button).transform !== 'none',
+    transform: getComputedStyle(button).transform,
+    background: getComputedStyle(button).backgroundColor,
+    buttonTop: button.getBoundingClientRect().top,
     buttonBottom: button.getBoundingClientRect().bottom,
-    clipBottom: button.parentElement!.getBoundingClientRect().bottom,
+    clipBottom: button.closest('.pane-toolbar')!.getBoundingClientRect().bottom,
   }));
   await page.mouse.up();
-  expect(geometry.pressed).toBe(true);
+  expect(geometry.transform).toBe('none');
+  expect(geometry.buttonTop).toBe(hovered.top);
+  expect(geometry.background).not.toBe(hovered.background);
   expect(geometry.buttonBottom).toBeLessThanOrEqual(geometry.clipBottom);
 });
 
@@ -462,7 +469,7 @@ test('file columns scroll sideways with their header', async ({ page }) => {
   expect(cell!.x + cell!.width).toBeLessThanOrEqual(listBox.x + listBox.width + 0.5);
 });
 
-test('file operation errors use the dismissible error banner', async ({ page }) => {
+test('file operation errors show in the owning pane error strip', async ({ page }) => {
   await openHarness(page);
   await page.evaluate(() => {
     window.api.fsLocal.delete = async () => ({
@@ -471,23 +478,21 @@ test('file operation errors use the dismissible error banner', async ({ page }) 
       error: 'Denied',
     });
   });
-  const row = page
-    .locator('.pane')
-    .first()
+  const firstPane = page.locator('.pane').first();
+  const secondPane = page.locator('.pane').nth(1);
+  const row = firstPane
     .locator('.pane-list .row:not(.row-header)')
     .filter({ hasText: 'release-notes.md' });
   await row.click();
-  await page
-    .locator('.pane')
-    .first()
-    .locator(`button[data-tooltip="${en.paneMenu.delete}"]`)
-    .click();
+  await firstPane.locator(`button[data-tooltip="${en.paneMenu.delete}"]`).click();
   const confirmation = page.getByRole('dialog');
   await expect(confirmation).toBeVisible();
   await confirmation.locator('.modal-footer button').last().click();
-  const error = page.locator('.app-error-bar[role="alert"]');
+  const error = firstPane.locator('.pane-error-bar[role="alert"]');
   await expect(error).toBeVisible();
   await expect(error).toContainText(en.errors.accessDenied);
+  await expect(secondPane.locator('.pane-error-bar')).toHaveCount(0);
+  await expect(page.locator('.app-error-bar')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/file-operation-error.png' });
   await error.getByRole('button', { name: en.common.close }).click();

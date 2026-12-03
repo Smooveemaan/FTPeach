@@ -190,6 +190,9 @@ export function usePaneRefresh({
             id,
             // Listing the same folder again keeps what is still there selected,
             // as selected now: the user may have chosen again while it loaded.
+            // Moving to another folder clears any stale operation error from the
+            // previous folder; staying in place preserves an operation error just
+            // reported before this refresh.
             (current) => ({
               loading: false,
               ...(nextPath === undefined ? {} : { path: nextPath }),
@@ -203,7 +206,12 @@ export function usePaneRefresh({
                       current.filterText,
                     ),
                   }
-                : { selected: new Set<string>(), filterText: '' }),
+                : {
+                    selected: new Set<string>(),
+                    filterText: '',
+                    errorMessage: '',
+                    errorOrigin: undefined,
+                  }),
               refreshedAt: Date.now(),
             }),
             tabId,

@@ -143,7 +143,11 @@ function applicationCommands({
       dialogs.requestConfirm(
         i18n.t('confirm.newConnectionReplaces', { current: connectionLabel(pane) }),
         () => browser.startPaneConnect(id),
-        { confirmLabel: i18n.t('confirm.replaceConnectionLabel'), danger: true },
+        {
+          title: i18n.t('confirm.replaceConnectionTitle'),
+          confirmLabel: i18n.t('confirm.replaceConnectionLabel'),
+          danger: true,
+        },
       );
     },
     openSettings: () => dialogs.setShowSettings(true),

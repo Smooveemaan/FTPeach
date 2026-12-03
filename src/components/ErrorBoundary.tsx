@@ -41,7 +41,7 @@ export default class ErrorBoundary extends React.Component<ErrorBoundaryProps, E
           <pre className="error-boundary-details">{message}</pre>
           <button
             type="button"
-            className="btn btn-primary btn-primary-quiet"
+            className="btn btn-primary"
             onClick={() =>
               this.props.local ? this.setState({ error: null }) : window.location.reload()
             }

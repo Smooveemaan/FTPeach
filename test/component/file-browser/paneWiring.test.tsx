@@ -502,13 +502,13 @@ describe('the actions a pane passes on unchanged', () => {
 
   test('the connection bar reaches the pane lifecycle and the application dialogs', () => {
     const h = harness({ b: serverPane({ status: 'idle' }) });
-    h.mount('b');
+    const pane = h.mount('b');
     const title = h.title();
     const form = { ...h.browser.panes.b.form, host: 'typed.test' };
     title.onSwitchLocal();
     title.onStartConnect();
     title.onFormChange(form);
-    title.onDismissError();
+    pane.onDismissError?.();
     title.onDisconnect();
     title.onCancelConnect();
     title.onSiteConnect(bookmark);
@@ -518,7 +518,10 @@ describe('the actions a pane passes on unchanged', () => {
     expect(h.browser.switchPaneToLocal).toHaveBeenCalledWith('b');
     expect(h.browser.startPaneConnect).toHaveBeenCalledWith('b');
     expect(h.browser.setPaneForm).toHaveBeenCalledWith('b', form);
-    expect(h.browser.updatePane).toHaveBeenCalledWith('b', { errorMessage: '' });
+    expect(h.browser.updatePane).toHaveBeenCalledWith('b', {
+      errorMessage: '',
+      errorOrigin: undefined,
+    });
     expect(h.browser.disconnectPane).toHaveBeenCalledWith('b');
     expect(h.browser.cancelConnectPane).toHaveBeenCalledWith('b');
     expect(h.browser.siteConnectPane).toHaveBeenCalledWith('b', bookmark);

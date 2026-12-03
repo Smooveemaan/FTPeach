@@ -307,7 +307,7 @@ export default function TabStrip({
     const sitesById = new Map(sites.map((site) => [site.id, site]));
     return tabs.map((tab) => ({ tab, ...describeTab(tab, t, sitesById, lastActivePaneId) }));
   }, [tabs, sites, t, lastActivePaneId]);
-  const labelsKey = described.map((d) => d.label).join(' ');
+  const labelsKey = described.map((d) => `${d.label}:${d.icon}:${d.color}`).join(' ');
 
   const [needsShrink, setNeedsShrink] = useState(false);
   useLayoutEffect(() => {
@@ -327,7 +327,7 @@ export default function TabStrip({
           sum +
           ITEM_PADDING +
           (d.status ? DOT_SPACE : 0) +
-          (d.icon ? ICON_SPACE : 0) +
+          (d.icon || (colored && d.color) ? ICON_SPACE : 0) +
           labelWidth +
           (n > 1 ? CLOSE_BUTTON_SPACE : 0)
         );
@@ -337,7 +337,7 @@ export default function TabStrip({
     setNeedsShrink(naturalTotal > available);
     // labelsKey captures every description change without depending on the unstable array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containerWidth, labelsKey, tabs.length]);
+  }, [containerWidth, labelsKey, tabs.length, colored]);
 
   const { tabWidth, overflow } = useMemo(() => {
     if (!needsShrink) return { tabWidth: undefined, overflow: false };
@@ -353,7 +353,7 @@ export default function TabStrip({
   const [truncated, setTruncated] = useState<boolean[]>([]);
   useLayoutEffect(() => {
     setTruncated(labelRefs.current.map((el) => !!el && el.scrollWidth > el.clientWidth + 1));
-  }, [tabWidth, containerWidth, labelsKey, tabs.length]);
+  }, [tabWidth, containerWidth, labelsKey, tabs.length, colored]);
 
   useEffect(() => {
     const index = tabs.findIndex((t) => t.id === activeTabId);
@@ -458,7 +458,8 @@ export default function TabStrip({
             strategy={horizontalListSortingStrategy}
           >
             {described.map(({ tab, label, status, icon, color: savedColor }, index) => {
-              const color = colored ? savedColor : '';
+              const displayIcon = icon || (colored && savedColor ? 'bookmark' : '');
+              const iconColor = colored ? savedColor : '';
               const active = tab.id === activeTabId;
               return (
                 <SortableTab
@@ -472,7 +473,7 @@ export default function TabStrip({
                   role="tab"
                   aria-selected={active}
                   tabIndex={active ? 0 : -1}
-                  className={`tab-strip-item ${active ? 'active' : ''} ${tabWidth ? 'shrunk' : ''} ${savedColor && !colored ? 'muted-identity' : ''}`}
+                  className={`tab-strip-item ${active ? 'active' : ''} ${tabWidth ? 'shrunk' : ''}`}
                   style={{ width: tabWidth }}
                   data-tooltip={label}
                   onClick={() => {
@@ -504,7 +505,13 @@ export default function TabStrip({
                   to it. */}
                   <span className="tab-strip-content">
                     {status && <span className={`tab-strip-dot ${status}`} />}
-                    {icon && <Icon name={icon as IconName} size={13} color={color || undefined} />}
+                    {displayIcon && (
+                      <Icon
+                        name={displayIcon as IconName}
+                        size={13}
+                        color={iconColor || undefined}
+                      />
+                    )}
                     {editing?.id === tab.id ? (
                       <input
                         ref={editInputRef}
@@ -538,7 +545,6 @@ export default function TabStrip({
                           labelRefs.current[index] = el;
                         }}
                         className={`tab-strip-label ${status === 'idle' ? 'idle' : ''} ${truncated[index] ? 'truncated' : ''}`}
-                        style={color ? { color } : undefined}
                       >
                         {label}
                       </span>

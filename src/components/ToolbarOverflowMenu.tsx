@@ -19,8 +19,9 @@ export default function ToolbarOverflowMenu({ items }: ToolbarOverflowMenuProps)
       <button
         type="button"
         ref={triggerRef}
-        className={`btn btn-ghost btn-icon ${open ? 'active' : ''}`}
+        className={`btn btn-icon ${open ? 'active' : ''}`}
         aria-label={t('toolbarOverflowMenu.more')}
+        aria-haspopup="menu"
         aria-expanded={open}
         data-tooltip={t('toolbarOverflowMenu.more')}
         onClick={toggleOpen}

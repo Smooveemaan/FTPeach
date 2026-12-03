@@ -137,89 +137,89 @@ function TerminalPanel({
         )}
         <span className="terminal-panel-actions">
           {(status === 'exited' || status === 'error') && (
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon header-icon-btn"
-                data-action="terminal-reconnect"
-                data-tooltip={t('terminal.reconnect')}
-                aria-label={t('terminal.reconnect')}
-                onClick={handler(() => store.reconnect(connectionId))}
-              >
-                <Icon name="refresh" size={12} />
-              </button>
-              <span className="toolbar-divider" />
-            </>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon header-icon-btn"
-            data-action="terminal-copy"
-            data-tooltip={t('terminal.contextMenu.copy')}
-            aria-label={t('terminal.contextMenu.copy')}
-            disabled={!hasSelection}
-            onClick={() => store.copySelection(connectionId)}
-          >
-            <Icon name="copy" size={12} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon header-icon-btn"
-            data-action="terminal-paste"
-            data-tooltip={t('terminal.contextMenu.paste')}
-            aria-label={t('terminal.contextMenu.paste')}
-            disabled={status !== 'open'}
-            onClick={() => store.pasteFromClipboard(connectionId)}
-          >
-            <Icon name="clipboard" size={12} />
-          </button>
-          <span className="toolbar-divider" />
-          {moveMeta && (
             <button
               type="button"
-              className="btn btn-ghost btn-icon header-icon-btn"
-              data-action="terminal-move-pane"
-              data-tooltip={moveLabel}
-              aria-label={moveLabel}
-              onClick={() => store.toggleDock(connectionId)}
+              className="btn btn-icon header-icon-btn"
+              data-action="terminal-reconnect"
+              data-tooltip={t('terminal.reconnect')}
+              aria-label={t('terminal.reconnect')}
+              onClick={handler(() => store.reconnect(connectionId))}
             >
-              <Icon name={moveMeta.icon} size={12} />
+              <Icon name="refresh" size={12} />
             </button>
           )}
-          {!dockedInOtherPane && (
-            <>
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn btn-icon header-icon-btn"
+              data-action="terminal-copy"
+              data-tooltip={t('terminal.contextMenu.copy')}
+              aria-label={t('terminal.contextMenu.copy')}
+              disabled={!hasSelection}
+              onClick={() => store.copySelection(connectionId)}
+            >
+              <Icon name="copy" size={12} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-icon header-icon-btn"
+              data-action="terminal-paste"
+              data-tooltip={t('terminal.contextMenu.paste')}
+              aria-label={t('terminal.contextMenu.paste')}
+              disabled={status !== 'open'}
+              onClick={() => store.pasteFromClipboard(connectionId)}
+            >
+              <Icon name="clipboard" size={12} />
+            </button>
+          </div>
+          <div className="btn-group">
+            {moveMeta && (
               <button
                 type="button"
-                className="btn btn-ghost btn-icon header-icon-btn"
-                data-action="terminal-collapse"
-                data-tooltip={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
-                aria-label={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
-                onClick={() => store.toggleCollapse(connectionId)}
+                className="btn btn-icon header-icon-btn"
+                data-action="terminal-move-pane"
+                data-tooltip={moveLabel}
+                aria-label={moveLabel}
+                onClick={() => store.toggleDock(connectionId)}
               >
-                <Icon name={isCollapsed ? 'chevronUp' : 'chevronDown'} size={12} />
+                <Icon name={moveMeta.icon} size={12} />
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon header-icon-btn"
-                data-action="terminal-maximize"
-                data-tooltip={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
-                aria-label={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
-                onClick={() => store.toggleMaximize(connectionId)}
-              >
-                <Icon name={isMaximized ? 'chevronsCollapse' : 'chevronsExpand'} size={12} />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon header-icon-btn"
-            data-action="terminal-close"
-            data-tooltip={t('terminal.close')}
-            aria-label={t('terminal.close')}
-            onClick={() => store.close(connectionId)}
-          >
-            <Icon name="x" size={12} />
-          </button>
+            )}
+            {!dockedInOtherPane && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-icon header-icon-btn"
+                  data-action="terminal-collapse"
+                  data-tooltip={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
+                  aria-label={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
+                  onClick={() => store.toggleCollapse(connectionId)}
+                >
+                  <Icon name={isCollapsed ? 'chevronUp' : 'chevronDown'} size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-icon header-icon-btn"
+                  data-action="terminal-maximize"
+                  data-tooltip={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
+                  aria-label={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
+                  onClick={() => store.toggleMaximize(connectionId)}
+                >
+                  <Icon name={isMaximized ? 'chevronsCollapse' : 'chevronsExpand'} size={12} />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn btn-icon header-icon-btn"
+              data-action="terminal-close"
+              data-tooltip={t('terminal.close')}
+              aria-label={t('terminal.close')}
+              onClick={() => store.close(connectionId)}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </div>
         </span>
       </div>
 

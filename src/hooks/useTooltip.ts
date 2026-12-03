@@ -11,6 +11,7 @@ function ensureTooltipEl(): HTMLDivElement {
   if (tooltipEl) return tooltipEl;
   tooltipEl = document.createElement('div');
   tooltipEl.className = 'floating-tooltip';
+  tooltipEl.setAttribute('role', 'tooltip');
   document.body.appendChild(tooltipEl);
   return tooltipEl;
 }
@@ -100,6 +101,8 @@ function position(
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let dismissCleanup: (() => void) | null = null;
+let cancelPendingShow: (() => void) | null = null;
+
 function hideNow() {
   if (hideTimer != null) clearTimeout(hideTimer);
   hideTimer = null;
@@ -111,6 +114,8 @@ function hideNow() {
 }
 
 export function flashTooltip(anchorEl: HTMLElement, text: string, duration = FLASH_DURATION) {
+  // Cancel any scheduled hover/focus tooltip so it cannot overwrite the flash.
+  cancelPendingShow?.();
   if (hideTimer != null) clearTimeout(hideTimer);
   if (dismissCleanup) {
     dismissCleanup();
@@ -125,6 +130,23 @@ export function flashTooltip(anchorEl: HTMLElement, text: string, duration = FLA
   dismissCleanup = () => document.removeEventListener('mousedown', onPointerDown, true);
 }
 
+function isSuppressed(anchor: HTMLElement): boolean {
+  return (
+    !!anchor.closest('[inert]') ||
+    anchor.getAttribute('aria-expanded') === 'true' ||
+    anchor.classList.contains('open')
+  );
+}
+
+// Disabled controls do not dispatch mouseover in Chromium/WebView2; hit-test
+// under the pointer so explanatory tooltips ("Not supported for WebDAV", etc.)
+// still appear.
+function findDisabledAnchor(event: MouseEvent): HTMLElement | null {
+  if (typeof document.elementFromPoint !== 'function') return null;
+  const hit = document.elementFromPoint(event.clientX, event.clientY);
+  return hit?.closest<HTMLElement>(':disabled[data-tooltip]') ?? null;
+}
+
 export function useTooltip(): void {
   useEffect(() => {
     ensureTooltipEl();
@@ -135,14 +157,35 @@ export function useTooltip(): void {
     let hoverX: number | null = null;
     let blurredAnchor: HTMLElement | null = null;
 
-    const hide = () => {
+    const clearPending = () => {
       if (showTimer != null) clearTimeout(showTimer);
       showTimer = null;
       current = null;
+    };
+
+    const hide = () => {
+      clearPending();
       hideNow();
     };
 
+    cancelPendingShow = clearPending;
+
     const isDragging = () => document.body.classList.contains('resize-active');
+
+    const schedule = (anchor: HTMLElement, pointerX: number | null) => {
+      hide();
+      current = anchor;
+      hoverX = pointerX;
+      showTimer = setTimeout(() => {
+        showTimer = null;
+        if (isDragging()) return;
+        const text = anchor.getAttribute('data-tooltip');
+        if (!text || !anchor.isConnected || isSuppressed(anchor)) return;
+        if (hideTimer != null) clearTimeout(hideTimer); // don't let a pending flashTooltip() hide us right after we show
+        position(anchor, text, !!anchor.closest('[data-tooltip-below]'), hoverX);
+        ensureTooltipEl().classList.add('visible');
+      }, SHOW_DELAY);
+    };
 
     const show = (event: MouseEvent | FocusEvent) => {
       if (event.type === 'mouseover') {
@@ -151,11 +194,16 @@ export function useTooltip(): void {
           return;
         }
       }
-      const anchor =
+      const direct =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>('[data-tooltip]')
           : null;
-      if (!anchor || anchor.closest('[inert]')) return;
+      const anchor =
+        direct ??
+        (event instanceof MouseEvent && event.type === 'mouseover'
+          ? findDisabledAnchor(event)
+          : null);
+      if (!anchor || isSuppressed(anchor)) return;
       if (event.type === 'focusin' && anchor === blurredAnchor) {
         blurredAnchor = null;
         current = anchor;
@@ -169,24 +217,30 @@ export function useTooltip(): void {
       )
         return;
       if (anchor === current) return;
-      hide();
-      current = anchor;
-      hoverX = event instanceof MouseEvent && event.type === 'mouseover' ? event.clientX : null;
-      showTimer = setTimeout(() => {
-        if (isDragging()) return;
-        const text = anchor.getAttribute('data-tooltip');
-        if (!text || anchor.closest('[inert]')) return;
-        if (hideTimer != null) clearTimeout(hideTimer); // don't let a pending flashTooltip() hide us right after we show
-        position(anchor, text, !!anchor.closest('[data-tooltip-below]'), hoverX);
-        ensureTooltipEl().classList.add('visible');
-      }, SHOW_DELAY);
+      schedule(
+        anchor,
+        event instanceof MouseEvent && event.type === 'mouseover' ? event.clientX : null,
+      );
     };
 
     const move = (event: MouseEvent) => {
       if (current) hoverX = event.clientX;
+      if (event.buttons !== 0 || isDragging()) return;
+      const disabledAnchor = findDisabledAnchor(event);
+      if (disabledAnchor) {
+        if (disabledAnchor !== current && !isSuppressed(disabledAnchor)) {
+          schedule(disabledAnchor, event.clientX);
+        }
+      } else if (current?.matches(':disabled')) {
+        hide();
+      }
     };
 
     const leave = (event: MouseEvent | FocusEvent) => {
+      if (current?.matches(':disabled')) {
+        if (event.type === 'mouseout' && event.relatedTarget == null) hide();
+        return;
+      }
       const anchor =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>('[data-tooltip]')
@@ -198,6 +252,14 @@ export function useTooltip(): void {
     };
 
     const onPointerDown = () => hide();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+        hide();
+      }
+    };
+    const onViewportChange = () => {
+      if (current || tooltipEl?.classList.contains('visible')) hide();
+    };
 
     const onWindowBlur = () => {
       blurredAnchor = document.activeElement?.closest<HTMLElement>('[data-tooltip]') ?? null;
@@ -213,20 +275,37 @@ export function useTooltip(): void {
     document.addEventListener('focusout', leave);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('wheel', onViewportChange, { passive: true });
+    window.addEventListener('resize', onViewportChange);
     window.addEventListener('blur', onWindowBlur);
     window.addEventListener('focus', onWindowFocus);
 
     const observer = new MutationObserver(() => {
-      if (current && (!current.isConnected || current.closest('[inert]'))) hide();
+      if (!current) return;
+      if (!current.isConnected || isSuppressed(current)) {
+        hide();
+        return;
+      }
+      if (tooltipEl?.classList.contains('visible')) {
+        const text = current.getAttribute('data-tooltip');
+        if (!text) {
+          hide();
+        } else if (tooltipEl.textContent !== text) {
+          position(current, text, !!current.closest('[data-tooltip-below]'), hoverX);
+        }
+      }
     });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['inert'],
+      attributeFilter: ['inert', 'data-tooltip', 'aria-expanded'],
     });
 
     return () => {
+      if (cancelPendingShow === clearPending) cancelPendingShow = null;
       document.removeEventListener('mouseover', show);
       document.removeEventListener('focusin', show);
       document.removeEventListener('mousemove', move);
@@ -234,6 +313,10 @@ export function useTooltip(): void {
       document.removeEventListener('focusout', leave);
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('wheel', onViewportChange);
+      window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('focus', onWindowFocus);
       observer.disconnect();

@@ -8,7 +8,7 @@ for (const theme of ['dark', 'light']) {
       .evaluate((element, value) => element.setAttribute('data-theme', value), theme);
     await page.locator('.view-toolbar-settings').click();
     await page.getByRole('checkbox', { name: 'Save the session on exit', exact: true }).click();
-    const footer = page.locator('.settings-nav-footer');
+    const footer = page.locator('.modal-settings .modal-footer');
     const save = footer.locator('.btn-primary');
     await footer.getByRole('button', { name: 'Cancel', exact: true }).focus();
     await page.keyboard.press('Tab');
@@ -18,7 +18,7 @@ for (const theme of ['dark', 'light']) {
     await expect(save).toHaveCSS('outline-offset', '2px');
     await expect(save).toHaveCSS(
       'outline-color',
-      theme === 'dark' ? 'rgb(255, 157, 114)' : 'rgb(232, 120, 82)',
+      theme === 'dark' ? 'rgb(255, 157, 114)' : 'rgb(173, 68, 32)',
     );
     await page.locator('.modal-header').click();
     await save.focus();

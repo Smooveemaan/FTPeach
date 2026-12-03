@@ -161,6 +161,8 @@ function FileBrowserPane({
       style={style}
       updatedAt={pane.refreshedAt}
       disconnected={disconnected}
+      errorMessage={pane.errorMessage}
+      onDismissError={() => browser.updatePane(id, { errorMessage: '', errorOrigin: undefined })}
       onActivate={() => browser.activatePane(dockedFromOther ? otherId : id)}
       searchInputRef={searchInputRef}
       filterText={pane.filterText}
@@ -185,7 +187,6 @@ function FileBrowserPane({
           onSwitchLocal={() => browser.switchPaneToLocal(id)}
           onStartConnect={() => browser.startPaneConnect(id)}
           onFormChange={(form) => browser.setPaneForm(id, form)}
-          onDismissError={() => browser.updatePane(id, { errorMessage: '' })}
           onConnect={actions.connect(id)}
           onDisconnect={() => browser.disconnectPane(id)}
           onCancelConnect={() => browser.cancelConnectPane(id)}
@@ -208,12 +209,13 @@ function FileBrowserPane({
       onDriveMenuOpen={
         pane.kind === 'local' ? (event) => void actions.openDriveMenu(id)(event) : undefined
       }
+      driveMenuOpen={shell.dialogs.driveMenu?.id === id}
       onSelectionChange={(selected) => browser.updatePane(id, { selected })}
       onRowDoubleClick={(entry) => {
         if (entry.isDirectory) {
           browser.openDirectory(id, entry.name);
         } else if (pane.kind === 'local') {
-          void actions.openLocalFile(browser.paneJoin(pane, entry.name));
+          void actions.openLocalFile(browser.paneJoin(pane, entry.name), id);
         } else {
           if (!pane.connectionId) return;
           shell.openWith.setTarget({

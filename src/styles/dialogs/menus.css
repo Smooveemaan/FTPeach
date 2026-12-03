@@ -4,7 +4,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 var(--chrome-inset);
   height: 28px;
   background: var(--bg-base);
   border-bottom: 1px solid var(--border-soft);
@@ -31,7 +31,7 @@
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 4px 10px;
+  padding: 4px 6px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 12px;
@@ -58,6 +58,10 @@
   min-width: 0;
   width: max-content;
   z-index: 100;
+}
+.menu-dropdown.open-above {
+  top: auto;
+  bottom: calc(100% + 2px);
 }
 
 /* Sizing is the component's: it starts each menu at its caller's minimum
@@ -156,7 +160,7 @@
   margin-inline-start: 18px;
   color: var(--text-faint);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
 
   position: relative;
   top: 1px;
@@ -169,9 +173,14 @@
 }
 
 /* A deep path can hide more folders than fit on screen. */
-/* The Move to (F6) list without its dialog: as wide, and scrolling as tall. */
+/* The Move to (F6) list without its dialog: as wide, and scrolling as tall,
+   without a second inner frame inside .context-menu. */
 .path-hidden-menu .move-to-list {
   max-width: min(552px, calc(var(--app-viewport-w) - 48px));
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .menu-item-row {
@@ -181,13 +190,16 @@
 }
 
 .menu-item-arrow {
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
   margin-inline-start: auto;
   padding-inline-start: 12px;
   color: var(--text-faint);
-  font-size: 13px;
-  font-weight: 600;
   line-height: 1;
+}
+[dir='rtl'] .menu-item-arrow svg {
+  transform: scaleX(-1);
 }
 
 .context-submenu {

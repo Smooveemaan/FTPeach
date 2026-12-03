@@ -90,7 +90,7 @@
   align-items: center;
 
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px var(--chrome-inset);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -128,13 +128,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   border-radius: var(--radius-sm);
   /* Same 26px --control-height as the .btn-icon buttons sitting beside it, so
      the hover/open background lines up with them instead of floating short. */
@@ -147,20 +147,21 @@
      label text renders visibly above center. */
   line-height: 1;
 }
-.pane-source:hover { color: var(--text-primary); background: var(--bg-raised); }
-.pane-source.open { color: var(--text-primary); border-color: var(--border); background: var(--bg-raised); }
-
-.pane-source-dot {
-  color: var(--status-error);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  background: var(--status-error-fill);
+.pane-source:hover {
+  color: var(--text-primary);
+  border-color: var(--border);
+  background: var(--bg-raised);
 }
-.pane-source-dot.state-connecting { color: var(--status-warning); background: var(--status-warning-fill); }
-.pane-source-dot.state-connected { color: var(--status-success); background: var(--status-success-fill); }
-.pane-source-dot.state-error { color: var(--status-error); background: var(--status-error-fill); }
+.pane-source.open {
+  color: var(--accent-primary);
+  border-color: var(--control-border-active);
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+}
+.pane-source.open:hover {
+  color: var(--accent-primary);
+  border-color: var(--control-border-active);
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+}
 
 .pane-source-label {
   overflow: hidden;
@@ -172,12 +173,17 @@
   -webkit-mask-image: var(--truncate-fade);
 }
 
-/* No vertical nudge: in var(--font-ui) the ▾ glyph's ink already lands on the
-   label's own optical center once flex-centered (measured: both at 13.5px in
-   the 26px chip), so the 1px push this used to carry left it visibly low. */
 .pane-source-chev {
-  font-size: 8px;
-  opacity: 0.7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.pane-source.open .pane-source-chev {
+  color: var(--accent-primary);
+  transform: rotate(180deg);
 }
 
 
@@ -229,21 +235,31 @@
 .pane-titlebar.search-open .pane-toolbar {
   display: none;
 }
+.pane-titlebar.search-open .pane-search-toggle {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
 .pane-titlebar.search-open .pane-filter {
+  position: relative;
   flex: 1 1 auto;
   width: auto;
-  height: 26px;
+  height: var(--control-height);
   background: var(--bg-base);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--control-border-active);
+  border-inline-start: none;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
   padding: 0 8px;
-  /* Expanded, it's a real-width box again — the collapsed rule's
-     gap-cancelling margin-left would otherwise pull it a full 6px under
-     the search toggle. */
-  margin-inline-start: 0;
+  /* Cancels .pane-titlebar's 6px gap so the field sits flush against the search
+     toggle's single inline-end border without creating a double seam. */
+  margin-inline-start: -6px;
 }
+.pane-titlebar.search-open:has(.pane-filter:focus-within) .pane-search-toggle,
 .pane-titlebar.search-open .pane-filter:focus-within {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
+  z-index: 2;
 }
 
 
@@ -276,7 +292,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 12px;
+  padding: 0 var(--chrome-inset);
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-secondary);
@@ -296,6 +312,17 @@
   align-items: center;
 }
 .pane-path .crumb:hover { color: var(--text-primary); background: var(--bg-raised); }
+.pane-path .crumb-ellipsis {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+}
+.pane-path .crumb-ellipsis.open {
+  background: var(--accent-primary-dim);
+  color: var(--accent-primary);
+}
 .pane-path .sep { color: var(--text-faint); }
 
 
@@ -303,22 +330,35 @@
   position: relative;
 }
 .crumb-drive-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: inherit;
   margin-inline-start: 2px;
-  padding: 1px 3px;
-  border-radius: 2px;
-  font-size: 8px;
+  padding: 2px;
+  border-radius: 3px;
   opacity: 0.65;
   cursor: pointer;
-  /* The ▾ glyph sits near the top of its own em box in var(--font-mono),
-     so flex-centering the crumb alone leaves it looking too high. */
-  position: relative;
-  top: 1px;
+  transition: color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+.crumb-drive-chev svg {
+  transition: transform 0.15s ease;
 }
 .crumb-drive:hover .crumb-drive-chev { opacity: 0.85; }
 .crumb-drive-chev:hover {
   opacity: 1;
   background: var(--bg-panel);
   color: var(--text-primary);
+}
+.crumb-drive-chev.open {
+  opacity: 1;
+  background: var(--accent-primary-dim);
+  color: var(--accent-primary);
+}
+.crumb-drive-chev.open svg {
+  transform: rotate(180deg);
 }
 
 /* Rendered off-screen to measure the untruncated trail's real widths
@@ -335,7 +375,7 @@
   flex: 1 1 auto;
   height: 20px;
   background: var(--bg-base);
-  border: 1px solid var(--accent-primary);
+  border: 1px solid var(--control-border-active);
   border-radius: 3px;
   padding: 0 6px;
   font-family: var(--font-mono);
@@ -374,7 +414,7 @@
   gap: 8px;
 
   padding-block: calc(5px * var(--file-list-scale, 1));
-  padding-inline: 12px 0;
+  padding-inline: var(--chrome-inset) 0;
   cursor: default;
 }
 /* As wide as its columns, so a hover or selection tint spans a row scrolled sideways. */
@@ -419,7 +459,7 @@ body.column-resize-active .row:hover:not(.selected) {
   z-index: 5;
   pointer-events: none;
   background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
-  border: 1px solid var(--accent-primary);
+  border: 1px solid var(--control-border-active);
 }
 
 
@@ -433,7 +473,7 @@ body.column-resize-active .row:hover:not(.selected) {
   top: 0;
   bottom: 0;
 
-  width: calc(var(--name-cell-width, 0px) + 12px + 3px);
+  width: calc(var(--name-cell-width, 0px) + var(--chrome-inset) + 3px);
   pointer-events: none;
   /* Square on the left (it bleeds off the pane's edge anyway, so a rounded
      corner there had nothing to round off against), kept only on the right
@@ -523,7 +563,7 @@ body.drag-move-active .pane[data-disconnected="true"] .pane-list * {
 .pane-drop-refusal span {
   padding: 6px 12px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--accent-primary-border);
+  border: 1px solid var(--control-border-active);
   background:
     linear-gradient(var(--accent-primary-dim), var(--accent-primary-dim)),
     var(--bg-panel);
@@ -658,7 +698,7 @@ body.drag-move-active .pane[data-disconnected="true"] .pane-list * {
      stretch into, so the only way to make each column's own box — not just
      its text — span the full header strip is to let that padding be what
      makes the box tall in the first place. */
-  padding: 0 12px;
+  padding: 0 var(--chrome-inset);
   /* Same shade as a pane's own resting (unfocused) titlebar — previously no
      background at all here, just whatever showed through from an ancestor,
      which read as darker/flatter than intended. */
@@ -836,11 +876,8 @@ body.column-reorder-active .col-resize-handle:hover::after {
 }
 
 
-/* The start padding and permanent end scrollbar keep equal room on both
-   edges, so the centred card does not move when the list starts scrolling. */
 .pane-list.pane-list-empty.pane-list-empty-scrollable {
-  overflow-y: scroll;
-  padding-inline-start: 8px;
+  overflow-y: auto;
 }
 
 
@@ -917,7 +954,7 @@ body.column-reorder-active .col-resize-handle:hover::after {
   cursor: pointer;
 }
 .pane-quicklist-row:hover {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 .pane-quicklist-icon {
   display: flex;
@@ -954,39 +991,15 @@ body.column-reorder-active .col-resize-handle:hover::after {
   text-align: right;
   --truncate-fade: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
 }
-.pane-quicklist-connect {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-base);
-  color: var(--text-faint);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.pane-quicklist-row:hover .pane-quicklist-connect {
-  border-color: var(--accent-primary);
-  background: var(--accent-primary-dim);
-  color: var(--accent-primary);
-}
 .pane-quicklist-more {
   margin-top: 2px;
 }
 
 
-/* overflow: hidden is only there for the horizontal fold, but it also clips
-   vertically, and the buttons fill the row exactly — so .btn:active's 1px
-   press shift would lose the bottom border. The padding/negative-margin pair
-   gives the clip box room above and below without changing the row height. */
 .pane-toolbar {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  padding-block: 2px;
-  margin-block: -2px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1002,13 +1015,6 @@ body.column-reorder-active .col-resize-handle:hover::after {
   display: flex;
 }
 
-.pane-toolbar .toolbar-overflow-anchor {
-  margin-inline-end: 10px;
-}
-
-.pane-toolbar.has-overflow > .toolbar-divider:first-child {
-  margin-inline: auto;
-}
 .toolbar-overflow-menu.menu-dropdown {
   position: fixed;
   /* Taller than a short window: scroll inside it rather than run off it. */
@@ -1023,17 +1029,6 @@ body.column-reorder-active .col-resize-handle:hover::after {
   width: 1px;
   margin: 5px 2px;
   background: var(--border-soft);
-}
-
-.btn-icon {
-  min-width: var(--control-height);
-  height: var(--control-height);
-  padding: 0 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  line-height: 1;
 }
 
 

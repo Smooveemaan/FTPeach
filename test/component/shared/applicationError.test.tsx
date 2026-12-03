@@ -1,8 +1,9 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import AppBanners from '../../../src/app/AppBanners.tsx';
 import { useApplicationError } from '../../../src/app/useApplicationError.ts';
+import StatusStripMessage from '../../../src/components/StatusStripMessage.tsx';
 import { createSettingsApi } from '../../../src/platform/api/settings.ts';
 import { createSitesApi } from '../../../src/platform/api/sites.ts';
 import type { InvokeFn, InvokeResult } from '../../../src/platform/ipcContracts.ts';
@@ -142,4 +143,68 @@ test('secretNotPersistedNotice renders as an error alert with error text styling
   assert.ok(message.classList.contains('conn-error'));
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   assert.equal(dismissed, true);
+});
+
+test('StatusStripMessage copies its text to the clipboard and dismisses cleanly', () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const onDismiss = vi.fn();
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  try {
+    render(
+      <StatusStripMessage
+        className="pane-error-bar"
+        tone="error"
+        message="Permission denied"
+        onDismiss={onDismiss}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    assert.deepEqual(writeText.mock.calls, [['Permission denied']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    assert.equal(onDismiss.mock.calls.length, 1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('StatusStripMessage waits for its close animation and cancels closing when a new message arrives', async () => {
+  let finishFade!: () => void;
+  const onDismiss = vi.fn();
+  const { rerender } = render(
+    <StatusStripMessage tone="error" message="First failure" onDismiss={onDismiss} />,
+  );
+  const alert = screen.getByRole('alert');
+  Object.defineProperty(alert, 'getAnimations', {
+    configurable: true,
+    value: () => [
+      {
+        finished: new Promise<void>((resolve) => {
+          finishFade = resolve;
+        }),
+      },
+    ],
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  assert.equal(alert.classList.contains('is-closing'), true);
+  assert.equal(onDismiss.mock.calls.length, 0);
+
+  // A replacement message cancels the outgoing close instead of dismissing the new error.
+  rerender(<StatusStripMessage tone="error" message="Second failure" onDismiss={onDismiss} />);
+  assert.equal(alert.classList.contains('is-closing'), false);
+  await act(async () => {
+    finishFade();
+    await Promise.resolve();
+  });
+  assert.equal(onDismiss.mock.calls.length, 0);
+
+  // Closing the replacement waits for its animation and then invokes onDismiss once.
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  assert.equal(alert.classList.contains('is-closing'), true);
+  assert.equal(onDismiss.mock.calls.length, 0);
+  await act(async () => {
+    finishFade();
+    await Promise.resolve();
+  });
+  assert.equal(onDismiss.mock.calls.length, 1);
 });

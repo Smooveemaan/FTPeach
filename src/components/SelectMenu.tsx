@@ -1,8 +1,9 @@
 import { focusMenuItem } from './focusMenuItem.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import useDismissableOverlay from '../hooks/useDismissableOverlay.ts';
 import { useTruncated } from '../hooks/useTruncated.ts';
+import Icon from './Icon.tsx';
 import TruncatedText from './TruncatedText.tsx';
 
 export interface SelectMenuOption<T extends string | number> {
@@ -38,8 +39,10 @@ export default function SelectMenu<T extends string | number>({
   caretClassName,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
+  const [openAbove, setOpenAbove] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const currentIndex = Math.max(
     0,
@@ -47,6 +50,40 @@ export default function SelectMenu<T extends string | number>({
   );
   const dismiss = useCallback(() => setOpen(false), []);
   useDismissableOverlay({ open, rootRef, onDismiss: dismiss, restoreFocusRef: triggerRef });
+
+  useLayoutEffect(() => {
+    if (!open || disabled) {
+      setOpenAbove(false);
+      return;
+    }
+    const trigger = triggerRef.current;
+    const dropdown = dropdownRef.current;
+    if (!trigger || !dropdown) return;
+    let clipTop = 0;
+    let clipBottom = window.innerHeight;
+    for (
+      let el = rootRef.current?.parentElement;
+      el && el !== document.body;
+      el = el.parentElement
+    ) {
+      const overflowY = getComputedStyle(el).overflowY;
+      if (
+        overflowY === 'hidden' ||
+        overflowY === 'auto' ||
+        overflowY === 'scroll' ||
+        overflowY === 'clip'
+      ) {
+        const rect = el.getBoundingClientRect();
+        clipTop = Math.max(clipTop, rect.top);
+        clipBottom = Math.min(clipBottom, rect.bottom);
+      }
+    }
+    const triggerRect = trigger.getBoundingClientRect();
+    const dropdownHeight = dropdown.getBoundingClientRect().height;
+    const spaceBelow = clipBottom - triggerRect.bottom - 6;
+    const spaceAbove = triggerRect.top - clipTop - 6;
+    setOpenAbove(dropdownHeight > spaceBelow && spaceAbove > spaceBelow);
+  }, [open, disabled, options.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,12 +143,13 @@ export default function SelectMenu<T extends string | number>({
           {current?.label}
         </span>
         <span className={caretClassName} aria-hidden="true">
-          ▾
+          <Icon name="chevronDown" size={11} />
         </span>
       </button>
       {open && !disabled && (
         <div
-          className={`menu-dropdown ${dropdownClassName}`}
+          ref={dropdownRef}
+          className={`menu-dropdown ${dropdownClassName}${openAbove ? ' open-above' : ''}`}
           // Callers nest the menu inside a <label>, which forwards clicks on
           // non-interactive content (the padding, a dragged scrollbar) to its
           // first button -- the trigger -- toggling the menu shut.

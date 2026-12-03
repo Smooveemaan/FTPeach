@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import Icon from '../components/Icon.tsx';
+import StatusStripMessage from '../components/StatusStripMessage.tsx';
 import { hostPlatform } from '../platform/os.ts';
 import type { ApplicationErrorMessage } from './useApplicationError.ts';
 
@@ -29,63 +29,40 @@ export default function AppBanners({
   return (
     <>
       {errorMessages.map((error) => (
-        <div key={error.id} className="app-error-bar" role="alert" aria-live="assertive">
-          <span className="conn-error">{error.text}</span>
-          <button
-            type="button"
-            className="app-error-bar-close"
-            aria-label={t('common.close')}
-            data-tooltip={t('common.close')}
-            onClick={() => onDismissError(error.id)}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
-        </div>
+        <StatusStripMessage
+          key={error.id}
+          className="app-error-bar"
+          tone="error"
+          message={error.text}
+          onDismiss={() => onDismissError(error.id)}
+        />
       ))}
 
       {legacyPasswordNotice && (
-        <div className="app-error-bar" role="status" aria-live="polite">
-          <span>{t('legacyPasswordNotice.message')}</span>
-          <button
-            type="button"
-            className="app-error-bar-close"
-            aria-label={t('common.close')}
-            data-tooltip={t('common.close')}
-            onClick={onDismissLegacyPasswordNotice}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
-        </div>
+        <StatusStripMessage
+          className="app-error-bar"
+          tone="notice"
+          message={t('legacyPasswordNotice.message')}
+          onDismiss={onDismissLegacyPasswordNotice}
+        />
       )}
 
       {plaintextSecretNotice && (
-        <div className="app-error-bar" role="status" aria-live="polite">
-          <span>{t('plaintextSecretNotice.message', { context: hostPlatform() })}</span>
-          <button
-            type="button"
-            className="app-error-bar-close"
-            aria-label={t('common.close')}
-            data-tooltip={t('common.close')}
-            onClick={onDismissPlaintextSecretNotice}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
-        </div>
+        <StatusStripMessage
+          className="app-error-bar"
+          tone="notice"
+          message={t('plaintextSecretNotice.message', { context: hostPlatform() })}
+          onDismiss={onDismissPlaintextSecretNotice}
+        />
       )}
 
       {secretNotPersistedNotice && (
-        <div className="app-error-bar" role="alert" aria-live="assertive">
-          <span className="conn-error">{t('secretNotPersistedNotice.message')}</span>
-          <button
-            type="button"
-            className="app-error-bar-close"
-            aria-label={t('common.close')}
-            data-tooltip={t('common.close')}
-            onClick={onDismissSecretNotPersistedNotice}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
-        </div>
+        <StatusStripMessage
+          className="app-error-bar"
+          tone="error"
+          message={t('secretNotPersistedNotice.message')}
+          onDismiss={onDismissSecretNotPersistedNotice}
+        />
       )}
     </>
   );

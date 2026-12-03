@@ -3,15 +3,30 @@
 .pane-filter input {
   font-size: 11.5px;
 }
+/* Unified SVG clear cross inside every search input (pane filter, Site Manager, Log). */
 .filter-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-inline-end: -3px;
   border: none;
   background: transparent;
   color: var(--text-faint);
   cursor: pointer;
-  padding: 2px 6px;
   border-radius: 3px;
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.filter-clear:hover { color: var(--status-error); }
+.filter-clear:hover {
+  color: var(--status-error);
+  background: var(--btn-ghost-hover);
+}
+.filter-clear:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1px;
+}
 
 .pane:focus { outline: none; }
 
@@ -34,7 +49,7 @@
   width: 100%;
   margin: 0;
   background: var(--bg-base);
-  border: 1px solid var(--accent-primary);
+  border: 1px solid var(--control-border-active);
   border-radius: 3px;
   padding: 1px 4px;
   font-family: var(--font-mono);
@@ -66,8 +81,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
   color: var(--text-secondary);
   border-radius: 3px;
   width: 20px;
@@ -75,15 +90,60 @@
   padding: 0;
   cursor: pointer;
   flex: 0 0 auto;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.transfer-actions .btn-group > button {
+  border-radius: 0;
+}
+/* Re-declare border-inline-start-width here so it outranks .transfer-item .stop-btn's
+   border shorthand and keeps a single 1px shared seam between grouped row actions. */
+.transfer-actions .btn-group > button + button {
+  width: 19px;
+  border-inline-start-width: 0;
+}
+.transfer-queue.narrow .transfer-actions .btn-group > button + button {
+  width: 16px;
+}
+.transfer-actions .btn-group > button:first-child {
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
+}
+.transfer-actions .btn-group > button:last-child {
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+}
+.transfer-actions .btn-group > button:has(+ .retry-btn:hover:not(:disabled)) {
+  border-inline-end-color: var(--control-border-active);
+}
+.transfer-actions .btn-group > button:has(+ .pause-btn:hover:not(:disabled)) {
+  border-inline-end-color: var(--status-warning);
+}
+.transfer-actions .btn-group > button:has(+ .stop-btn:hover) {
+  border-inline-end-color: var(--status-error);
 }
 /* A disabled action keeps its slot, so Stop never slides under the pointer
    where Pause or Retry sits on the neighbouring rows, and its tooltip still
-   says why. It must not light up on hover, or it reads as clickable. */
+   says why. It must not light up on hover, or it reads as clickable. Dim only
+   the icon so shared .btn-group borders keep uniform contrast. */
 .transfer-item .retry-btn:disabled,
-.transfer-item .pause-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.transfer-item .retry-btn:hover:not(:disabled) { border-color: var(--accent-primary); color: var(--accent-primary); }
-.transfer-item .pause-btn:hover:not(:disabled) { border-color: var(--status-warning); color: var(--status-warning); }
-.transfer-item .stop-btn:hover { border-color: var(--status-error); color: var(--status-error); }
+.transfer-item .pause-btn:disabled { cursor: not-allowed; }
+.transfer-item .retry-btn:disabled > *,
+.transfer-item .pause-btn:disabled > * { opacity: 0.35; }
+.transfer-item .retry-btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+.transfer-item .pause-btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+}
+.transfer-item .stop-btn:hover {
+  background: var(--status-error-dim);
+  border-color: var(--status-error);
+  color: var(--status-error);
+}
 
 /* ---------- Log panel ---------- */
 
@@ -105,7 +165,7 @@
   align-items: center;
   justify-content: space-between;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--chrome-inset);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -169,6 +229,10 @@
   text-transform: none;
   letter-spacing: normal;
   cursor: pointer;
+  transition: background 0.15s ease;
+}
+.log-panel-filter-pill:hover {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
 }
 .log-panel-filter-pill-label {
   overflow: hidden;
@@ -185,15 +249,19 @@
 }
 
 .log-panel-body {
-  clip-path: inset(1px 0 0);
   flex: 1 1 auto;
 
   min-height: 0;
   overflow-y: auto;
 
   overflow-anchor: none;
+  /* Opaque surface + 1px top border instead of clip-path: hides any 1px sliver
+     of scrolled text above the sticky fade without forcing a non-opaque
+     render surface that flips DirectWrite ClearType to grayscale AA on scroll. */
+  background: var(--bg-panel);
+  border-top: 1px solid var(--bg-panel);
   /* The top gap is the strip below rather than padding. */
-  padding: 0 12px 6px;
+  padding: 0 var(--chrome-inset) 6px;
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.3;
@@ -219,7 +287,7 @@
   z-index: 1;
   display: block;
   height: 6px;
-  margin-inline: -12px;
+  margin-inline: calc(-1 * var(--chrome-inset));
   background: linear-gradient(var(--bg-panel), transparent);
   pointer-events: none;
 }
@@ -236,32 +304,40 @@
   content-visibility: auto;
 }
 
+.log-panel-header.search-open .btn-group > button.btn-icon.header-icon-btn.log-panel-search-toggle {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
 .log-panel-search {
-  flex: 0 1 140px;
+  position: relative;
+  flex: 0 1 200px;
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 60px;
   height: 20px;
-  padding: 0 6px;
-  border: 1px solid var(--border-soft);
-  border-radius: 4px;
+  padding: 0 5px 0 6px;
+  border: 1px solid var(--control-border-active);
+  border-inline-start: none;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+  /* Cancels .log-panel-header's 6px gap so the field sits flush against the
+     search toggle's single inline-end border, matching .pane-filter. */
+  margin-inline-start: -6px;
   background: var(--bg-base);
   color: var(--text-faint);
   font-weight: 400;
   letter-spacing: normal;
   text-transform: none;
   cursor: text;
+  transition: var(--control-transition);
 }
-/* Centered, the glyph reads a little high beside the placeholder text; a
-   whole pixel down reads low. */
-.log-panel-search svg {
-  flex: 0 0 auto;
-  position: relative;
-  top: 0.5px;
-}
+.log-panel-header.search-open:has(.log-panel-search:focus-within) .log-panel-search-toggle,
 .log-panel-search:focus-within {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
+  z-index: 2;
 }
 .log-panel-search input {
   flex: 1 1 auto;
@@ -274,12 +350,17 @@
   font: inherit;
   font-size: 11px;
 }
-/* Narrow, the field opens from its button and takes the buttons' place, as
-   the file panes' search takes their toolbar's. */
+.log-panel-search .filter-clear {
+  width: 14px;
+  height: 14px;
+  margin-inline-end: -2px;
+}
+/* Narrow, the field opens from its button and takes the trailing actions'
+   place, as the file panes' search takes their toolbar's. */
 .log-panel.narrow .log-panel-search {
   flex: 1 1 auto;
   min-width: 48px;
-  height: 18px;
+  height: 20px;
 }
 .log-panel.narrow .log-panel-search input {
   font-size: 10px;
@@ -321,7 +402,7 @@
 
 .log-panel.narrow .log-panel-header {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--chrome-inset);
   font-size: 10px;
   gap: 6px;
 }
@@ -329,18 +410,40 @@
   gap: 4px;
 }
 
-.header-icon-btn {
+/* Higher specificity than .btn-icon (connection.css) so standalone and grouped
+   section header buttons always stay identically sized across Vite HMR reloads. */
+.btn.btn-icon.header-icon-btn {
+  width: 20px;
   min-width: 20px;
   height: 20px;
-  padding: 0 3px;
+  padding: 0;
+  border-radius: 3px;
+}
+.btn-group > button.btn-icon.header-icon-btn {
+  border-radius: 0;
+}
+.btn-group > button.btn-icon.header-icon-btn + button.btn-icon.header-icon-btn {
+  width: 19px;
+  min-width: 19px;
+}
+.btn-group > button.btn-icon.header-icon-btn:first-child {
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
+}
+.btn-group > button.btn-icon.header-icon-btn:last-child {
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+}
+.btn.btn-icon.header-icon-btn:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1px;
 }
 .log-panel.narrow .log-panel-body {
-  padding: 0 10px 4px;
+  padding: 0 var(--chrome-inset) 4px;
   font-size: 9.5px;
 }
 .log-panel.narrow .log-panel-body::before {
   height: 4px;
-  margin-inline: -10px;
+  margin-inline: calc(-1 * var(--chrome-inset));
 }
 .log-panel.narrow .transfer-empty {
   font-size: 10.5px;
@@ -352,16 +455,14 @@
 .floating-tooltip {
   position: fixed;
   top: 0;
-
   left: 0;
   background: var(--bg-raised);
   color: var(--text-primary);
-  border: 1px solid var(--window-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
   font-size: 11px;
   line-height: 1.3;
-
   white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -370,11 +471,15 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 45%);
   opacity: 0;
   pointer-events: none;
   z-index: 500;
   transition: opacity 100ms ease;
+}
+[data-theme='light'] .floating-tooltip {
+  background: var(--bg-panel);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
 }
 .floating-tooltip.visible {
   opacity: 1;
@@ -384,26 +489,6 @@
    receive hover highlights or tooltips; the body carries the resize cursor. */
 body.resize-active .app-shell {
   pointer-events: none;
-}
-
-/* Pane titlebar toggle buttons (Search, Terminal) match .connect-toggle-btn's
-   subtle tinted fill + muted accent border + full accent icon. */
-.pane-search-toggle.active,
-.terminal-toggle-btn.active {
-  background: var(--accent-primary-dim);
-  border-color: color-mix(in srgb, var(--accent-primary) 50%, var(--bg-base));
-  color: var(--accent-primary);
-  box-shadow: none;
-}
-.pane-search-toggle.active:hover:not(:disabled),
-.terminal-toggle-btn.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-base));
-  border-color: color-mix(in srgb, var(--accent-primary) 50%, var(--bg-base));
-  color: var(--accent-primary);
-}
-.pane-search-toggle.active:focus-visible:where(html[data-keyboard-navigation] *),
-.terminal-toggle-btn.active:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline-color: var(--accent-primary);
 }
 
 /* ---------- Embedded SSH terminal ---------- */
@@ -452,6 +537,14 @@ body.resize-active .app-shell {
   z-index: 2;
   background: transparent;
 }
+/* When a pane error strip sits above a maximized terminal, keep the resizer
+   below the strip with matching 5px flex-basis so no 1px flow gap opens. */
+.pane.has-maximized-terminal-pane .pane-error-bar + .terminal-resizer {
+  position: relative;
+  top: auto;
+  flex-basis: 5px;
+  margin-bottom: -5px;
+}
 .pane.has-maximized-terminal-pane .terminal-resizer::after {
   top: 0;
   height: 2px;
@@ -493,7 +586,7 @@ body.resize-active .app-shell {
   font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
-  color: var(--text-muted);
+  color: var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -515,7 +608,7 @@ body.resize-active .app-shell {
 }
 .terminal-panel-status.is-refused,
 .terminal-panel-status.is-error {
-  color: var(--accent-red);
+  color: var(--status-error);
 }
 
 .terminal-panel-body {
@@ -530,7 +623,7 @@ body.resize-active .app-shell {
 .terminal-panel-viewport {
   flex: 1 1 0%;
   min-height: 0;
-  padding: 6px 8px;
+  padding: 6px var(--chrome-inset);
   overflow: hidden;
 }
 .terminal-host,
@@ -540,7 +633,4 @@ body.resize-active .app-shell {
 }
 .terminal-host .xterm .xterm-viewport {
   background-color: transparent !important;
-}
-.terminal-host .xterm .xterm-viewport::-webkit-scrollbar-thumb {
-  border-color: var(--bg-base);
 }

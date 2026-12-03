@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import ConfirmDialog from '../../../src/components/ConfirmDialog.tsx';
 import Modal from '../../../src/components/Modal.tsx';
 import PromptDialog from '../../../src/components/PromptDialog.tsx';
 import SelectMenu from '../../../src/components/SelectMenu.tsx';
@@ -260,6 +261,36 @@ describe('critical dialog accessibility', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
+  });
+
+  test('ConfirmDialog focuses Cancel for destructive prompts, confirms for safe ones, and shows custom titles', () => {
+    const dangerView = render(
+      <ConfirmDialog
+        title="Delete bookmark"
+        message="Remove bookmark?"
+        confirmLabel="Delete"
+        danger
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Delete bookmark' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.cancel' }));
+    dangerView.unmount();
+
+    const safeView = render(
+      <ConfirmDialog
+        title="Reset layout"
+        message="Restore default panels?"
+        confirmLabel="Reset"
+        danger={false}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Reset layout' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reset' }));
+    safeView.unmount();
   });
 
   test('Escape dismisses an open SelectMenu inside a Modal before closing the Modal', () => {

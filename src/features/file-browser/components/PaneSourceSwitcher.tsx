@@ -1,4 +1,5 @@
 import { forwardRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConnectionBar } from '../../connections/index.ts';
 import Icon from '../../../components/Icon.tsx';
@@ -19,7 +20,6 @@ interface PaneSourceState {
   siteLabel: string;
   siteId: string | null;
   form: ConnectionForm;
-  errorMessage: string;
   sshFingerprint?: string | undefined;
 }
 
@@ -33,7 +33,6 @@ interface PaneSourceSwitcherProps {
   onSwitchLocal: () => unknown;
   onStartConnect: () => unknown;
   onFormChange: (form: ConnectionForm) => unknown;
-  onDismissError: () => unknown;
   onConnect: () => unknown;
   onDisconnect: () => unknown;
   onCancelConnect: () => unknown;
@@ -45,6 +44,7 @@ interface PaneSourceSwitcherProps {
   onConnectWithTerminal?: () => unknown;
   onOpenSiteManager: () => unknown;
   onOpenLocalPathManager: () => unknown;
+  searchButton?: ReactNode;
 }
 
 const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
@@ -58,7 +58,6 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
       onSwitchLocal,
       onStartConnect,
       onFormChange,
-      onDismissError,
       onConnect,
       onDisconnect,
       onCancelConnect,
@@ -70,6 +69,7 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
       onConnectWithTerminal,
       onOpenSiteManager,
       onOpenLocalPathManager,
+      searchButton,
     },
     forwardedRef,
   ) {
@@ -80,14 +80,6 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
     const address = connectionAddress(pane.form);
     const isConnected = pane.status === 'connected';
     const showForm = pane.kind === 'remote' && !isConnected;
-    const dotState =
-      pane.kind === 'local'
-        ? 'connected'
-        : pane.status === 'connecting'
-          ? 'connecting'
-          : isConnected
-            ? 'connected'
-            : 'idle';
     const label =
       pane.kind === 'local'
         ? t('paneSourceSwitcher.local')
@@ -109,7 +101,9 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
         <button
           type="button"
           ref={triggerRef}
-          className={`pane-source ${open ? 'open' : ''} ${dotState === 'idle' ? 'disconnected' : ''}`}
+          className={`pane-source ${open ? 'open' : ''}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
           data-tooltip={
             updatedAt
               ? t('paneSourceSwitcher.updatedAtTooltip', { date: formatDate(updatedAt) })
@@ -122,11 +116,12 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
             if (pane.kind === 'remote') setContextMenu({ x: event.clientX, y: event.clientY });
           }}
         >
-          <span className={`pane-source-dot state-${dotState}`} />
           <span ref={labelRef} className={`pane-source-label${labelTruncated ? ' truncated' : ''}`}>
             {label}
           </span>
-          <span className="pane-source-chev">▾</span>
+          <span className="pane-source-chev" aria-hidden="true">
+            <Icon name="chevronDown" size={11} />
+          </span>
         </button>
 
         {open && panelPos && (
@@ -161,7 +156,7 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                 ...(pane.kind === 'local' && localPaths.length > 0
                   ? [
                       { separator: true },
-                      ...localPaths.map((site) => ({
+                      ...localPaths.map((site, i) => ({
                         label: site.name,
                         icon: (
                           <Icon
@@ -173,6 +168,7 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                         checked: pane.siteId === site.id,
                         radio: true,
                         onClick: () => onLocalPathOpen(site),
+                        ...(i === 0 ? { scrollStart: true } : {}),
                       })),
                     ]
                   : []),
@@ -244,8 +240,6 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
             form={pane.form}
             onChange={onFormChange}
             status={pane.status}
-            errorMessage={pane.errorMessage}
-            onDismissError={onDismissError}
             onConnect={onConnect}
             onDisconnect={onDisconnect}
             onCancelConnect={onCancelConnect}
@@ -260,10 +254,10 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
           <>
             {sourceButton}
             {pane.kind === 'local' && (
-              <>
+              <div className="btn-group">
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
+                  className="btn btn-icon"
                   data-tooltip={t('siteManagerDialog.manageLocalPaths')}
                   aria-label={t('siteManagerDialog.manageLocalPaths')}
                   onClick={onOpenLocalPathManager}
@@ -272,14 +266,15 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
+                  className="btn btn-icon"
                   data-tooltip={t('saveLocalPath.tooltip')}
                   aria-label={t('saveLocalPath.tooltip')}
                   onClick={onSaveSite}
                 >
                   <Icon name="star" size={14} />
                 </button>
-              </>
+                {searchButton}
+              </div>
             )}
             {/* Once connected, ConnectionBar (and the connect/disconnect
               power button it owns) unmounts entirely — without this, the
@@ -297,52 +292,55 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                 >
                   <Icon name="power" size={14} />
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-icon"
-                  data-tooltip={t('menu.file.manageBookmarks')}
-                  aria-label={t('menu.file.manageBookmarks')}
-                  onClick={onOpenSiteManager}
-                >
-                  <Icon name="bookmark" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-icon"
-                  data-tooltip={t('menu.file.saveConnection')}
-                  aria-label={t('menu.file.saveConnection')}
-                  onClick={onSaveSite}
-                >
-                  <Icon name="star" size={14} />
-                </button>
-                {onToggleTerminal && (
+                <div className="btn-group">
                   <button
                     type="button"
-                    className={`btn btn-ghost btn-icon terminal-toggle-btn ${terminalActive ? 'active' : ''}`}
-                    data-action="toggle-terminal"
-                    data-tooltip={
-                      pane.form.protocol !== 'sftp'
-                        ? t('terminal.sftpOnlyTooltip')
-                        : terminalActive
-                          ? t('terminal.close')
-                          : t('terminal.open')
-                    }
-                    aria-label={
-                      pane.form.protocol !== 'sftp'
-                        ? t('terminal.sftpOnlyTooltip')
-                        : terminalActive
-                          ? t('terminal.close')
-                          : t('terminal.open')
-                    }
-                    aria-pressed={
-                      pane.form.protocol === 'sftp' ? Boolean(terminalActive) : undefined
-                    }
-                    disabled={pane.form.protocol !== 'sftp'}
-                    onClick={onToggleTerminal}
+                    className="btn btn-icon"
+                    data-tooltip={t('menu.file.manageBookmarks')}
+                    aria-label={t('menu.file.manageBookmarks')}
+                    onClick={onOpenSiteManager}
                   >
-                    <Icon name="terminal" size={14} />
+                    <Icon name="bookmark" size={14} />
                   </button>
-                )}
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    data-tooltip={t('menu.file.saveConnection')}
+                    aria-label={t('menu.file.saveConnection')}
+                    onClick={onSaveSite}
+                  >
+                    <Icon name="star" size={14} />
+                  </button>
+                  {onToggleTerminal && (
+                    <button
+                      type="button"
+                      className={`btn btn-icon terminal-toggle-btn ${terminalActive ? 'active' : ''}`}
+                      data-action="toggle-terminal"
+                      data-tooltip={
+                        pane.form.protocol !== 'sftp'
+                          ? t('terminal.sftpOnlyTooltip')
+                          : terminalActive
+                            ? t('terminal.close')
+                            : t('terminal.open')
+                      }
+                      aria-label={
+                        pane.form.protocol !== 'sftp'
+                          ? t('terminal.sftpOnlyTooltip')
+                          : terminalActive
+                            ? t('terminal.close')
+                            : t('terminal.open')
+                      }
+                      aria-pressed={
+                        pane.form.protocol === 'sftp' ? Boolean(terminalActive) : undefined
+                      }
+                      disabled={pane.form.protocol !== 'sftp'}
+                      onClick={onToggleTerminal}
+                    >
+                      <Icon name="terminal" size={14} />
+                    </button>
+                  )}
+                  {searchButton}
+                </div>
               </>
             )}
           </>

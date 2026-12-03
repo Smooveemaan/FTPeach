@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 var(--chrome-inset);
   font-size: 11px;
   color: var(--text-faint);
   background: var(--bg-base);
@@ -121,9 +121,13 @@
   cursor: pointer;
 }
 .status-update-action:hover,
-.status-update-action:focus-visible {
+.status-update-action:focus-visible:where(html[data-keyboard-navigation] *) {
   color: var(--accent-primary);
   text-decoration: underline;
+}
+.status-update-action:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 .status-debug-indicator {
@@ -141,9 +145,9 @@
 .status-debug-indicator:hover {
   color: var(--text-primary);
 }
-.status-debug-indicator:focus-visible {
+.status-debug-indicator:focus-visible:where(html[data-keyboard-navigation] *) {
   color: var(--text-primary);
-  outline: 1px solid var(--accent-primary);
+  outline: 1.5px solid var(--accent-primary);
   outline-offset: 2px;
 }
 .status-debug-sep {

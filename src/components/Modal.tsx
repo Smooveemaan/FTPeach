@@ -3,6 +3,7 @@ import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTruncated } from '../hooks/useTruncated.ts';
 import { holdDialogScrim } from '../platform/windowFrame.ts';
+import Icon from './Icon.tsx';
 
 // Matches `.modal-overlay { z-index: 300 }` in modal.css, leaving room below
 // in-dialog popups (400) while ensuring stacked dialogs paint in open order
@@ -65,6 +66,7 @@ interface ModalFooterActionsProps {
   danger?: boolean;
   cancelDisabled?: boolean;
   confirmDisabled?: boolean;
+  cancelRef?: RefObject<HTMLButtonElement | null>;
   confirmRef?: RefObject<HTMLButtonElement | null>;
 }
 
@@ -76,12 +78,19 @@ export function ModalFooterActions({
   danger = false,
   cancelDisabled = false,
   confirmDisabled = false,
+  cancelRef,
   confirmRef,
 }: ModalFooterActionsProps) {
   const { t } = useTranslation();
   return (
     <>
-      <button type="button" className="btn" onClick={onCancel} disabled={cancelDisabled}>
+      <button
+        ref={cancelRef}
+        type="button"
+        className="btn"
+        onClick={onCancel}
+        disabled={cancelDisabled}
+      >
         {cancelLabel ?? t('common.cancel')}
       </button>
       <button
@@ -269,7 +278,7 @@ export default function Modal({
             onClick={onClose}
             disabled={closeDisabled}
           >
-            ✕
+            <Icon name="windowClose" size={12} />
           </button>
         </div>
         <div className="modal-body">{children}</div>

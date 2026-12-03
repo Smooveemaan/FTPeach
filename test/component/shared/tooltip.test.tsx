@@ -252,6 +252,105 @@ test('hovering after a flash cannot be hidden by the old flash timeout', () => {
   expect(visible()).toBe(true);
 });
 
+test('flashTooltip cancels a pending hover timer so hover cannot overwrite the flash', () => {
+  render(<Harness />);
+  const anchor = screen.getByRole('button', { name: 'anchor' });
+  fireEvent.mouseOver(anchor);
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  act(() => flashTooltip(anchor, 'Copied', 1000));
+  expect(bubble().textContent).toBe('Copied');
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
+  expect(visible()).toBe(true);
+  expect(bubble().textContent).toBe('Copied');
+});
+
+test('Escape and scroll dismiss an active tooltip', () => {
+  render(<Harness />);
+  const anchor = screen.getByRole('button', { name: 'anchor' });
+  fireEvent.mouseOver(anchor);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(true);
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(visible()).toBe(false);
+
+  fireEvent.mouseOver(anchor);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(true);
+
+  fireEvent.scroll(document);
+  expect(visible()).toBe(false);
+});
+
+test('aria-expanded="true" suppresses and dismisses tooltips and live data-tooltip updates in place', async () => {
+  render(<Harness />);
+  const anchor = screen.getByRole('button', { name: 'anchor' });
+  fireEvent.mouseOver(anchor);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(bubble().textContent).toBe('Help');
+
+  await act(async () => {
+    anchor.setAttribute('data-tooltip', 'Updated help');
+  });
+  expect(visible()).toBe(true);
+  expect(bubble().textContent).toBe('Updated help');
+
+  await act(async () => {
+    anchor.setAttribute('aria-expanded', 'true');
+  });
+  expect(visible()).toBe(false);
+
+  fireEvent.mouseOver(anchor);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(false);
+});
+
+test('disabled buttons show tooltips via hit-testing and hide when pointer moves away', () => {
+  function DisabledHarness() {
+    useTooltip();
+    return (
+      <div>
+        <button disabled data-tooltip="Not supported">
+          disabled-action
+        </button>
+        <button>other</button>
+      </div>
+    );
+  }
+  render(<DisabledHarness />);
+  const disabledBtn = screen.getByRole('button', { name: 'disabled-action' });
+  const otherBtn = screen.getByRole('button', { name: 'other' });
+  const original = document.elementFromPoint;
+  const hitSpy = vi.fn().mockReturnValue(disabledBtn);
+  document.elementFromPoint = hitSpy;
+  try {
+    fireEvent.mouseMove(document, { clientX: 120, clientY: 110 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(visible()).toBe(true);
+    expect(bubble().textContent).toBe('Not supported');
+
+    hitSpy.mockReturnValue(otherBtn);
+    fireEvent.mouseMove(document, { clientX: 250, clientY: 110 });
+    expect(visible()).toBe(false);
+  } finally {
+    document.elementFromPoint = original;
+  }
+});
+
 test.each([false, true])(
   'position flips away from the viewport edge (prefer below: %s)',
   (below) => {

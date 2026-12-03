@@ -374,14 +374,19 @@ export function useSectionResize({
       (document.querySelector<HTMLElement>('.status-bar')?.getBoundingClientRect().height ??
         26 * scale) / scale,
     );
+    const bannersHeight = Math.round(
+      (document.querySelector<HTMLElement>('.app-banners')?.getBoundingClientRect().height ?? 0) /
+        scale,
+    );
+    const bottomChrome = statusBarHeight + bannersHeight;
     const shellBottom = Math.round(
       (document.querySelector<HTMLElement>('.app-shell')?.getBoundingClientRect().bottom ??
         window.innerHeight) / scale,
     );
     return {
       panesTop,
-      logBottom: shellBottom - statusBarHeight,
-      totalAvailable: shellBottom - panesTop - statusBarHeight,
+      logBottom: shellBottom - bottomChrome,
+      totalAvailable: shellBottom - panesTop - bottomChrome,
     };
   };
 
@@ -432,7 +437,16 @@ export function useSectionResize({
     };
     reconcileToWindow();
     window.addEventListener('resize', reconcileToWindow);
-    return () => window.removeEventListener('resize', reconcileToWindow);
+    const bannersEl = document.querySelector<HTMLElement>('.app-banners');
+    const bannersObserver =
+      bannersEl && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(reconcileToWindow)
+        : null;
+    if (bannersEl && bannersObserver) bannersObserver.observe(bannersEl);
+    return () => {
+      window.removeEventListener('resize', reconcileToWindow);
+      bannersObserver?.disconnect();
+    };
   }, [
     panesFloor,
     showTransferQueue,

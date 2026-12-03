@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 
 export const ITEM_WIDTH = 26 + 6; // .btn-icon + one row gap
+export const GROUP_ITEM_WIDTH = 26 - 1; // .btn-icon glued inside .btn-group (shared 1px seam)
 export const DIVIDER_WIDTH = 6 + 2 + 1 + 2; // row gap + .toolbar-divider's own margin/width/margin
 
 const EMPTY_SET = new Set<string>();

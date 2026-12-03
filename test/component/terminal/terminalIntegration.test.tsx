@@ -179,7 +179,6 @@ test('PaneSourceSwitcher shows active terminal toggle when connected via SFTP an
     onSwitchLocal: vi.fn(),
     onStartConnect: vi.fn(),
     onFormChange: vi.fn(),
-    onDismissError: vi.fn(),
     onConnect: vi.fn(),
     onDisconnect: vi.fn(),
     onCancelConnect: vi.fn(),
@@ -201,7 +200,6 @@ test('PaneSourceSwitcher shows active terminal toggle when connected via SFTP an
         siteLabel: 'DAV',
         siteId: null,
         form: { ...initialForm, protocol: 'webdav', webdavUrl: 'https://dav.example.com' },
-        errorMessage: '',
       }}
     />,
   );
@@ -218,7 +216,6 @@ test('PaneSourceSwitcher shows active terminal toggle when connected via SFTP an
         siteLabel: 'SSH',
         siteId: null,
         form: { ...initialForm, protocol: 'sftp', host: 'ssh.example.com' },
-        errorMessage: '',
       }}
     />,
   );
@@ -348,18 +345,17 @@ test('TerminalPanel renders shellRefused notice and exit reconnect button in hea
   const statusEl = view.container.querySelector('.terminal-panel-status.is-exited.is-nonzero');
   expect(statusEl).not.toBeNull();
   expect(statusEl?.textContent).toContain('130');
-  const actionsOrder = Array.from(
+  const actionGroups = Array.from(
     view.container.querySelectorAll('.terminal-panel-actions > *'),
-  ).map((el) => (el.classList.contains('toolbar-divider') ? '|' : el.getAttribute('data-action')));
-  expect(actionsOrder).toEqual([
-    'terminal-reconnect',
-    '|',
-    'terminal-copy',
-    'terminal-paste',
-    '|',
-    'terminal-collapse',
-    'terminal-maximize',
-    'terminal-close',
+  ).map((el) =>
+    el.classList.contains('btn-group')
+      ? Array.from(el.querySelectorAll('[data-action]')).map((b) => b.getAttribute('data-action'))
+      : [el.getAttribute('data-action')],
+  );
+  expect(actionGroups).toEqual([
+    ['terminal-reconnect'],
+    ['terminal-copy', 'terminal-paste'],
+    ['terminal-collapse', 'terminal-maximize', 'terminal-close'],
   ]);
   const reconnectBtn = view.container.querySelector<HTMLButtonElement>(
     '[data-action="terminal-reconnect"]',

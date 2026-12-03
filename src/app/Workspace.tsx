@@ -26,6 +26,7 @@ export interface WorkspaceProps {
   renderPane: (id: PaneId, style: CSSProperties) => ReactNode;
   transferLogSection: ComponentProps<typeof TransferLogSection>;
   dragMove: ReturnType<typeof useFileClipboard>['dragMove'];
+  banners?: ReactNode;
   statusBar: ComponentProps<typeof StatusBar>;
 }
 
@@ -55,6 +56,7 @@ export default function Workspace({
   renderPane,
   transferLogSection,
   dragMove,
+  banners,
   statusBar,
 }: WorkspaceProps) {
   const { t } = useTranslation();
@@ -146,6 +148,7 @@ export default function Workspace({
           onClose={dragMove.closeDropMenu}
         />
       )}
+      <div className="app-banners">{banners}</div>
       <StatusBar {...statusBar} />
     </>
   );

@@ -1,11 +1,11 @@
 import type { CSSProperties, ReactElement, ReactNode, Ref, RefObject } from 'react';
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { DIVIDER_WIDTH, ITEM_WIDTH } from '../../../hooks/useOverflowFold.ts';
+import { ITEM_WIDTH } from '../../../hooks/useOverflowFold.ts';
 import { useDateFormatter } from '../../settings/index.ts';
 import type { PaneId } from '../panes/paneModel.ts';
 import type { Translate } from './fileListModel.ts';
 import type { ShortcutOverrides } from '../../../shortcuts/resolve.ts';
-import SearchFilter from './SearchFilter.tsx';
+import { SearchFilterField, SearchToggleButton } from './SearchFilter.tsx';
 
 interface PaneSourceMinWidthOptions {
   disconnected: boolean;
@@ -24,7 +24,7 @@ interface PaneSearchState {
 
 interface PaneTitleBarProps {
   title: ReactNode;
-  titleSlot?: ReactElement<{ ref?: Ref<HTMLElement> }> | null | undefined;
+  titleSlot?: ReactElement<{ ref?: Ref<HTMLElement>; searchButton?: ReactNode }> | null | undefined;
   updatedAt?: string | number | Date | null | undefined;
   disconnected: boolean;
   side: PaneId;
@@ -74,10 +74,9 @@ export function usePaneSourceMinWidth({
         if (nextWidth === 0) nextWidth = undefined;
       } else {
         const sourceWidth = element.getBoundingClientRect().width;
-        nextWidth =
-          sourceWidth > 0
-            ? 24 + sourceWidth + ITEM_WIDTH + DIVIDER_WIDTH + ITEM_WIDTH + 12
-            : undefined;
+        // 24px horizontal titlebar padding + source block (which includes Search
+        // inside its .btn-group) + gap and overflow button (ITEM_WIDTH).
+        nextWidth = sourceWidth > 0 ? Math.ceil(24 + sourceWidth + ITEM_WIDTH) : undefined;
       }
       // The form stretches with the pane, but its minimum usually stays fixed.
       // Publish only that minimum, not intermediate widths of the whole form.
@@ -113,25 +112,44 @@ export default function PaneTitleBar({
   keyboardShortcuts,
 }: PaneTitleBarProps) {
   const formatDate = useDateFormatter();
+  const searchToggle = (
+    <SearchToggleButton
+      side={side}
+      open={search.open}
+      onOpen={() => search.setOpen(true)}
+      onClose={search.close}
+      t={t}
+      keyboardShortcuts={keyboardShortcuts}
+    />
+  );
+  const hasTitleSlot = Boolean(titleSlot && React.isValidElement(titleSlot));
   const measuredTitleSlot =
     titleSlot && React.isValidElement(titleSlot)
-      ? React.cloneElement(titleSlot, sourceRef ? { ref: sourceRef } : {})
+      ? React.cloneElement(titleSlot, {
+          ...(sourceRef ? { ref: sourceRef } : {}),
+          searchButton: !disconnected ? searchToggle : undefined,
+        })
       : titleSlot;
   return (
     <div
       className={`pane-titlebar ${search.open ? 'search-open' : ''} ${disconnected ? 'form-open' : ''}`}
     >
       {measuredTitleSlot || (
-        <span
-          className="pane-title"
-          data-tooltip={
-            updatedAt ? t('filePane.updatedAtTooltip', { date: formatDate(updatedAt) }) : undefined
-          }
-        >
-          {title}
-        </span>
+        <>
+          <span
+            className="pane-title"
+            data-tooltip={
+              updatedAt
+                ? t('filePane.updatedAtTooltip', { date: formatDate(updatedAt) })
+                : undefined
+            }
+          >
+            {title}
+          </span>
+          {!hasTitleSlot && !disconnected && searchToggle}
+        </>
       )}
-      <SearchFilter
+      <SearchFilterField
         side={side}
         open={search.open}
         value={search.text}

@@ -19,7 +19,8 @@ interface PathBarProps {
   dragOverPath?: string | null | undefined;
   crumbs: readonly PathCrumb[];
   onCrumbClick: (path: string) => void;
-  onDriveMenuOpen?: ((event: ReactMouseEvent<HTMLSpanElement>) => void) | undefined;
+  onDriveMenuOpen?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
+  driveMenuOpen?: boolean | undefined;
   onPathSubmit?: ((path: string) => void) | undefined;
 }
 
@@ -29,6 +30,7 @@ export default function PathBar({
   crumbs,
   onCrumbClick,
   onDriveMenuOpen,
+  driveMenuOpen = false,
   onPathSubmit,
 }: PathBarProps) {
   const { t } = useTranslation();
@@ -138,23 +140,28 @@ export default function PathBar({
           }
         >
           {crumb.icon ? <Icon name={crumb.icon} size={13} /> : <bdi>{crumb.label}</bdi>}
-          {isDriveCrumb && (
-            <span
-              className="crumb-drive-chev"
-              data-tooltip={!measured ? t('filePane.changeDriveTooltip') : undefined}
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={
-                measured
-                  ? undefined
-                  : (event) => {
-                      event.stopPropagation();
-                      onDriveMenuOpen!(event);
-                    }
-              }
-            >
-              ▾
-            </span>
-          )}
+          {isDriveCrumb &&
+            (measured ? (
+              <span className="crumb-drive-chev" aria-hidden="true">
+                <Icon name="chevronDown" size={11} />
+              </span>
+            ) : (
+              <button
+                type="button"
+                className={`crumb-drive-chev ${driveMenuOpen ? 'open' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={driveMenuOpen}
+                aria-label={t('filePane.changeDriveTooltip')}
+                data-tooltip={t('filePane.changeDriveTooltip')}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDriveMenuOpen!(event);
+                }}
+              >
+                <Icon name="chevronDown" size={11} />
+              </button>
+            ))}
         </span>
       </React.Fragment>
     );
@@ -171,6 +178,7 @@ export default function PathBar({
         aria-label={editing ? undefined : t('filePane.editPathAriaLabel')}
         onKeyDown={(event) => {
           if (editing || (event.key !== 'Enter' && event.key !== ' ')) return;
+          if (event.target !== event.currentTarget) return;
           event.preventDefault();
           startEditing();
         }}
@@ -198,16 +206,24 @@ export default function PathBar({
                 {index === tailStart && tailStart > 1 && (
                   <>
                     <span className="sep">/</span>
-                    <span
-                      className="crumb crumb-ellipsis"
+                    <button
+                      type="button"
+                      className={`crumb crumb-ellipsis ${hiddenMenu ? 'open' : ''}`}
+                      aria-haspopup="menu"
+                      aria-expanded={hiddenMenu !== null}
+                      onMouseDown={(event) => {
+                        if (hiddenMenu) event.stopPropagation();
+                      }}
                       onClick={(event) => {
                         event.stopPropagation();
                         const rect = event.currentTarget.getBoundingClientRect();
-                        setHiddenMenu({ x: rect.left, y: rect.bottom, aboveY: rect.top });
+                        setHiddenMenu((open) =>
+                          open ? null : { x: rect.left, y: rect.bottom, aboveY: rect.top },
+                        );
                       }}
                     >
                       …
-                    </span>
+                    </button>
                   </>
                 )}
                 {renderCrumb(crumb, index)}

@@ -15,7 +15,6 @@ function open(initial: Partial<ConnectionForm> = {}, status: PaneStatus = 'idle'
     onCancelConnect: vi.fn(),
     onSaveSite: vi.fn(),
     onOpenSiteManager: vi.fn(),
-    onDismissError: vi.fn(),
   };
   function Form() {
     const [form, onChange] = useState({ ...initialForm, host: 'example', port: '21', ...initial });
@@ -28,7 +27,6 @@ function open(initial: Partial<ConnectionForm> = {}, status: PaneStatus = 'idle'
           status={status}
           narrow={narrow}
           connectionVisualState="idle"
-          errorMessage="Connection error"
         />
         <output data-testid="form">{JSON.stringify(form)}</output>
       </>
@@ -88,10 +86,8 @@ test.each(['idle', 'connecting', 'connected'] as const)(
     ).toBe(status !== 'idle');
     fireEvent.click(screen.getByRole('button', { name: 'menu.file.saveConnection' }));
     fireEvent.click(screen.getByRole('button', { name: 'menu.file.manageBookmarks' }));
-    fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
     expect(h.callbacks.onSaveSite).toHaveBeenCalledOnce();
     expect(h.callbacks.onOpenSiteManager).toHaveBeenCalledOnce();
-    expect(h.callbacks.onDismissError).toHaveBeenCalledOnce();
   },
 );
 

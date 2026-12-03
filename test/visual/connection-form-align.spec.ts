@@ -10,14 +10,14 @@ test("a disconnected pane's sign-in form ends level with the other pane's column
   await expect(disconnect).toBeVisible();
   const gapsOf = (container: ReturnType<typeof right.locator>) =>
     container.evaluate((el) => {
-      const items = [...el.children].slice(0, 5).map((child) => child.getBoundingClientRect());
+      const items = [...el.children].slice(0, 3).map((child) => child.getBoundingClientRect());
       return items.slice(1).map((rect, index) => Math.round(rect.left - items[index]!.right));
     });
   const sourceLeft = () =>
     right.locator('.pane-source-anchor').evaluate((el) => el.getBoundingClientRect().left);
   const connectedLeft = await sourceLeft();
   const connectedGaps = await gapsOf(right.locator('.pane-source-wrap'));
-  expect(connectedGaps).toEqual([6, 6, 6, 6]);
+  expect(connectedGaps).toEqual([6, 6]);
 
   await disconnect.click();
   const form = right.locator('.connection-bar');
@@ -33,14 +33,13 @@ test("a disconnected pane's sign-in form ends level with the other pane's column
   };
   expect(await bottom(form)).toBeCloseTo(await bottom(header), 1);
 
-  // A single-line connection error fits inside the bottom reserve without
+  // A connection error renders in the pane's bottom status strip without
   // shifting the form's bottom edge relative to the other pane's header.
   await right.locator('.protocol-select-trigger').click();
   await page.locator('.protocol-select-dropdown').getByRole('option', { name: 'WebDAV' }).click();
   await right.getByRole('textbox', { name: 'Address', exact: true }).fill('bad');
   await right.getByRole('button', { name: 'Connect', exact: true }).click();
-  const error = form.locator('> .conn-error');
+  const error = right.locator('.pane-error-bar');
   await expect(error).toBeVisible();
-  expect((await error.boundingBox())!.height).toBeCloseTo(20, 1);
   expect(await bottom(form)).toBeCloseTo(await bottom(header), 1);
 });

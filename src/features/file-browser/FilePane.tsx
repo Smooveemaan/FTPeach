@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import ContextMenu from '../../components/ContextMenu.tsx';
 import Icon from '../../components/Icon.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
+import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 
 import FileColumnHeader from './components/FileColumnHeader.tsx';
 import FileList from './components/FileList.tsx';
@@ -52,14 +53,17 @@ export interface FilePaneProps {
   kind: PaneKind;
   style?: CSSProperties | undefined;
   title?: ReactNode | undefined;
-  titleSlot?: ReactElement<{ ref?: Ref<HTMLElement> }> | null | undefined;
+  titleSlot?: ReactElement<{ ref?: Ref<HTMLElement>; searchButton?: ReactNode }> | null | undefined;
   updatedAt?: string | number | Date | null | undefined;
+  errorMessage?: string | undefined;
+  onDismissError?: (() => unknown) | undefined;
   onActivate?: (() => unknown) | undefined;
   crumbs: readonly PathCrumb[];
   entries: readonly FileEntry[];
   selectedNames: ReadonlySet<string>;
   onCrumbClick: (path: string) => void;
-  onDriveMenuOpen?: ((event: ReactMouseEvent<HTMLSpanElement>) => void) | undefined;
+  onDriveMenuOpen?: ((event: ReactMouseEvent<HTMLElement>) => void) | undefined;
+  driveMenuOpen?: boolean | undefined;
   onSelectionChange: (selectedNames: Set<string>) => void;
   /** Names held by a cut, shown paler until they are pasted. */
   cutNames?: ReadonlySet<string> | undefined;
@@ -127,6 +131,8 @@ function FilePane({
   title,
   titleSlot,
   updatedAt,
+  errorMessage,
+  onDismissError,
   onActivate,
   crumbs,
   entries,
@@ -134,6 +140,7 @@ function FilePane({
   cutNames,
   onCrumbClick,
   onDriveMenuOpen,
+  driveMenuOpen,
   onSelectionChange,
   onRowDoubleClick,
   toolbar,
@@ -202,10 +209,14 @@ function FilePane({
         const domRect = splitAreaRef.current.getBoundingClientRect();
         const top = domRect.top / scale;
         const height = domRect.height / scale;
-        const usable = height - TERMINAL_RESIZER_HEIGHT;
+        const errorScaled =
+          (splitAreaRef.current
+            .querySelector<HTMLElement>('.pane-error-bar')
+            ?.getBoundingClientRect().height ?? 0) / scale;
+        const usable = height - errorScaled - TERMINAL_RESIZER_HEIGHT;
         if (usable <= 0) return;
 
-        const filesPx = clientY - top - TERMINAL_RESIZER_HEIGHT / 2;
+        const filesPx = clientY - top - errorScaled - TERMINAL_RESIZER_HEIGHT / 2;
         const terminalPx = top + height - clientY - TERMINAL_RESIZER_HEIGHT / 2;
         const pastDeadzone =
           dragMovedRef.current ||
@@ -605,6 +616,7 @@ function FilePane({
               crumbs={crumbs}
               onCrumbClick={onCrumbClick}
               onDriveMenuOpen={onDriveMenuOpen}
+              driveMenuOpen={driveMenuOpen}
               onPathSubmit={onPathSubmit}
             />
           )}
@@ -722,6 +734,23 @@ function FilePane({
                 <span>{t('filePane.connectFirst')}</span>
               </div>
             </div>
+
+            {errorMessage && onDismissError && (
+              <StatusStripMessage
+                className="pane-error-bar"
+                tone="error"
+                message={errorMessage}
+                onDismiss={() => {
+                  const active = document.activeElement;
+                  const restorePaneFocus =
+                    active instanceof Element &&
+                    paneRef.current?.contains(active) &&
+                    active.closest('.pane-error-bar') !== null;
+                  onDismissError();
+                  if (restorePaneFocus) paneRef.current?.focus({ preventScroll: true });
+                }}
+              />
+            )}
 
             {terminalSlot && (
               <>

@@ -53,7 +53,13 @@ export interface FileBrowserShell {
     setShowLocalPathManagerDialog: (id: PaneId) => unknown;
     driveMenu: { id: PaneId } | null;
     setDriveMenu: (
-      menu: { id: PaneId; x: number; y: number; items: ShellMenuItem[] } | null,
+      menu: {
+        id: PaneId;
+        x: number;
+        y: number;
+        aboveY?: number | undefined;
+        items: ShellMenuItem[];
+      } | null,
     ) => unknown;
   };
   transfers: Pick<TransfersModel, 'copyEntries' | 'handleOsDropFiles'>;
@@ -80,7 +86,10 @@ interface PaneActionsOptions {
     | 'connectPane'
     | 'siteConnectPane'
     | 'goPaneHome'
-  >;
+  > & {
+    reportPaneError?: PanesModel['reportPaneError'] | undefined;
+    clearPaneOperationError?: PanesModel['clearPaneOperationError'] | undefined;
+  };
   /** The bookmarks a pane reconnects through and goes home to. */
   sites: readonly ManagedSite[];
   shell: Pick<FileBrowserShell, 'dialogs' | 'transfers' | 'openWith' | 'reportError'>;
@@ -115,7 +124,7 @@ export interface PaneActionsModel {
   /** Reconnects a pane, through its bookmark while the bookmark still exists. */
   connect: (id: PaneId, options?: { openTerminal?: boolean }) => () => unknown;
   /** Opens a local file with its program; the backend asks before running one. */
-  openLocalFile: (path: string) => Promise<void>;
+  openLocalFile: (path: string, id?: PaneId) => Promise<void>;
   dropFiles: (id: PaneId, files: DroppedFile[], targetFolder: string | null) => Promise<void>;
   moveTo: (id: PaneId, folderOrder: string[]) => void;
   goHome: (id: PaneId) => void;
@@ -147,6 +156,16 @@ export function usePaneActions({
   const copyPath = (text: string) => clipboard?.writeText(text).catch(reportAsyncFailure);
   const shortcutLabel = (actionId: string) =>
     formatBinding(effectiveBinding(actionId, keyboardShortcuts));
+  const reportLocalError = (id: PaneId | undefined, error: FriendlyErrorInput) => {
+    if (id && browser.reportPaneError) {
+      browser.reportPaneError(id, error, 'operation', activeTabId);
+      return;
+    }
+    shell.reportError(error);
+  };
+  const clearLocalError = (id: PaneId | undefined) => {
+    if (id) browser.clearPaneOperationError?.(id, activeTabId);
+  };
 
   const buildPaneMenu =
     (id: PaneId) =>
@@ -231,8 +250,9 @@ export function usePaneActions({
         const openFile = (application?: string, choose = false) => {
           if (pane.kind === 'local') {
             return api.fsLocal.openWith(path, application || undefined, choose).then((result) => {
-              if (!result.ok && result.errorCode !== 'cancelled')
-                shell.reportError(commandResultError(result));
+              if (result.ok) clearLocalError(id);
+              else if (result.errorCode !== 'cancelled')
+                reportLocalError(id, commandResultError(result));
             });
           }
           if (!pane.connectionId) return undefined;
@@ -250,7 +270,7 @@ export function usePaneActions({
         open.push({
           label: t('paneMenu.open'),
           disabled: disabledForRemote,
-          onClick: () => (pane.kind === 'local' ? openLocalFile(path) : openFile()),
+          onClick: () => (pane.kind === 'local' ? openLocalFile(path, id) : openFile()),
         });
         const candidates = getOpenWithCandidates(entry.name);
         const defaultApp = candidates.find((app) => app.isDefault);
@@ -283,8 +303,9 @@ export function usePaneActions({
           label: t(`paneMenu.revealLocation.${hostPlatform()}`),
           onClick: () =>
             api.fsLocal.revealPath(paneJoin(pane, entry.name)).then((result) => {
-              if (!result.ok && result.errorCode !== 'cancelled')
-                shell.reportError(commandResultError(result));
+              if (result.ok) clearLocalError(id);
+              else if (result.errorCode !== 'cancelled')
+                reportLocalError(id, commandResultError(result));
             }),
         });
       }
@@ -368,12 +389,15 @@ export function usePaneActions({
       : browser.connectPane(id);
   };
 
-  const openLocalFile = (path: string) => {
+  const openLocalFile = (path: string, id?: PaneId) => {
     return api.fsLocal.openPath(path).then((result) => {
+      if (result.ok) {
+        clearLocalError(id);
+        return;
+      }
       // Declining the backend's confirmation is not a failure to report: the
       // user cancelled it themselves and nothing was run.
-      if (!result.ok && result.errorCode !== 'cancelled')
-        shell.reportError(commandResultError(result));
+      if (result.errorCode !== 'cancelled') reportLocalError(id, commandResultError(result));
     });
   };
 
@@ -419,6 +443,7 @@ export function usePaneActions({
       id,
       x: document.documentElement.dir === 'rtl' ? rect.right : rect.left,
       y: rect.bottom,
+      aboveY: rect.top - 2,
       items: drives.map((drive) => ({
         label: drive.label,
         checked: currentRoot === drive.path,

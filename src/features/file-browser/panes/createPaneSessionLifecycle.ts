@@ -105,6 +105,7 @@ export function createPaneSessionLifecycle({
         kind: 'remote',
         status: 'idle',
         errorMessage: '',
+        errorOrigin: undefined,
         form: initialForm,
         sshFingerprint: undefined,
         siteLabel: '',
@@ -139,6 +140,7 @@ export function createPaneSessionLifecycle({
       protocol: null,
       status: 'idle',
       errorMessage: '',
+      errorOrigin: undefined,
       siteId: null,
       path: targetPath || '',
       ...(!staysLocal || previousPath !== (targetPath || '')
@@ -179,7 +181,11 @@ export function createPaneSessionLifecycle({
       const f = overrideForm || pane.form;
       const urlError = f.protocol === 'webdav' ? webdavUrlError(f.webdavUrl) : null;
       if (urlError) {
-        updatePane(id, { status: 'error', errorMessage: urlError }, tabId);
+        updatePane(
+          id,
+          { status: 'error', errorMessage: urlError, errorOrigin: 'connection' },
+          tabId,
+        );
         return;
       }
       if (pane.siteId) pushRecentSite(pane.siteId);
@@ -201,6 +207,7 @@ export function createPaneSessionLifecycle({
           status: 'connecting',
           sshFingerprint: undefined,
           errorMessage: '',
+          errorOrigin: undefined,
           loading: false,
           connectionId,
           form: f,
@@ -237,6 +244,7 @@ export function createPaneSessionLifecycle({
           kind: 'remote',
           status: 'connecting',
           errorMessage: '',
+          errorOrigin: undefined,
           protocol: f.protocol,
           sshFingerprint: res.sshFingerprint,
           history: [],
@@ -251,7 +259,7 @@ export function createPaneSessionLifecycle({
         if (listingRequestId !== requestIds[id]) return;
         if (listRes === undefined) return; // cancelled, or superseded, while listing
         if (listRes.ok) {
-          updatePane(id, { status: 'connected', errorMessage: '' }, tabId);
+          updatePane(id, { status: 'connected', errorMessage: '', errorOrigin: undefined }, tabId);
           clearErrorMessage?.();
           if (f.protocol === 'sftp' && options?.openTerminal) {
             reportRejection(terminalStore.open(connectionId));
@@ -264,6 +272,7 @@ export function createPaneSessionLifecycle({
             id,
             {
               status: 'error',
+              errorOrigin: 'connection',
               errorMessage:
                 friendlyConnectError(
                   listRes.errorCode
@@ -277,7 +286,7 @@ export function createPaneSessionLifecycle({
         return;
       }
       if (res.errorCode === 'vaultLocked') {
-        updatePane(id, { status: 'idle', errorMessage: '' }, tabId);
+        updatePane(id, { status: 'idle', errorMessage: '', errorOrigin: undefined }, tabId);
         onVaultUnlockRequired(() => connectPane(id, f, pane, tabId, startPath, options)());
         return;
       }
@@ -293,6 +302,7 @@ export function createPaneSessionLifecycle({
               status: 'error',
               ...(trusted.errorCode !== 'cancelled'
                 ? {
+                    errorOrigin: 'connection',
                     errorMessage:
                       friendlyError(
                         trusted.errorCode
@@ -313,6 +323,7 @@ export function createPaneSessionLifecycle({
         id,
         {
           status: 'error',
+          errorOrigin: 'connection',
           errorMessage:
             friendlyConnectError(
               res.errorCode ? { code: res.errorCode, message: res.error } : res.error,
@@ -339,6 +350,7 @@ export function createPaneSessionLifecycle({
         future: [],
         refreshedAt: null,
         errorMessage: '',
+        errorOrigin: undefined,
       },
       tabId,
     );
@@ -351,7 +363,7 @@ export function createPaneSessionLifecycle({
     if (pane.status !== 'connecting' || !pane.connectionId) return;
     reportRejection(client.session.cancelConnect(pane.connectionId));
     ensureRequestIds(tabId)[id] += 1;
-    updatePane(id, { status: 'idle', errorMessage: '' }, tabId);
+    updatePane(id, { status: 'idle', errorMessage: '', errorOrigin: undefined }, tabId);
   };
 
   const siteConnectPane = (

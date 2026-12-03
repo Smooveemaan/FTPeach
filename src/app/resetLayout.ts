@@ -7,6 +7,7 @@ import { commandResultError } from '../shared/errorMessages.ts';
 interface ResetLayoutOptions {
   update: Pick<SettingsUpdaters, 'layout'>;
   confirm: (message: string, action: () => Promise<void>, options: object) => void;
+  confirmTitle?: string;
   confirmMessage: string;
   confirmLabel: string;
   reportError: (error: unknown) => void;
@@ -30,7 +31,7 @@ export function createResetLayout(options: ResetLayoutOptions): () => void {
         }
         options.onReset?.();
       },
-      { confirmLabel: options.confirmLabel, danger: false },
+      { title: options.confirmTitle, confirmLabel: options.confirmLabel, danger: false },
     );
   };
 }

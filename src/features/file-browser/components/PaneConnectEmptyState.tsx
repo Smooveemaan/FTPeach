@@ -102,9 +102,6 @@ function PaneQuicklistRow({ site, onSiteConnect }: PaneQuicklistRowProps) {
           {siteMeta(site)}
         </div>
       </div>
-      <span className="pane-quicklist-connect">
-        <Icon name="power" size={13} />
-      </span>
     </div>
   );
 }

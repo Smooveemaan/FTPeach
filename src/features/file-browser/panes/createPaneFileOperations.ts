@@ -19,9 +19,10 @@ interface PaneFileOperationsOptions {
   requestConfirm: (
     message: string,
     onConfirm: () => unknown,
-    options?: { confirmLabel?: string },
+    options?: { title?: string; confirmLabel?: string },
   ) => unknown;
-  reportError: (error: FriendlyErrorInput) => unknown;
+  reportError: (error: FriendlyErrorInput, id?: PaneId, tabId?: string) => unknown;
+  clearOperationError?: (id: PaneId, tabId?: string) => unknown;
   refreshPane: (id: PaneId, path: string, paneOverride?: PaneState, tabId?: string) => unknown;
   navigatePane: (id: PaneId, path: string, options?: NavigateOptions, tabId?: string) => unknown;
   t: Translate;
@@ -33,6 +34,7 @@ export function createPaneFileOperations({
   activeTabId,
   requestConfirm,
   reportError,
+  clearOperationError,
   refreshPane,
   navigatePane,
   t,
@@ -51,6 +53,7 @@ export function createPaneFileOperations({
   ) => {
     const backend = backendFor(pane, client);
     const unrecyclable: FileEntry[] = [];
+    let failedCount = 0;
     // The browse connection runs one command at a time. Serial admission also
     // keeps case-only siblings from colliding in the conservative path leases.
     await mapWithConcurrency(
@@ -60,14 +63,19 @@ export function createPaneFileOperations({
         const res = await backend.remove(paneJoin(pane, entry.name), entry.isDirectory, permanent);
         if (res.ok) return;
         if (res.errorCode === 'noRecycleBin') unrecyclable.push(entry);
-        else reportError(commandResultError(res));
+        else {
+          failedCount += 1;
+          reportError(commandResultError(res), id, tabId);
+        }
       },
     );
+    if (failedCount === 0 && unrecyclable.length === 0) clearOperationError?.(id, tabId);
     refreshPane(id, pane.path, undefined, tabId);
     if (unrecyclable.length > 0) {
       requestConfirm(
         t('confirm.noRecycleBin', { count: unrecyclable.length, context: hostPlatform() }),
         () => removeEntries(id, pane, tabId, unrecyclable, true),
+        { title: t('paneMenu.deletePermanently') },
       );
     }
   };
@@ -97,6 +105,11 @@ export function createPaneFileOperations({
           pane.entries.filter((entry) => pane.selected.has(entry.name)),
           permanent,
         ),
+      {
+        title: t(
+          pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
+        ),
+      },
     );
   };
 
@@ -120,20 +133,27 @@ export function createPaneFileOperations({
         },
       ),
       () => removeEntries(id, pane, tabId, [entry], permanent),
+      {
+        title: t(
+          pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
+        ),
+      },
     );
   };
 
   const submitNewFolder = async (name: string, tabId: string, id: PaneId) => {
     const pane = panes[id];
     if (pane.kind === 'remote' && pane.entries.some((e) => e.name === name)) {
-      reportError(t('errors.alreadyExists', { name: isolate(name) }));
+      reportError(t('errors.alreadyExists', { name: isolate(name) }), id, tabId);
       return;
     }
     const res = await backendFor(pane, client).mkdir(paneJoin(pane, name));
     if (!res.ok) {
-      reportError(commandResultError(res));
-      // Relisting a missing parent would repeat the same failure in the global banner.
+      reportError(commandResultError(res), id, tabId);
+      // Relisting a missing parent would repeat the same failure in the pane banner.
       if (res.errorCode === 'notFound') return;
+    } else {
+      clearOperationError?.(id, tabId);
     }
     refreshPane(id, pane.path, undefined, tabId);
   };
@@ -141,13 +161,15 @@ export function createPaneFileOperations({
   const submitNewFile = async (name: string, tabId: string, id: PaneId) => {
     const pane = panes[id];
     if (pane.kind === 'remote' && pane.entries.some((e) => e.name === name)) {
-      reportError(t('errors.alreadyExists', { name: isolate(name) }));
+      reportError(t('errors.alreadyExists', { name: isolate(name) }), id, tabId);
       return;
     }
     const res = await backendFor(pane, client).createFile(paneJoin(pane, name));
     if (!res.ok) {
-      reportError(commandResultError(res));
+      reportError(commandResultError(res), id, tabId);
       if (res.errorCode === 'notFound') return;
+    } else {
+      clearOperationError?.(id, tabId);
     }
     refreshPane(id, pane.path, undefined, tabId);
   };
@@ -193,14 +215,16 @@ export function createPaneFileOperations({
             paneJoin(pane, newName),
             true,
           );
-          if (!result.ok) reportError(commandResultError(result));
+          if (!result.ok) reportError(commandResultError(result), id, tabId);
+          else clearOperationError?.(id, tabId);
           refreshPane(id, pane.path, undefined, tabId);
         },
-        { confirmLabel: t('confirm.overwriteLabel') },
+        { title: t('confirm.nameConflictTitle'), confirmLabel: t('confirm.overwriteLabel') },
       );
       return;
     }
-    if (!res.ok) reportError(commandResultError(res));
+    if (!res.ok) reportError(commandResultError(res), id, tabId);
+    else clearOperationError?.(id, tabId);
     refreshPane(id, pane.path, undefined, tabId);
   };
 

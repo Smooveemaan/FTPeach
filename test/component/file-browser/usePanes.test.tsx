@@ -23,7 +23,17 @@ vi.mock('react-i18next', async (importOriginal) => ({
 function backend() {
   return {
     fsLocal: {
-      list: vi.fn(async (path = 'C:\\home') => ({ ok: true, path, entries: [] as FileEntry[] })),
+      list: vi.fn(
+        async (
+          path = 'C:\\home',
+        ): Promise<{
+          ok: boolean;
+          path?: string;
+          entries: FileEntry[];
+          errorCode?: string;
+          error?: string;
+        }> => ({ ok: true, path, entries: [] }),
+      ),
       mkdir: vi.fn().mockResolvedValue({ ok: true }),
       createFile: vi.fn().mockResolvedValue({ ok: true }),
       delete: vi.fn().mockResolvedValue({ ok: true }),
@@ -128,11 +138,18 @@ test('navigation commits successful history and preserves it when a listing fail
   expect(result.current.panes.a.future).toEqual(['C:\\second']);
   await act(async () => result.current.goPaneForward('a'));
   expect(result.current.panes.a.path).toBe('C:\\second');
-  client.fsLocal.list.mockResolvedValueOnce({ ok: false, path: 'C:\\missing', entries: [] });
+  client.fsLocal.list.mockResolvedValueOnce({
+    ok: false,
+    errorCode: 'notFound',
+    path: 'C:\\missing',
+    entries: [],
+  });
   await act(async () => result.current.navigatePane('a', 'C:\\missing'));
   expect(result.current.panes.a.path).toBe('C:\\second');
   expect(result.current.panes.a.history).toEqual(['C:\\home', 'C:\\first']);
-  expect(options.reportError).toHaveBeenCalledOnce();
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+  expect(result.current.panes.b.errorMessage).toBe('');
+  expect(options.reportError).not.toHaveBeenCalled();
   await act(async () => result.current.paneParent('a'));
   expect(result.current.panes.a.path).toBe('C:\\');
   expect(result.current.crumbsFor(result.current.panes.a)).toEqual([{ label: 'C:', path: 'C:\\' }]);
@@ -371,10 +388,13 @@ test('delete confirmation filters stale selections, preserves recycle policy and
   client.fsLocal.delete.mockResolvedValueOnce({ ok: false, errorCode: 'permissionDenied' });
   await act(async () => options.requestConfirm.mock.calls[0]![1]());
   expect(client.fsLocal.delete).toHaveBeenCalledExactlyOnceWith('C:\\home\\present', false);
-  expect(options.reportError).toHaveBeenCalledOnce();
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+  expect(result.current.panes.b.errorMessage).toBe('');
+  expect(options.reportError).not.toHaveBeenCalled();
   act(() => result.current.deletePaneEntry('a', file('permanent'), undefined, true));
   await act(async () => options.requestConfirm.mock.calls[1]![1]());
   expect(client.fsLocal.delete).toHaveBeenLastCalledWith('C:\\home\\permanent', true);
+  expect(result.current.panes.a.errorMessage).toBe('');
 });
 
 test('create and rename operations refresh the pane and never assume overwrite approval', async () => {
@@ -405,7 +425,9 @@ test('remote create refuses a visible collision and rename retries only after ov
   act(() => result.current.updatePane('b', { entries: [file('exists')] }));
   await act(async () => result.current.submitNewFile('exists', result.current.activeTabId, 'b'));
   expect(client.session.createFile).not.toHaveBeenCalled();
-  expect(options.reportError).toHaveBeenCalledOnce();
+  expect(result.current.panes.b.errorMessage).toContain('exists');
+  expect(result.current.panes.a.errorMessage).toBe('');
+  expect(options.reportError).not.toHaveBeenCalled();
   client.session.rename.mockResolvedValueOnce({ ok: false, errorCode: 'alreadyExists' });
   await act(async () => result.current.renamePaneEntry('b', file('old'), 'exists'));
   expect(client.session.rename).toHaveBeenCalledExactlyOnceWith(id, '/old', '/exists', false);
@@ -431,10 +453,46 @@ test('a local rename onto an existing file asks before replacing it; a folder is
   client.fsLocal.rename.mockResolvedValueOnce(taken);
   await act(async () => result.current.renamePaneEntry('a', file('old'), 'folder'));
   expect(options.requestConfirm).toHaveBeenCalledOnce();
-  expect(options.reportError).toHaveBeenCalledExactlyOnceWith({
-    code: 'alreadyExists',
-    message: 'taken',
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+  expect(result.current.panes.b.errorMessage).toBe('');
+  expect(options.reportError).not.toHaveBeenCalled();
+});
+
+test('per-pane listing errors clear on refresh, while operation errors clear on operation success or navigation', async () => {
+  const { result } = await open();
+  const tab = result.current.activeTabId;
+
+  client.fsLocal.list.mockResolvedValueOnce({
+    ok: false,
+    errorCode: 'permissionDenied',
+    entries: [],
   });
+  await act(async () => result.current.refreshPane('a', 'C:\\home'));
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+
+  await act(async () => result.current.refreshPane('a', 'C:\\home'));
+  expect(result.current.panes.a.errorMessage).toBe('');
+
+  client.fsLocal.mkdir.mockResolvedValueOnce({ ok: false, errorCode: 'permissionDenied' });
+  await act(async () => result.current.submitNewFolder('blocked', tab, 'a'));
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+  expect(result.current.panes.b.errorMessage).toBe('');
+
+  // Same-folder refresh keeps the operation error visible until resolved or navigated away.
+  await act(async () => result.current.refreshPane('a', 'C:\\home'));
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+
+  // A subsequent succeeding operation in the same folder clears the stale operation error.
+  await act(async () => result.current.submitNewFolder('allowed', tab, 'a'));
+  expect(result.current.panes.a.errorMessage).toBe('');
+
+  // Navigating to another folder also clears an unresolved operation error.
+  client.fsLocal.mkdir.mockResolvedValueOnce({ ok: false, errorCode: 'permissionDenied' });
+  await act(async () => result.current.submitNewFolder('blocked-again', tab, 'a'));
+  expect(result.current.panes.a.errorMessage).not.toBe('');
+
+  await act(async () => result.current.navigatePane('a', 'C:\\other'));
+  expect(result.current.panes.a.errorMessage).toBe('');
 });
 
 // The settings dialog previews these two before they are saved, so a connect

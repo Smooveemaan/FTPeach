@@ -19,6 +19,7 @@
 
   /* Shared control geometry. Components consume these tokens instead of
      carrying independent copies of the same dimensions. */
+  --chrome-inset: 12px;
   --title-bar-height: 28.8px;
   --title-bar-traffic-lights-width: 78px;
   --control-height: 26px;
@@ -26,8 +27,16 @@
   --control-radius: var(--radius-sm);
   --control-padding-inline: 9px;
   --control-border: 1px solid var(--border);
+  /* Unified calm accent border shared by active buttons, focused inputs and
+     selected/highlighted regions so chrome speaks one visual language. */
+  --control-border-active: var(--accent-primary-border);
   --control-background: var(--bg-base);
   --control-transition: border-color 0.15s ease;
+  /* Shared neutral button surface and border tokens consumed by .btn,
+     .pane-source, and compact row action buttons. */
+  --btn-bg: color-mix(in srgb, var(--bg-raised) 52%, var(--bg-panel));
+  --btn-border: color-mix(in srgb, var(--border) 70%, var(--border-soft));
+  --btn-ghost-hover: color-mix(in srgb, var(--bg-raised) 75%, transparent);
   --divider-track: var(--bg-base);
   --divider-color: var(--bg-raised);
   --modal-scrim: rgba(0, 0, 0, 0.45);
@@ -101,6 +110,17 @@ button, input, select, textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+/* Numeric fields either provide NumberStepper or represent ports/limits where
+   OS spin buttons break the compact 26px geometry. */
+input[type='number'] {
+  appearance: textfield;
+}
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* Focus remains functional for shortcuts and dialog restoration in every mode. */

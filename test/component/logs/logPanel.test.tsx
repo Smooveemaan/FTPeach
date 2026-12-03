@@ -68,6 +68,7 @@ test('Save writes only the lines shown, and says so only when the write failed',
   window.api = { log: { save } } as unknown as Window['api'];
   vi.mocked(flashTooltip).mockClear();
   renderPanel([line(1, 'USER alice'), line(2, '331 Password required')]);
+  fireEvent.click(screen.getByRole('button', { name: 'logPanel.searchPlaceholder' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'logPanel.searchPlaceholder' }), {
     target: { value: 'password' },
   });
@@ -96,21 +97,25 @@ test('Save writes only the lines shown, and says so only when the write failed',
 const copyButton = (container: HTMLElement) =>
   container.querySelector('[data-tooltip="logPanel.copyToClipboard"]');
 
-test('search shows only the lines that contain the text, and Escape clears it', () => {
+test('search expands from its grouped toggle, keeps actions visible, and Escape clears and closes it', () => {
   const { container } = renderPanel([line(1, 'USER alice'), line(2, '331 Password required')]);
-  const field = screen.getByRole('textbox', { name: 'logPanel.searchPlaceholder' });
-  expect(container.querySelector('button[data-tooltip="logPanel.searchPlaceholder"]')).toBeNull();
+  const toggle = container.querySelector('button[data-tooltip="logPanel.searchPlaceholder"]')!;
+  expect(toggle).not.toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
 
+  fireEvent.click(toggle);
+  const field = screen.getByRole('textbox', { name: 'logPanel.searchPlaceholder' });
+  expect(document.activeElement).toBe(field);
   fireEvent.change(field, { target: { value: 'password' } });
   expect(shownLines(container)).toEqual(['331 Password required']);
   expect(copyButton(container)).not.toBeNull();
 
   fireEvent.keyDown(field, { key: 'Escape' });
-  expect(screen.getByRole('textbox')).toBe(field);
+  expect(screen.queryByRole('textbox')).toBeNull();
   expect(shownLines(container)).toHaveLength(2);
 });
 
-test('narrow, search is a button whose field covers the other buttons until closed', () => {
+test('narrow, search keeps the filter button joined and hides trailing actions until closed', () => {
   const { container } = renderPanel([line(1, 'USER alice'), line(2, '331 Password required')], {
     narrow: true,
   });
@@ -120,6 +125,7 @@ test('narrow, search is a button whose field covers the other buttons until clos
   fireEvent.click(toggle);
   const field = screen.getByRole('textbox', { name: 'logPanel.searchPlaceholder' });
   expect(document.activeElement).toBe(field);
+  expect(container.querySelector('[data-tooltip="logPanel.filterKinds"]')).not.toBeNull();
   expect(copyButton(container)).toBeNull();
   fireEvent.change(field, { target: { value: 'password' } });
   expect(shownLines(container)).toEqual(['331 Password required']);

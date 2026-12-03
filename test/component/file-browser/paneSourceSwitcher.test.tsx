@@ -14,7 +14,6 @@ function sourceProps(): ComponentProps<typeof PaneSourceSwitcher> {
       siteLabel: 'Server',
       siteId: null,
       form: { ...initialForm, host: 'example.org', protocol: 'sftp', port: '2222' },
-      errorMessage: '',
       sshFingerprint: 'abcdef',
     },
     orderedSites: [],
@@ -26,7 +25,6 @@ function sourceProps(): ComponentProps<typeof PaneSourceSwitcher> {
     onConnect: vi.fn(),
     onDisconnect: vi.fn(),
     onCancelConnect: vi.fn(),
-    onDismissError: vi.fn(),
     onSiteConnect: vi.fn(),
     onLocalPathOpen: vi.fn(),
     onSaveSite: vi.fn(),
@@ -86,7 +84,7 @@ test('the source selector opens a server form and returns to the computer', () =
     const [form, setForm] = useState(initialForm);
     return (
       <PaneSourceSwitcher
-        pane={{ kind, status: 'idle', siteLabel: '', siteId: null, form, errorMessage: '' }}
+        pane={{ kind, status: 'idle', siteLabel: '', siteId: null, form }}
         orderedSites={[]}
         localPaths={[]}
         formatDate={() => ''}
@@ -96,7 +94,6 @@ test('the source selector opens a server form and returns to the computer', () =
         onConnect={() => connect(form)}
         onDisconnect={vi.fn()}
         onCancelConnect={vi.fn()}
-        onDismissError={vi.fn()}
         onSiteConnect={vi.fn()}
         onLocalPathOpen={vi.fn()}
         onSaveSite={vi.fn()}

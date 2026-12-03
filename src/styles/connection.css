@@ -1,7 +1,7 @@
 /* ---------- Connection bar ---------- */
 
 .connection-bar {
-  --port-width: 56px;
+  --port-width: 58px;
   flex: 0 0 auto;
   display: flex;
 
@@ -12,7 +12,7 @@
   line-height: 1;
   /* The bottom padding ends the form level with the other pane's column
      header: 6 + 26 + 6 + 28 + 28 + 1 = 39 titlebar + 28 path + 28 header. */
-  padding: 6px 12px 28px;
+  padding: 6px var(--chrome-inset) 28px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -54,14 +54,18 @@
   line-height: 1;
 }
 .connection-bar input:focus {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 .connection-bar input::placeholder {
   color: var(--text-faint);
 }
-
-.connection-bar input[readonly] {
-  cursor: pointer;
+.connection-bar input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.connection-bar input[aria-invalid='true'] {
+  border-color: var(--status-error);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-error) 35%, transparent);
 }
 
 
@@ -110,7 +114,7 @@
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  transition: border-color 0.45s ease, box-shadow 0.45s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 /* Reserve room for the eye/lock icon only while one is shown, so an empty
@@ -163,10 +167,13 @@
   cursor: pointer;
 }
 
-.password-visibility-toggle:hover,
+.password-visibility-toggle:hover {
+  color: var(--text-primary);
+}
 .password-visibility-toggle:focus-visible:where(html[data-keyboard-navigation] *) {
   color: var(--text-primary);
-  outline: none;
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -1px;
 }
 
 .password-protected-indicator {
@@ -228,7 +235,7 @@
 }
 .secure-toggle input[type='checkbox']:hover:not(:disabled),
 .site-edit-form .settings-field input[type='checkbox']:hover:not(:disabled) {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 .secure-toggle input[type='checkbox']:checked,
 .site-edit-form .settings-field input[type='checkbox']:checked {
@@ -253,7 +260,8 @@
   cursor: not-allowed;
 }
 /* The whole row, not just the box, says it cannot be switched. */
-.secure-toggle:has(input:disabled) {
+.secure-toggle:has(input:disabled),
+.site-toggle:has(input:disabled) {
   cursor: not-allowed;
 }
 
@@ -267,8 +275,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  background: var(--bg-raised);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
   color: var(--text-primary);
   height: var(--control-height);
   padding: 0 10px;
@@ -278,95 +286,218 @@
   font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.btn:hover { border-color: var(--text-faint); }
-.btn:active { transform: translateY(1px); }
+
+.btn-icon {
+  min-width: var(--control-height);
+  height: var(--control-height);
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+.btn:active:not(:disabled) {
+  background: color-mix(in srgb, var(--bg-raised) 78%, var(--bg-base));
+}
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 
 .btn-primary {
   background: var(--accent-fill);
+  border-color: transparent;
   color: var(--accent-fill-text);
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
-.btn-primary:hover {
-  background: var(--btn-fill);
-  color: var(--btn-fill-text);
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+  border-color: transparent;
+  color: var(--accent-fill-text);
 }
-
-
-.btn-primary.btn-primary-quiet {
-  background: var(--btn-fill);
-  color: var(--btn-fill-text);
-}
-.btn-primary.btn-primary-quiet:hover {
-  background: var(--accent-fill);
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-primary-active);
+  border-color: transparent;
   color: var(--accent-fill-text);
 }
 
 .btn-danger {
-  background: transparent;
-  color: var(--status-error);
-}
-.btn-danger:hover { background: var(--status-error-dim); }
-
-.btn-danger-reveal {
-  background: var(--bg-raised);
-  color: var(--text-secondary);
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
-}
-
-.btn-danger-reveal:hover,
-.btn-danger-reveal:focus-visible:where(html[data-keyboard-navigation] *) {
-  color: var(--status-error);
   background: var(--status-error-dim);
-}
-
-
-.connect-toggle-btn {
-  background: var(--bg-base);
-}
-.connect-toggle-btn.state-idle {
-  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-base));
+  border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
   color: var(--status-error);
-  background: var(--status-error-dim);
 }
-.connect-toggle-btn.state-idle:hover {
-  background: color-mix(in srgb, var(--status-error) 22%, var(--bg-base));
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 22%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--status-error) 55%, transparent);
+  color: var(--status-error);
 }
-
-.connect-toggle-btn.state-connecting { color: var(--status-warning); border-color: var(--status-warning); background: var(--status-warning-dim); }
-.connect-toggle-btn.state-connecting:hover { background: color-mix(in srgb, var(--status-warning-fill) 22%, var(--bg-base)); }
-.connect-toggle-btn.state-paused {
-  border-color: color-mix(in srgb, var(--status-warning) 50%, var(--bg-base));
-  color: var(--status-warning);
-  background: var(--status-warning-dim);
+.btn-danger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 28%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--status-error) 60%, transparent);
+  color: var(--status-error);
 }
-.connect-toggle-btn.state-paused:hover {
-  background: color-mix(in srgb, var(--status-warning) 22%, var(--bg-base));
-}
-
-.connect-toggle-btn.state-connected {
-  border-color: color-mix(in srgb, var(--status-success) 50%, var(--bg-base));
-  color: var(--status-success);
-  background: var(--status-success-dim);
-}
-.connect-toggle-btn.state-connected:hover {
-  background: color-mix(in srgb, var(--status-success) 22%, var(--bg-base));
-}
-
 
 .btn-ghost {
-  background: var(--btn-fill);
+  background: transparent;
   border-color: transparent;
-  color: var(--btn-fill-text);
+  color: var(--text-secondary);
   /* Inline padding only: block padding would fight .btn's shared height. */
   padding-inline: 8px;
   font-weight: 500;
   white-space: nowrap;
 }
-.btn-ghost:hover { color: var(--accent-fill-text); background: var(--accent-fill); }
+.btn-ghost.btn-icon {
+  padding: 0 5px;
+}
+.btn-ghost:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--btn-ghost-hover);
+  border-color: transparent;
+}
+.btn-ghost:active:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-raised);
+  border-color: transparent;
+}
+
+.btn-danger-reveal:hover:not(:disabled),
+.btn-danger-reveal:focus-visible:where(html[data-keyboard-navigation] *) {
+  color: var(--status-error);
+  background: var(--status-error-dim);
+  border-color: color-mix(in srgb, var(--status-error) 45%, var(--bg-panel));
+}
+.btn-danger-reveal:active:not(:disabled) {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 22%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--status-error) 55%, var(--bg-panel));
+}
+
+/* Opaque fill and opaque --control-border-active prevent double-alpha seams
+   between adjacent active buttons in .btn-group and keep borders steady on hover. */
+.btn-icon.active {
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+  box-shadow: none;
+}
+.btn-icon.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+.btn-ghost.btn-icon.active,
+.btn-ghost.btn-icon.active:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+.btn-icon.armed {
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+/* Unified semantic status toggles (connection power button & vault lock):
+   button tile stays on the standard neutral .btn surface; only the glyph
+   carries the semantic status colour at rest and on hover. */
+.vault-lock-toggle {
+  flex: none;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0;
+}
+.connect-toggle-btn.state-idle,
+.connect-toggle-btn.state-idle:hover:not(:disabled),
+.vault-lock-toggle.is-locked,
+.vault-lock-toggle.is-locked:hover:not(:disabled) {
+  color: var(--status-error);
+}
+.connect-toggle-btn.state-connecting,
+.connect-toggle-btn.state-connecting:hover:not(:disabled),
+.connect-toggle-btn.state-paused,
+.connect-toggle-btn.state-paused:hover:not(:disabled) {
+  color: var(--status-warning);
+}
+.connect-toggle-btn.state-connected,
+.connect-toggle-btn.state-connected:hover:not(:disabled),
+.vault-lock-toggle.is-unlocked,
+.vault-lock-toggle.is-unlocked:hover:not(:disabled) {
+  color: var(--status-success);
+}
+
+/* Segmented 1px button group: each shared seam belongs exclusively to the
+   preceding button's border-inline-end (zero negative-margin overlap), so
+   fractional Windows DPI scaling (125%/150%) can never snap two overlapping
+   1px borders onto adjacent pixels or shift the seam on hover. */
+.btn-group {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.btn-group:empty {
+  display: none;
+}
+.btn-group > button {
+  position: relative;
+  border-radius: 0;
+}
+.btn-group > button + button {
+  border-inline-start-width: 0;
+}
+.btn-group > button.btn-icon + button.btn-icon {
+  min-width: calc(var(--control-height) - 1px);
+}
+.btn-group > button:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-end-start-radius: var(--radius-sm);
+}
+.btn-group > button:last-child {
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
+}
+/* Dim only the icon/label inside disabled segments so the shared 1px borders
+   and cell fill keep uniform contrast and perceived width across the group. */
+.btn-group > button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+.btn-group > button:disabled > * {
+  opacity: 0.38;
+}
+/* Propagate the right-hand neighbour's border state onto the single shared seam;
+   active segments keep ownership of their accent border even when an adjacent
+   inactive button is hovered. */
+.btn-group > button.btn:not(.active):not(.armed):has(+ button:hover:not(:disabled)),
+.btn-group > button.btn:not(.active):not(.armed):has(+ button:active:not(:disabled)) {
+  border-inline-end-color: var(--border);
+}
+.btn-group > button.btn:not(.active):has(+ button.armed) {
+  border-inline-end-color: var(--border);
+}
+.btn-group > button.btn:not(.active):has(+ button.btn-danger-reveal:hover:not(:disabled)),
+.btn-group > button.btn:not(.active):has(+ button.btn-danger-reveal:focus-visible:where(html[data-keyboard-navigation] *)) {
+  border-inline-end-color: color-mix(in srgb, var(--status-error) 45%, var(--bg-panel));
+}
+.btn-group > button.btn:not(.active):has(+ button.btn-danger-reveal:active:not(:disabled)) {
+  border-inline-end-color: color-mix(in srgb, var(--status-error) 55%, var(--bg-panel));
+}
+.btn-group > button.btn:has(+ button.active) {
+  border-inline-end-color: var(--control-border-active);
+}
+/* Flush inset ring so buttons after the first (border-inline-start-width: 0)
+   stay symmetric on all 4 edges without leaving a gap beside the shared seam
+   or clipping vertically inside overflow: hidden toolbars. */
+.btn-group > button:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -1.5px;
+  z-index: 4;
+}
 
 .conn-error {
   color: var(--status-error);
@@ -408,7 +539,7 @@
   opacity: 1;
 }
 .dismissible-error-close:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline: 1px solid currentColor;
+  outline: 1.5px solid currentColor;
   outline-offset: 1px;
   opacity: 1;
 }

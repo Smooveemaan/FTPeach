@@ -1,9 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-// Headless Chromium hides scrollbars by default, which would skip the very
-// strip this test has to grab.
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
-
 for (const language of ['en', 'he']) {
   test(`settings language menu scrollbar can be dragged (${language})`, async ({ page }) => {
     await page.goto(`/test/visual/visual.html?lang=${language}`);
@@ -20,7 +16,7 @@ for (const language of ['en', 'he']) {
     const grip = await dropdown.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const rtl = getComputedStyle(element).direction === 'rtl';
-      const x = rtl ? bounds.left + 5 : bounds.right - 5;
+      const x = rtl ? bounds.left + 4 : bounds.right - 4;
       // Opening the menu scrolls the active language into view, so the thumb
       // is not necessarily at the top. Grab its current midpoint and drag
       // toward whichever side of the track has room.
@@ -31,18 +27,27 @@ for (const language of ['en', 'he']) {
       const scrollFraction = maxScroll > 0 ? element.scrollTop / maxScroll : 0;
       const thumbMidY = bounds.top + scrollFraction * trackTravel + thumbHeight / 2;
       const dragDown = element.scrollTop <= maxScroll / 2;
+      const target = document.elementFromPoint(x, thumbMidY);
       return {
         x,
         y: thumbMidY,
         targetY: thumbMidY + (dragDown ? 60 : -60),
         dragDown,
         before: element.scrollTop,
-        hitsDropdown: document.elementFromPoint(x, thumbMidY) === element,
+        hitsDropdown:
+          target !== null &&
+          (element.contains(target) || Boolean(target.closest('.app-scrollbar'))),
       };
     });
     expect(grip.hitsDropdown).toBe(true);
 
     await page.mouse.move(grip.x, grip.y);
+    const hitsOverlayTrack = await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y);
+      return Boolean(target?.closest('.app-scrollbar.is-vertical.is-visible'));
+    }, grip);
+    expect(hitsOverlayTrack).toBe(true);
+
     await page.mouse.down();
     await page.mouse.move(grip.x, grip.targetY, { steps: 6 });
     await page.mouse.up();

@@ -10,11 +10,18 @@ import { triggerAppMenuAction, visualTestApi } from './visualTestApi.ts';
 import { pseudoLocalize } from './pseudoLocale.ts';
 import en from '../../src/i18n/locales/en.json';
 import { installKeyboardNavigation } from '../../src/platform/keyboardNavigation.ts';
+import { installScrollActivity } from '../../src/platform/scrollActivity.ts';
 import SecurityConfirmation from '../../src/platform/SecurityConfirmation.tsx';
 import { PROMPTS, installSecurityConfirmation } from './securityConfirmationHarness.ts';
 
 const disposeKeyboardNavigation = installKeyboardNavigation();
-if (import.meta.hot) import.meta.hot.dispose(disposeKeyboardNavigation);
+const disposeScrollActivity = installScrollActivity();
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    disposeKeyboardNavigation();
+    disposeScrollActivity();
+  });
+}
 
 window.api = visualTestApi;
 // Specs fill the queue through the same store the app reads, built or served.

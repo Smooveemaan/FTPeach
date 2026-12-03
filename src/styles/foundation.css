@@ -82,6 +82,10 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 
 ::selection {
@@ -138,28 +142,46 @@ input[type='number']::-webkit-inner-spin-button {
   outline-offset: 2px;
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Unified overlay scrollbar rendered above the container edge without taking
+   layout width or clipping row backgrounds and horizontal dividers. */
+.app-scrollbar {
+  position: fixed;
+  z-index: 2500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  -webkit-user-select: none;
+  user-select: none;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+.app-scrollbar.is-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
-::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--border) 25%, transparent);
-  background-clip: padding-box;
+.app-scrollbar-thumb {
+  position: absolute;
   border-radius: 999px;
-  border: 2px solid var(--bg-panel);
+  background: color-mix(in srgb, var(--text-faint) 45%, transparent);
   transition: background-color 0.15s ease;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--border) 60%, transparent);
+.app-scrollbar.is-vertical .app-scrollbar-thumb {
+  left: 2px;
+  right: 2px;
+  top: 0;
 }
-/* Without this, the browser paints its own opaque (light) square wherever a
-   vertical and horizontal scrollbar meet — e.g. the transfer queue's list —
-   standing out against this app's dark theme. */
-::-webkit-scrollbar-corner {
-  background: transparent;
+.app-scrollbar.is-horizontal .app-scrollbar-thumb {
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+}
+.app-scrollbar:hover .app-scrollbar-thumb,
+.app-scrollbar.is-dragging .app-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-faint) 75%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-scrollbar,
+  .app-scrollbar-thumb {
+    transition: none;
+  }
 }
 /* Keep close glyphs out of the inline baseline flow so every flex-based
    button centers them geometrically, regardless of surrounding line-height. */

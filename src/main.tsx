@@ -4,10 +4,17 @@ import i18n from './i18n/index.ts';
 import './styles/theme.css';
 import { installConfirmationAppearance } from './platform/confirmationAppearance.ts';
 import { installKeyboardNavigation } from './platform/keyboardNavigation.ts';
+import { installScrollActivity } from './platform/scrollActivity.ts';
 import { hostPlatform } from './platform/os.ts';
 
 const disposeKeyboardNavigation = installKeyboardNavigation();
-if (import.meta.hot) import.meta.hot.dispose(disposeKeyboardNavigation);
+const disposeScrollActivity = installScrollActivity();
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    disposeKeyboardNavigation();
+    disposeScrollActivity();
+  });
+}
 
 document.documentElement.dataset.platform = hostPlatform();
 

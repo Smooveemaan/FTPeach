@@ -27,4 +27,4 @@
 
 ## Contributions
 
-`ISSUE_TEMPLATE/` holds the issue forms for bug reports, feature requests and translation problems; blank issues are off, and `config.yml` links the security policy and the documentation instead. Follow the [security policy](SECURITY.md) for vulnerabilities. Pull requests are not accepted; `PULL_REQUEST_TEMPLATE.md` says so and points to the issues. See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are made.
+`ISSUE_TEMPLATE/` holds the issue forms for bug reports, feature requests and translation problems; blank issues are off, and `config.yml` links the security policy and the documentation instead. Follow the [security policy](SECURITY.md) for vulnerabilities. Pull requests are not accepted; `PULL_REQUEST_TEMPLATE.md` says so and points to the issues. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues and why pull requests are closed.

@@ -11,7 +11,7 @@ Use Windows 10/11 x64 with:
 - Visual Studio Build Tools with the C++ build tools and Windows SDK;
 - the WebView2 Runtime.
 
-The pinned Rust toolchain includes `clippy` and `rustfmt`, keeping local builds and pull-request checks consistent.
+The pinned Rust toolchain includes `clippy` and `rustfmt`, keeping local builds and CI checks consistent.
 
 ## Set up and run
 
@@ -67,7 +67,7 @@ Visual tests use a deterministic application fixture with checked-in snapshots f
 
 `npm run check` runs every CI check and takes about an hour. Installer tests run separately. The end-to-end and live-server suites are closed and run before each release; see [how releases are verified](release-trust.md#how-releases-are-verified).
 
-See the [test guide](../test/README.md) for individual suites and the [contribution guide](../.github/CONTRIBUTING.md) for review expectations.
+See the [test guide](../test/README.md) for individual suites.
 
 The `smoke-test` build also supports desktop control through a loopback TCP
 channel. Set `FTPEACH_E2E_CONTROL_PORT` to a nonzero port and

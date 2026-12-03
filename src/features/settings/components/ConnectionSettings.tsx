@@ -43,7 +43,7 @@ export default function ConnectionSettings({
           <NumberStepper
             min={0}
             max={MAX_TIMEOUT_SEC}
-            placeholder={t('settings.unlimitedPlaceholder')}
+            placeholder="0"
             value={timeoutValue}
             onChange={setTimeoutValue}
           />

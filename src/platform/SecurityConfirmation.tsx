@@ -340,7 +340,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           disabled={busy}
           onClick={() => void respond(false)}
         >
-          ✕
+          <Icon name="windowClose" size={12} />
         </button>
       </header>
       <section ref={contentRef} className="modal-body security-confirmation__content">
@@ -486,7 +486,6 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
               </label>
             </div>
             {(authenticationError || helloFailed) && (
-              // A new attempt shows it afresh after it faded.
               <p
                 key={attempt}
                 className="settings-hint settings-warning vault-unlock-error"

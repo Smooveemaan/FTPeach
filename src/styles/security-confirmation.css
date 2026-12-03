@@ -107,9 +107,19 @@ body,
 }
 
 :is(.security-confirmation__confirmation, .security-confirmation__password) input:focus {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 
-.security-confirmation__confirmation input::placeholder {
+:is(.security-confirmation__confirmation, .security-confirmation__password) input::placeholder {
   color: var(--text-faint);
+}
+
+:is(.security-confirmation__confirmation, .security-confirmation__password) input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+:is(.security-confirmation__confirmation, .security-confirmation__password) input[aria-invalid='true'] {
+  border-color: var(--status-error);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-error) 35%, transparent);
 }

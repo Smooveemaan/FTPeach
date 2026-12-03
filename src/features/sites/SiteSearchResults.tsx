@@ -52,7 +52,7 @@ export default function SiteSearchResults({
   return (
     <>
       <div className="site-manage-list">
-        <div className="site-manage-content">
+        <div className="site-manage-content no-folders">
           {sites.length === 0 ? (
             <div className="site-manager-empty">{t('siteManagerDialog.noSearchResults')}</div>
           ) : (

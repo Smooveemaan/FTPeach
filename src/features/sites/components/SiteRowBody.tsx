@@ -44,7 +44,7 @@ export function RowRenameInput({
 
 interface SiteRowBodyProps {
   site: ManagedSite;
-  /** A second line under the name, such as the folder a search result is in. */
+  /** Optional parent folder name shown before the site summary in search results. */
   detail?: string | undefined;
   isRenaming: boolean;
   renameName: string;
@@ -73,6 +73,14 @@ export function SiteRowBody({
   onRequestDelete,
   t,
 }: SiteRowBodyProps) {
+  const isLocal = site.kind === 'local';
+  const meta = siteMeta(site);
+  const subtitle = [detail, meta].filter(Boolean).join(' · ');
+  const connectLabel = t(isLocal ? 'common.open' : 'connectionBar.connectTooltip.connect');
+  const editLabel = t(
+    isLocal ? 'siteManagerDialog.titleEditLocalPath' : 'siteManagerDialog.titleEdit',
+  );
+
   return (
     <>
       <Icon
@@ -89,13 +97,13 @@ export function SiteRowBody({
           onCancel={onCancelRename}
         />
       ) : (
-        <div className="site-info" data-tooltip={siteMeta(site)}>
+        <div className="site-info">
           <TruncatedText as="div" className="site-name">
             <bdi>{site.name}</bdi>
           </TruncatedText>
-          {detail && (
+          {subtitle && (
             <TruncatedText as="div" className="site-search-parent">
-              {detail}
+              <bdi>{subtitle}</bdi>
             </TruncatedText>
           )}
         </div>
@@ -103,8 +111,8 @@ export function SiteRowBody({
       <button
         type="button"
         className="btn btn-ghost btn-icon site-manage-row-btn"
-        aria-label={t('connectionBar.connectTooltip.connect')}
-        data-tooltip={t('connectionBar.connectTooltip.connect')}
+        aria-label={connectLabel}
+        data-tooltip={connectLabel}
         onClick={() => onConnect(site)}
       >
         <Icon name="play" size={14} />
@@ -112,8 +120,8 @@ export function SiteRowBody({
       <button
         type="button"
         className="btn btn-ghost btn-icon site-manage-row-btn"
-        aria-label={t('siteManagerDialog.titleEdit')}
-        data-tooltip={t('siteManagerDialog.titleEdit')}
+        aria-label={editLabel}
+        data-tooltip={editLabel}
         onClick={() => onEdit(site)}
       >
         <Icon name="pencil" size={14} />

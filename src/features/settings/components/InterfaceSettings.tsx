@@ -213,6 +213,7 @@ export default function InterfaceSettings({
               type="button"
               className="btn btn-icon field-icon-btn"
               aria-label={t('settings.chooseDefaultLocalPath')}
+              data-tooltip={t('settings.chooseDefaultLocalPath')}
               onClick={handler(chooseDefaultLocalPath)}
             >
               <Icon name="folder" size={14} />

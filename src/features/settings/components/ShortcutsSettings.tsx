@@ -36,7 +36,7 @@ export default function ShortcutsSettings({
           <span className="settings-shortcuts-title">{t('settings.shortcuts.title')}</span>
           <button
             type="button"
-            className="btn btn-icon settings-shortcuts-reset"
+            className="btn btn-ghost btn-icon settings-shortcuts-reset"
             aria-label={t('settings.shortcuts.resetAll')}
             data-tooltip={t('settings.shortcuts.resetAll')}
             disabled={
@@ -94,7 +94,7 @@ export default function ShortcutsSettings({
                     {conflictText && (
                       <button
                         type="button"
-                        className="btn btn-icon settings-shortcut-conflict-btn"
+                        className="btn btn-ghost btn-icon settings-shortcut-conflict-btn"
                         aria-label={conflictText}
                         data-tooltip={conflictText}
                         // Shows the first action sharing these keys, ready to be
@@ -112,7 +112,7 @@ export default function ShortcutsSettings({
                     )}
                     <button
                       type="button"
-                      className="btn btn-icon settings-shortcut-icon-btn"
+                      className="btn btn-ghost btn-icon settings-shortcut-icon-btn"
                       aria-label={t('settings.shortcuts.reset')}
                       data-tooltip={t('settings.shortcuts.reset')}
                       disabled={!overridden}
@@ -128,7 +128,7 @@ export default function ShortcutsSettings({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-icon settings-shortcut-icon-btn"
+                      className="btn btn-ghost btn-icon settings-shortcut-icon-btn"
                       aria-label={t('settings.shortcuts.unassign')}
                       data-tooltip={t('settings.shortcuts.unassign')}
                       aria-hidden={!binding || undefined}

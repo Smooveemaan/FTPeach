@@ -6,6 +6,7 @@ import type { SiteForm } from '../features/sites/index.ts';
 import type { NameConflictDecision } from '../shared/paneContracts.ts';
 
 interface ConfirmState {
+  title?: string | undefined;
   message: string;
   onConfirm: () => unknown;
   onCancel?: (() => unknown) | undefined;
@@ -31,6 +32,7 @@ export interface DriveMenu {
   id: PaneId;
   x: number;
   y: number;
+  aboveY?: number | undefined;
   items: MenuItem[];
 }
 export interface DialogState {
@@ -97,11 +99,18 @@ export function dialogReducer(state: DialogState, action: DialogAction): DialogS
   return { ...state, [action.name]: value };
 }
 
+export interface ConfirmRequestOptions {
+  title?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onCancel?: () => unknown;
+}
+
 export interface AppDialogs extends DialogState, DialogSetters {
   requestConfirm: (
     message: string,
     onConfirm: () => unknown,
-    options?: { confirmLabel?: string; danger?: boolean; onCancel?: () => unknown },
+    options?: ConfirmRequestOptions,
   ) => void;
   requestNameConflict: (
     name: string,
@@ -134,11 +143,7 @@ export function useAppDialogs(): AppDialogs {
     (
       message: string,
       onConfirm: () => unknown,
-      {
-        confirmLabel,
-        danger,
-        onCancel,
-      }: { confirmLabel?: string; danger?: boolean; onCancel?: () => unknown } = {},
+      { title, confirmLabel, danger, onCancel }: ConfirmRequestOptions = {},
     ) => {
       const previousCancel = pendingCancel.current;
       pendingCancel.current = undefined;
@@ -160,7 +165,7 @@ export function useAppDialogs(): AppDialogs {
       dispatch({
         type: 'set',
         name: 'confirmState',
-        value: { message, onConfirm: confirm, onCancel: cancel, confirmLabel, danger },
+        value: { title, message, onConfirm: confirm, onCancel: cancel, confirmLabel, danger },
       });
     },
     [],

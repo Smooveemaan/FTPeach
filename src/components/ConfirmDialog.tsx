@@ -27,6 +27,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const handleCancel = () => {
     onCancel?.();
     onClose();
@@ -42,7 +43,7 @@ export default function ConfirmDialog({
       onClose={handleCancel}
       dismissOnBackdrop={false}
       className="modal-confirm"
-      initialFocusRef={confirmRef}
+      initialFocusRef={danger ? cancelRef : confirmRef}
       footer={
         <ModalFooterActions
           onCancel={handleCancel}
@@ -50,6 +51,7 @@ export default function ConfirmDialog({
           confirmLabel={confirmLabel ?? t('paneMenu.delete')}
           cancelLabel={cancelLabel}
           danger={danger}
+          cancelRef={cancelRef}
           confirmRef={confirmRef}
         />
       }

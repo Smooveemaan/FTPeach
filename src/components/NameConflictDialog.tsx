@@ -19,32 +19,27 @@ export default function NameConflictDialog({
 }: NameConflictDialogProps) {
   const { t } = useTranslation();
   const [applyToAll, setApplyToAll] = useState(false);
-  const overwriteRef = useRef<HTMLButtonElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null);
   const decide = (action: NameConflictDecision['action']) => {
     onDecision({ action, applyToAll });
   };
 
   return (
     <Modal
-      title="FTPeach"
+      title={t('confirm.nameConflictTitle')}
       onClose={onClose}
       dismissOnBackdrop={false}
       className="modal-confirm"
-      initialFocusRef={overwriteRef}
+      initialFocusRef={skipRef}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => decide('skip')}>
+          <button ref={skipRef} type="button" className="btn" onClick={() => decide('skip')}>
             {t('confirm.skipLabel')}
           </button>
           <button type="button" className="btn" onClick={() => decide('copy')}>
             {t('confirm.createCopyLabel')}
           </button>
-          <button
-            ref={overwriteRef}
-            type="button"
-            className="btn btn-danger"
-            onClick={() => decide('overwrite')}
-          >
+          <button type="button" className="btn btn-danger" onClick={() => decide('overwrite')}>
             {t('confirm.overwriteLabel')}
           </button>
         </>

@@ -7,7 +7,6 @@
 }
 .modal-site-manager:has(.site-edit-form) .modal-footer {
   padding: 10px 14px;
-  background: var(--bg-panel-alt);
 }
 /* The list's footer is always there and a fixed height, which the list gives
    up (see .site-manage-list): the window is as tall as it was without it. */
@@ -43,6 +42,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding: 0;
 }
 .modal-site-manager:not(:has(.site-edit-form)) .site-manage-toolbar {
   flex: none;

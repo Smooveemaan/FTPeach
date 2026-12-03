@@ -38,8 +38,24 @@
   background: var(--control-background);
   border: var(--control-border);
   border-radius: var(--control-radius);
-  padding: 5px 8px;
+  padding: 0 var(--control-padding-inline);
+  line-height: 1;
   outline: none;
+  transition: var(--control-transition);
+}
+.settings-field input:focus {
+  border-color: var(--control-border-active);
+}
+.settings-field input::placeholder {
+  color: var(--text-faint);
+}
+.settings-field input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.settings-field input[aria-invalid='true'] {
+  border-color: var(--status-error);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-error) 35%, transparent);
 }
 
 .settings-security .settings-field > .password-input {
@@ -50,16 +66,6 @@
 
 :is(.settings-security, .modal-export-settings) .password-input > input {
   width: 100%;
-}
-
-/* A master password field shows its focus the way the confirmation
-   window's does, wherever it is asked. */
-:is(.settings-security, .modal-vault-unlock, .modal-export-settings) .password-input > input {
-  transition: var(--control-transition);
-}
-
-:is(.settings-security, .modal-vault-unlock, .modal-export-settings) .password-input:not(.is-invalid) > input:focus {
-  border-color: var(--accent-primary);
 }
 
 .settings-security .settings-field > span {
@@ -90,44 +96,20 @@
   margin-top: 16px;
 }
 
-.vault-lock-toggle.is-locked {
-  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-base));
-  color: var(--status-error);
-  background: var(--status-error-dim);
-}
-
-.vault-lock-toggle.is-locked:hover {
-  background: color-mix(in srgb, var(--status-error) 22%, var(--bg-base));
-}
-
-.vault-system-unlock {
-  border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--bg-base));
-  color: var(--accent-primary);
-  background: var(--accent-primary-dim);
-}
-
-.vault-system-unlock:hover {
-  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-base));
-}
-
-.vault-lock-toggle.is-unlocked {
-  border-color: color-mix(in srgb, var(--status-success) 50%, var(--bg-base));
-  color: var(--status-success);
-  background: var(--status-success-dim);
-}
-
-.vault-lock-toggle.is-unlocked:hover {
-  background: color-mix(in srgb, var(--status-success) 22%, var(--bg-base));
-}
-
-/* Square like .connect-toggle-btn: .btn-icon's padding makes a 16px icon 28px
-   wide, and the password field beside it would squeeze it further. */
-.vault-lock-toggle,
 .vault-system-unlock {
   flex: none;
   width: var(--control-height);
   min-width: var(--control-height);
   padding: 0;
+  border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--bg-base));
+  color: var(--accent-primary);
+  background: var(--accent-primary-dim);
+}
+
+.vault-system-unlock:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent-primary) 60%, var(--bg-base));
+  color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-base));
 }
 
 .vault-unlock-row {
@@ -149,14 +131,11 @@
   min-width: 0;
 }
 
-/* Why the master password is asked, or why it was refused: below the row
-   wherever the vault is unlocked. It fades in, and out after a while; in a
-   dialog it keeps its room, so the dialog does not jump. */
+/* Errors stay visible until the user edits the field, retries, or closes the
+   dialog (no 5-second auto-dismiss that hides why unlock or proxy test failed). */
 .settings-hint.vault-unlock-error {
   margin: 10px 0 0;
-  animation:
-    vault-unlock-error-in 0.3s ease,
-    vault-unlock-error-out 0.6s ease 5s forwards;
+  animation: vault-unlock-error-in 0.2s ease;
 }
 
 @keyframes vault-unlock-error-in {
@@ -165,20 +144,9 @@
   }
 }
 
-@keyframes vault-unlock-error-out {
-  to {
-    opacity: 0;
-  }
-}
-
-/* The proxy test's result keeps its line while the proxy is on. Like the
-   vault's message, it fades in and out after a while; it also fades as soon
-   as a field it was tested with changes. */
 .settings-hint.settings-proxy-test-result {
   min-height: 1lh;
-  animation:
-    vault-unlock-error-in 0.3s ease,
-    vault-unlock-error-out 0.6s ease 5s forwards;
+  animation: vault-unlock-error-in 0.2s ease;
 }
 
 .settings-hint.settings-proxy-test-result:empty {
@@ -188,14 +156,9 @@
 .settings-hint.settings-proxy-test-result.is-stale {
   animation: none;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.25s ease;
 }
 
-/* In Settings the controls below it move: room opens and then the message
-   fades in; it fades out where it stands and then its room closes, so the
-   controls slide down and back up and the text is never cut. A column of
-   flex items, unlike the group's grid, lets the closed room take back the
-   4px gap before it. */
 .settings-option-group.vault-unlock-group {
   display: flex;
   flex-direction: column;
@@ -206,9 +169,7 @@
   margin-top: 6px;
   overflow: hidden;
   interpolate-size: allow-keywords;
-  animation:
-    vault-unlock-error-unfold 0.5s ease,
-    vault-unlock-error-fold 0.8s ease 5s forwards;
+  animation: vault-unlock-error-unfold 0.25s ease;
 }
 
 @keyframes vault-unlock-error-unfold {
@@ -217,23 +178,10 @@
     margin-top: -4px;
     opacity: 0;
   }
-  50% {
-    height: auto;
-    margin-top: 6px;
-    opacity: 0;
-  }
-}
-
-@keyframes vault-unlock-error-fold {
-  50% {
-    height: auto;
-    margin-top: 6px;
-    opacity: 0;
-  }
   to {
-    height: 0;
-    margin-top: -4px;
-    opacity: 0;
+    height: auto;
+    margin-top: 6px;
+    opacity: 1;
   }
 }
 
@@ -278,7 +226,7 @@
 }
 
 .security-mode-option small {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .security-mode-option input[type='radio'] {
@@ -294,6 +242,7 @@
   border-radius: 50%;
   background: var(--bg-base);
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .security-mode-option input[type='radio']:disabled {
@@ -314,8 +263,8 @@
   background: var(--accent-fill-text);
 }
 
-.security-mode-option:hover input[type='radio'] {
-  border-color: var(--accent-primary);
+.security-mode-option:hover input[type='radio']:not(:disabled) {
+  border-color: var(--control-border-active);
 }
 
 .security-mode-option input[type='radio']:focus-visible:where(html[data-keyboard-navigation] *) {
@@ -376,19 +325,31 @@
   gap: 6px;
   width: 134px;
   height: var(--control-height);
-  background: var(--control-background);
+  background: var(--btn-bg);
   color: var(--text-primary);
-  border: var(--control-border);
+  border: 1px solid var(--btn-border);
   border-radius: var(--control-radius);
-  padding: 5px 8px;
+  padding: 0 8px 0 var(--control-padding-inline);
   outline: none;
   cursor: pointer;
   font: inherit;
-  transition: var(--control-transition);
+  line-height: 1;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.language-select-trigger:hover:not(:disabled),
+.language-select-trigger:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
 .language-select-trigger.active {
-  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+.language-select-trigger.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
 }
 
 .language-select-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
@@ -407,9 +368,16 @@
 }
 
 .language-select-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   color: var(--text-faint);
-  font-size: 10px;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.language-select-trigger.active .language-select-caret {
+  color: var(--accent-primary);
+  transform: rotate(180deg);
 }
 
 
@@ -418,28 +386,25 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 4px;
+  padding: 0;
 }
 
 .language-select-dropdown > .menu-items {
   min-height: 0;
+  padding: 4px;
   overflow-y: auto;
   overflow-anchor: none;
+}
+.language-select-dropdown.select-menu-sizer > .menu-items {
+  padding-block: 0;
 }
 
 .color-scheme-select .language-select-trigger {
   width: 100%;
   min-width: 134px;
 }
-.color-scheme-select .language-select-dropdown > .menu-items {
-  scrollbar-gutter: stable;
-}
-/* WebKit does not add scrollbar-gutter: stable to max-content sizing, so the
-   hidden sizer reserves the 8px scrollbar width explicitly via padding. */
 .color-scheme-select > .select-menu-sizer > .menu-items {
   overflow-y: visible;
-  scrollbar-gutter: auto;
-  padding-inline-end: 8px;
 }
 
 /* Discrete segmented scale slider (Interface scale, File list size, Terminal font size).
@@ -589,27 +554,35 @@
 .date-format-select .date-format-dropdown {
   inset-inline-start: auto;
   inset-inline-end: 0;
-  max-height: 260px;
+  max-height: 240px;
 }
 .date-format-dropdown .menu-item,
 .date-format-dropdown .menu-item-label {
   white-space: nowrap;
 }
 
-/* An icon button beside a field, bare like the settings association rows:
-   no frame, faint until hovered, red only for a remove button. */
-.btn.field-icon-btn,
-.btn.field-icon-btn:hover {
+/* Unified frameless ghost icon button beside a field: calm ghost hover fill,
+   red hover only on destructive remove actions. */
+.btn.field-icon-btn {
   background: transparent;
   border-color: transparent;
   color: var(--text-faint);
 }
 .btn.field-icon-btn:hover:not(:disabled) {
+  background: var(--btn-ghost-hover);
+  border-color: transparent;
   color: var(--text-primary);
+}
+.btn.field-icon-btn:active:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: transparent;
 }
 .btn.field-icon-btn.saved-secret-remove:hover:not(:disabled) {
   color: var(--status-error);
+  background: var(--status-error-dim);
 }
 .btn.field-icon-btn.active {
   color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: transparent;
 }

@@ -38,10 +38,7 @@ export function SiteTreeDragOverlay({ activeEntry, activeRect }: SiteTreeDragOve
         >
           <div className="site-manage-row site-manage-row-overlay is-folder">
             <span className="site-manage-chevron">
-              <Icon
-                name={document.documentElement.dir === 'rtl' ? 'chevronLeft' : 'chevronRight'}
-                size={12}
-              />
+              <Icon name="chevronDown" size={12} />
             </span>
             <Icon name="folder" size={14} />
             <div className="site-info">
@@ -169,6 +166,7 @@ interface SortableFolderRowProps {
   expanded: boolean;
   isRenaming: boolean;
   isDropTarget: boolean;
+  isLocalPathManager?: boolean;
   renameFolderName: string;
   onRenameChange: (name: string) => void;
   onCommitRename: () => void;
@@ -189,6 +187,7 @@ export function SortableFolderRow({
   expanded,
   isRenaming,
   isDropTarget,
+  isLocalPathManager = false,
   renameFolderName,
   onRenameChange,
   onCommitRename,
@@ -222,6 +221,11 @@ export function SortableFolderRow({
     ? 'siteManagerDialog.collapseFolder'
     : 'siteManagerDialog.expandFolder';
   const toggleLabel = t(toggleLabelKey, { name: isolate(folder.name) });
+  const createInFolderLabel = t(
+    isLocalPathManager
+      ? 'siteManagerDialog.newLocalPathInFolder'
+      : 'siteManagerDialog.newBookmarkInFolder',
+  );
   return (
     <div
       ref={setRefs}
@@ -263,16 +267,7 @@ export function SortableFolderRow({
           aria-expanded={expanded}
           onClick={onToggle}
         >
-          <Icon
-            name={
-              expanded
-                ? 'chevronDown'
-                : document.documentElement.dir === 'rtl'
-                  ? 'chevronLeft'
-                  : 'chevronRight'
-            }
-            size={12}
-          />
+          <Icon name="chevronDown" size={12} />
         </button>
         <Icon name="folder" size={14} />
         {isRenaming ? (
@@ -293,8 +288,8 @@ export function SortableFolderRow({
         <button
           type="button"
           className="btn btn-ghost btn-icon site-manage-row-btn"
-          aria-label={t('siteManagerDialog.newBookmarkInFolder')}
-          data-tooltip={t('siteManagerDialog.newBookmarkInFolder')}
+          aria-label={createInFolderLabel}
+          data-tooltip={createInFolderLabel}
           onClick={() => onCreateInFolder(folder.id)}
         >
           <Icon name="starPlus" size={14} />

@@ -91,12 +91,14 @@ export default function SettingsTransferDialog({
   const [staged, setStaged] = useState(false);
   const text = TEXT[mode];
 
-  const exportsSecrets = mode === 'export' && withSecrets && options.includeBookmarks;
-  const importsSecrets = mode === 'import' && withSecrets && options.includeBookmarks;
   const savedSecrets = sites.reduce(
     (count, site) => count + Number(!!site.hasPassword) + Number(!!site.hasKeyPassphrase),
     0,
   );
+  const noSavedSecretsToExport = mode === 'export' && savedSecrets === 0;
+  const exportsSecrets =
+    mode === 'export' && withSecrets && options.includeBookmarks && savedSecrets > 0;
+  const importsSecrets = mode === 'import' && withSecrets && options.includeBookmarks;
   const passwordProblem = !exportsSecrets
     ? null
     : [...password].length < MIN_EXPORT_PASSWORD_CHARS
@@ -240,13 +242,15 @@ export default function SettingsTransferDialog({
               <input
                 type="checkbox"
                 checked={mode === 'export' ? exportsSecrets : importsSecrets}
-                disabled={busy || !options.includeBookmarks}
+                disabled={busy || !options.includeBookmarks || noSavedSecretsToExport}
                 onChange={(e) => setWithSecrets(e.target.checked)}
               />
               {t(text.includePasswords)}
             </label>
             {mode === 'import' ? (
               importsSecrets && <p className="settings-hint">{t(text.passwordHint)}</p>
+            ) : noSavedSecretsToExport && options.includeBookmarks ? (
+              <p className="settings-hint">{t('exportSettingsDialog.noSavedPasswords')}</p>
             ) : !exportsSecrets ? (
               <p className="settings-hint">{t(text.passwordHint)}</p>
             ) : (
@@ -255,7 +259,7 @@ export default function SettingsTransferDialog({
                   <p className="settings-hint">
                     {t('exportSettingsDialog.passwordsCount', { count: savedSecrets })}
                   </p>
-                  <p className="settings-hint settings-warning">
+                  <p className="settings-hint settings-caution">
                     {t('exportSettingsDialog.passwordsWarning')}
                   </p>
                 </div>
@@ -280,7 +284,9 @@ export default function SettingsTransferDialog({
                   </label>
                 </div>
                 {passwordProblem && (password || confirmation) && (
-                  <p className="settings-hint">{t(passwordProblem)}</p>
+                  <p className="settings-hint settings-warning" role="alert">
+                    {t(passwordProblem)}
+                  </p>
                 )}
                 <p className="settings-hint">{t('exportSettingsDialog.keysHint')}</p>
               </>

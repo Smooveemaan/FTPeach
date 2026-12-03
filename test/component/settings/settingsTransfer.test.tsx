@@ -33,15 +33,19 @@ function model(overrides: Partial<SettingsTransferModel> = {}) {
   };
 }
 
-function renderDialog(mode: 'import' | 'export', transfer = model()) {
+function renderDialog(
+  mode: 'import' | 'export',
+  transfer = model(),
+  sites: { id: string; name: string; hasPassword?: boolean; hasKeyPassphrase?: boolean }[] = [
+    { id: 'a', name: 'A', hasPassword: true, hasKeyPassphrase: true },
+    { id: 'b', name: 'B', hasPassword: true },
+    { id: 'c', name: 'C' },
+  ],
+) {
   const props = {
     mode,
     transfer,
-    sites: [
-      { id: 'a', name: 'A', hasPassword: true, hasKeyPassphrase: true },
-      { id: 'b', name: 'B', hasPassword: true },
-      { id: 'c', name: 'C' },
-    ],
+    sites,
     onDone: vi.fn(),
     onVaultUnlockRequired: vi.fn(),
     onClose: vi.fn(),
@@ -81,6 +85,14 @@ for (const mode of ['import', 'export'] as const) {
   });
 }
 
+test('an export with no saved secrets disables the password checkbox and explains why', () => {
+  renderDialog('export', model(), [{ id: 'c', name: 'C' }]);
+  const withPasswords = box('exportSettingsDialog.includePasswords');
+  expect(withPasswords).toHaveProperty('disabled', true);
+  expect(withPasswords).toHaveProperty('checked', false);
+  expect(screen.getByText('exportSettingsDialog.noSavedPasswords')).toBeTruthy();
+});
+
 test('an export with the saved passwords needs a long password typed twice', async () => {
   const user = userEvent.setup({ delay: null });
   const transfer = model();
@@ -92,12 +104,17 @@ test('an export with the saved passwords needs a long password typed twice', asy
   await user.click(withPasswords);
   // Three passwords and one passphrase are saved among the bookmarks.
   expect(screen.getByText('exportSettingsDialog.passwordsCount')).toBeTruthy();
+  expect(screen.getByText('exportSettingsDialog.passwordsWarning').className).toContain(
+    'settings-caution',
+  );
 
   const confirm = button('exportSettingsDialog.confirmLabel');
   const password = screen.getByLabelText('exportSettingsDialog.exportPassword');
   const again = screen.getByLabelText('exportSettingsDialog.confirmExportPassword');
   await user.type(password, 'short');
-  expect(screen.getByText('exportSettingsDialog.passwordTooShort')).toBeTruthy();
+  const tooShort = screen.getByRole('alert');
+  expect(tooShort.textContent).toBe('exportSettingsDialog.passwordTooShort');
+  expect(tooShort.className).toContain('settings-warning');
   expect(confirm).toHaveProperty('disabled', true);
   await user.clear(password);
   await user.type(password, 'a long export phrase');

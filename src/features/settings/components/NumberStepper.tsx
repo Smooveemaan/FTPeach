@@ -19,13 +19,14 @@ export default function NumberStepper({
   placeholder,
 }: NumberStepperProps) {
   const { t } = useTranslation();
+  const compact = max !== undefined && max <= 9999;
   const bump = (delta: number) => {
     const next = (Number(value) || 0) + delta;
     const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
     onChange(String(clamped));
   };
   return (
-    <span className="number-stepper">
+    <span className={`number-stepper${compact ? ' is-compact' : ''}`}>
       <input
         type="number"
         min={min}

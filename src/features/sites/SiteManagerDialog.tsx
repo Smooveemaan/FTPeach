@@ -460,15 +460,24 @@ export default function SiteManagerDialog({
       >
         {!editing && (
           <div className={`site-manage-toolbar${searchOpen ? ' search-open' : ''}`}>
-            <button
-              type="button"
-              className={`btn btn-ghost btn-icon${searchOpen ? ' active' : ''}`}
-              data-tooltip={t('siteManagerDialog.searchPlaceholder')}
-              aria-label={t('siteManagerDialog.searchPlaceholder')}
-              onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-            >
-              <Icon name="search" size={13} />
-            </button>
+            <div className="site-manage-sort-search">
+              <SortModeSelect
+                value={sortMode}
+                onChange={setSortMode}
+                t={t}
+                allowProtocol={!isLocalPathManager}
+              />
+              <button
+                type="button"
+                className={`btn btn-icon site-manage-search-toggle${searchOpen ? ' active' : ''}`}
+                data-tooltip={t('siteManagerDialog.searchPlaceholder')}
+                aria-label={t('siteManagerDialog.searchPlaceholder')}
+                aria-pressed={searchOpen}
+                onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+              >
+                <Icon name="search" size={13} />
+              </button>
+            </div>
             <div className="site-manage-search">
               <input
                 ref={searchInputRef}
@@ -491,70 +500,72 @@ export default function SiteManagerDialog({
                   type="button"
                   className="filter-clear"
                   aria-label={t('siteManagerDialog.clearSearch')}
-                  onClick={() => setSearchQuery('')}
+                  data-tooltip={t('siteManagerDialog.clearSearch')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
                 >
-                  ✕
+                  <Icon name="x" size={11} />
                 </button>
               )}
             </div>
-            <SortModeSelect
-              value={sortMode}
-              onChange={setSortMode}
-              t={t}
-              allowProtocol={!isLocalPathManager}
-            />
             <div className="site-manage-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                data-tooltip={t('siteManagerDialog.newFolder')}
-                aria-label={t('siteManagerDialog.newFolder')}
-                disabled={saving}
-                onClick={startAddFolder}
-              >
-                <Icon name="folderPlus" size={14} />
-              </button>
-              {isLocalPathManager ? (
+              <div className="btn-group">
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
-                  data-tooltip={t('siteManagerDialog.addLocalBookmark')}
-                  aria-label={t('siteManagerDialog.addLocalBookmark')}
-                  disabled={saving}
-                  onClick={() => startAddLocal()}
+                  className="btn btn-icon"
+                  aria-label={t('siteManagerDialog.importBookmarks')}
+                  data-tooltip={t('siteManagerDialog.importBookmarks')}
+                  onClick={() => setShowImportOptions(true)}
                 >
-                  <Icon name="starPlus" size={14} />
+                  <Icon name="fileDown" size={14} />
                 </button>
-              ) : (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-icon"
-                  data-tooltip={t('siteManagerDialog.addBookmark')}
-                  aria-label={t('siteManagerDialog.addBookmark')}
-                  disabled={saving}
-                  onClick={() => startAdd()}
+                  className="btn btn-icon"
+                  aria-label={t('siteManagerDialog.exportBookmarks')}
+                  data-tooltip={t('siteManagerDialog.exportBookmarks')}
+                  onClick={() => setShowExportOptions(true)}
                 >
-                  <Icon name="starPlus" size={14} />
+                  <Icon name="fileUp" size={14} />
                 </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                aria-label={t('siteManagerDialog.importBookmarks')}
-                data-tooltip={t('siteManagerDialog.importBookmarks')}
-                onClick={() => setShowImportOptions(true)}
-              >
-                <Icon name="fileDown" size={14} />
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                aria-label={t('siteManagerDialog.exportBookmarks')}
-                data-tooltip={t('siteManagerDialog.exportBookmarks')}
-                onClick={() => setShowExportOptions(true)}
-              >
-                <Icon name="fileUp" size={14} />
-              </button>
+              </div>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className="btn btn-icon"
+                  data-tooltip={t('siteManagerDialog.newFolder')}
+                  aria-label={t('siteManagerDialog.newFolder')}
+                  disabled={saving}
+                  onClick={startAddFolder}
+                >
+                  <Icon name="folderPlus" size={14} />
+                </button>
+                {isLocalPathManager ? (
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    data-tooltip={t('siteManagerDialog.addLocalBookmark')}
+                    aria-label={t('siteManagerDialog.addLocalBookmark')}
+                    disabled={saving}
+                    onClick={() => startAddLocal()}
+                  >
+                    <Icon name="starPlus" size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    data-tooltip={t('siteManagerDialog.addBookmark')}
+                    aria-label={t('siteManagerDialog.addBookmark')}
+                    disabled={saving}
+                    onClick={() => startAdd()}
+                  >
+                    <Icon name="starPlus" size={14} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -599,6 +610,7 @@ export default function SiteManagerDialog({
               />
             ) : (
               <SiteTree
+                isLocalPathManager={isLocalPathManager}
                 sensors={sensors}
                 collisionDetection={collisionDetection}
                 modifiers={modifiers}
@@ -651,6 +663,13 @@ export default function SiteManagerDialog({
 
       {pendingDelete && (
         <ConfirmDialog
+          title={t(
+            pendingDelete.kind === 'folder'
+              ? 'siteManagerDialog.deleteFolderTitle'
+              : isLocalPathManager
+                ? 'siteManagerDialog.deleteLocalPathTitle'
+                : 'siteManagerDialog.deleteBookmarkTitle',
+          )}
           message={t(
             pendingDelete.kind === 'folder'
               ? 'siteManagerDialog.confirmDeleteFolder'
@@ -663,10 +682,12 @@ export default function SiteManagerDialog({
       )}
       {pendingDuplicate && (
         <ConfirmDialog
+          title={t('siteManagerDialog.duplicateTitle')}
           message={t('siteManagerDialog.duplicateWarning', {
             name: isolate(pendingDuplicate.name),
           })}
           confirmLabel={t('siteManagerDialog.saveAnyway')}
+          danger={false}
           onConfirm={() => {
             setPendingDuplicate(null);
             void handleSubmit(true);

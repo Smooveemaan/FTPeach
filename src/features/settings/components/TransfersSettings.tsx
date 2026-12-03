@@ -3,7 +3,10 @@ import Icon from '../../../components/Icon.tsx';
 import type { OverwriteAction } from '../useSettings.ts';
 import NumberStepper from './NumberStepper.tsx';
 import SegmentedControl from './SegmentedControl.tsx';
-import { MAX_TRANSFER_CONCURRENCY } from '../../../platform/ipcContracts.ts';
+import {
+  MAX_TRANSFER_CONCURRENCY,
+  MAX_TRANSFER_SPEED_LIMIT_KBPS,
+} from '../../../platform/ipcContracts.ts';
 import { handler } from '../../../shared/asyncFailure.ts';
 
 interface OpenWithAssociationRow {
@@ -55,7 +58,7 @@ export default function TransfersSettings({
           <NumberStepper
             min={0}
             max={MAX_TRANSFER_CONCURRENCY}
-            placeholder={t('settings.unlimitedPlaceholder')}
+            placeholder="0"
             value={concurrencyValue}
             onChange={setConcurrencyValue}
           />
@@ -67,7 +70,8 @@ export default function TransfersSettings({
           <span>{t('settings.speedLimitLabel')}</span>
           <NumberStepper
             min={0}
-            placeholder={t('settings.unlimitedPlaceholder')}
+            max={MAX_TRANSFER_SPEED_LIMIT_KBPS}
+            placeholder="0"
             value={speedLimitValue}
             onChange={setSpeedLimitValue}
           />
@@ -174,7 +178,7 @@ export default function TransfersSettings({
                 <div className="settings-openwith-actions">
                   <button
                     type="button"
-                    className="btn btn-icon settings-shortcut-icon-btn settings-openwith-browse"
+                    className="btn btn-ghost btn-icon settings-shortcut-icon-btn settings-openwith-browse"
                     aria-label={t('settings.openWithAssociations.browse')}
                     data-tooltip={t('settings.openWithAssociations.browse')}
                     onClick={handler(async () => {
@@ -191,7 +195,7 @@ export default function TransfersSettings({
                   </button>
                   <button
                     type="button"
-                    className="btn btn-icon settings-shortcut-icon-btn"
+                    className="btn btn-ghost btn-icon settings-shortcut-icon-btn"
                     aria-label={t('settings.openWithAssociations.remove')}
                     data-tooltip={t('settings.openWithAssociations.remove')}
                     onClick={() =>

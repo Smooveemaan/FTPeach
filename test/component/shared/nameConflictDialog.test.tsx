@@ -7,13 +7,15 @@ vi.mock('react-i18next', async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-test('name conflict offers three decisions and applies the checked one to the remainder', () => {
+test('name conflict titles clearly, focuses Skip by default and applies the checked action to the remainder', () => {
   const decide = vi.fn();
   render(
     <NameConflictDialog name="file.txt" remaining={2} onDecision={decide} onClose={vi.fn()} />,
   );
+  expect(screen.getByRole('dialog', { name: 'confirm.nameConflictTitle' })).toBeTruthy();
+  const skip = screen.getByRole('button', { name: 'confirm.skipLabel' });
+  expect(document.activeElement).toBe(skip);
   expect(screen.getByRole('button', { name: 'confirm.overwriteLabel' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'confirm.skipLabel' })).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'confirm.applyToAllRemaining' }));
   fireEvent.click(screen.getByRole('button', { name: 'confirm.createCopyLabel' }));
   expect(decide).toHaveBeenCalledWith({ action: 'copy', applyToAll: true });

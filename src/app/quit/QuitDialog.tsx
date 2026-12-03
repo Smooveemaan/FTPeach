@@ -23,7 +23,7 @@ export default function QuitDialog({
   const waitRef = useRef<HTMLButtonElement>(null);
   return (
     <Modal
-      title="FTPeach"
+      title={t('quitDialog.title')}
       onClose={onCancel}
       dismissOnBackdrop={false}
       className="modal-confirm"

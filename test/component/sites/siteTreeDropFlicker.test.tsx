@@ -80,7 +80,7 @@ describe('SiteTree: dropping a root bookmark onto a folder header', () => {
     );
     const findDragRow = () =>
       [...container.querySelectorAll('.site-manage-row.is-site')].find(
-        (el) => el.textContent === 'drag-site',
+        (el) => el.querySelector('.site-name')?.textContent === 'drag-site',
       );
 
     const nodeBefore = findDragRow();

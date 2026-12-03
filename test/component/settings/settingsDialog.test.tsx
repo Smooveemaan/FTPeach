@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import SettingsDialog from '../../../src/features/settings/SettingsDialog.tsx';
 import type { SettingsDialogProps } from '../../../src/features/settings/SettingsDialog.tsx';
-import { CommandFailure, MAX_TRANSFER_CONCURRENCY } from '../../../src/platform/ipcContracts.ts';
+import {
+  CommandFailure,
+  MAX_TRANSFER_CONCURRENCY,
+  MAX_TRANSFER_SPEED_LIMIT_KBPS,
+} from '../../../src/platform/ipcContracts.ts';
 import { vaultLockEvents } from '../helpers/vaultLocks.ts';
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -132,18 +136,22 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(onSave).toHaveBeenCalledOnce();
     finish({ ok: false, error: 'Store is read-only' });
-    expect((await screen.findByRole('alert')).textContent).toContain('Store is read-only');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Store is read-only');
     expect(props.onClose).not.toHaveBeenCalled();
     expect(
       screen.getByRole<HTMLInputElement>('checkbox', { name: 'settings.notifyOnComplete' }).checked,
     ).toBe(true);
+    // Retrying Save keeps the alert mounted until the save succeeds, avoiding layout jump.
     await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(screen.getByRole('alert')).toBe(alert);
     expect(onSave).toHaveBeenCalledTimes(2);
     expect(onSave).toHaveBeenLastCalledWith(
       expect.objectContaining({ notifyOnTransferComplete: true }),
     );
     finish({ ok: true });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
     expect(props.onClose).not.toHaveBeenCalled();
   });
@@ -318,7 +326,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
   test('Cancel discards an edit without closing and swaps the footer back to Close', async () => {
     const user = userEvent.setup({ delay: null });
     const { container, props } = renderDialog();
-    const footer = container.querySelector<HTMLElement>('.settings-nav-footer')!;
+    const footer = container.querySelector<HTMLElement>('.modal-settings .modal-footer')!;
     expect(screen.queryByRole('button', { name: 'common.cancel' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
     expect(within(footer).getByRole('button', { name: 'common.close' })).toBeTruthy();
@@ -350,7 +358,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
   test('Save keeps the dialog open and later Cancel reverts only edits since that save', async () => {
     const user = userEvent.setup({ delay: null });
     const { container, props } = renderDialog({ colorScheme: 'forest', theme: 'system' });
-    const footer = container.querySelector<HTMLElement>('.settings-nav-footer')!;
+    const footer = container.querySelector<HTMLElement>('.modal-settings .modal-footer')!;
 
     await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
     await user.click(screen.getByRole('button', { name: 'settings.colorSchemeLabel' }));
@@ -819,6 +827,24 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(screen.getByRole('button', { name: 'common.save' }));
 
     expect(props.onSave).toHaveBeenCalledWith({ concurrency: 64 });
+  });
+
+  test('a speed limit above the schema maximum is bounded and clamped on save', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.transfers' }));
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: /settings\.speedLimitLabel/,
+    });
+    expect(input.max).toBe(String(MAX_TRANSFER_SPEED_LIMIT_KBPS));
+    await user.type(input, '9999999999');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).toHaveBeenCalledWith({
+      transferSpeedLimitKBps: MAX_TRANSFER_SPEED_LIMIT_KBPS,
+    });
+    await waitFor(() => expect(input.value).toBe(String(MAX_TRANSFER_SPEED_LIMIT_KBPS)));
   });
 
   test('an edit put back is previewed once more and hides Save and Cancel again', async () => {

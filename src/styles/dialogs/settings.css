@@ -5,18 +5,14 @@
   display: inline-flex;
 }
 .number-stepper input {
-  /* Wide enough for the longest placeholder in this dialog ("Unlimited", ~97px of text) plus the 22px reserved for the button
-     column — measured against .settings-field's actual available width so
-     it doesn't overflow the 340px modal. */
-  width: 130px;
+  /* Fits up to 10-digit limits (e.g. 1,000,000,000 KB/s) plus the 22px reserved
+     for the stepper button column. */
+  width: 116px;
   padding-inline-end: 22px;
-  /* Firefox's own equivalent of the -webkit-*-spin-button rule below. */
-  appearance: textfield;
 }
-.number-stepper input::-webkit-outer-spin-button,
-.number-stepper input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.number-stepper.is-compact input {
+  /* Fits 3–4 digit bounds (e.g. 120, 128, 1440) without wasting horizontal space. */
+  width: 76px;
 }
 
 .number-stepper-btns {
@@ -54,6 +50,11 @@
 .number-stepper-btns button:active {
   color: var(--accent-primary);
 }
+.settings-save-error {
+  margin: 0 0 10px;
+  color: var(--status-error);
+  font-size: 11.5px;
+}
 .settings-hint {
   color: var(--text-faint);
   font-size: 11.5px;
@@ -61,6 +62,10 @@
 
 .settings-hint.settings-warning {
   color: var(--status-error);
+}
+
+.settings-hint.settings-caution {
+  color: var(--status-warning);
 }
 
 .settings-hint.settings-success {
@@ -176,23 +181,10 @@
   min-width: 0;
 }
 .settings-proxy-field-fixed {
-  /* Room for up to 5 digits (max TCP port 65535) plus the input's own 16px
-     of horizontal padding — not the arbitrary wider box a plain input
-     defaults to. */
-  flex: 0 0 64px;
+  /* Room for up to 5 digits (max TCP port 65535) plus horizontal padding,
+     matching --port-width across ConnectionBar and SiteEditor. */
+  flex: 0 0 58px;
   min-width: 0;
-}
-
-.settings-proxy-address input[type='number'],
-.settings-proxy-test-controls input[type='number'] {
-  appearance: textfield;
-}
-.settings-proxy-address input[type='number']::-webkit-outer-spin-button,
-.settings-proxy-address input[type='number']::-webkit-inner-spin-button,
-.settings-proxy-test-controls input[type='number']::-webkit-outer-spin-button,
-.settings-proxy-test-controls input[type='number']::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
 }
 
 
@@ -220,8 +212,8 @@
   min-width: 0;
 }
 .saved-secret-remove-spacer {
-  flex: 0 0 26px;
-  width: 26px;
+  flex: 0 0 var(--control-height);
+  width: var(--control-height);
 }
 
 /* Explicit flex-basis prevents browser-dependent default input widths (size=20
@@ -333,17 +325,19 @@
   width: 100%;
   min-width: 0;
   height: var(--control-height);
-  padding: 5px 8px;
+  padding: 0 8px;
+  line-height: 1;
   color: var(--text-primary);
   background: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   outline: none;
   font-size: 10px;
+  transition: var(--control-transition);
 }
 
 .settings-openwith-field input:focus {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 
 .settings-openwith-extension-input {
@@ -355,10 +349,11 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 10px;
+  transition: var(--control-transition);
 }
 
 .settings-openwith-extension-input:focus-within {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 
 .settings-openwith-extension-input > span {
@@ -398,11 +393,13 @@
 
 .settings-shortcuts-reset.btn-icon {
   background: transparent;
+  border-color: transparent;
   color: var(--text-faint);
 }
 
-.settings-shortcuts-reset.btn-icon:hover {
-  background: transparent;
+.settings-shortcuts-reset.btn-icon:hover:not(:disabled) {
+  background: var(--status-error-dim);
+  border-color: transparent;
   color: var(--status-error);
 }
 
@@ -478,7 +475,7 @@
   border-color: transparent;
   color: var(--text-faint);
   opacity: 0;
-  transition: opacity 0.12s ease, color 0.15s ease;
+  transition: opacity 0.12s ease, color 0.15s ease, background 0.15s ease;
 }
 
 
@@ -498,21 +495,21 @@
   opacity: 0.35;
 }
 
-/* No hover border on either icon, disabled or not — overrides .btn:hover's
-   own border-color regardless of :disabled. */
 .settings-shortcut-icon-btn:hover {
   border-color: transparent;
 }
 
 .settings-shortcut-icon-btn:hover:not(:disabled) {
-  background: transparent;
+  background: var(--status-error-dim);
+  border-color: transparent;
   color: var(--status-error);
 }
 
 /* Browse ("Choose application") isn't destructive like the other row
    actions this class is shared with (reset/unassign/remove) — it opens a
-   file picker — so it gets a neutral hover color instead of red. */
+   file picker — so it gets a calm ghost hover instead of red. */
 .settings-shortcut-icon-btn.settings-openwith-browse:hover:not(:disabled) {
+  background: var(--btn-ghost-hover);
   color: var(--text-primary);
 }
 
@@ -522,7 +519,8 @@
   border-color: transparent;
   color: var(--status-warning);
 }
-.settings-shortcut-conflict-btn.btn-icon:hover {
+.settings-shortcut-conflict-btn.btn-icon:hover:not(:disabled) {
+  background: var(--btn-ghost-hover);
   border-color: transparent;
   color: var(--text-primary);
 }
@@ -542,6 +540,7 @@
   font-size: 10px;
   font-family: var(--font-mono);
   cursor: pointer;
+  transition: var(--control-transition);
 }
 
 .shortcut-recorder-text {
@@ -555,12 +554,12 @@
 }
 
 .shortcut-recorder:hover {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 
 .shortcut-recorder.recording {
   color: var(--accent-primary);
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
 }
 
 /* ---------- SettingsDialog: vertical category nav ---------- */
@@ -568,28 +567,23 @@
 .modal-settings .modal-body {
   padding: 0;
   display: flex;
-  height: min(610px, calc(var(--app-viewport-h) - 120px));
+  height: min(610px, calc(var(--app-viewport-h) - 168px));
 }
 
 .settings-layout {
   display: grid;
   /* 178px unless a translation needs more, so long labels never spill into the panel. */
   grid-template-columns: minmax(178px, max-content) 1fr;
-
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'nav panel'
-    'footer panel';
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'nav panel';
   width: 100%;
-
-  max-height: min(610px, calc(var(--app-viewport-h) - 120px));
+  max-height: min(610px, calc(var(--app-viewport-h) - 168px));
 }
 
 .settings-nav {
   grid-area: nav;
   display: flex;
   flex-direction: column;
-  /* gap: 2px; */
   padding: 0 8px;
   background: var(--bg-panel-alt);
   border-inline-end: 1px solid var(--border-soft);
@@ -602,31 +596,6 @@
 }
 .settings-nav-arrow {
   display: none;
-}
-
-.settings-nav-footer {
-  grid-area: footer;
-  display: grid;
-  padding: 8px 8px 10px;
-  background: var(--bg-panel-alt);
-  border-inline-end: 1px solid var(--border-soft);
-  border-top: 1px solid var(--border-soft);
-}
-.settings-nav-footer-slot {
-  grid-area: 1 / 1;
-  display: flex;
-  gap: 6px;
-}
-.settings-nav-footer-slot[aria-hidden='true'] {
-  visibility: hidden;
-  pointer-events: none;
-}
-.settings-nav-footer .btn {
-  flex: 1 1 auto;
-}
-
-.settings-nav-footer .btn-primary {
-  border-color: var(--accent-primary);
 }
 
 .settings-nav-item {
@@ -679,58 +648,42 @@
   padding: 14px 16px;
   background: var(--bg-panel);
   overflow-y: auto;
-  /* The scrollbar's room is kept, so the proxy fields unfolding past the
-     bottom do not narrow the page under them. */
-  scrollbar-gutter: stable;
   /* Its own layer: centred in the window, the dialog often sits on a
      fraction of a physical pixel at 125%, and a field repainted on hover
      rounded the scrolled content a pixel the other way. */
   will-change: transform;
 }
 
-/* Theme/language pill switch (SettingsDialog's SegmentedControl) — same
-   rest/active pairing as .btn-icon.active elsewhere, just laid out as a
-   single bordered strip instead of a standalone icon button. */
-.settings-segmented {
-  display: inline-flex;
-  height: var(--control-height);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.settings-segmented button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  border: none;
-  background: var(--bg-base);
+/* Theme/conflict/proxy pill switch — shares .btn-group seam geometry and the
+   toolbar's soft active tint (.btn-icon.active) instead of a solid fill. */
+.settings-segmented > button.btn {
+  padding: 0 12px;
+  font-weight: 500;
   color: var(--text-secondary);
-  padding: 5px 12px;
-  font-size: 12px;
-  cursor: pointer;
 }
-.settings-segmented button + button { border-inline-start: 1px solid var(--border-soft); }
-.settings-segmented button:hover:not(.active) { color: var(--text-primary); }
-.settings-segmented button.active {
-  background: var(--accent-fill);
-  color: var(--accent-fill-text);
+.settings-segmented > button.btn.active {
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+.settings-segmented > button.btn.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
 }
 
 /* ---------- SettingsDialog: narrow-window layout ---------- */
 
 .modal-settings.narrow {
-
   width: min(600px, calc(var(--app-viewport-w) - 40px));
 }
 
 .modal-settings.narrow .settings-layout {
   grid-template-columns: 1fr;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     'nav'
-    'panel'
-    'footer';
+    'panel';
 }
 .modal-settings.narrow .settings-nav {
   display: grid;
@@ -780,7 +733,7 @@
 }
 .modal-settings.narrow .settings-nav-arrow:hover:not(:disabled) {
   color: var(--text-primary);
-  background: var(--bg-raised);
+  border-color: var(--border);
 }
 .modal-settings.narrow .settings-nav-arrow:disabled {
   opacity: 0.4;
@@ -826,13 +779,4 @@
 .modal-settings.narrow .settings-nav-item:first-child.active,
 .modal-settings.narrow .settings-nav-item:first-child.active:hover {
   border-top-color: var(--border-soft);
-}
-
-.modal-settings.narrow .settings-nav-footer {
-  border-inline-end: none;
-  border-top: 1px solid var(--border-soft);
-  padding: 10px 12px;
-}
-.site-manage-sort .site-manage-sort-dropdown {
-  min-width: 0;
 }

@@ -26,13 +26,17 @@ for (const language of languages) {
     } else {
       await page.locator('.view-toolbar-settings').click();
     }
-    await expect(page.locator('.settings-nav-footer')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.modal-settings .modal-footer')).toBeVisible({ timeout: 30_000 });
     await page.evaluate(() => document.fonts.ready);
 
     const sidebar = await page.evaluate(() => {
-      const footer = document.querySelector('.settings-nav-footer')!.getBoundingClientRect();
+      const footer = document
+        .querySelector('.modal-settings .modal-footer')!
+        .getBoundingClientRect();
       const problems: string[] = [];
-      for (const button of document.querySelectorAll<HTMLElement>('.settings-nav-footer .btn')) {
+      for (const button of document.querySelectorAll<HTMLElement>(
+        '.modal-settings .modal-footer .btn',
+      )) {
         const box = button.getBoundingClientRect();
         if (box.left < footer.left - 0.5 || box.right > footer.right + 0.5) {
           problems.push(`button "${button.textContent}" leaves the footer`);

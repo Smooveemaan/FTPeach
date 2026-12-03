@@ -111,6 +111,7 @@ export const SITE_ENCODINGS: readonly {
 ];
 
 export function siteMeta(site: ManagedSite): string {
+  if (site.kind === 'local') return site.localPath || '';
   return site.protocol === 'webdav'
     ? `WEBDAV · ${site.user || i18n.t('common.noLoginUser')} · ${site.webdavUrl || ''}`
     : `${(site.protocol ?? 'ftp').toUpperCase()} · ${site.user || i18n.t('common.anonymousUser')}@${site.host}:${site.port}`;

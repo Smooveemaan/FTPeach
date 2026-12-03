@@ -352,7 +352,7 @@ export default function SecuritySettings({
             <NumberStepper
               min={0}
               max={1440}
-              placeholder={t('settings.security.autoLockDisabled')}
+              placeholder="0"
               value={vaultAutoLockValue}
               onChange={setVaultAutoLockValue}
             />
@@ -360,19 +360,6 @@ export default function SecuritySettings({
           <p className="settings-hint">
             {t('settings.security.autoLockHint', { context: hostPlatform() })}
           </p>
-        </div>
-      )}
-      {vaultStatus?.configured && (
-        <div className="settings-danger-zone settings-option-group">
-          <button
-            type="button"
-            className="btn btn-danger btn-danger-reveal"
-            onClick={handler(resetVault)}
-            disabled={vaultBusy}
-          >
-            {t('settings.security.reset')}
-          </button>
-          <p className="settings-hint">{t('settings.security.resetHint')}</p>
         </div>
       )}
       <div className="settings-option-group">
@@ -403,6 +390,19 @@ export default function SecuritySettings({
         </label>
         <p className="settings-hint">{t('settings.security.strictHostKeyHint')}</p>
       </div>
+      {vaultStatus?.configured && (
+        <div className="settings-danger-zone settings-option-group">
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handler(resetVault)}
+            disabled={vaultBusy}
+          >
+            {t('settings.security.reset')}
+          </button>
+          <p className="settings-hint">{t('settings.security.resetHint')}</p>
+        </div>
+      )}
     </section>
   );
 }

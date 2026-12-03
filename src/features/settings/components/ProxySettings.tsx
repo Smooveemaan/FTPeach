@@ -155,7 +155,7 @@ export default function ProxySettings({
             {proxyPasswordSet && !password.proxyPasswordRemoved && (
               <button
                 type="button"
-                className="btn btn-danger btn-icon saved-secret-remove"
+                className="btn btn-icon field-icon-btn saved-secret-remove"
                 aria-label={t('settings.proxy.removeSavedPassword')}
                 data-tooltip={t('settings.proxy.removeSavedPassword')}
                 onClick={password.removeSavedProxyPassword}
@@ -209,7 +209,7 @@ export default function ProxySettings({
           </div>
         </div>
         {/* Its line is kept while the proxy is on, so a result neither pushes
-            the page down nor leaves a gap that closes when it fades. */}
+            the page down nor leaves a gap that closes when it clears. */}
         <p
           key={password.proxyTestRun}
           ref={resultRef}

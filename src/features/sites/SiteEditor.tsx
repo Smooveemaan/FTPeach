@@ -5,6 +5,7 @@ import type {
   CSSProperties,
   Dispatch,
   InputHTMLAttributes,
+  KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
   RefObject,
   SetStateAction,
@@ -27,6 +28,7 @@ import useDismissableOverlay from '../../hooks/useDismissableOverlay.ts';
 import { handler } from '../../shared/asyncFailure.ts';
 
 type AppearanceMenu = 'icon' | 'color';
+const APPEARANCE_GRID_COLUMNS = 3;
 export type SiteTextField = {
   [Key in keyof SiteForm]: SiteForm[Key] extends string ? Key : never;
 }[keyof SiteForm];
@@ -44,6 +46,29 @@ function revealCheckedItem(grid: HTMLDivElement | null) {
   const bottom =
     item.getBoundingClientRect().bottom - grid.getBoundingClientRect().top + grid.scrollTop;
   grid.scrollTop = Math.max(0, bottom + slack - grid.clientHeight);
+  item.focus({ preventScroll: true });
+}
+
+function handleAppearanceGridKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+  );
+  if (items.length === 0) return;
+  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+  const start = currentIndex >= 0 ? currentIndex : 0;
+  const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+  const horizontalStep = rtl ? -1 : 1;
+  let nextIndex: number | null = null;
+  if (event.key === 'ArrowRight') nextIndex = start + horizontalStep;
+  else if (event.key === 'ArrowLeft') nextIndex = start - horizontalStep;
+  else if (event.key === 'ArrowDown') nextIndex = start + APPEARANCE_GRID_COLUMNS;
+  else if (event.key === 'ArrowUp') nextIndex = start - APPEARANCE_GRID_COLUMNS;
+  else if (event.key === 'Home') nextIndex = 0;
+  else if (event.key === 'End') nextIndex = items.length - 1;
+  if (nextIndex === null) return;
+  event.preventDefault();
+  const clamped = Math.max(0, Math.min(items.length - 1, nextIndex));
+  items[clamped]?.focus();
 }
 
 interface SiteEditorProps {
@@ -116,6 +141,7 @@ export default function SiteEditor({
     open: appearanceMenu !== null,
     rootRef: appearanceRef,
     onDismiss: dismissAppearance,
+    restoreFocusRef: appearanceMenu === 'icon' ? iconTriggerRef : colorTriggerRef,
   });
 
   const menuPos = useMenuPosition(
@@ -123,7 +149,7 @@ export default function SiteEditor({
     appearanceMenu !== null,
     {
       count: appearanceMenu === 'icon' ? SITE_ICONS.length : SITE_COLORS.length,
-      columns: 3,
+      columns: APPEARANCE_GRID_COLUMNS,
       cell: 30,
       gap: 4,
       padding: 5,
@@ -305,7 +331,12 @@ export default function SiteEditor({
                 className="menu-dropdown site-appearance-dropdown site-icon-dropdown"
                 style={{ top: menuPos.top, left: menuPos.left }}
               >
-                <div className="menu-items" role="menu" ref={revealCheckedItem}>
+                <div
+                  className="menu-items"
+                  role="menu"
+                  ref={revealCheckedItem}
+                  onKeyDown={handleAppearanceGridKeyDown}
+                >
                   {SITE_ICONS.map((name) => (
                     <button
                       type="button"
@@ -318,6 +349,7 @@ export default function SiteEditor({
                       onClick={() => {
                         setForm((current) => ({ ...current, icon: name }));
                         setAppearanceMenu(null);
+                        iconTriggerRef.current?.focus();
                       }}
                     >
                       <span className="menu-item-check">{form.icon === name ? '✓' : ''}</span>
@@ -359,7 +391,12 @@ export default function SiteEditor({
                 className="menu-dropdown site-appearance-dropdown site-color-dropdown"
                 style={{ top: menuPos.top, left: menuPos.left }}
               >
-                <div className="menu-items" role="menu" ref={revealCheckedItem}>
+                <div
+                  className="menu-items"
+                  role="menu"
+                  ref={revealCheckedItem}
+                  onKeyDown={handleAppearanceGridKeyDown}
+                >
                   {SITE_COLORS.map(({ key, value }) => (
                     <button
                       type="button"
@@ -372,6 +409,7 @@ export default function SiteEditor({
                       onClick={() => {
                         setForm((current) => ({ ...current, color: value }));
                         setAppearanceMenu(null);
+                        colorTriggerRef.current?.focus();
                       }}
                     >
                       <span className="menu-item-check">{form.color === value ? '✓' : ''}</span>
@@ -421,6 +459,7 @@ export default function SiteEditor({
               type="button"
               className="btn btn-icon field-icon-btn"
               aria-label={t('siteManagerDialog.chooseLocalPath')}
+              data-tooltip={t('siteManagerDialog.chooseLocalPath')}
               onClick={handler(onChooseLocalPath)}
             >
               <Icon name="folder" size={14} />
@@ -563,7 +602,7 @@ export default function SiteEditor({
       {form.kind !== 'local' && (
         <details className="site-advanced" open={advancedOpen}>
           <summary>
-            <Icon name="chevronRight" size={13} />
+            <Icon name="chevronDown" size={13} />
             {t('siteManagerDialog.advancedSettings')}
           </summary>
           <div className="site-advanced-body">

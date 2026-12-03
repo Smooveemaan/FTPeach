@@ -842,8 +842,8 @@ describe('Site Manager workflows', () => {
     await user.type(search, 'prod.example');
     screen.getByText('Production');
     expect(screen.queryByText('Docs Bucket')).toBeNull();
-    // The matched bookmark's parent folder is shown for context.
-    screen.getByText('Servers');
+    // The matched bookmark's parent folder and summary are shown for context.
+    screen.getByText('Servers · SFTP · deploy@prod.example.test:22');
 
     // Matches by WebDAV URL for a root-level bookmark with no parent folder.
     await user.clear(search);
@@ -1089,7 +1089,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     );
 
     await waitFor(() => expect(folderRow.tabIndex).toBe(0));
-    expect(screen.queryByRole('treeitem', { name: 'Production' })).toBeNull();
+    expect(screen.queryByRole('treeitem', { name: /^Production\b/ })).toBeNull();
 
     // Restore the shared module-level expanded-state for following cases.
     fireEvent.click(
@@ -1101,7 +1101,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     renderManager();
     const folder = screen.getByRole('treeitem', { name: 'Servers' });
     const group = within(folder).getByRole('group');
-    expect(within(group).getByRole('treeitem', { name: 'Production' })).not.toBeNull();
+    expect(within(group).getByRole('treeitem', { name: /^Production\b/ })).not.toBeNull();
     expect(folder.parentElement?.getAttribute('role')).toBe('tree');
   });
 
@@ -1280,7 +1280,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
       onApplyLayout: vi.fn(async () => ({ ok: false, error: 'Layout failed' })),
     });
 
-    const alpha = screen.getByRole('treeitem', { name: 'Alpha' });
+    const alpha = screen.getByRole('treeitem', { name: /^Alpha\b/ });
     fireEvent.keyDown(alpha, { key: 'ArrowDown', altKey: true });
 
     expect(await footerNotice()).toContain('Layout failed');
@@ -1321,4 +1321,30 @@ test('the footer counts the entries and an import here reports in their place', 
     'Imported: BookmarksImported: Bookmarks',
   );
   expect(within(footer).queryByText('siteManagerDialog.footerFolders')).toBeNull();
+});
+
+test('flat lists omit folder indent and local path rows show their path and local tooltips', () => {
+  installSiteManagerApiMocks();
+  const localOnly: ManagedSite[] = [
+    {
+      id: 'local-1',
+      kind: 'local',
+      name: 'Workspace',
+      localPath: 'C:\\Workspace',
+      parentId: null,
+    },
+  ];
+  const { container } = renderManager({ managerKind: 'localPaths', entries: localOnly });
+  const content = requireHtml(container.querySelector('.site-manage-content'));
+  expect(content.classList.contains('no-folders')).toBe(true);
+  expect(screen.getByText('C:\\Workspace')).toBeTruthy();
+  const row = requireHtml(screen.getByText('Workspace').closest('.site-manage-row'));
+  expect(
+    within(row).getByRole('button', { name: 'common.open' }).getAttribute('data-tooltip'),
+  ).toBe('common.open');
+  expect(
+    within(row)
+      .getByRole('button', { name: 'siteManagerDialog.titleEditLocalPath' })
+      .getAttribute('data-tooltip'),
+  ).toBe('siteManagerDialog.titleEditLocalPath');
 });

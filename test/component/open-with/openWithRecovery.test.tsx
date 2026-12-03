@@ -240,7 +240,7 @@ test('deleting recovered edits takes a second, explicit step', () => {
   expect(onDiscard).toHaveBeenCalledTimes(1);
 });
 
-test('Escape during discard confirmation returns to the main recovered edits view before dismissing', () => {
+test('Escape during discard confirmation returns to the main recovered edits view and keeps focus on safe actions', () => {
   const onLater = vi.fn();
   render(
     <RecoveredEditsDialog
@@ -251,12 +251,16 @@ test('Escape during discard confirmation returns to the main recovered edits vie
     />,
   );
 
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'recoveredEdits.show' }));
+
   fireEvent.click(screen.getByRole('button', { name: 'recoveredEdits.discard' }));
   expect(screen.getByText('recoveredEdits.confirmDiscard')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.cancel' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(onLater).not.toHaveBeenCalled();
   expect(screen.getByText('recoveredEdits.message')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'recoveredEdits.show' }));
 
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(onLater).toHaveBeenCalledTimes(1);

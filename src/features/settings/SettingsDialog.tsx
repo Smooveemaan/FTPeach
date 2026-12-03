@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Modal from '../../components/Modal.tsx';
+import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
 import UnsavedChangesDialog from '../../components/UnsavedChangesDialog.tsx';
 import { api } from '../../platform/api/index.ts';
 import type { UpdaterStatus } from '../../platform/ipcContracts.ts';
@@ -120,6 +120,26 @@ export default function SettingsDialog({
         title={t('settings.title')}
         onClose={requestClose}
         className={`modal-settings ${narrow ? 'narrow' : ''}`}
+        footer={
+          hasUnsavedChanges ? (
+            <ModalFooterActions
+              onCancel={handleCancel}
+              onConfirm={() => handleSave(false)}
+              confirmLabel={t('common.save')}
+              cancelDisabled={vault.vaultBusy || draft.saving}
+              confirmDisabled={saveDisabled}
+            />
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              onClick={requestClose}
+              disabled={vault.vaultBusy || draft.saving}
+            >
+              {t('common.close')}
+            </button>
+          )
+        }
       >
         <div className="settings-layout">
           <SettingsNav
@@ -131,54 +151,12 @@ export default function SettingsDialog({
             remeasureKey={draft.languageValue}
           />
 
-          {/* A sibling of .settings-nav/.settings-panel (not nested inside the
-            nav, as it used to be) — see .settings-layout's grid areas in
-            theme.css: this is its own "footer" row/area so only .settings-panel
-            scrolls in narrow layouts, instead of the buttons scrolling away
-            with the rest of the content. */}
-          <div className="settings-nav-footer">
-            {/* Kept mounted when clean so the sidebar column reserves the width of
-                Cancel + Save across all translations and never jumps on first edit. */}
-            <div
-              className="settings-nav-footer-slot"
-              aria-hidden={!hasUnsavedChanges || undefined}
-              inert={!hasUnsavedChanges || undefined}
-            >
-              <button
-                type="button"
-                className="btn"
-                tabIndex={hasUnsavedChanges ? undefined : -1}
-                onClick={handleCancel}
-                disabled={vault.vaultBusy || draft.saving}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                tabIndex={hasUnsavedChanges ? undefined : -1}
-                onClick={() => handleSave(false)}
-                disabled={saveDisabled}
-              >
-                {t('common.save')}
-              </button>
-            </div>
-            {!hasUnsavedChanges && (
-              <div className="settings-nav-footer-slot">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={requestClose}
-                  disabled={vault.vaultBusy || draft.saving}
-                >
-                  {t('common.close')}
-                </button>
-              </div>
-            )}
-          </div>
-
           <div className="settings-panel" ref={panelRef} tabIndex={-1}>
-            {draft.saveError && <div role="alert">{draft.saveError}</div>}
+            {draft.saveError && (
+              <p className="settings-save-error" role="alert">
+                {draft.saveError}
+              </p>
+            )}
             {category === 'connection' && (
               <ConnectionSettings
                 timeoutValue={draft.timeoutValue}

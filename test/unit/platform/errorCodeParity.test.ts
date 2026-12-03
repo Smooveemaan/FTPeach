@@ -5,6 +5,7 @@ import {
   COMMAND_ERROR_CODES,
   MAX_SITE_CONNECTIONS,
   MAX_TRANSFER_CONCURRENCY,
+  MAX_TRANSFER_SPEED_LIMIT_KBPS,
   VAULT_LOCK_REASONS,
 } from '../../../src/platform/ipcContracts.ts';
 
@@ -49,6 +50,14 @@ test('the renderer allows exactly the concurrency the backend settings schema ac
   assert.ok(bound, 'store/settings_schema.rs no longer bounds `concurrency` from 0');
   assert.equal(Number(bound[1]), MAX_TRANSFER_CONCURRENCY);
   assert.equal(MAX_TRANSFER_CONCURRENCY, 128);
+});
+
+test('the renderer allows exactly the speed limit the backend settings schema accepts', async () => {
+  const bound = /\("transferSpeedLimitKBps", 0, ([\d_]+)\)/.exec(
+    await rustSource('store/settings_schema.rs'),
+  );
+  assert.ok(bound, 'store/settings_schema.rs no longer bounds `transferSpeedLimitKBps` from 0');
+  assert.equal(Number(bound[1]!.replaceAll('_', '')), MAX_TRANSFER_SPEED_LIMIT_KBPS);
 });
 
 test('the bookmark editor allows exactly the connection limit the backend accepts', async () => {

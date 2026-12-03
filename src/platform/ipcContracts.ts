@@ -173,6 +173,12 @@ export interface OpenWithChange {
 export const MAX_TRANSFER_CONCURRENCY = 128;
 
 /**
+ * The highest `transferSpeedLimitKBps` setting the backend settings schema
+ * (`store/settings_schema.rs`) accepts, checked by `errorCodeParity.test.ts`.
+ */
+export const MAX_TRANSFER_SPEED_LIMIT_KBPS = 1_000_000_000;
+
+/**
  * The most connections a bookmark may limit itself to; `MAX_SITE_CONNECTIONS`
  * in the backend's `protocol/config.rs` is the authority, checked by the same test.
  */

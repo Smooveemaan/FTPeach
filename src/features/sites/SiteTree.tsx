@@ -42,6 +42,7 @@ export interface SiteTreeProps extends Pick<
   | 'entriesById'
   | 'dropTargetFolderId'
 > {
+  isLocalPathManager?: boolean;
   onDragStart: SiteDragController['handleDragStart'];
   onDragOver: SiteDragController['handleDragOver'];
   onDragEnd: SiteDragController['handleDragEnd'];
@@ -78,6 +79,7 @@ export interface SiteTreeProps extends Pick<
 }
 
 export default function SiteTree({
+  isLocalPathManager = false,
   sensors,
   collisionDetection,
   modifiers,
@@ -143,10 +145,15 @@ export default function SiteTree({
   };
 
   const siteActions = { onConnect, onEdit, onDuplicate, onStartRenameSite, onRequestDelete };
+  const hasFolders = containers[FOLDERS].length > 0 || addingFolder;
 
   const folderMenuItems = (folder: ManagedSite): MenuItem[] => [
     {
-      label: t('siteManagerDialog.newBookmarkInFolder'),
+      label: t(
+        isLocalPathManager
+          ? 'siteManagerDialog.newLocalPathInFolder'
+          : 'siteManagerDialog.newBookmarkInFolder',
+      ),
       onClick: () => onCreateInFolder(folder.id),
     },
     { label: t('filePane.rename'), onClick: () => onStartRenameFolder(folder) },
@@ -196,6 +203,7 @@ export default function SiteTree({
         expanded={expanded}
         isRenaming={isRenaming}
         isDropTarget={dropTargetFolderId === folder.id}
+        isLocalPathManager={isLocalPathManager}
         renameFolderName={renameFolderName}
         onRenameChange={onRenameFolderNameChange}
         onCommitRename={() => onCommitRenameFolder(folder)}
@@ -238,9 +246,13 @@ export default function SiteTree({
     >
       <div className={`site-manage-list${activeId ? ' is-dragging' : ''}`}>
         <div
-          className="site-manage-content"
+          className={`site-manage-content${hasFolders ? '' : ' no-folders'}`}
           role="tree"
-          aria-label={t('siteManagerDialog.titleList')}
+          aria-label={t(
+            isLocalPathManager
+              ? 'siteManagerDialog.titleLocalPathList'
+              : 'siteManagerDialog.titleList',
+          )}
           onKeyDown={handleKeyDown}
           style={dragContentHeight != null ? { minHeight: dragContentHeight } : undefined}
         >
@@ -253,7 +265,7 @@ export default function SiteTree({
                 className="site-manage-chevron site-manage-chevron-placeholder"
                 aria-hidden="true"
               >
-                <Icon name="chevronRight" size={12} />
+                <Icon name="chevronDown" size={12} />
               </span>
               <Icon name="folder" size={14} />
               <input

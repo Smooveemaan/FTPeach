@@ -99,7 +99,7 @@ describe("SiteTree: an open folder's own last child during a live cross-containe
 
     const findRowByName = (name: string) =>
       [...container.querySelectorAll('.site-manage-row.is-site')].find(
-        (el) => el.textContent === name,
+        (el) => el.querySelector('.site-name')?.textContent === name,
       );
 
     const c2Before = findRowByName('c2');

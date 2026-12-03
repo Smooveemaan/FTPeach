@@ -1,3 +1,4 @@
+import type { FriendlyErrorInput } from '../shared/errorMessages.ts';
 import { commandResultError } from '../shared/errorMessages.ts';
 import type { AppDialogsModel } from './AppDialogs.tsx';
 import { api } from '../platform/api/index.ts';
@@ -8,7 +9,8 @@ export interface ApplicationDialogsServices {
   exportDiagnostics: typeof api.log.exportDiagnostics;
   chmod: typeof api.session.chmod;
   paneJoin: (pane: AppDialogsModel['panes'][ChmodTarget['id']], name: string) => string;
-  reportError: (error: unknown) => unknown;
+  reportError: (error: FriendlyErrorInput, paneId?: ChmodTarget['id'], tabId?: string) => unknown;
+  clearOperationError?: (paneId: ChmodTarget['id'], tabId?: string) => unknown;
 }
 
 export interface ApplicationDialogsModelOptions extends Omit<
@@ -45,9 +47,10 @@ export async function applyPaneMode(
     mode,
   );
   if (!result.ok) {
-    context.services.reportError(commandResultError(result));
+    context.services.reportError(commandResultError(result), target.id, tabId);
     return;
   }
+  context.services.clearOperationError?.(target.id, tabId);
   await context.refreshPane(target.id, pane.path, pane, tabId);
 }
 

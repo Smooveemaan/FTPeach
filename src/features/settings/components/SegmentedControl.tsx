@@ -15,7 +15,7 @@ export default function SegmentedControl<Value extends string>({
   options,
 }: SegmentedControlProps<Value>) {
   return (
-    <div className="settings-segmented" role="radiogroup">
+    <div className="btn-group settings-segmented" role="radiogroup">
       {options.map((opt) => (
         <button
           key={opt.value}
@@ -23,7 +23,7 @@ export default function SegmentedControl<Value extends string>({
           role="radio"
           aria-label={opt.label}
           aria-checked={value === opt.value}
-          className={value === opt.value ? 'active' : ''}
+          className={value === opt.value ? 'btn active' : 'btn'}
           onClick={() => onChange(opt.value)}
         >
           {opt.label}

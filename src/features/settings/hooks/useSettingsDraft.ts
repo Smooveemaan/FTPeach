@@ -7,6 +7,7 @@ import {
   CommandFailure,
   isCancellation,
   MAX_TRANSFER_CONCURRENCY,
+  MAX_TRANSFER_SPEED_LIMIT_KBPS,
 } from '../../../platform/ipcContracts.ts';
 import { friendlyError } from '../../../shared/errorMessages.ts';
 import type { SettingsPatch, SettingsValues } from '../useSettings.ts';
@@ -207,12 +208,15 @@ function draftReducer(state: SettingsDraft, action: DraftAction): SettingsDraft 
 function buildPatch(draft: SettingsDraft): SettingsPatch {
   const concurrency = Math.min(
     MAX_TRANSFER_CONCURRENCY,
-    Math.max(0, Number(draft.concurrencyValue) || 0),
+    Math.max(0, Math.round(Number(draft.concurrencyValue) || 0)),
   );
-  const rawTimeoutSec = Number(draft.timeoutValue) || 0;
+  const rawTimeoutSec = Math.round(Number(draft.timeoutValue) || 0);
   const timeoutSec =
-    rawTimeoutSec === 0 ? 0 : Math.min(MAX_TIMEOUT_SEC, Math.max(MIN_TIMEOUT_SEC, rawTimeoutSec));
-  const speedLimit = Math.max(0, Math.round(Number(draft.speedLimitValue) || 0));
+    rawTimeoutSec <= 0 ? 0 : Math.min(MAX_TIMEOUT_SEC, Math.max(MIN_TIMEOUT_SEC, rawTimeoutSec));
+  const speedLimit = Math.min(
+    MAX_TRANSFER_SPEED_LIMIT_KBPS,
+    Math.max(0, Math.round(Number(draft.speedLimitValue) || 0)),
+  );
   const vaultAutoLock = Math.min(
     1440,
     Math.max(0, Math.round(Number(draft.vaultAutoLockValue) || 0)),
@@ -354,8 +358,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
 
   const setter =
     <Key extends keyof SettingsDraft>(field: Key): Dispatch<SetStateAction<SettingsDraft[Key]>> =>
-    (value) =>
+    (value) => {
+      setSaveError(undefined);
       dispatch({ field, value } as DraftAction);
+    };
 
   useEffect(() => {
     const patch = buildPatch(draft);
@@ -417,7 +423,6 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     if (vaultBusy || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    setSaveError(undefined);
     try {
       const patch = buildPatch(draft);
       const changes = changedSettings(patch, baseline.patch);
@@ -456,6 +461,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         ...patch,
       } as SettingsDraftValues);
       previewedRef.current.clear();
+      setSaveError(undefined);
       setBaseline({
         draft: savedDraft,
         patch,

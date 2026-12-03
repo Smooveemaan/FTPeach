@@ -17,9 +17,16 @@ export function siteMenuItems(
   t: Translate,
   actions: SiteMenuActions,
 ): MenuItem[] {
+  const isLocal = site.kind === 'local';
   return [
-    { label: t('connectionBar.connectTooltip.connect'), onClick: () => actions.onConnect(site) },
-    { label: t('siteManagerDialog.titleEdit'), onClick: () => actions.onEdit(site) },
+    {
+      label: t(isLocal ? 'common.open' : 'connectionBar.connectTooltip.connect'),
+      onClick: () => actions.onConnect(site),
+    },
+    {
+      label: t(isLocal ? 'siteManagerDialog.titleEditLocalPath' : 'siteManagerDialog.titleEdit'),
+      onClick: () => actions.onEdit(site),
+    },
     { label: t('siteManagerDialog.duplicate'), onClick: () => actions.onDuplicate(site) },
     { label: t('filePane.rename'), onClick: () => actions.onStartRenameSite(site) },
     { separator: true },

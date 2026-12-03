@@ -491,6 +491,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
       )}
       {dialogs.confirmState && (
         <ConfirmDialog
+          title={dialogs.confirmState.title}
           message={dialogs.confirmState.message}
           onConfirm={dialogs.confirmState.onConfirm}
           confirmLabel={dialogs.confirmState.confirmLabel}
@@ -506,6 +507,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
         <ContextMenu
           x={dialogs.driveMenu.x}
           y={dialogs.driveMenu.y}
+          aboveY={dialogs.driveMenu.aboveY}
           items={dialogs.driveMenu.items}
           /* Drive labels are only a letter and colon. The generic menu's
              width would leave mostly empty space, so this picker starts

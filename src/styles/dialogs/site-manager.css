@@ -15,11 +15,48 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: -4px 0 10px;
-  padding-bottom: 10px;
+  margin: 0;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* Grouped sort selector + search toggle: shares a single 1px seam on the sort
+   trigger's inline-end edge, matching .btn-group everywhere else in the app. */
+.site-manage-sort-search {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.site-manage-sort-search .site-manage-sort-trigger {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.site-manage-sort-search .site-manage-sort-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1.5px;
+  z-index: 4;
+}
+.site-manage-sort-search > .site-manage-search-toggle {
+  position: relative;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start-width: 0;
+  min-width: calc(var(--control-height) - 1px);
+}
+.site-manage-sort-search > .site-manage-search-toggle:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1.5px;
+  z-index: 4;
+}
+.site-manage-sort-search:has(> .site-manage-search-toggle:hover:not(:disabled))
+  .site-manage-sort-trigger:not(.active),
+.site-manage-sort-search:has(> .site-manage-search-toggle:active:not(:disabled))
+  .site-manage-sort-trigger:not(.active) {
+  border-inline-end-color: var(--border);
+}
+.site-manage-sort-search:has(> .site-manage-search-toggle.active)
+  .site-manage-sort-trigger {
+  border-inline-end-color: var(--control-border-active);
+}
 
 .site-manage-search {
   flex: 0 0 auto;
@@ -43,26 +80,42 @@
   color: var(--text-primary);
   outline: none;
 }
+.site-manage-search input::placeholder {
+  color: var(--text-faint);
+}
 
 
+.site-manage-toolbar.search-open .site-manage-search-toggle {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
 .site-manage-toolbar.search-open .site-manage-search {
+  position: relative;
   flex: 1 1 auto;
   width: auto;
-  height: 28px;
+  min-width: 0;
+  height: var(--control-height);
   background: var(--bg-base);
-  border: 1px solid var(--border-soft);
-  border-radius: 6px;
-  padding: 0 8px;
-  margin-inline-start: 0;
+  border: 1px solid var(--control-border-active);
+  border-inline-start: none;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: var(--control-radius);
+  border-end-end-radius: var(--control-radius);
+  padding: 0 4px 0 8px;
+  gap: 4px;
+  /* Flush against .site-manage-search-toggle's single inline-end border. */
+  margin-inline-start: -8px;
 }
+.site-manage-toolbar.search-open:has(.site-manage-search:focus-within) .site-manage-search-toggle,
 .site-manage-toolbar.search-open .site-manage-search:focus-within {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
+  z-index: 2;
 }
 .site-manage-toolbar.search-open .site-manage-search input {
   width: auto;
-  padding: 5px 0;
+  padding: 0;
 }
-.site-manage-toolbar.search-open .site-manage-sort,
 .site-manage-toolbar.search-open .site-manage-actions {
   display: none;
 }
@@ -70,21 +123,24 @@
 .site-manage-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
-  /* Pushes this group to the toolbar's opposite edge from the search
-     toggle button next to it, instead of trailing right behind it. */
+  /* Pushes the action groups to the toolbar's opposite edge from the
+     sort/search group. */
   margin-inline-start: auto;
 }
 
 .site-manage-sort .site-manage-sort-trigger {
-  height: var(--control-height-lg);
+  height: var(--control-height);
 }
 
 /* A narrow window has no room to size the sort order for its longest option:
    it fits the chosen one, so the action buttons stay on the same row. The
    open list keeps its own width. */
 @media (max-width: 560px) {
+  .site-manage-sort-search {
+    flex: 0 1 auto;
+  }
   .site-manage-sort {
     flex: 0 1 auto;
     min-width: 0;
@@ -97,12 +153,12 @@
   }
 }
 
-/* Parent-folder hint shown under a search-result bookmark's name — the flat
-   result list drops the folder grouping SiteTree normally conveys, so this
-   is the only remaining cue for which folder (if any) the match lives in. */
+/* Second line under a bookmark's name: host/protocol/path summary (prefixed
+   with the parent folder name in search results). */
 .site-search-parent {
   color: var(--text-faint);
   font-size: 10.5px;
+  line-height: 1.35;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -112,12 +168,10 @@
 }
 
 .site-manage-list {
-
-  flex: 0 1 calc(512px - var(--site-manager-footer-height));
+  flex: 0 1 calc(536px - var(--site-manager-footer-height));
   min-height: 0;
+  padding: 10px 14px 14px;
   overflow-y: auto;
-
-  scrollbar-gutter: stable;
   overflow-anchor: none;
 }
 
@@ -149,6 +203,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* An expanded folder with no children must not keep an empty flex item that
+   adds .site-manage-folder-group's 2px gap and shifts the list below it. */
+.site-manage-folder-children:empty {
+  display: none;
 }
 
 .site-manage-folder-group:has(> .site-manage-row.is-folder:hover)::before {
@@ -232,6 +291,9 @@
 .site-manage-row.is-site {
   margin-inline-start: 26px;
 }
+.site-manage-content.no-folders .site-manage-row.is-site {
+  margin-inline-start: 0;
+}
 
 .site-manage-row .site-info {
   flex: 1 1 auto;
@@ -253,8 +315,8 @@
   -webkit-mask-image: var(--truncate-fade);
 }
 
-/* Expand/collapse toggle for a folder row — sizing matches the small
-   chevron precedent elsewhere in the app (.pane-source-chev/.crumb-drive-chev). */
+/* Expand/collapse toggle for a folder row — shares the app-wide chevronDown
+   180deg flip used by dropdowns and .site-advanced. */
 .site-manage-chevron {
   background: transparent;
   border: none;
@@ -267,7 +329,13 @@
   align-items: center;
   justify-content: center;
 }
-.site-manage-chevron:hover { color: var(--text-primary); background: var(--bg-raised); }
+.site-manage-chevron:hover { color: var(--text-primary); background: var(--btn-ghost-hover); }
+.site-manage-chevron svg {
+  transition: transform 0.15s ease;
+}
+.site-manage-chevron[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
 .site-manage-chevron-placeholder {
   visibility: hidden;
   pointer-events: none;
@@ -280,7 +348,7 @@
   min-width: 0;
   max-width: 100%;
   background: var(--bg-base);
-  border: 1px solid var(--border-soft);
+  border: 1px solid var(--control-border-active);
   border-radius: 3px;
   color: var(--text-primary);
   font-size: 12.5px;
@@ -301,15 +369,14 @@
 .site-manage-row .site-manage-row-btn:focus-visible:where(html[data-keyboard-navigation] *) {
   opacity: 1;
 }
-/* Bare icons like the settings' association rows: no hover box, red only for
-   delete. */
 .site-manage-row .site-manage-row-btn:hover {
   color: var(--text-primary);
-  background: transparent;
+  background: var(--btn-ghost-hover);
   border-color: transparent;
 }
 .site-manage-row .site-manage-row-btn.site-manage-row-delete:hover {
   color: var(--status-error);
+  background: var(--status-error-dim);
 }
 
 
@@ -317,7 +384,7 @@
   flex: 1 1 auto;
   width: auto;
   min-width: 0;
-  height: 26px;
+  height: var(--control-height);
 }
 
 .site-edit-form .settings-field input.site-connection-limit-input {
@@ -331,12 +398,6 @@
 }
 .site-connection-limit-control .site-folder-select {
   flex: 1 1 auto;
-}
-
-.site-connection-limit-input::-webkit-outer-spin-button,
-.site-connection-limit-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
 }
 
 /* One grid for every row: a 96px label column, the control column, and at its
@@ -449,11 +510,8 @@
 .site-advanced > summary svg {
   transition: transform 0.15s ease;
 }
-.site-advanced > summary svg:dir(rtl) {
-  transform: scaleX(-1);
-}
 .site-advanced[open] > summary svg {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
 }
 .site-advanced-body {
   display: grid;
@@ -552,13 +610,6 @@
   width: 100%;
   min-width: 0;
 }
-/* The encoding field sits low in the form, where a menu opening downward runs
-   past the dialog, which clips what overflows it. The form above it is always
-   taller than the menu. */
-.site-encoding-select .site-encoding-dropdown {
-  top: auto;
-  bottom: calc(100% + 2px);
-}
 
 .site-appearance-select {
   min-width: 0;
@@ -576,22 +627,35 @@
   padding: 0 5px;
   gap: 0;
   color: var(--text-primary);
-  background: var(--control-background);
-  border: var(--control-border);
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
   border-radius: var(--control-radius);
   cursor: pointer;
   font-size: 12px;
   text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.site-appearance-trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .site-edit-form .protocol-select-trigger {
   height: var(--control-height);
-  padding: 5px 8px;
+  padding: 0 8px 0 var(--control-padding-inline);
   line-height: 1;
 }
-.site-appearance-trigger:hover,
+.site-appearance-trigger:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+}
 .site-appearance-trigger.active {
-  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: var(--control-border-active);
+}
+.site-appearance-trigger.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  border-color: var(--control-border-active);
 }
 .site-appearance-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
   outline: 1.5px solid var(--accent-primary);
@@ -627,16 +691,14 @@
 }
 .menu-dropdown:is(.site-icon-dropdown, .site-color-dropdown) {
   width: 118px;
+  padding: 0;
   overflow: hidden;
 }
 :is(.site-icon-dropdown, .site-color-dropdown) .menu-items {
-  height: 98px;
+  height: 106px;
+  padding: 4px 4px 6px;
   overflow-y: auto;
   overflow-anchor: none;
-  scrollbar-gutter: stable;
-  /* At a fractional display scale the scroll end rounds to a whole physical
-     pixel and can clip the last row's border; this slack keeps it in view. */
-  padding-block-end: 2px;
 }
 .site-appearance-dropdown .menu-item {
   justify-content: center;
@@ -646,7 +708,7 @@
   border: 1px solid transparent;
 }
 .site-appearance-dropdown .menu-item[aria-checked='true'] {
-  border-color: var(--accent-primary);
+  border-color: var(--control-border-active);
   background: var(--accent-primary-dim);
 }
 .site-appearance-dropdown :is(.menu-item-check, .menu-item-label) {

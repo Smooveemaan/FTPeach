@@ -460,3 +460,24 @@ test('direction arrow is pinned before Route and File, while Status stays sortab
     resetTransfersStoreForTests();
   }
 });
+
+test('resized columns expand the last column to actions with no filler and alternate row striping', () => {
+  resetTransfersStoreForTests();
+  setTransfersStore({
+    a: queueRow('a', 1, 'progress'),
+    b: queueRow('b', 2, 'done'),
+    c: queueRow('c', 3, 'done'),
+  });
+  const view = render(<TransferQueue {...queueProps} columnWidths={{ file: 220 }} />);
+  try {
+    expect(view.container.querySelectorAll('.col-filler')).toHaveLength(0);
+    const header = view.container.querySelector<HTMLElement>('.transfer-col-header')!;
+    const tracks = header.style.gridTemplateColumns.split(/\s+(?![^()]*\))/);
+    expect(tracks[tracks.length - 2]).toMatch(/^minmax\(\d+px, 1fr\)$/);
+    const rows = Array.from(view.container.querySelectorAll<HTMLElement>('.transfer-item'));
+    expect(rows.map((r) => r.classList.contains('is-alt'))).toEqual([false, true, false]);
+  } finally {
+    view.unmount();
+    resetTransfersStoreForTests();
+  }
+});

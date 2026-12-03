@@ -376,11 +376,28 @@ export default function TransferQueue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labelsKey, statusLabelsKey, narrow, hasRows, scale, height]);
   const flexibleFile = visibleReorderableKeys.includes('file') && !columnWidths.file;
-  const gridTemplateColumns = `${visibleColumnKeys
-    .map((key) =>
-      key === 'file' && flexibleFile ? `minmax(${widthOf(key)}px, 1fr)` : `${widthOf(key)}px`,
-    )
-    .join(' ')} ${flexibleFile ? '0px' : 'minmax(0, 1fr)'}`;
+  const lastReorderableKey = visibleReorderableKeys[visibleReorderableKeys.length - 1];
+  const flexibleKey = flexibleFile ? 'file' : lastReorderableKey;
+  // The actions track carries its own leading/trailing inset (8px + 12px desktop,
+  // 5px + 12px narrow) so sticky alignment needs zero negative margins.
+  const actionsTrackWidth = widthOf('actions') + (narrow ? 17 : 20);
+  const columnGap = narrow ? 6 : 10;
+  const leadingTracks = [
+    `${widthOf('direction')}px`,
+    ...visibleReorderableKeys.map((key) =>
+      key === flexibleKey ? `minmax(${widthOf(key)}px, 1fr)` : `${widthOf(key)}px`,
+    ),
+  ];
+  const gridTemplateColumns = [...leadingTracks, `${actionsTrackWidth}px`].join(' ');
+  const trackCount = leadingTracks.length + 1;
+  // Uniform minimum width across every row so long filenames cannot stretch
+  // `minmax(w, 1fr)` differently per row and misalign columns.
+  const minRowWidth =
+    12 +
+    widthOf('direction') +
+    visibleReorderableKeys.reduce((sum, key) => sum + widthOf(key), 0) +
+    actionsTrackWidth +
+    (trackCount - 1) * columnGap;
 
   const { draggedColumn, registerHeaderRef, getDragHandleProps, suppressClickRef, refreshRects } =
     useColumnDragReorder({
@@ -404,7 +421,7 @@ export default function TransferQueue({
     // be a dependency without re-measuring every render. `columnWidthsKey` is
     // the serialized width set, which is what actually invalidates the rects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columnWidthsKey]);
+  }, [columnWidthsKey, minRowWidth]);
 
   const autoWidenRef = useRef<{
     key: ResizableColumnKey;
@@ -460,10 +477,14 @@ export default function TransferQueue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort.key, sort.dir, labelsKey, scale]);
 
+  const renderedHeaderWidth = (key: ResizableColumnKey): number => {
+    const header = colHeaderRef.current?.querySelector<HTMLElement>(`[data-column-key="${key}"]`);
+    return (header?.getBoundingClientRect().width ?? 0) / getInterfaceScale();
+  };
+
   const widthsForManualResize = (): ColumnWidths => {
     if (!flexibleFile) return columnWidths;
-    const fileHeader = colHeaderRef.current?.querySelector<HTMLElement>('[data-column-key="file"]');
-    const renderedWidth = (fileHeader?.getBoundingClientRect().width ?? 0) / getInterfaceScale();
+    const renderedWidth = renderedHeaderWidth('file');
     // Freeze the flexible track before changing another column, otherwise
     // File absorbs its width delta and the divider appears to stand still.
     return { ...columnWidths, file: renderedWidth || widthOf('file') };
@@ -489,8 +510,14 @@ export default function TransferQueue({
         if (key === 'status') minWidth = Math.max(minWidth, measureStatusColumnMinWidth(t, scale));
       }
     }
+    // The trailing column bridges the column gap into the actions divider via
+    // negative margin-inline-end; subtract that gap when seeding a drag on it.
+    const stretchedLastWidth =
+      key === lastReorderableKey && !flexibleFile
+        ? Math.max(widthOf(key), renderedHeaderWidth(key) - columnGap)
+        : 0;
     startResize({
-      startWidth: resizeWidths[key] || widthOf(key),
+      startWidth: stretchedLastWidth || resizeWidths[key] || widthOf(key),
       minWidth,
       onResize: (nextWidth) => onColumnWidthsChange({ ...resizeWidths, [key]: nextWidth }),
       onResizeEnd: refreshRects,
@@ -627,7 +654,7 @@ export default function TransferQueue({
               switching to a text label once there's room to spare. */}
           <button
             type="button"
-            className="btn btn-ghost btn-icon header-icon-btn"
+            className="btn btn-icon header-icon-btn"
             data-tooltip={t('menu.transfer.clearCompleted')}
             aria-label={t('menu.transfer.clearCompleted')}
             onClick={onClearCompleted}
@@ -653,7 +680,6 @@ export default function TransferQueue({
             headerCell(key, t(COLUMN_LABEL_KEY[key]), COLUMN_CLASS[key]),
           )}
           <div className="col-actions" />
-          <div className="col-filler" />
         </div>
       )}
       <div
@@ -715,6 +741,7 @@ export default function TransferQueue({
                 connectionLabel={connectionLabel}
                 columnOrder={visibleReorderableKeys}
                 gridTemplateColumns={gridTemplateColumns}
+                minWidth={minRowWidth}
                 speedSamples={speedSamples}
                 measuredSpeed={speeds.get(item.id) ?? null}
                 onRetry={onRetry}
@@ -735,6 +762,7 @@ export default function TransferQueue({
               ...columnOrderFull.map((key) => ({
                 label: t(COLUMN_LABEL_KEY[key]),
                 checked: !hidden.includes(key),
+                keepOpen: true,
                 disabled:
                   visibleReorderableKeys.length === 1 && visibleReorderableKeys.includes(key),
                 onClick: () => {

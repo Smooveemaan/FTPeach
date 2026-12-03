@@ -15,6 +15,7 @@
 }
 
 .transfer-queue {
+  --transfer-col-gap: 10px;
   /* height comes from an inline style (see TransferQueue.jsx) — it's a
      user-resizable, persisted value, not a fixed design constant. */
   display: flex;
@@ -31,14 +32,16 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  /* Opaque surface keeps subpixel LCD text antialiasing stable when the
+     list promotes to a compositor layer on scroll. */
+  background: var(--bg-panel);
 }
 
 
 .transfer-cols {
   display: grid;
   align-items: center;
-  gap: 10px;
+  gap: var(--transfer-col-gap);
 }
 
 .transfer-cols > * {
@@ -46,15 +49,13 @@
 }
 
 .transfer-col-header {
-
   /* Vertical padding moves onto .transfer-resizable-header itself (below)
      instead of living here — see panes.css's matching .row-header comment:
      a lone auto-sized grid row has no slack for align-items to stretch
      into, so each column's own box only spans the full header strip if
      that padding is what makes the box tall in the first place. */
   padding-block: 0;
-  padding-inline: 12px 22px;
-
+  padding-inline: var(--chrome-inset) 0;
   overflow-x: hidden;
   /* Setting only overflow-x makes the browser compute overflow-y as
      'auto', which (per the flexbox spec) zeroes this item's automatic
@@ -70,11 +71,15 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   background: var(--bg-panel);
-  border-bottom: 1px solid var(--border-soft);
+  /* Drawn as a box-shadow rather than border-bottom so it spans cleanly under
+     any border-inline-end gutter with no diagonal miter corner. */
+  border-bottom: none;
+  box-shadow: 0 1px 0 0 var(--border-soft);
+  margin-bottom: 1px;
   align-items: stretch;
 }
 .transfer-resizable-header[role="button"] { cursor: pointer; }
-.transfer-resizable-header[role="button"]:hover { color: var(--text-primary); background: var(--bg-hover); }
+.transfer-resizable-header[role="button"]:hover { color: var(--text-primary); background: var(--bg-raised); }
 .transfer-resizable-header[aria-pressed="true"] { color: var(--text-primary); }
 
 .transfer-col-header > div {
@@ -88,23 +93,62 @@
 /* Direction has its own leading track; File no longer needs an icon offset. */
 .transfer-col-header > .col-file { padding-inline-start: 0; }
 .t-direction { display: flex; align-items: center; justify-content: center; }
-.transfer-col-header > .col-actions { text-align: center; }
+/* Sticky actions header matches .transfer-actions below so widening columns
+   never pushes row controls off-screen or lets scrolled headers peek past them. */
+.transfer-col-header > .col-actions {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 2;
+  text-align: center;
+  padding-inline: 8px var(--chrome-inset);
+  background: var(--bg-panel);
+  border-inline-start: 1px solid var(--border-soft);
+}
+/* The last data column extends across the trailing column gap right up to
+   the sticky actions divider, sharing that single vertical line. */
+.transfer-col-header > .transfer-resizable-header:nth-last-child(2) {
+  margin-inline-end: calc(-1 * var(--transfer-col-gap));
+}
+.transfer-col-header > .transfer-resizable-header:nth-last-child(2) > .col-resize-handle::after,
+body.column-reorder-active
+  .transfer-col-header
+  > .transfer-resizable-header:nth-last-child(2)
+  > .col-resize-handle:hover::after {
+  background: transparent;
+}
+.transfer-col-header > .transfer-resizable-header:nth-last-child(2) > .col-resize-handle:hover::after {
+  background: var(--accent-primary);
+}
 
 
 .transfer-item {
-  padding: 0 12px;
+  --transfer-row-bg: var(--bg-panel);
+  padding-block: 0;
+  padding-inline: var(--chrome-inset) 0;
   min-height: 34px;
   font-size: 12px;
-  border-bottom: 1px solid var(--border-soft);
+  background: var(--transfer-row-bg);
+  /* Inset shadow matches .transfer-actions below so sticky compositor layers
+     never clip the row separator at fractional display scales. */
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 0 var(--border-soft);
 }
-.transfer-item:last-child { border-bottom: none; }
-.transfer-item:hover { background: var(--bg-panel-alt); }
+.transfer-item.is-alt {
+  --transfer-row-bg: color-mix(in srgb, var(--bg-panel-alt) 55%, var(--bg-panel));
+}
+.transfer-item:hover {
+  --transfer-row-bg: color-mix(in srgb, var(--bg-raised) 65%, var(--bg-panel));
+}
 /* A column drag or resize is in progress — suppress incidental hover so
    nothing but the dragged column itself lights up while the pointer sweeps
    across the list below the header. */
 body.column-reorder-active .transfer-item:hover,
 body.column-resize-active .transfer-item:hover {
-  background: none;
+  --transfer-row-bg: var(--bg-panel);
+}
+body.column-reorder-active .transfer-item.is-alt:hover,
+body.column-resize-active .transfer-item.is-alt:hover {
+  --transfer-row-bg: color-mix(in srgb, var(--bg-panel-alt) 55%, var(--bg-panel));
 }
 
 .t-file { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -337,10 +381,17 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 .status-tag.stopped { color: var(--status-neutral); background: var(--status-neutral-dim); }
 
 .transfer-actions {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 2;
+  align-self: stretch;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  padding-inline: 8px var(--chrome-inset);
+  background: var(--transfer-row-bg);
+  border-inline-start: 1px solid var(--border-soft);
+  box-shadow: inset 0 -1px 0 0 var(--border-soft);
 }
 
 .transfer-empty {
@@ -356,26 +407,37 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   height: 100%;
   color: var(--text-faint);
   font-size: 12px;
-  padding: 10px 12px;
+  padding: 10px var(--chrome-inset);
 }
 
 
 .transfer-queue.narrow .transfer-queue-header {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--chrome-inset);
   font-size: 10px;
 }
-.transfer-queue.narrow .transfer-cols {
-  gap: 6px;
+.transfer-queue.narrow {
+  --transfer-col-gap: 6px;
 }
 .transfer-queue.narrow .transfer-col-header {
-  padding: 3px 20px 3px 10px;
+  padding-block: 0;
+  padding-inline: var(--chrome-inset) 0;
   font-size: 9px;
 }
+.transfer-queue.narrow .transfer-col-header .transfer-resizable-header {
+  padding-block: 3px;
+}
+.transfer-queue.narrow .transfer-col-header > .col-actions {
+  padding-inline: 5px var(--chrome-inset);
+}
 .transfer-queue.narrow .transfer-item {
-  padding: 0 10px;
+  padding-block: 0;
+  padding-inline: var(--chrome-inset) 0;
   min-height: 28px;
   font-size: 10.5px;
+}
+.transfer-queue.narrow .transfer-actions {
+  padding-inline: 5px var(--chrome-inset);
 }
 .transfer-queue.narrow .t-name {
   font-size: 10.5px;

@@ -38,6 +38,7 @@ interface TransferItemRowProps {
   connectionLabel: (connectionId: string) => string;
   columnOrder: readonly ReorderableColumnKey[];
   gridTemplateColumns: string;
+  minWidth?: number | undefined;
   speedSamples: SpeedSamples;
   measuredSpeed?: number | null;
   onRetry: (id: string) => void;
@@ -61,6 +62,7 @@ function TransferItemRow({
   connectionLabel,
   columnOrder,
   gridTemplateColumns,
+  minWidth,
   speedSamples,
   measuredSpeed,
   onRetry,
@@ -254,8 +256,8 @@ function TransferItemRow({
 
   return (
     <div
-      className="transfer-item transfer-cols"
-      style={{ gridTemplateColumns, height: rowHeight, boxSizing: 'border-box' }}
+      className={`transfer-item transfer-cols${rowIndex !== undefined && rowIndex % 2 === 1 ? ' is-alt' : ''}`}
+      style={{ gridTemplateColumns, minWidth, height: rowHeight, boxSizing: 'border-box' }}
       role="group"
       tabIndex={-1}
       data-transfer-index={rowIndex}
@@ -273,7 +275,7 @@ function TransferItemRow({
       {columnOrder.map((key) => renderCell(key))}
       <div className="transfer-actions">
         {item.status !== 'done' && !(item.direction === 'local' && item.status === 'progress') && (
-          <>
+          <div className="btn-group">
             {item.status === 'paused' && (
               <button
                 type="button"
@@ -331,10 +333,9 @@ function TransferItemRow({
                   <Icon name="stop" size={11} />
                 </button>
               )}
-          </>
+          </div>
         )}
       </div>
-      <div className="col-filler" />
     </div>
   );
 }

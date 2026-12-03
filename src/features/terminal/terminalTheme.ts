@@ -45,7 +45,7 @@ const DARK_CHROME_FALLBACKS = {
   bgRaised: '#2b2824',
   textPrimary: '#f3eee7',
   textSecondary: '#bcb5ad',
-  textFaint: '#817a73',
+  textFaint: '#8f8880',
   accentPrimary: '#ff9d72',
   selection: 'rgba(255, 157, 114, 0.32)',
   selectionInactive: 'rgba(255, 157, 114, 0.16)',
@@ -55,11 +55,11 @@ const LIGHT_CHROME_FALLBACKS = {
   bgBase: '#faf9f7',
   bgRaised: '#e2ded8',
   textPrimary: '#27231f',
-  textSecondary: '#665f58',
-  textFaint: '#8e867e',
-  accentPrimary: '#e87852',
-  selection: 'rgba(232, 120, 82, 0.35)',
-  selectionInactive: 'rgba(232, 120, 82, 0.18)',
+  textSecondary: '#5e5750',
+  textFaint: '#6d665e',
+  accentPrimary: '#ad4420',
+  selection: 'rgba(173, 68, 32, 0.35)',
+  selectionInactive: 'rgba(173, 68, 32, 0.18)',
 };
 
 const DEFAULT_DARK_ANSI: AnsiChromaticPalette = {

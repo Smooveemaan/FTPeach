@@ -7,19 +7,19 @@ const PALETTES = [
   ['graphite', 'Graphite'],
   ['linen', 'Linen'],
   ['sand', 'Sand'],
-  ['cocoa', 'Cocoa'],
   ['amber', 'Amber'],
-  ['clay', 'Clay'],
   ['leaves', 'Grass'],
   ['forest', 'Forest'],
+  ['emerald', 'Emerald'],
   ['solarized', 'Lagoon'],
   ['nord', 'Frost'],
+  ['storm', 'Storm'],
   ['ocean', 'Ocean'],
   ['midnight', 'Midnight'],
   ['catppuccin', 'Bluebell'],
   ['dracula', 'Orchid'],
   ['plum', 'Plum'],
-  ['burgundy', 'Burgundy'],
+  ['ruby', 'Ruby'],
   ['rose', 'Rose'],
 ] as const;
 
@@ -31,9 +31,15 @@ const VISUAL_SNAPSHOT_PALETTES = [
 ] as const;
 
 const CONTRAST_CHECKED_SCHEMES = new Set<string>([
+  'peach',
+  'graphite',
+  'ocean',
+  'forest',
+  'emerald',
   'dracula',
   'catppuccin',
   'nord',
+  'storm',
   'solarized',
   'black',
   'gray',
@@ -43,10 +49,26 @@ const CONTRAST_CHECKED_SCHEMES = new Set<string>([
   'midnight',
   'plum',
   'amber',
-  'clay',
-  'cocoa',
   'linen',
-  'burgundy',
+  'ruby',
+]);
+
+// All updated and new palettes also guarantee >= 4.5 for faint text and accent on both panel surfaces.
+const FULL_AA_SCHEMES = new Set<string>([
+  'peach',
+  'black',
+  'gray',
+  'graphite',
+  'linen',
+  'sand',
+  'amber',
+  'leaves',
+  'emerald',
+  'storm',
+  'midnight',
+  'plum',
+  'ruby',
+  'rose',
 ]);
 
 const GREYSCALE_SCHEMES = new Set<string>(['black', 'gray']);
@@ -172,6 +194,23 @@ for (const theme of ['dark', 'light'] as const) {
           ['--text-secondary', '--bg-panel'],
           ['--text-secondary', '--bg-panel-alt'],
           ['--accent-fill-text', '--accent-primary'],
+        ] as const;
+        for (const [fg, bg] of pairs) {
+          expect(
+            contrastRatio(tokens[fg]!, tokens[bg]!),
+            `${scheme}/${theme} ${fg} on ${bg}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+
+      if (FULL_AA_SCHEMES.has(scheme)) {
+        const pairs = [
+          ['--text-faint', '--bg-panel'],
+          ['--text-faint', '--bg-panel-alt'],
+          ['--accent-primary', '--bg-panel'],
+          ['--accent-primary', '--bg-panel-alt'],
+          ['--accent-fill-text', '--accent-primary-hover'],
+          ['--accent-fill-text', '--accent-primary-active'],
         ] as const;
         for (const [fg, bg] of pairs) {
           expect(

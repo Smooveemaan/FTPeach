@@ -111,12 +111,19 @@ for (const theme of ['dark', 'light'] as const) {
       );
       for (const row of results) {
         const restored = {
-          progress: { dark: 'rgb(255, 157, 114)', light: 'rgb(232, 120, 82)' },
-          paused: { dark: 'rgb(255, 201, 143)', light: 'rgb(184, 134, 11)' },
-          error: { dark: 'rgb(255, 117, 101)', light: 'rgb(217, 93, 81)' },
+          progress: { dark: 'rgb(255, 157, 114)', light: 'rgb(166, 63, 28)' },
+          paused: { dark: 'rgb(255, 201, 143)', light: 'rgb(125, 86, 0)' },
+          error: { dark: 'rgb(255, 117, 101)', light: 'rgb(176, 48, 36)' },
         };
         if (row.state === 'error' || row.state === 'progress' || row.state === 'paused') {
           expect(row.color).toBe(restored[row.state][theme]);
+          if (
+            theme === 'light' &&
+            row.scheme === 'peach' &&
+            (row.background === '--bg-panel' || row.background === '--bg-panel-alt')
+          ) {
+            expect(row.contrast, JSON.stringify(row)).toBeGreaterThanOrEqual(4.5);
+          }
         } else {
           expect(row.contrast, JSON.stringify(row)).toBeGreaterThanOrEqual(4.5);
         }
@@ -163,12 +170,8 @@ test('connection indicators and auxiliary progress share semantic colors across 
           ['status-text state-connecting', 'color', '--status-warning'],
           ['line-pulse state-connecting', 'color', '--status-warning'],
           ['tab-strip-dot connecting', 'backgroundColor', '--status-warning-fill'],
-          ['pane-source-dot state-connecting', 'backgroundColor', '--status-warning-fill'],
           ['tab-strip-dot connected', 'backgroundColor', '--status-success-fill'],
-          ['pane-source-dot state-connected', 'backgroundColor', '--status-success-fill'],
           ['tab-strip-dot error', 'backgroundColor', '--status-error-fill'],
-          ['pane-source-dot state-error', 'backgroundColor', '--status-error-fill'],
-          ['pane-source-dot state-idle', 'backgroundColor', '--status-error-fill'],
           ['tab-strip-dot', 'backgroundColor', '--text-faint'],
           ['connect-toggle-btn state-idle', 'color', '--status-error'],
           ['connect-toggle-btn state-connecting', 'color', '--status-warning'],

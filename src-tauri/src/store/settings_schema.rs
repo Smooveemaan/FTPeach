@@ -1,5 +1,28 @@
 use super::JsonMap;
 
+pub(crate) const COLOR_SCHEMES: &[&str] = &[
+    "peach",
+    "graphite",
+    "ocean",
+    "forest",
+    "emerald",
+    "dracula",
+    "catppuccin",
+    "nord",
+    "storm",
+    "solarized",
+    "black",
+    "gray",
+    "sand",
+    "rose",
+    "leaves",
+    "midnight",
+    "plum",
+    "amber",
+    "linen",
+    "ruby",
+];
+
 pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<(), String> {
     let schema: JsonMap =
         serde_json::from_str(include_str!("../../../src/shared/settingsDefaults.json"))
@@ -128,31 +151,7 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
     }
     for (key, allowed) in [
         ("theme", &["dark", "light", "system"][..]),
-        (
-            "colorScheme",
-            &[
-                "peach",
-                "graphite",
-                "ocean",
-                "forest",
-                "dracula",
-                "catppuccin",
-                "nord",
-                "solarized",
-                "black",
-                "gray",
-                "sand",
-                "rose",
-                "leaves",
-                "midnight",
-                "plum",
-                "amber",
-                "clay",
-                "cocoa",
-                "linen",
-                "burgundy",
-            ][..],
-        ),
+        ("colorScheme", COLOR_SCHEMES),
         ("overwriteAction", &["ask", "skip", "overwrite"][..]),
         ("proxyType", &["socks4", "socks5", "http"][..]),
         ("paneOrientation", &["horizontal", "vertical"][..]),
@@ -263,9 +262,11 @@ mod tests {
                 "graphite",
                 "ocean",
                 "forest",
+                "emerald",
                 "dracula",
                 "catppuccin",
                 "nord",
+                "storm",
                 "solarized",
                 "black",
                 "gray",
@@ -275,10 +276,8 @@ mod tests {
                 "midnight",
                 "plum",
                 "amber",
-                "clay",
-                "cocoa",
                 "linen",
-                "burgundy",
+                "ruby",
             ] {
                 let patch = serde_json::json!({"colorScheme": scheme});
                 assert!(validate_settings(patch.as_object().unwrap(), allow_secrets).is_ok());
@@ -298,6 +297,9 @@ mod tests {
                 serde_json::json!({"theme":"invalid"}),
                 serde_json::json!({"colorScheme":"invalid"}),
                 serde_json::json!({"colorScheme":"ember"}),
+                serde_json::json!({"colorScheme":"clay"}),
+                serde_json::json!({"colorScheme":"cocoa"}),
+                serde_json::json!({"colorScheme":"burgundy"}),
                 serde_json::json!({"proxyPort":"21"}),
                 serde_json::json!({"fileListScale":79}),
                 serde_json::json!({"fileListScale":161}),
@@ -310,6 +312,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn stored_removed_color_scheme_falls_back_to_peach_on_read_and_save() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-removed-scheme-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = super::super::Store::new_at(root.clone());
+        for legacy in ["clay", "cocoa", "burgundy"] {
+            std::fs::write(
+                root.join("settings.json"),
+                serde_json::json!({"colorScheme": legacy}).to_string(),
+            )
+            .unwrap();
+            assert_eq!(
+                store.get_settings().await.get("colorScheme"),
+                Some(&serde_json::json!("peach")),
+                "{legacy}"
+            );
+            let saved = store
+                .set_settings(
+                    serde_json::json!({"showHiddenFiles": true})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(saved.get("colorScheme"), Some(&serde_json::json!("peach")));
+            assert_eq!(saved.get("showHiddenFiles"), Some(&serde_json::json!(true)));
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

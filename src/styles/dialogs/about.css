@@ -28,7 +28,7 @@
 .about-link {
   padding: 0;
   border: 0;
-  color: var(--accent);
+  color: var(--accent-primary);
   background: none;
   font: inherit;
   font-size: inherit;
@@ -42,6 +42,6 @@
   text-decoration: underline;
 }
 .about-link:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 3px;
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: 2px;
 }

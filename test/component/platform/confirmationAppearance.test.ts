@@ -27,7 +27,7 @@ test('confirmations apply the initial snapshot and follow preview and rollback',
 });
 
 test('old or unknown settings use Peach and valid palettes survive hydration', () => {
-  for (const colorScheme of [undefined, null, 3, 'missing', 'ember']) {
+  for (const colorScheme of [undefined, null, 3, 'missing', 'ember', 'clay', 'cocoa', 'burgundy']) {
     expect(normalizeSettings({ colorScheme }).interface.colorScheme).toBe('peach');
   }
   for (const colorScheme of [
@@ -35,9 +35,11 @@ test('old or unknown settings use Peach and valid palettes survive hydration', (
     'graphite',
     'ocean',
     'forest',
+    'emerald',
     'dracula',
     'catppuccin',
     'nord',
+    'storm',
     'solarized',
     'black',
     'gray',
@@ -47,10 +49,8 @@ test('old or unknown settings use Peach and valid palettes survive hydration', (
     'midnight',
     'plum',
     'amber',
-    'clay',
-    'cocoa',
     'linen',
-    'burgundy',
+    'ruby',
   ]) {
     expect(normalizeSettings({ colorScheme }).interface.colorScheme).toBe(colorScheme);
   }
@@ -64,19 +64,19 @@ test('palette names follow color order and use valid stored identifiers', () => 
     'Graphite',
     'Linen',
     'Sand',
-    'Cocoa',
     'Amber',
-    'Clay',
     'Grass',
     'Forest',
+    'Emerald',
     'Lagoon',
     'Frost',
+    'Storm',
     'Ocean',
     'Midnight',
     'Bluebell',
     'Orchid',
     'Plum',
-    'Burgundy',
+    'Ruby',
     'Rose',
   ]);
   for (const colorScheme of COLOR_SCHEMES) {

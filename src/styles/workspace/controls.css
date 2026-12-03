@@ -23,13 +23,16 @@
 }
 
 .title-bar-btn:hover {
-  background: var(--bg-hover, rgba(127, 127, 127, 0.12));
+  background: var(--btn-ghost-hover);
   color: var(--text-primary);
 }
 
 .title-bar-btn-close:hover {
   background: var(--status-error);
   color: var(--accent-fill-text);
+}
+[data-theme='light'] .title-bar-btn-close:hover {
+  color: var(--bg-panel);
 }
 
 .title-bar[data-platform='linux'] .title-bar-btn {
@@ -55,21 +58,34 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--control-background);
+  height: var(--control-height);
+  background: var(--btn-bg);
   color: var(--text-primary);
-  border: var(--control-border);
+  border: 1px solid var(--btn-border);
   border-radius: var(--control-radius);
-  padding: 6px 9px;
+  padding: 0 8px 0 var(--control-padding-inline);
   outline: none;
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
-  transition: var(--control-transition);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.protocol-select-trigger:hover:not(:disabled),
+.protocol-select-trigger:hover:not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
 .protocol-select-trigger.active {
-  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+.protocol-select-trigger.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
 }
 
 .protocol-select-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
@@ -79,8 +95,16 @@
 .protocol-select-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .protocol-select-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   color: var(--text-faint);
-  font-size: 10px;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.protocol-select-trigger.active .protocol-select-caret {
+  color: var(--accent-primary);
+  transform: rotate(180deg);
 }
 
 
@@ -95,13 +119,5 @@
 .protocol-select .protocol-select-dropdown {
   min-width: 0;
   width: max-content;
-  padding: 3px;
-}
-.protocol-select .protocol-select-dropdown .menu-item {
-  padding: 4px 8px;
-  font-size: 12px;
-}
-.protocol-select .protocol-select-dropdown .menu-item-check {
-  width: 10px;
-  font-size: 10px;
+  padding: 4px;
 }

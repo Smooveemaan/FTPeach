@@ -409,9 +409,11 @@ pub(crate) enum ColorScheme {
     Graphite,
     Ocean,
     Forest,
+    Emerald,
     Dracula,
     Catppuccin,
     Nord,
+    Storm,
     Solarized,
     Black,
     Gray,
@@ -421,10 +423,8 @@ pub(crate) enum ColorScheme {
     Midnight,
     Plum,
     Amber,
-    Clay,
-    Cocoa,
     Linen,
-    Burgundy,
+    Ruby,
 }
 
 /// CSS-resolved colors, including an unsaved preview, for isolated windows.
@@ -615,9 +615,11 @@ mod appearance_tests {
             "graphite",
             "ocean",
             "forest",
+            "emerald",
             "dracula",
             "catppuccin",
             "nord",
+            "storm",
             "solarized",
             "black",
             "gray",
@@ -627,10 +629,8 @@ mod appearance_tests {
             "midnight",
             "plum",
             "amber",
-            "clay",
-            "cocoa",
             "linen",
-            "burgundy",
+            "ruby",
         ] {
             let appearance: Appearance = serde_json::from_value(serde_json::json!({
                 "light": true, "colorScheme": scheme, "background": [248, 251, 255]
@@ -642,6 +642,9 @@ mod appearance_tests {
         for value in [
             serde_json::json!({"light": true, "colorScheme": "unknown", "background": [0,0,0]}),
             serde_json::json!({"light": true, "colorScheme": "ember", "background": [0,0,0]}),
+            serde_json::json!({"light": true, "colorScheme": "clay", "background": [0,0,0]}),
+            serde_json::json!({"light": true, "colorScheme": "cocoa", "background": [0,0,0]}),
+            serde_json::json!({"light": true, "colorScheme": "burgundy", "background": [0,0,0]}),
             serde_json::json!({"light": true, "colorScheme": "peach", "background": [256,0,0]}),
             serde_json::json!({"light": "light", "colorScheme": "peach", "background": [0,0,0]}),
         ] {

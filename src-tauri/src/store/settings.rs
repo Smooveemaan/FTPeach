@@ -58,6 +58,15 @@ impl Store {
                 merged.insert(k, v);
             }
         }
+        // Normalize removed or unknown stored color schemes back to Peach so
+        // saving unrelated settings does not fail merged validation after upgrade.
+        if !merged
+            .get("colorScheme")
+            .and_then(Value::as_str)
+            .is_some_and(|s| super::settings_schema::COLOR_SCHEMES.contains(&s))
+        {
+            merged.insert("colorScheme".into(), Value::String("peach".into()));
+        }
         merged
     }
 

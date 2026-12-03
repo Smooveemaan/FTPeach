@@ -148,9 +148,9 @@ test('the download count appears only once it is large enough', () => {
   };
   const few = fillPage(html, release, { stars: 10, downloads: DOWNLOADS_SHOWN_FROM - 1 });
   assert.doesNotMatch(few, /Downloaded/);
-  assert.match(few, /Linux\. <a /);
+  assert.match(few, /Linux\.<br \/><a /);
   const many = fillPage(html, release, { stars: 10, downloads: 12_345 });
-  assert.match(many, /Linux\. Downloaded 12\.3K times\. <a /);
+  assert.match(many, /Linux\.<br \/>Downloaded 12\.3K times\. <a /);
 });
 
 test('downloads count installers and platform packages, not updater checks', () => {
@@ -171,4 +171,28 @@ test('downloads count installers and platform packages, not updater checks', () 
     { tag_name: 'v1.2.2', assets: [asset('FTPeach_1.2.2_x64-setup.exe', 10)] },
   ];
   assert.equal(countDownloads(releases), 57);
+});
+
+test('palette swatches are generated from palettes/index.json in the same order as palette-data', () => {
+  const page = fillPage(
+    html,
+    { tag_name: 'v1.2.3', assets: [download('FTPeach_1.2.3_x64-setup.exe')] },
+    stats,
+  );
+  const doc = new JSDOM(page).window.document;
+  const data = JSON.parse(doc.getElementById('palette-data')!.textContent!) as Array<{
+    id: string;
+    name: string;
+  }>;
+  const swatches = [...doc.querySelectorAll('.swatch')];
+  assert.equal(swatches.length, data.length);
+  assert.deepEqual(
+    swatches.map((node) => ({
+      id: node.getAttribute('data-palette'),
+      name: node.getAttribute('aria-label'),
+    })),
+    data.map(({ id, name }) => ({ id, name })),
+  );
+  assert.equal(swatches[0]?.getAttribute('aria-pressed'), 'true');
+  assert.ok(swatches.slice(1).every((node) => node.getAttribute('aria-pressed') === 'false'));
 });

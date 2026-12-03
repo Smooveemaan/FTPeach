@@ -6,10 +6,12 @@ const options = JSON.parse(gallery.querySelector('#palette-data').textContent);
 const modes = [...gallery.querySelectorAll('[data-mode]')];
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let palette = 'peach';
+let previewMode = null;
 let revision = 0;
 let visible = false;
-const currentMode = () =>
+const pageMode = () =>
   document.documentElement.dataset.theme ?? (systemTheme.matches ? 'dark' : 'light');
+const currentMode = () => previewMode ?? pageMode();
 
 // Previews fetched and decoded ahead: the shown scheme's neighbours and its other appearance, and a
 // swatch under the pointer, so choosing one shows it at once. A failed one is fetched again next time.
@@ -85,8 +87,19 @@ for (const button of gallery.querySelectorAll('[data-palette-step]')) {
     showPalette();
   });
 }
-systemTheme.addEventListener('change', showPalette);
+for (const button of modes) {
+  button.addEventListener('click', () => {
+    if (button.dataset.mode === currentMode()) return;
+    previewMode = button.dataset.mode;
+    showPalette();
+  });
+}
+systemTheme.addEventListener('change', () => {
+  previewMode = null;
+  showPalette();
+});
 async function syncPaletteTheme() {
+  previewMode = null;
   await showPalette(false);
 }
 const observer = new IntersectionObserver(

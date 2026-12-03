@@ -125,7 +125,12 @@ export function classifyChangeSet(
       /^(?:site\/|scripts\/site\/|docs\/guide\/|assets\/images\/)/.test(file) ||
       /^test\/unit\/tooling\/site.*\.test\.ts$/.test(file) ||
       /^test\/visual\/(?:website-.*\.spec\.ts|playwright\.site\.config\.ts)$/.test(file) ||
-      ['public/favicon.ico', 'playwright.config.ts', '.github/workflows/pages.yml'].includes(file)
+      [
+        'CHANGELOG.md',
+        'public/favicon.ico',
+        'playwright.config.ts',
+        '.github/workflows/pages.yml',
+      ].includes(file)
     )
       site = true;
     if (file === 'package.json' && packageChange) {

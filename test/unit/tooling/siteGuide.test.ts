@@ -183,24 +183,28 @@ test('every built guide page has metadata, working navigation and matching sitem
     // The guide has the home page's page links, not its section links, and a menu for narrow screens.
     assert.deepEqual(
       [...home.querySelectorAll('.site-header .nav a')].map((link) => link.getAttribute('href')),
-      ['guide/index.html', 'compare.html'],
+      ['guide/index.html', 'compare.html', 'changelog.html'],
     );
     const expectedHeader = [
       { label: 'FTPeach', href: '../index.html' },
       { label: 'User guide', href: '../guide/index.html' },
       { label: 'Compare', href: '../compare.html' },
+      { label: 'Changelog', href: '../changelog.html' },
       { label: 'Donate', href: '../index.html#support' },
+      { label: 'Download', href: '../index.html#download' },
       { label: 'Home', href: '../index.html' },
       { label: 'Download', href: '../index.html#download' },
       { label: 'User guide', href: '../guide/index.html' },
       { label: 'Compare', href: '../compare.html' },
+      { label: 'Changelog', href: '../changelog.html' },
     ];
     const sitemap = new JSDOM(await readFile(path.join(out, 'sitemap.xml'), 'utf8'), {
       contentType: 'text/xml',
     }).window.document;
     const urls = [...sitemap.querySelectorAll('loc')].map((node) => node.textContent);
-    assert.equal(urls.length, GUIDE_PAGES.length + 2);
+    assert.equal(urls.length, GUIDE_PAGES.length + 3);
     assert.ok(urls.includes('https://ftpeach.com/compare.html'));
+    assert.ok(urls.includes('https://ftpeach.com/changelog.html'));
     const documents = new Map<string, Document>();
     for (const page of GUIDE_PAGES) {
       const html = await readFile(path.join(out, `guide/${page.slug}.html`), 'utf8');

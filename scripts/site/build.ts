@@ -6,6 +6,7 @@
 // day; `npm run site:build` runs it locally.
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { buildChangelog } from './changelog.ts';
 import { buildGuide } from './guide.ts';
 
 const palettes: Array<{ id: string; name: string; color: string }> = JSON.parse(
@@ -32,6 +33,20 @@ const LINUX_DEB = '_amd64.deb';
 const LINUX_APPIMAGE = '_amd64.AppImage';
 const DOWNLOAD_SUFFIXES = [SETUP, PORTABLE, MACOS, LINUX_DEB, LINUX_APPIMAGE];
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const SWATCH_LIGHT: Record<string, string> = { black: '#32302d', gray: '#827f7a' };
+
+function escapeAttr(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+}
+
+function renderPaletteSwatches(items: typeof palettes): string {
+  return items
+    .map((p, index) => {
+      const swatch = SWATCH_LIGHT[p.id] ? `light-dark(${SWATCH_LIGHT[p.id]}, ${p.color})` : p.color;
+      return `<button class="swatch" type="button" data-palette="${escapeAttr(p.id)}" style="--swatch: ${escapeAttr(swatch)}" aria-label="${escapeAttr(p.name)}" aria-pressed="${index === 0 ? 'true' : 'false'}"></button>`;
+    })
+    .join('');
+}
 
 function toggleBlock(html: string, name: string, available: boolean): string {
   const [keep, drop] = available ? ['available', 'missing'] : ['missing', 'available'];
@@ -67,6 +82,7 @@ export function fillPage(html: string, release: Release, stats: Stats): string {
     .replace(/<!-- downloads -->([\s\S]*?)<!-- \/downloads -->/, (_, shown: string) =>
       stats.downloads >= DOWNLOADS_SHOWN_FROM ? shown : '',
     )
+    .replaceAll('{{PALETTE_SWATCHES}}', renderPaletteSwatches(palettes))
     .replaceAll('{{PALETTE_DATA}}', JSON.stringify(palettes).replaceAll('<', '\\u003c'))
     .replaceAll('{{VERSION}}', release.tag_name)
     .replaceAll('{{SOFTWARE_VERSION}}', release.tag_name.replace(/^v/, ''))
@@ -123,6 +139,7 @@ async function main() {
   await writeFile(path.join(out, 'index.html'), fillPage(html, release, stats));
   const compare = await readFile(path.join(root, 'site/compare.html'), 'utf8');
   await writeFile(path.join(out, 'compare.html'), fillPage(compare, release, stats));
+  await buildChangelog(root, out);
   await buildGuide(root, out);
   for (const image of [
     'ftpeach-dark.png',
@@ -138,6 +155,9 @@ async function main() {
   }
   await copyFile(path.join(root, 'public/favicon.ico'), path.join(out, 'favicon.ico'));
   await cp(path.join(root, 'assets/images/palettes'), path.join(out, 'palettes'), {
+    recursive: true,
+  });
+  await cp(path.join(root, 'assets/images/platforms'), path.join(out, 'platforms'), {
     recursive: true,
   });
   await cp(path.join(root, 'site/fonts'), path.join(out, 'fonts'), { recursive: true });

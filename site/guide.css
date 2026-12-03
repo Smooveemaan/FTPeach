@@ -74,7 +74,7 @@
 .guide-toc summary::-webkit-details-marker {
   display: none;
 }
-/* A small chevron that turns as the list opens. */
+/* A small chevron that turns as the list opens on narrow screens. */
 .guide-chapters summary::after,
 .guide-toc summary::after {
   content: '';
@@ -90,6 +90,18 @@
 .guide-toc[open] summary::after {
   rotate: 225deg;
   translate: 0 2px;
+}
+/* On desktop both chapter list and page contents stay permanently open, without collapse controls. */
+@media (min-width: 901px) {
+  .guide-chapters summary,
+  .guide-toc summary {
+    cursor: default;
+    pointer-events: none;
+  }
+  .guide-chapters summary::after,
+  .guide-toc summary::after {
+    display: none;
+  }
 }
 .guide-chapters summary {
   padding: 0 12px 12px;
@@ -305,14 +317,16 @@
 }
 
 /* Code and keys. */
-.guide-content code {
+.guide-content code,
+.changelog code {
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--soft);
   font: 0.86em var(--font-mono);
   overflow-wrap: anywhere;
 }
-.guide-content kbd {
+.guide-content kbd,
+.changelog kbd {
   display: inline-block;
   padding: 1px 6px;
   border: 1px solid var(--edge);
@@ -743,4 +757,191 @@
 }
 .compare-move .act {
   margin-top: 28px;
+}
+
+/* Changelog */
+/* Released versions only: a calm two-column timeline where each release's version and date stay
+   alongside its changes while reading. */
+.changelog {
+  padding-bottom: var(--section);
+}
+.changelog-head {
+  padding: clamp(44px, 7vh, 76px) 0 clamp(28px, 4vh, 40px);
+  border-bottom: 1px solid var(--edge);
+}
+.changelog-head h1 {
+  margin: 0;
+  font: 650 clamp(40px, 5.4vw, 68px) / 1.02 var(--font-display);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.changelog-meta {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.changelog-meta a,
+.release-link,
+.release-group a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  transition:
+    color 0.15s,
+    text-decoration-color 0.15s;
+}
+.changelog-meta a:hover,
+.release-link:hover,
+.release-group a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.release {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 740px);
+  gap: clamp(28px, 5vw, 80px);
+  padding: clamp(36px, 5vh, 52px) 0;
+  border-bottom: 1px solid var(--edge);
+  scroll-margin-top: calc(var(--header-h) + 20px);
+}
+.release:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.release-head {
+  position: sticky;
+  top: calc(var(--header-h) + 28px);
+  align-self: start;
+  display: grid;
+  gap: 8px;
+}
+.release-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.release-head h2 {
+  margin: 0;
+  font: 650 clamp(24px, 2.4vw, 30px) / 1.15 var(--font-display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.release-head h2 a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.release-head h2 a:hover {
+  color: var(--peach-ink);
+}
+.release-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--peach-wash);
+  color: var(--peach-ink);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.release-meta {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.release-link {
+  justify-self: start;
+}
+.release-sep {
+  display: none;
+  color: var(--edge-control);
+}
+.release-body {
+  min-width: 0;
+  display: grid;
+  gap: 32px;
+  padding-top: 2px;
+}
+.release-group h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.release-group--added h3 {
+  color: var(--peach-ink);
+}
+.release-group--security h3 {
+  color: light-dark(#9a5308, #f0b865);
+}
+.release-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.release-group li {
+  padding: 11px 0;
+  border-top: 1px solid color-mix(in oklab, var(--edge) 65%, transparent);
+  font-size: 16px;
+  line-height: 1.62;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.release-group li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.release-group li:last-child {
+  padding-bottom: 0;
+}
+.release-group li > p {
+  margin: 0 0 8px;
+}
+.release-group li > p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 820px) {
+  .release {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .release-head {
+    position: static;
+    gap: 6px;
+  }
+  .release-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .release-sep {
+    display: inline;
+  }
+  .release-body {
+    padding-top: 0;
+    gap: 26px;
+  }
+}
+@media (max-width: 600px) {
+  .release {
+    padding: 32px 0;
+  }
+  .release-group h3 {
+    font-size: 17px;
+  }
+  .release-group li {
+    font-size: 15.5px;
+  }
 }

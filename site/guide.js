@@ -73,9 +73,21 @@ addEventListener('scroll', markGuideHeader, { passive: true });
 markGuideHeader();
 
 const guideWideScreen = matchMedia('(min-width: 901px)');
+const guideDisclosures = [...document.querySelectorAll('.guide-chapters, .guide-toc')];
 function syncGuideNavigation() {
-  for (const menu of document.querySelectorAll('.guide-chapters, .guide-toc'))
+  for (const menu of guideDisclosures) {
     menu.open = guideWideScreen.matches;
+    const summary = menu.querySelector(':scope > summary');
+    if (!summary) continue;
+    if (guideWideScreen.matches) summary.setAttribute('tabindex', '-1');
+    else summary.removeAttribute('tabindex');
+  }
+}
+for (const menu of guideDisclosures) {
+  const summary = menu.querySelector(':scope > summary');
+  summary?.addEventListener('click', (event) => {
+    if (guideWideScreen.matches) event.preventDefault();
+  });
 }
 guideWideScreen.addEventListener('change', syncGuideNavigation);
 syncGuideNavigation();

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { buildChangelog } from '../../scripts/site/changelog.ts';
 import { buildGuide, GUIDE_PAGES } from '../../scripts/site/guide.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -32,17 +33,81 @@ test('Compare stays readable, navigable and themed without a screenshot viewer',
       await expect(table.locator(`td[data-label="${client}"]`).first()).toBeVisible();
   }
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 242, 238)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 244, 240)');
   await page.locator('.site-header .nav a[href="guide/index.html"]').click();
   await expect(page.locator('h1')).toBeVisible();
   await page.locator('.site-header .nav a[href="../compare.html"]').click();
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 242, 238)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 244, 240)');
   expect(errors).toEqual([]);
+});
+
+test('Changelog renders released versions without Unreleased and stays readable at every width', async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await serveGuide(page);
+  await page.goto('https://guide.test/changelog.html');
+  await expect(page.locator('h1')).toHaveText('Changelog');
+  await expect(page.locator('.release').first().locator('.release-badge')).toHaveText('Latest');
+  expect(await page.locator('body').innerText()).not.toMatch(/\bUnreleased\b/i);
+
+  for (const width of [320, 390, 768, 1040, 1041, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(
+      page.locator(
+        width > 1040 ? '.site-header .nav a[aria-current="page"]' : '.site-header .burger',
+      ),
+    ).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+
+  // On wide screens each release places its version column beside the changes; on narrow screens it stacks.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const firstRelease = page.locator('.release').first();
+  const desktopHead = (await firstRelease.locator('.release-head').boundingBox())!;
+  const desktopBody = (await firstRelease.locator('.release-body').boundingBox())!;
+  expect(desktopHead.x + desktopHead.width).toBeLessThanOrEqual(desktopBody.x);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileHead = (await firstRelease.locator('.release-head').boundingBox())!;
+  const mobileBody = (await firstRelease.locator('.release-body').boundingBox())!;
+  expect(mobileHead.y + mobileHead.height).toBeLessThanOrEqual(mobileBody.y);
+
+  // Version headings link directly to their section anchors.
+  await page.locator('.release h2 a[href="#v0.7.0"]').click();
+  await expect(page).toHaveURL(/#v0\.7\.0$/);
+
+  // Theme choice persists across Changelog and other site pages.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 244, 240)');
+  await page.locator('.site-header .nav a[href="compare.html"]').click();
+  await expect(page.locator('h1')).toHaveText('FTPeach vs FileZilla vs WinSCP');
+  await page.locator('.site-header .nav a[href="changelog.html"]').click();
+  await expect(page.locator('h1')).toHaveText('Changelog');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(246, 244, 240)');
+  expect(errors).toEqual([]);
+
+  // Without JavaScript, every release stays visible and readable.
+  const noJsContext = await browser.newContext({ javaScriptEnabled: false });
+  const noJsPage = await noJsContext.newPage();
+  try {
+    await serveGuide(noJsPage);
+    await noJsPage.goto('https://guide.test/changelog.html');
+    await expect(noJsPage.locator('.release').first()).toBeVisible();
+  } finally {
+    await noJsContext.close();
+  }
 });
 
 test.beforeAll(async () => {
   output = await mkdtemp(path.join(os.tmpdir(), 'ftpeach-guide-browser-'));
   await buildGuide(root, output);
+  await buildChangelog(root, output);
 });
 test.afterAll(async () => {
   await rm(output, { recursive: true, force: true });
@@ -52,7 +117,7 @@ async function serveGuide(page: Page) {
   await page.route('https://guide.test/**', async (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     const file =
-      name.startsWith('guide/') || name.startsWith('images/guide/')
+      name === 'changelog.html' || name.startsWith('guide/') || name.startsWith('images/guide/')
         ? path.join(output, name)
         : name === 'icon.png'
           ? path.join(root, 'assets/images/icon.png')
@@ -98,7 +163,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           ).toHaveAttribute('href', `${entry.slug}.html`);
           await expect(page.locator('body')).toHaveCSS(
             'background-color',
-            colorScheme === 'dark' ? 'rgb(18, 16, 14)' : 'rgb(245, 242, 238)',
+            colorScheme === 'dark' ? 'rgb(17, 16, 14)' : 'rgb(246, 244, 240)',
           );
           const layout = await page.evaluate(() => ({
             width: document.documentElement.scrollWidth,
@@ -161,6 +226,22 @@ test('mobile readers reach the introduction before expanding navigation', async 
   }
 });
 
+test('desktop guide chapters and page contents stay open without collapse toggles', async ({
+  page,
+}) => {
+  await serveGuide(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('https://guide.test/guide/getting-started.html');
+  for (const selector of ['.guide-chapters', '.guide-toc']) {
+    await expect(page.locator(selector)).toHaveAttribute('open');
+    const summary = page.locator(`${selector} > summary`);
+    expect(await summary.evaluate((node) => getComputedStyle(node, '::after').display)).toBe(
+      'none',
+    );
+    expect(await summary.evaluate((node) => getComputedStyle(node).pointerEvents)).toBe('none');
+  }
+});
+
 test('chapters are open without JavaScript and scroll in a short desktop window', async ({
   browser,
 }) => {
@@ -193,13 +274,14 @@ test('the shared header keeps its actions reachable on narrow screens', async ({
     const header = page.locator('.site-header');
     await expect(header.getByRole('link', { name: 'Donate' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
-    if (width > 1040)
+    if (width > 1040) {
       await expect(header.locator('.nav').getByRole('link', { name: 'Compare' })).toBeVisible();
-    else {
+      await expect(header.locator('.nav').getByRole('link', { name: 'Changelog' })).toBeVisible();
+    } else {
       // Narrow screens fold the page links into the menu.
       await header.getByRole('button', { name: 'Menu' }).click();
       const menu = header.locator('.menu');
-      for (const name of ['Home', 'Download', 'User guide', 'Compare'])
+      for (const name of ['Home', 'Download', 'User guide', 'Compare', 'Changelog'])
         await expect(menu.getByRole('link', { name })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(menu).toBeHidden();

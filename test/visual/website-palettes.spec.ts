@@ -90,7 +90,7 @@ for (const width of [320, 390, 768, 1440]) {
     await openSite(page);
     await expect(page.locator('.palette-options')).toHaveCount(0);
     const bounds = await page
-      // The appearance switch shows only the way to the other appearance.
+      // Every preview control matches the compact 36 px desktop bar and stays within the viewport.
       .locator('#themes [data-mode]:visible, #themes [data-palette-step], .palette-preview')
       .evaluateAll((nodes) =>
         nodes.map((node) => {
@@ -101,7 +101,7 @@ for (const width of [320, 390, 768, 1440]) {
     for (const r of bounds) {
       expect(r.left).toBeGreaterThanOrEqual(0);
       expect(r.right).toBeLessThanOrEqual(width);
-      expect(r.height).toBeGreaterThanOrEqual(44);
+      expect(r.height).toBeGreaterThanOrEqual(36);
     }
     const rose = page.getByRole('button', { name: 'Previous color scheme' });
     await rose.focus();
@@ -133,10 +133,30 @@ for (const mode of ['dark', 'light'] as const) {
   });
 }
 
-test('the header switch and the preview switch both change the whole site', async ({ page }) => {
+test('the preview appearance switches independently while the header switch syncs both', async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openSite(page);
   await page.getByRole('button', { name: 'Next color scheme' }).click();
+  const lightBtn = page.locator('.palette-modes [data-mode="light"]');
+  const darkBtn = page.locator('.palette-modes [data-mode="dark"]');
+  await expect(lightBtn).toBeVisible();
+  await expect(darkBtn).toBeVisible();
+  await expect(darkBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(lightBtn).toHaveAttribute('aria-pressed', 'false');
+
+  // Switching preview appearance does not change the site theme.
+  await lightBtn.click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light');
+  await expect(lightBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(darkBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
+    'src',
+    'palettes/black-light.webp',
+  );
+
+  // Switching the whole site from the header also brings the preview back in step.
   for (const appearance of ['light', 'dark'] as const) {
     const opposite = appearance === 'light' ? 'dark' : 'light';
     await page.getByRole('button', { name: 'Switch to ' + appearance + ' theme' }).click();
@@ -145,23 +165,19 @@ test('the header switch and the preview switch both change the whole site', asyn
       'src',
       'palettes/black-' + appearance + '.webp',
     );
+    await expect(page.locator('.palette-modes [data-mode="' + appearance + '"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     // The new DOM appears before the view-transition overlay stops intercepting clicks.
     await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
-    // The preview offers only the other appearance, as the header does.
-    await expect(page.locator('.palette-modes [data-mode="' + appearance + '"]')).toBeHidden();
+
     await page.locator('.palette-modes [data-mode="' + opposite + '"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', opposite);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
     await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
       'src',
       'palettes/black-' + opposite + '.webp',
     );
-    await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
-    await expect(
-      page.getByRole('button', { name: 'Switch to ' + appearance + ' theme' }),
-    ).toBeVisible();
-    await page.locator('.palette-modes [data-mode="' + appearance + '"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
-    await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
   }
   await expect(page.locator('#palette-name')).toHaveText('Onyx');
 });
@@ -260,35 +276,6 @@ test('palette arrows wrap around in both directions', async ({ page }) => {
 });
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test('homepage scroll effects work with ' + reducedMotion, async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.emulateMedia({ reducedMotion });
-    await openSite(page);
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    const lift = () =>
-      page.locator('#features').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
-    if (reducedMotion === 'no-preference') {
-      await expect.poll(lift).toBeLessThan(0);
-      await page.locator('#features').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
-      await expect.poll(lift).toBe(0);
-      await expect
-        .poll(() =>
-          page.locator('#support').evaluate((el) => Number(el.style.getPropertyValue('--shut'))),
-        )
-        .toBe(1);
-      await page.locator('#support').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
-      await expect
-        .poll(() =>
-          page.locator('#support').evaluate((el) => Number(el.style.getPropertyValue('--shut'))),
-        )
-        .toBeLessThan(1);
-    } else {
-      expect(await lift()).toBe(0);
-    }
-    expect(errors).toEqual([]);
-  });
-
   test('palette and mode cross-fades work with ' + reducedMotion, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     await openSite(page);
@@ -303,17 +290,18 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       };
       Object.assign(window, { paletteTimings: timings });
     });
-    // The appearance switch changes the whole site at once; only the scheme cross-fades.
+    // Both preview appearance changes and scheme switches cross-fade the preview.
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(page.locator('.palette-modes [data-mode="light"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    await expect(page.locator('.palette-preview > img')).toHaveCount(1);
     await page.getByRole('button', { name: 'Next color scheme' }).click();
     await expect(page.locator('#palette-name')).toHaveText('Onyx');
     await expect(page.locator('.palette-preview > img')).toHaveCount(1);
     expect(await page.evaluate(() => Reflect.get(window, 'paletteTimings'))).toEqual(
-      reducedMotion === 'reduce' ? [] : [320],
+      reducedMotion === 'reduce' ? [] : [320, 320],
     );
   });
 }
@@ -339,9 +327,13 @@ test('homepage sections keep their address and browser history, the other screen
   await expect(page).toHaveURL('https://preview.test/#features');
   await page.goForward();
   await expect(page).toHaveURL('https://preview.test/#protocols');
-  await expect(page.getByRole('link', { name: 'All the details' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Protocol reference' })).toHaveAttribute(
     'href',
     'guide/protocol-reference.html',
+  );
+  await expect(page.getByRole('link', { name: 'Compare with FileZilla & WinSCP' })).toHaveAttribute(
+    'href',
+    'compare.html',
   );
   expect(images.some((url) => url.endsWith('/ftpeach-light.png'))).toBe(true);
   // The dark screenshot is fetched ahead for a switch, only once the page has loaded.
@@ -375,7 +367,7 @@ test('a theme switch after the load downloads nothing and fades the page as one'
   page.on('request', (request) => late.push(request.url()));
   const during = await page.evaluate(() => {
     document.getElementById('theme')!.click();
-    const button = document.querySelector('.choice .btn')!;
+    const button = document.querySelector('.dl-pane:not([hidden]) .btn')!;
     return {
       switching: document.documentElement.classList.contains('theme-switch'),
       transition: getComputedStyle(button).transitionDuration,
@@ -427,7 +419,7 @@ test('the header reaches every page at every width and reduced motion skips scro
     // Wide screens show the page links in the bar; narrow ones fold them into the menu.
     const links = width > 1040 ? header.locator('.nav') : header.locator('.menu');
     if (width <= 1040) await header.getByRole('button', { name: 'Menu' }).click();
-    for (const name of ['User guide', 'Compare']) {
+    for (const name of ['User guide', 'Compare', 'Changelog']) {
       const link = links.getByRole('link', { name });
       await expect(link).toBeVisible();
       const box = (await link.boundingBox())!;
@@ -458,7 +450,7 @@ test('the header reaches every page at every width and reduced motion skips scro
   }
   await expect(page.locator('h1')).toHaveCSS('animation-name', 'none');
   const scroll = await page.evaluate(() => {
-    (document.querySelector('.site-header .jump a[href="#download"]') as HTMLElement).click();
+    (document.querySelector('.site-header a[href="#download"]') as HTMLElement).click();
     return scrollY;
   });
   expect(scroll).toBeGreaterThan(0);
@@ -491,7 +483,26 @@ test('the hero demo loads AV1 on play and hides Play without AV1 support', async
     if (name.endsWith('.mp4')) mp4Requests.push(name);
     const { file, type } = resolveSiteAsset(name);
     const body = await readFile(path.join(root, file));
-    res.writeHead(200, { 'content-type': type, 'content-length': body.length });
+    const range = req.headers.range;
+    const match = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+    if (match) {
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
+      const chunk = body.subarray(start, end + 1);
+      res.writeHead(206, {
+        'content-type': type,
+        'accept-ranges': 'bytes',
+        'content-range': `bytes ${start}-${end}/${body.length}`,
+        'content-length': chunk.length,
+      });
+      res.end(chunk);
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': type,
+      'accept-ranges': 'bytes',
+      'content-length': body.length,
+    });
     res.end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -500,7 +511,36 @@ test('the hero demo loads AV1 on play and hides Play without AV1 support', async
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(origin);
     expect(mp4Requests).toEqual([]);
-    await page.getByRole('button', { name: 'Play the demo' }).click();
+    await expect(page.locator('.demo-steps')).toBeVisible();
+    await expect(page.locator('.demo-caption')).toBeHidden();
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const stripBounds = await page.locator('.demo-step, .demo-toggle').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const r = node.getBoundingClientRect();
+          return { left: r.left, right: r.right };
+        }),
+      );
+      for (const r of stripBounds) {
+        expect(r.left, `demo strip at ${width}px`).toBeGreaterThanOrEqual(0);
+        expect(r.right, `demo strip at ${width}px`).toBeLessThanOrEqual(width);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // Clicking a chapter starts playback and jumps directly to that chapter's timestamp.
+    const terminalStep = page.getByRole('button', { name: 'SSH terminal', exact: true });
+    const terminalAt = Number(await terminalStep.getAttribute('data-at'));
+    await terminalStep.click();
+    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+    await expect(page.getByRole('button', { name: 'Stop demo' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
     await expect
       .poll(() =>
         page
@@ -509,6 +549,14 @@ test('the hero demo loads AV1 on play and hides Play without AV1 support', async
           .evaluate((v: HTMLVideoElement) => v.readyState),
       )
       .toBeGreaterThanOrEqual(2);
+    await expect
+      .poll(() =>
+        page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      )
+      .toBeGreaterThanOrEqual(Math.max(0, terminalAt - 0.5));
     expect(
       await page
         .locator('.demo')
@@ -516,13 +564,73 @@ test('the hero demo loads AV1 on play and hides Play without AV1 support', async
         .evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]),
     ).toEqual([2364, 1484]);
 
-    // Older browsers without AV1 keep the static screenshot with Play hidden.
+    await page.getByRole('button', { name: 'Stop demo' }).click();
+    await expect(page.locator('.stage')).not.toHaveAttribute('data-demo', '');
+    await expect(page.getByRole('button', { name: 'Watch demo' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(terminalStep).toHaveAttribute('aria-pressed', 'false');
+
+    // Older browsers without AV1 keep the static screenshot and caption with demo controls hidden.
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.canPlayType = () => '';
     });
     await page.goto(origin);
     await expect(page.locator('.play')).toBeHidden();
+    await expect(page.locator('.demo-steps')).toBeHidden();
+    await expect(page.locator('.demo-caption')).toBeVisible();
   } finally {
     server.close();
+  }
+});
+
+test('download platform tabs switch operating systems and degrade without JavaScript', async ({
+  page,
+  browser,
+}) => {
+  await openSite(page);
+  const download = page.locator('#download');
+  await download.scrollIntoViewIfNeeded();
+  const winTab = download.getByRole('button', { name: 'Windows' });
+  const macTab = download.getByRole('button', { name: 'macOS' });
+  const linuxTab = download.getByRole('button', { name: 'Linux' });
+
+  await macTab.click();
+  await expect(macTab).toHaveAttribute('aria-pressed', 'true');
+  await expect(winTab).toHaveAttribute('aria-pressed', 'false');
+  await expect(download.locator('[data-os-pane="macos"]')).toBeVisible();
+  await expect(download.locator('[data-os-pane="windows"]')).toBeHidden();
+  await expect(download.locator('[data-os-pane="linux"]')).toBeHidden();
+  await expect(download.getByRole('link', { name: 'Disk image (.dmg)' })).toHaveAttribute(
+    'href',
+    /universal\.dmg$/,
+  );
+
+  await linuxTab.click();
+  await expect(linuxTab).toHaveAttribute('aria-pressed', 'true');
+  await expect(download.locator('[data-os-pane="linux"]')).toBeVisible();
+  await expect(download.locator('[data-os-pane="macos"]')).toBeHidden();
+  await expect(download.getByRole('link', { name: 'Debian / Ubuntu (.deb)' })).toBeVisible();
+  await expect(download.getByRole('link', { name: 'AppImage' })).toBeVisible();
+
+  await winTab.click();
+  await expect(winTab).toHaveAttribute('aria-pressed', 'true');
+  await expect(download.locator('[data-os-pane="windows"]')).toBeVisible();
+  await expect(download.getByRole('link', { name: 'Installer (.exe)' })).toBeVisible();
+  await expect(download.getByRole('link', { name: 'Portable (.zip)' })).toBeVisible();
+
+  // Without JavaScript, all three platform panels remain visible so every visitor can download.
+  const noJsContext = await browser.newContext({ javaScriptEnabled: false });
+  const noJsPage = await noJsContext.newPage();
+  try {
+    await openSite(noJsPage);
+    for (const os of ['windows', 'macos', 'linux'])
+      await expect(noJsPage.locator(`#download [data-os-pane="${os}"]`)).toBeVisible();
+    await expect(noJsPage.locator('.demo-caption')).toBeVisible();
+    await expect(noJsPage.locator('.demo-steps')).toBeHidden();
+    await expect(noJsPage.locator('.play')).toBeHidden();
+  } finally {
+    await noJsContext.close();
   }
 });

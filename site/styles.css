@@ -17,18 +17,20 @@
 }
 :root {
   color-scheme: dark light;
-  /* Ground, grain and neutrals from the current site (styles.css). */
   /* The one space above and below every section's content. */
-  --section: clamp(72px, 11vh, 112px);
-  --bg: light-dark(#f5f2ee, #12100e);
-  --raise: light-dark(#fdfbf9, #1c1916);
-  --edge: light-dark(#e4ddd5, #34302b);
-  --ink: light-dark(#1f1d1b, #f2f0ed);
-  --muted: light-dark(#524d48, #aba6a0);
-  --grain-opacity: 0.045;
-  --grain-blend: multiply;
-  --peach: #ff9d72;
-  --on-peach: #2a1206;
+  --section: clamp(64px, 9.5vh, 100px);
+  --bg: light-dark(#f6f4f0, #11100e);
+  --band: light-dark(#efece6, #171512);
+  --raise: light-dark(#ffffff, #1a1815);
+  --hover: light-dark(rgb(29 26 23 / 0.05), rgb(242 239 233 / 0.07));
+  --edge: light-dark(#dfd9d0, #2c2824);
+  --edge-control: light-dark(#8c8378, #706961);
+  --edge-control-hover: light-dark(#5c554d, #9b9389);
+  --ink: light-dark(#1d1a17, #f2efe9);
+  --muted: light-dark(#534d46, #a8a29a);
+  --peach: light-dark(#ff9666, #ff9d72);
+  --peach-hover: light-dark(#f2824f, #ffb08b);
+  --on-peach: light-dark(#230e04, #1f0d04);
   --font: 'Albert Sans', 'Segoe UI', system-ui, sans-serif;
   --wrap: min(1320px, 100% - 2 * clamp(20px, 3vw, 40px));
   /* One speed for every theme switch and every palette preview change. */
@@ -58,31 +60,16 @@
   --shot: url(ftpeach-light.png);
   --demo-light: 1;
 }
-/* What light-dark() cannot hold: the grain and which clip plays. */
+/* What light-dark() cannot hold: which screenshot and video clip play. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --grain-opacity: 0.06;
-    --grain-blend: screen;
     --shot: url(ftpeach-dark.png);
     --demo-light: 0;
   }
 }
 :root[data-theme='dark'] {
-  --grain-opacity: 0.06;
-  --grain-blend: screen;
   --shot: url(ftpeach-dark.png);
   --demo-light: 0;
-}
-/* Paper grain on the page background only: it sits under every block. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
-  opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: var(--grain-blend);
 }
 * {
   box-sizing: border-box;
@@ -100,6 +87,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 h1,
+h2,
+h3,
 p,
 ul {
   margin: 0;
@@ -115,7 +104,7 @@ a {
 }
 :focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .wrap {
   width: var(--wrap);
@@ -137,10 +126,25 @@ a {
 section[id] {
   scroll-margin-top: 68px;
 }
+.top > .wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 68px;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-weight: 650;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
 /* Links to this page's sections, beside the mark; the one being read is lit. */
 .jump {
   display: flex;
-  gap: 24px;
+  gap: 22px;
   margin-left: 20px;
   font-size: 14px;
   color: var(--muted);
@@ -152,26 +156,25 @@ section[id] {
 .jump a[aria-current='true'] {
   color: var(--ink);
 }
-.top > .wrap {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  height: 68px;
-}
-.mark {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 650;
-  font-size: 20px;
-  letter-spacing: -0.01em;
+.nav-sep {
+  width: 1px;
+  height: 16px;
+  margin-inline: 12px;
+  background: var(--edge);
+  flex-shrink: 0;
 }
 .nav {
   display: flex;
-  gap: 28px;
-  margin-left: auto;
+  gap: 22px;
   font-size: 14px;
   color: var(--muted);
+}
+/* On subpages without .jump, give .nav breathing room beside the brand mark. */
+.mark + .nav {
+  margin-left: 20px;
+}
+.nav a {
+  transition: color 0.15s;
 }
 .nav a:hover,
 .gh:hover {
@@ -184,34 +187,120 @@ section[id] {
   font-size: 14px;
   color: var(--muted);
 }
-/* Support: a quiet outlined pill down to the support band; the heart is the only colour. */
+.theme {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s, background-color 0.15s;
+}
+.theme:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.theme svg {
+  width: 18px;
+  height: 18px;
+}
+/* Support: a quiet outlined button down to the support band; the heart carries the accent colour. */
 .support {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   height: 36px;
-  padding: 0 15px 0 13px;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
+  padding: 0 13px 0 11px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--ink);
+  flex-shrink: 0;
   transition: border-color 0.15s, background-color 0.15s;
 }
 .support:hover {
-  border-color: light-dark(#cfc6bb, #4a453f);
-  background: light-dark(rgb(31 29 27 / 0.04), rgb(242 240 237 / 0.05));
+  border-color: var(--edge-control-hover);
+  background: var(--hover);
 }
 .support svg {
   width: 14px;
   height: 14px;
   color: var(--peach);
+  flex-shrink: 0;
+}
+/* Header Download: icon-only while hero Download is on screen; expands to a labelled button once scrolled past. */
+.header-dl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition:
+    background-color 0.18s var(--settle),
+    border-color 0.18s var(--settle),
+    color 0.18s var(--settle),
+    padding 0.2s var(--settle),
+    gap 0.2s var(--settle);
+}
+.header-dl:hover {
+  border-color: var(--edge-control-hover);
+  background: var(--hover);
+}
+.header-dl svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.header-dl .dl-label {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  transition: max-width 0.22s var(--settle), opacity 0.18s var(--settle);
+}
+.top.scrolled .header-dl,
+.guide-page .header-dl {
+  gap: 7px;
+  padding: 0 14px 0 12px;
+  background: var(--peach);
+  color: var(--on-peach);
+  border-color: transparent;
+}
+.top.scrolled .header-dl:hover,
+.guide-page .header-dl:hover {
+  background: var(--peach-hover);
+}
+.top.scrolled .header-dl .dl-label,
+.guide-page .header-dl .dl-label {
+  max-width: 90px;
+  opacity: 1;
+}
+/* Narrow phones: the menu carries Download; keep the bar roomy for brand, theme, Donate and menu. */
+@media (max-width: 479px) {
+  .header-dl {
+    display: none;
+  }
 }
 /* The narrowest phones: the heart alone, its name kept for screen readers. */
 @media (max-width: 359px) {
   .support {
     justify-content: center;
-    width: 44px;
+    width: 40px;
     padding: 0;
   }
   .support .label {
@@ -236,7 +325,7 @@ section[id] {
   height: 24px;
   padding: 0 9px 0 7px;
   border-radius: 999px;
-  background: light-dark(rgb(31 29 27 / 0.07), rgb(242 240 237 / 0.1));
+  background: light-dark(rgb(29 26 23 / 0.07), rgb(242 239 233 / 0.1));
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
@@ -245,42 +334,21 @@ section[id] {
 .stars svg {
   width: 13px;
   height: 13px;
-  color: light-dark(#d98a2b, #ffc98f);
-}
-.theme {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: 0 -10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.15s, background-color 0.15s;
-}
-.theme:hover {
-  color: var(--ink);
-  background: light-dark(rgb(31 29 27 / 0.06), rgb(242 240 237 / 0.08));
-}
-.theme svg {
-  width: 19px;
-  height: 19px;
+  color: light-dark(#9a5b08, #f0b865);
 }
 /* Narrow screens: the section and page links fold into a menu under the header. */
 .burger {
   display: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: -10px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+  flex-shrink: 0;
 }
 .burger svg {
   width: 22px;
@@ -327,37 +395,34 @@ section[id] {
   min-height: 56px;
   color: var(--muted);
 }
-.menu a[href='compare.html'] {
+.menu a[href='compare.html'],
+.menu a[href='changelog.html'] {
   color: var(--muted);
 }
 .menu[hidden] {
   display: none;
 }
-/* Each theme switch shows only the way to the other appearance, decided by CSS from the first paint. */
+/* The header theme switch shows only the way to the other appearance, decided by CSS from the first paint. */
 .theme .sun,
-.palette-modes [data-mode='light'] {
+.os-icon-sm.icon-dark {
   display: none;
 }
 :root[data-theme='dark'] .theme .moon,
-:root[data-theme='dark'] .palette-modes [data-mode='dark'] {
+:root[data-theme='dark'] .os-icon-sm.icon-light {
   display: none;
 }
-:root[data-theme='dark'] .theme .sun {
+:root[data-theme='dark'] .theme .sun,
+:root[data-theme='dark'] .os-icon-sm.icon-dark {
   display: block;
-}
-:root[data-theme='dark'] .palette-modes [data-mode='light'] {
-  display: grid;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .theme .moon,
-  :root:not([data-theme='light']) .palette-modes [data-mode='dark'] {
+  :root:not([data-theme='light']) .os-icon-sm.icon-light {
     display: none;
   }
-  :root:not([data-theme='light']) .theme .sun {
+  :root:not([data-theme='light']) .theme .sun,
+  :root:not([data-theme='light']) .os-icon-sm.icon-dark {
     display: block;
-  }
-  :root:not([data-theme='light']) .palette-modes [data-mode='light'] {
-    display: grid;
   }
 }
 
@@ -365,45 +430,63 @@ section[id] {
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  height: 48px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
   padding: 0 22px;
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: var(--peach);
   color: var(--on-peach);
   font-weight: 600;
-  font-size: 16px;
-  transition: transform 0.15s var(--settle), filter 0.15s;
-}
-/* Hover turns the pill inside out: dark with a peach ring in the dark theme, a deeper peach in the light one. */
-.btn {
-  transition: transform 0.15s var(--settle), background-color 0.2s, color 0.2s, box-shadow 0.2s;
+  font-size: 15.5px;
+  cursor: pointer;
+  transition: transform 0.15s var(--settle), background-color 0.16s, border-color 0.16s, color 0.16s;
 }
 .btn:hover {
-  background: var(--bg);
-  color: light-dark(#c2552a, var(--peach));
-  box-shadow: inset 0 0 0 1px light-dark(#c2552a, var(--peach));
+  background: var(--peach-hover);
 }
 .btn:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 .btn svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 .btn-sm {
-  height: 36px;
+  min-height: 36px;
   padding: 0 16px;
   font-size: 14px;
+}
+.btn-line {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--edge-control);
+}
+.btn-line:hover {
+  color: var(--ink);
+  border-color: var(--edge-control-hover);
+  background: var(--hover);
+}
+.btn-off {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--edge);
+  cursor: default;
+}
+.btn-off:hover {
+  background: transparent;
+  border-color: var(--edge);
 }
 
 /* Hero */
 .hero {
-  padding: clamp(56px, 11vh, 128px) 0 var(--section);
+  padding: clamp(52px, 9.5vh, 112px) 0 var(--section);
   overflow: hidden;
 }
 .hero h1 {
-  font-size: clamp(44px, 7.4vw, 112px);
+  font-size: clamp(44px, 7.2vw, 108px);
   font-weight: 650;
   letter-spacing: -0.05em;
   line-height: 0.98;
@@ -438,7 +521,7 @@ section[id] {
 /* The second action: plain text, a thin divider and the star count. */
 .act .gh-link {
   gap: 0;
-  height: 48px;
+  height: 46px;
 }
 .act .gh-link:hover .label {
   text-decoration: underline;
@@ -455,16 +538,14 @@ section[id] {
   font-size: 14px;
 }
 
-/* The real app, cropped by the bottom of the first screen. */
-.stage {
-  margin-top: clamp(40px, 6vh, 64px);
-  padding: 10px;
-  border: 1px solid var(--edge);
-  border-radius: 22px;
-  background: var(--raise);
-}
+/* Frameless app window directly on the canvas, cleanly separated from the demo strip below. */
 .stage {
   position: relative;
+  margin-top: clamp(36px, 5.5vh, 56px);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--raise);
+  overflow: hidden;
 }
 /* Both the 200%-DPI screenshot (window 2364x1484 at 178, 138) and the 200%-DPI video have a 2 px border; trim 2 px per side on both so they match 1:1. */
 .crop {
@@ -477,18 +558,9 @@ section[id] {
   position: relative;
   overflow: hidden;
   aspect-ratio: var(--w) / var(--h);
-  border-radius: calc(1600% / 2360) / calc(1600% / 1480);
   background: var(--shot) no-repeat;
   background-size: calc(var(--iw) / var(--w) * 100%) auto;
   background-position: calc(var(--x) / (var(--iw) - var(--w)) * 100%) calc(var(--y) / (var(--ih) - var(--h)) * 100%);
-}
-.crop::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px light-dark(rgb(31 29 27 / 0.08), rgb(242 240 237 / 0.08));
-  pointer-events: none;
 }
 /* The demo is downloaded only when its button is pressed and fades in over the screenshot;
    both theme videos play in step and only the current theme's one is opaque.
@@ -501,7 +573,7 @@ section[id] {
   height: calc(100% + 400% / 1480);
   object-fit: cover;
   opacity: 0;
-  transition: opacity 0.4s;
+  transition: opacity 0.35s;
 }
 .stage[data-demo] .demo {
   opacity: calc(1 - var(--demo-light));
@@ -509,75 +581,123 @@ section[id] {
 .stage[data-demo] .demo-light {
   opacity: var(--demo-light);
 }
-/* Play in the middle, stop in the corner while the demo runs, gliding between the two. */
-.play {
-  --size: 64px;
-  --inset: 16px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  width: var(--size);
-  height: var(--size);
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  color: var(--on-peach);
-  background: var(--peach);
-  cursor: pointer;
-  transition:
-    top 0.6s var(--settle),
-    left 0.6s var(--settle),
-    translate 0.6s var(--settle),
-    width 0.6s var(--settle),
-    height 0.6s var(--settle),
-    scale 0.2s var(--settle),
-    opacity 0.4s;
+/* Detached caption and Watch demo control below the screenshot. */
+.demo-strip {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
 }
-.play[hidden] {
+.demo-caption {
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.demo-caption[hidden],
+.demo-steps[hidden],
+.demo-toggle[hidden] {
   display: none;
 }
-/* Faded while the pointer is away from the picture; a keyboard visitor still sees it. */
-.stage[data-idle] .play:not(:focus-visible) {
-  opacity: 0;
+.demo-steps {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: var(--raise);
+  overflow: hidden;
+  max-width: 100%;
 }
-.play:hover {
-  scale: 1.06;
+.demo-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 13px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13.5px/1 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s var(--settle), color 0.14s var(--settle);
 }
-.play svg {
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  height: 40%;
-  margin: auto;
-  transition: opacity 0.3s, scale 0.3s var(--settle);
+.demo-step + .demo-step {
+  border-inline-start: 1px solid var(--edge);
 }
-.play .i-play {
-  translate: 6% 0;
+.demo-step:hover {
+  color: var(--ink);
+  background: var(--hover);
 }
-.play .i-stop,
-.stage[data-demo] .play .i-play {
-  opacity: 0;
-  scale: 0.6;
+.demo-step[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--hover);
+  box-shadow: inset 0 -2px 0 var(--peach);
 }
-.stage[data-demo] .play .i-stop {
-  opacity: 1;
-  scale: 1;
+.demo-step:focus-visible {
+  outline-offset: -2px;
+  border-radius: 7px;
 }
-.stage[data-demo] .play {
-  --size: 44px;
-  top: calc(100% - var(--inset));
-  left: calc(100% - var(--inset));
-  translate: -100% -100%;
+.demo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--ink);
+  font: 600 13.5px/1 var(--font);
+  cursor: pointer;
+  transition: background-color 0.14s var(--settle), border-color 0.14s var(--settle);
+}
+.demo-toggle:hover {
+  background: var(--hover);
+  border-color: var(--edge-control-hover);
+}
+@media (max-width: 680px) {
+  .demo-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .demo-step {
+    height: auto;
+    min-height: 40px;
+    padding: 8px 10px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+  .demo-step:nth-child(odd) {
+    border-inline-start: 0;
+  }
+  .demo-step:nth-child(n + 3) {
+    border-top: 1px solid var(--edge);
+  }
+}
+.demo-toggle svg {
+  width: 13px;
+  height: 13px;
+  color: var(--peach-ink);
+  flex-shrink: 0;
+}
+.demo-toggle .i-stop {
+  display: none;
+}
+.demo-toggle[aria-pressed='true'] .i-play {
+  display: none;
+}
+.demo-toggle[aria-pressed='true'] .i-stop {
+  display: block;
 }
 
 @media (max-width: 1040px) {
   .nav,
+  .nav-sep,
   .jump {
     display: none;
-  }
-  .theme {
-    margin-left: auto;
   }
   /* Shown from the first paint when script runs (the class is set in the head); without script the footer has the links. */
   .js .burger {
@@ -603,9 +723,6 @@ section[id] {
   .row .what {
     font-size: 16px;
   }
-  .top > .wrap {
-    gap: 12px;
-  }
   /* What it is, then the download, then the small facts. */
   .row .facts {
     order: 1;
@@ -614,99 +731,91 @@ section[id] {
     flex-wrap: wrap;
   }
   .stage {
-    padding: 6px;
-    border-radius: 14px;
-  }
-  .crop {
-    border-radius: calc(1650% / 1474) / calc(1650% / 924);
-  }
-  .play {
-    --size: 48px;
-    --inset: 12px;
-  }
-  .stage[data-demo] .play {
-    --size: 36px;
+    border-radius: 10px;
   }
 }
 
-/* Features: heading, three primary points and six additional points in a balanced grid. */
+/* Features: clean 2-tier typography grid on the alternating warm band. */
 .features {
-  --text: light-dark(#4a4540, #c9c4be);
   padding: var(--section) 0;
-  background: light-dark(#faf9f7, #1a1917);
+  background: var(--band);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
 }
-.features-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 24px clamp(32px, 5vw, 80px);
-  align-items: end;
-}
-.features h2 {
-  max-width: 22ch;
-  margin: 0;
-  font-size: clamp(30px, 3.6vw, 52px);
+.features-head h2,
+.schemes h2,
+.protocols h2,
+.download h2 {
+  font-size: clamp(30px, 3.4vw, 46px);
   font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
   text-wrap: balance;
 }
-.features-head p {
-  max-width: 44ch;
-  color: var(--text);
-  font-size: 20px;
+.features-head p,
+.section-lead {
+  margin-top: 10px;
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 17px;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 .shown {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(20px, 2.4vw, 32px);
-  margin-top: clamp(48px, 7vh, 72px);
+  gap: 28px 36px;
+  margin-top: 40px;
+}
+.shown .feature {
+  padding-top: 18px;
+  border-top: 1px solid var(--edge-control);
 }
 .shown .feature h3 {
-  font-size: 24px;
-  letter-spacing: -0.025em;
-}
-.shown .feature p {
-  font-size: 16px;
-}
-.feature h3 {
-  margin: 0 0 10px;
-  font-size: 20px;
+  margin: 0 0 8px;
+  font-size: 21px;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
-.feature p {
-  margin: 0;
-  color: var(--text);
-  font-size: 16px;
+.shown .feature p {
+  font-size: 15.5px;
   line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
 }
 .feature-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px clamp(20px, 2.4vw, 32px);
-  margin-top: 40px;
+  gap: 28px 36px;
+  margin-top: 44px;
+  padding-top: 36px;
+  border-top: 1px solid var(--edge);
 }
-.feature-list .feature {
-  max-width: 40ch;
+.feature-list .feature h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.feature-list .feature p {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
 }
 @media (max-width: 1040px) {
-  .features-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .feature-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* A phone: one column, every point the same distance from the next. */
 @media (max-width: 760px) {
   .shown {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: 28px;
   }
   .feature-list {
-    gap: 32px clamp(20px, 2.4vw, 32px);
+    gap: 24px 28px;
   }
 }
 @media (max-width: 600px) {
@@ -715,82 +824,91 @@ section[id] {
   }
 }
 
-/* Color schemes: pick a swatch, the window below takes it on. */
+/* Color schemes: unified full-bleed segmented swatch bar + preview controls. */
 .schemes {
   position: relative;
   padding: var(--section) 0;
   background: var(--bg);
-}
-.schemes h2 {
-  max-width: 22ch;
-  margin: 0;
-  font-size: clamp(30px, 3.6vw, 52px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  text-wrap: balance;
 }
 .palette-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 24px 40px;
-  margin: clamp(40px, 6vh, 56px) 0 24px;
+  gap: 16px 24px;
+  margin: 28px 0 20px;
 }
 .swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: var(--raise);
+  overflow: hidden;
+  max-width: 100%;
 }
 .swatch {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 34px;
+  height: 36px;
   padding: 0;
-  border: 1px solid rgb(0 0 0 / 0.12);
-  border-radius: 8px;
-  background: var(--swatch);
+  border: 0;
+  background: light-dark(
+    color-mix(in oklch, var(--swatch) 38%, #ece8e1),
+    color-mix(in oklch, var(--swatch) 28%, #181613)
+  );
   cursor: pointer;
-  transition: scale 0.15s var(--settle);
+  transition: background-color 0.13s var(--settle);
+}
+.swatch + .swatch {
+  border-inline-start: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));
 }
 .swatch:hover {
-  scale: 1.1;
+  background: light-dark(
+    color-mix(in oklch, var(--swatch) 70%, #ece8e1),
+    color-mix(in oklch, var(--swatch) 62%, #181613)
+  );
+}
+.swatch:focus-visible {
+  outline-offset: -2px;
+  z-index: 3;
 }
 .swatch[aria-pressed='true'] {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
+  background: var(--swatch);
+  z-index: 2;
 }
-.palette-pick,
-.palette-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-}
-.palette-navigation {
+.palette-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 14px;
 }
 .palette-caption {
   margin: 0;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.015em;
+  min-width: 82px;
+  text-align: right;
 }
 .palette-dot {
   display: none;
 }
 .palette-controls {
-  gap: 0;
-  border: 1px solid var(--edge);
-  border-radius: 10px;
+  display: inline-flex;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
   overflow: hidden;
+  background: var(--raise);
 }
 .palette-navigation,
 .palette-steps,
 .palette-modes {
   display: flex;
+}
+.palette-modes[hidden],
+.palette-step[hidden] {
+  display: none;
 }
 .palette-modes {
   border-left: 1px solid var(--edge);
@@ -799,49 +917,52 @@ section[id] {
 .palette-modes button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 11px;
   border: 0;
   background: transparent;
   color: var(--muted);
+  font: 600 13.5px/1 var(--font);
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.14s, color 0.14s;
+}
+.palette-step {
+  width: 36px;
+  padding: 0;
 }
 .palette-step + .palette-step,
 .palette-modes button + button {
   border-left: 1px solid var(--edge);
 }
 .palette-step:hover,
-.palette-modes button:hover {
+.palette-modes button:hover,
+.palette-modes button[aria-pressed='true'] {
   color: var(--ink);
-  background: light-dark(rgb(31 29 27 / 0.05), rgb(242 240 237 / 0.06));
+  background: var(--hover);
 }
-/* One switch, as in the header: only the way to the other appearance shows. */
 .palette-step svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
-.palette-modes svg {
-  width: 18px;
-  height: 18px;
-}
-/* The top of the window, where a scheme's colours sit: tabs, toolbar and the file lists.
-   It fades out below instead of being cut. A new picture fades in over the old one. */
+/* Trim the 200%-DPI capture's baked-in window frame on top and sides so .palette-preview's
+   own 1 px border and 12 px radius match the hero .stage without a double edge. */
 .palette-preview {
-  display: grid;
-  aspect-ratio: 2364 / 880;
+  position: relative;
+  aspect-ratio: 2358 / 937;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
   overflow: hidden;
-  border-radius: 10px;
-  mask-image: linear-gradient(#000 65%, transparent);
+  background: var(--raise);
 }
 .palette-preview img {
-  grid-area: 1 / 1;
+  position: absolute;
+  top: calc(-100% * 3 / 937);
+  left: calc(-100% * 3 / 2358);
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
+  width: calc(100% * 2364 / 2358);
+  max-width: none;
+  height: auto;
 }
 .palette-error {
   margin-top: 16px;
@@ -850,38 +971,37 @@ section[id] {
 
 /* Protocols: the heading and a note on the left, a four-row table on the right. */
 .protocols {
-  position: relative;
-  z-index: 2;
-  will-change: transform;
   padding: var(--section) 0;
-  background: light-dark(#faf9f7, #1a1917);
+  background: var(--band);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
 }
 .protocols .wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  gap: 32px clamp(32px, 5vw, 80px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 28px clamp(32px, 5vw, 72px);
   align-items: start;
 }
-.protocols h2 {
-  margin: 0 0 20px;
-  font-size: clamp(30px, 3.6vw, 52px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  text-wrap: balance;
-}
 .protocols .note {
+  margin-top: 14px;
   color: var(--muted);
+  font-size: 15.5px;
+  text-wrap: pretty;
 }
 .protocols .note a {
   color: var(--ink);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: var(--edge);
+  text-decoration-color: var(--edge-control);
 }
 .protocols .note a:hover {
   text-decoration-color: currentColor;
+}
+.proto-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .proto {
   width: 100%;
@@ -904,7 +1024,6 @@ section[id] {
 }
 .proto th,
 .proto td {
-  overflow-wrap: anywhere;
   padding: 14px 16px 14px 0;
   border-bottom: 1px solid var(--edge);
   text-align: left;
@@ -913,14 +1032,13 @@ section[id] {
 .proto thead th {
   padding-top: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .proto tbody th {
   font-weight: 650;
+  white-space: nowrap;
 }
-.proto .sec {
-  color: var(--muted);
-}
+.proto .sec,
 .proto .no {
   color: var(--muted);
 }
@@ -930,93 +1048,202 @@ section[id] {
   }
 }
 
-/* Download: the page ends on its one action, centred, the headline at the hero's size. */
+/* Closing screen: on desktop, Download, Support and the footer fill the viewport below the header,
+   so #download lands flush with the header edge without a strip of Protocols above or clipped footer below. */
+.page-end {
+  --footer-h: 81px;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 981px) {
+  .page-end {
+    min-height: min(calc(100svh - var(--header-h) - var(--footer-h)), 1280px);
+  }
+  .page-end > .download {
+    flex: 1.2 0 auto;
+    display: flex;
+    align-items: center;
+  }
+  .page-end > .give {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+  }
+  .page-end > .download > .wrap,
+  .page-end > .give > .wrap {
+    width: var(--wrap);
+  }
+}
+
+/* Download: focused single-platform tabbed card paired cleanly with maker and signing notes. */
 .download {
-  position: relative;
-  z-index: 1;
-  padding: var(--section) 0;
+  padding: clamp(44px, 5.5vh, 72px) 0;
   background: var(--bg);
-  text-align: center;
 }
-.download h2 {
-  margin: 0;
-  font-size: clamp(44px, 7.4vw, 112px);
-  font-weight: 650;
-  letter-spacing: -0.05em;
-  line-height: 0.98;
-  text-wrap: balance;
+.dl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
+  grid-template-rows: auto 1fr;
+  gap: 24px clamp(32px, 5vw, 72px);
+  align-items: start;
 }
-.download .lead {
-  margin: 24px auto 0;
-  color: var(--text, var(--muted));
-  font-size: 20px;
+.download-head {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  gap: 10px;
+  max-width: 580px;
 }
-.choices {
+.version-line {
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.version-line a {
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--edge-control);
+}
+.version-line a:hover {
+  text-decoration-color: currentColor;
+}
+.dl-card-col {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin-top: 4px;
+}
+.dl-panel {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--raise);
+  overflow: hidden;
+}
+:root:not(.js) .os-tabs-bar {
+  display: none;
+}
+.os-tabs-bar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(16px, 2vw, 24px);
-  max-width: 1080px;
-  margin: clamp(40px, 6vh, 64px) auto 0;
-  text-align: left;
+  background: var(--band);
 }
-.choice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: clamp(22px, 2.5vw, 32px);
-  border-radius: 18px;
-  background: var(--raise);
-}
-.choice h3 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-}
-.choice h3 span {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.choice p {
-  margin: 0 0 12px;
-  color: var(--muted);
-}
-.choice-actions {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-.choice .btn {
-  width: 100%;
+.os-tabs-bar button {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-}
-.btn-line {
-  background: transparent;
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.btn-line:hover {
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px light-dark(#cfc6bb, #4a453f);
-  background: light-dark(rgb(31 29 27 / 0.04), rgb(242 240 237 / 0.05));
-}
-.btn-off {
+  gap: 8px;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
   background: transparent;
   color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--edge);
-  cursor: default;
+  font: 600 14px/1 var(--font);
+  cursor: pointer;
+  transition: background-color 0.14s var(--settle), color 0.14s var(--settle);
+}
+.os-tabs-bar button + button {
+  border-inline-start: 1px solid var(--edge);
+}
+.os-tabs-bar button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.os-tabs-bar button[aria-pressed='true'] {
+  background: var(--raise);
+  color: var(--ink);
+  border-bottom-color: transparent;
+}
+.os-tabs-bar button:focus-visible {
+  outline-offset: -2px;
+}
+.os-icon-sm {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.dl-pane {
+  padding: 24px 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dl-pane[hidden] {
+  display: none;
+}
+:root:not(.js) .dl-pane + .dl-pane {
+  border-top: 1px solid var(--edge);
+}
+.dl-req {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.dl-desc {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.dl-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.dl-actions--single {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.dl-actions .btn {
+  padding-inline: 16px;
+  font-size: 14.5px;
+}
+.dl-single-note {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.dl-aside {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  gap: 14px;
+  max-width: 580px;
+  padding-top: 20px;
+  border-top: 1px solid var(--edge);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.dl-aside p {
+  text-wrap: pretty;
+}
+.dl-aside a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--edge-control);
+}
+.dl-aside a:hover {
+  text-decoration-color: currentColor;
+}
+.dl-aside kbd {
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
 }
 .thanks {
-  max-width: 1080px;
-  margin: 24px auto 0;
+  margin-top: 16px;
   text-wrap: pretty;
+  font-size: 14px;
   color: var(--muted);
   /* The row grows from nothing, so the blocks below slide down while the line drops in from above. */
   display: grid;
@@ -1054,7 +1281,6 @@ section[id] {
     transform: translateY(-100%);
   }
 }
-/* Folding away runs the same way backwards: the line rises out and the blocks below move up. */
 .thanks.leaving {
   animation: thanks-close 0.8s var(--settle) forwards;
 }
@@ -1076,74 +1302,248 @@ section[id] {
     transform: translateY(-100%);
   }
 }
-.reqs {
-  margin-top: 24px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-}
-.reqs a {
-  white-space: nowrap;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--edge);
-}
-/* A note from the maker: three short things worth knowing, under the choice. */
-.notes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* The cards' gap and inner padding, so the notes' text lines up with the text inside the cards. */
-  gap: 24px clamp(16px, 2vw, 24px);
-  padding-inline: clamp(22px, 2.5vw, 32px);
-  max-width: 1080px;
-  margin: clamp(56px, 8vh, 88px) auto 0;
-  text-align: left;
-}
-.notes h3 {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-}
-.notes p {
-  margin: 0;
-  text-wrap: pretty;
-  color: var(--muted);
-}
-.notes a {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: var(--edge);
-}
-/* Button names never break across lines. */
-.notes kbd {
-  white-space: nowrap;
-}
-.notes kbd {
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink);
-}
-@media (max-width: 900px) {
-  .choices {
+@media (max-width: 980px) {
+  .dl-layout {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 560px;
+    grid-template-rows: auto;
+    gap: 24px;
+  }
+  .download-head,
+  .dl-card-col,
+  .dl-aside {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .dl-card-col {
+    margin-top: 0;
+  }
+  .dl-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    max-width: none;
+    padding-top: 4px;
+    border-top: 0;
+  }
+  .dl-aside p + p {
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid var(--edge);
   }
 }
-@media (max-width: 760px) {
-  .notes {
+@media (max-width: 640px) {
+  .dl-aside {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .dl-aside p + p {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--edge);
+  }
+}
+@media (max-width: 540px) {
+  .dl-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Footer: one quiet row on the support band's ground, the mark on the left, the links on the right. */
-.site-footer {
+/* Support: distinct warm brand peach band cleanly separated from Download above. */
+.give {
   position: relative;
   z-index: 0;
-  padding: 32px 0;
+  overflow: clip;
+  padding: clamp(40px, 5vh, 64px) 0;
+  background: light-dark(#fbe1d3, #251d1c);
+  border-top: 1px solid light-dark(#ecc5b0, rgb(242 239 233 / 0.08));
+  color: light-dark(#3b1d0d, #efe7e1);
+}
+.give .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px clamp(32px, 5vw, 64px);
+}
+.give-text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  max-width: 54ch;
+}
+.give-heart-wrap {
+  position: relative;
+  width: clamp(110px, 13vw, 170px);
+  display: grid;
+}
+.give-heart-wrap > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+.give-heart {
+  position: relative;
+  z-index: 1;
+  color: var(--peach);
+  animation: beat 3.2s cubic-bezier(0.35, 0, 0.2, 1) infinite;
+  transition: scale 0.3s var(--settle);
+}
+.give-ripples {
+  --ripple-1: 0.13;
+  --ripple-2: 0.085;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  color: light-dark(#b84718, var(--peach));
+}
+:root[data-theme='light'] .give-ripples {
+  --ripple-1: 0.24;
+  --ripple-2: 0.16;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .give-ripples {
+    --ripple-1: 0.24;
+    --ripple-2: 0.16;
+  }
+}
+.give-ripple {
+  stroke: currentColor;
+  stroke-width: 1px;
+  stroke-linejoin: round;
+  transform-origin: 12px 12px;
+  opacity: 0;
+  animation:
+    heart-ripple-grow 6.4s cubic-bezier(0.22, 0.52, 0.48, 1) infinite,
+    heart-ripple-fade 6.4s linear infinite;
+}
+/* Two staggered pairs over 6.4s (= 2 heartbeat cycles). Each ripple starts tucked just
+   inside the heart (0.13s / 0.58s and +3.2s) so it crosses the heart's edge at full
+   birth opacity right on the beat peak (0.19s / 0.64s) and then thins out like water. */
+.give-ripple-1a {
+  --peak: var(--ripple-1);
+  animation-delay: -6.27s;
+}
+.give-ripple-2a {
+  --peak: var(--ripple-2);
+  animation-delay: -5.82s;
+}
+.give-ripple-1b {
+  --peak: var(--ripple-1);
+  animation-delay: -3.07s;
+}
+.give-ripple-2b {
+  --peak: var(--ripple-2);
+  animation-delay: -2.62s;
+}
+@media (hover: hover) {
+  .give:has(.btn-dark:hover) .give-heart {
+    scale: 1.05;
+  }
+}
+@keyframes beat {
+  0%,
+  31%,
+  100% {
+    transform: scale(1);
+  }
+  6% {
+    transform: scale(1.065);
+  }
+  14% {
+    transform: scale(1.005);
+  }
+  20% {
+    transform: scale(1.045);
+  }
+}
+@keyframes heart-ripple-grow {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(9.2);
+  }
+}
+@keyframes heart-ripple-fade {
+  0% {
+    opacity: 0;
+  }
+  0.5% {
+    opacity: calc(var(--peak, 0.13) * 1.75);
+  }
+  12% {
+    opacity: var(--peak, 0.13);
+  }
+  40% {
+    opacity: calc(var(--peak, 0.13) * 0.48);
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+.give h2 {
+  color: light-dark(#2a1206, #ff9d72);
+  margin: 0 0 12px;
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 650;
+  letter-spacing: -0.028em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.give p {
+  font-size: 17px;
+  text-wrap: pretty;
+}
+.give-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.btn-dark,
+.btn-dark:hover {
+  /* Dark: a peach outline, so the Download button above stays the one filled peach action. */
+  background: light-dark(#2a1206, transparent);
+  color: light-dark(#fbe1d3, #ff9d72);
+  border-color: light-dark(transparent, #ff9d72);
+}
+.btn-dark:hover {
+  background: light-dark(#140702, rgb(255 157 114 / 0.14));
+}
+.give .btn {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+.give .per {
+  font-weight: 400;
+  opacity: 0.75;
+  font-size: 13px;
+}
+.give .give-free {
+  font-size: 14.5px;
+  color: light-dark(#663a22, #cbb9ae);
+}
+.give-free a {
+  color: light-dark(#3b1d0d, #efe7e1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .give .wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .give-heart-wrap {
+    order: -1;
+    width: 96px;
+  }
+}
+
+/* Footer: one quiet row, the mark on the left, the links on the right. */
+.site-footer {
+  padding: 28px 0;
+  border-top: 1px solid var(--edge);
   background: var(--bg);
   color: var(--muted);
   font-size: 14px;
@@ -1152,253 +1552,109 @@ section[id] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 28px;
+  gap: 14px 24px;
 }
 .site-footer .mark {
   color: var(--ink);
-  font-size: 16px;
+  font-size: 15px;
+}
+.site-footer span a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--edge-control);
+}
+.site-footer span a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
 }
 .site-footer nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 8px 20px;
   margin-left: auto;
 }
 .site-footer nav a:hover {
   color: var(--ink);
 }
-
-/* Support: the one whole field of the brand's peach on the page, just before the footer. */
-.give {
-  position: relative;
-  z-index: 0;
-  padding: var(--section) 0;
-  /* Dark: the app's panel with a faint warmth; the peach heading and buttons carry the colour. */
-  background: light-dark(#fbe1d3, #251d1c);
-  color: light-dark(var(--on-peach), var(--ink));
-  /* A whole screen under the header, so the header's Support link lands on all of it. */
-  min-height: calc(100svh - 68px);
-  display: grid;
-  align-content: center;
-  /* Opens from an inset card to the full width as it comes up the screen (--shut: 1 to 0, set by the script). */
-  clip-path: inset(0 calc(var(--shut, 0) * 6vw) round calc(var(--shut, 0) * 28px));
-}
-.give .wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 32px clamp(32px, 5vw, 80px);
-}
-.give-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 32px;
-}
-/* The heart from the header's Support button, very large, beating. */
-.give-heart {
-  width: clamp(200px, 30vw, 440px);
-  height: auto;
-  color: var(--peach);
-  animation: beat 1.4s ease-in-out infinite;
-}
-@keyframes beat {
-  0%,
-  40%,
-  100% {
-    transform: scale(1);
-  }
-  12% {
-    transform: scale(1.08);
-  }
-  24% {
-    transform: scale(0.98);
-  }
-  32% {
-    transform: scale(1.05);
+@media (max-width: 980px) {
+  .site-footer nav {
+    margin-left: 0;
+    width: 100%;
   }
 }
-@media (max-width: 760px) {
-  .give .wrap {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 540px) {
+  .site-footer .wrap {
+    gap: 10px 16px;
   }
-  .give-heart {
-    order: -1;
-    width: 160px;
+  .site-footer nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    max-width: 320px;
+    gap: 6px 24px;
+    margin-top: 6px;
   }
-}
-.give h2 {
-  color: light-dark(var(--on-peach), var(--peach));
-  max-width: 24ch;
-  margin: 0 0 16px;
-  font-size: clamp(30px, 3.6vw, 52px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  text-wrap: balance;
-}
-.give p {
-  margin: 0;
-  font-size: 20px;
-  text-wrap: pretty;
-}
-.give-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.btn-dark,
-.btn-dark:hover {
-  /* Dark: a peach outline, so the Download button above stays the one filled peach action. */
-  background: light-dark(var(--on-peach), transparent);
-  color: light-dark(#fbe1d3, var(--peach));
-  box-shadow: inset 0 0 0 1px light-dark(transparent, var(--peach));
-}
-.btn-dark:hover {
-  background: light-dark(#000, rgb(255 157 114 / 0.1));
-}
-/* The header's Support size. */
-.give .btn {
-  height: 36px;
-  padding: 0 16px;
-  font-size: 14px;
-}
-.give .per {
-  margin-left: 6px;
-  font-weight: 400;
-  opacity: 0.7;
-}
-.give .give-free {
-  font-size: 16px;
-}
-.give-free a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-/* The sheet: its own ground, above Features, with a soft shadow along its lower edge. */
-.sheet {
-  position: relative;
-  z-index: 5;
-  background: var(--bg);
-}
-/* A soft shade the full width of the page, fading out below the sheet's edge. */
-/* Switched off for now.
-.sheet::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 56px;
-  pointer-events: none;
-  background: linear-gradient(light-dark(rgb(60 40 20 / 0.09), rgb(0 0 0 / 0.38)), transparent);
-}
-*/
-/* A section that comes out from under the one above gets --lift of extra empty space at its top;
-   the script tucks only that space under the section above while it waits. */
-.riser {
-  --lift: var(--section);
-  --travel: 160px;
-  border-top: var(--lift) solid transparent;
-  padding-top: 0;
-  background-clip: border-box;
-}
-/* Each section lies over the next, which rises from under it. */
-.features {
-  position: relative;
-  z-index: 4;
-  will-change: transform;
-}
-.schemes {
-  z-index: 3;
-  will-change: transform;
-}
-.schemes .wrap {
-  position: relative;
-}
 
 /* Touch screens: every control at least a fingertip tall. */
 @media (pointer: coarse) {
   .support,
-  .give .btn {
+  .header-dl,
+  .demo-toggle,
+  .give .btn,
+  .palette-step,
+  .palette-modes button {
+    min-height: 44px;
     height: 44px;
   }
-  .theme {
+  .demo-step {
+    min-height: 44px;
+    height: auto;
+  }
+  .palette-step {
+    width: 44px;
+  }
+  .header-dl {
+    min-width: 44px;
+  }
+  .theme,
+  .burger {
     width: 44px;
     height: 44px;
+  }
+  .site-footer nav {
+    row-gap: 0;
+  }
+  .site-footer nav a {
+    padding-block: 8px;
+  }
+  .page-end {
+    --footer-h: 95px;
   }
 }
 @media (max-width: 1040px) {
-  /* Four even rows of five swatches, big enough to tap; under them the scheme's name and the buttons on one line.
-     Beside them a close-up of the app's corner, large enough to see what the scheme changes. */
-  .schemes .wrap {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 clamp(24px, 4vw, 40px);
-    align-items: start;
-  }
-  .schemes h2,
-  .palette-error {
-    grid-column: 1 / -1;
-  }
-  .palette-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 20px 16px;
-    margin-bottom: 0;
-  }
-  .palette-pick {
-    display: contents;
-  }
   .swatches {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(5, 44px);
-    gap: 12px;
-  }
-  .swatch {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-  }
-  .palette-preview {
-    margin-top: clamp(40px, 6vh, 56px);
-    aspect-ratio: 4 / 3;
-  }
-  .palette-preview img {
-    width: 210%;
-    max-width: none;
-    height: auto;
-    object-fit: fill;
-  }
-}
-/* Too narrow for two columns: the swatches take the whole width (two rows of ten, or four of five),
-   so the buttons end where the swatches end, and the close-up keeps one readable scale. */
-@media (max-width: 760px) {
-  .schemes .wrap,
-  .palette-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .palette-toolbar,
-  .palette-preview {
-    grid-column: 1 / -1;
-  }
-  .swatches {
     grid-template-columns: repeat(10, minmax(0, 1fr));
-    gap: 10px;
+    width: 100%;
   }
   .swatch {
     width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    height: 36px;
   }
-  .palette-preview {
-    margin-top: 32px;
+  .swatch:nth-child(11) {
+    border-inline-start: 0;
   }
-  .palette-preview img {
-    width: 1100px;
+  .swatch:nth-child(n + 11) {
+    border-top: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));
+  }
+  .palette-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .palette-caption {
+    text-align: left;
   }
 }
 /* Phone: no swatches, the arrows step through the schemes; a dot of the scheme's colour sits by its name. */
@@ -1407,12 +1663,20 @@ section[id] {
     display: none;
   }
   .palette-preview {
-    aspect-ratio: 1;
+    aspect-ratio: 4 / 3;
+  }
+  .palette-preview img {
+    top: -2px;
+    left: -2px;
+    width: 210%;
+    max-width: none;
+    height: auto;
   }
   .palette-caption {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
   }
   .palette-dot {
     display: block;
@@ -1420,21 +1684,7 @@ section[id] {
     height: 14px;
     border-radius: 50%;
     background: var(--swatch, var(--peach));
-  }
-}
-@media (pointer: coarse) {
-  .site-footer nav a {
-    padding-block: 11px;
-  }
-}
-@media (max-width: 900px) {
-  .steps p {
-    max-width: 60ch;
-  }
-}
-@media (max-width: 640px) {
-  .steps p {
-    font-size: 17px;
+    flex-shrink: 0;
   }
 }
 @media (max-width: 600px) {
@@ -1454,28 +1704,6 @@ section[id] {
   .proto th,
   .proto td {
     padding-right: 8px;
-  }
-  .riser {
-    --travel: 96px;
-  }
-}
-@media (max-width: 760px) {
-  /* One centred column, like the version line above it. */
-  .notes {
-    padding-inline: 0;
-    text-align: center;
-  }
-  .give .wrap,
-  .give-text {
-    justify-items: center;
-    align-items: center;
-    text-align: center;
-  }
-  .give h2 {
-    margin-inline: auto;
-  }
-  .give-heart {
-    width: 140px;
   }
 }
 
@@ -1500,15 +1728,12 @@ section[id] {
   .hero h1,
   .row,
   .stage,
-  .give-heart {
+  .give-heart,
+  .give-ripple {
     animation: none;
   }
-  /* Play and Stop trade places at once; their icons and the demo still fade. */
-  .play {
-    transition: opacity 0.25s;
-  }
-  .play svg {
-    transition: opacity 0.3s;
+  .give-ripples {
+    display: none;
   }
 }
 
@@ -1527,11 +1752,11 @@ section[id] {
   --soft: light-dark(#ebe6e0, #221f1c);
   --paper: var(--bg);
   --peach-wash: light-dark(#fbe1d3, #2e221d);
-  --peach-ink: light-dark(#8a3a12, var(--peach));
+  --peach-ink: light-dark(#9a3c12, #ff9d72);
   --font-display: var(--font);
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --header-h: 68px;
-  --focus: light-dark(#8a3a12, var(--peach));
+  --focus: light-dark(#9a3c12, #ff9d72);
 }
 /* Inside boxes that clip, the ring is drawn inward so it is not cut off. */
 .palette-controls :focus-visible,
@@ -1539,7 +1764,7 @@ section[id] {
   outline-offset: -2px;
 }
 .palette-controls :focus-visible {
-  border-radius: 9px;
+  border-radius: 7px;
 }
 .guide-sidebar summary {
   border-radius: 9px;
@@ -1551,7 +1776,7 @@ section[id] {
   left: 8px;
   z-index: 30;
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--peach);
   color: var(--on-peach);
   font-weight: 600;

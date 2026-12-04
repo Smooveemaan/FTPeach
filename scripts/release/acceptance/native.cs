@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
@@ -404,11 +405,14 @@ static class Native
         return 0;
     }
 
-    static bool MatchesToast(string name, string expected)
+    const string TransferToastTitle = "Transfer Complete";
+    const string TransferToastGroup = "Notifications from FTPeach";
+
+    static bool MatchesToast(string name, string expected, string groupName)
     {
-        return name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0
-            && name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0
-            && name.IndexOf(expected, StringComparison.Ordinal) >= 0;
+        return (groupName == TransferToastGroup || Regex.IsMatch(name, @"\bFTPeach\b"))
+            && name.IndexOf(TransferToastTitle, StringComparison.Ordinal) >= 0
+            && Regex.IsMatch(name, @"\b" + Regex.Escape(expected) + @"\b");
     }
 
     static bool ClickVisibleToast(AutomationElement toast, string expected, string reportedName)
@@ -423,83 +427,23 @@ static class Native
         return true;
     }
 
-    static bool IsNotificationCenterWindow(string className, string title, bool shellProcess)
+    static bool ClickToastInNotificationGroup(AutomationElement group, string expected, HashSet<string> observed)
     {
-        return shellProcess || className == "Windows.UI.Core.CoreWindow" || className == "ControlCenterWindow"
-            || title.IndexOf("Notification", StringComparison.OrdinalIgnoreCase) >= 0;
-    }
-
-    static bool ClickToastInNotificationCenter(string expected, List<string> observed)
-    {
-        observed.Clear();
-        // The XAML host can have an unnamed top-level window that the desktop UIA tree omits.
-        var shellProcesses = new HashSet<uint>();
-        foreach (var name in new[] { "ShellExperienceHost", "ShellHost", "explorer" })
-            foreach (var process in Process.GetProcessesByName(name))
-                using (process) shellProcesses.Add((uint)process.Id);
-
-        var windows = new List<IntPtr>();
-        EnumWindows((hwnd, _) =>
+        AutomationElement title = null;
+        bool hasBody = false;
+        foreach (AutomationElement item in group.FindAll(TreeScope.Descendants, Condition.TrueCondition))
         {
-            uint pid;
-            GetWindowThreadProcessId(hwnd, out pid);
-            if (IsWindowVisible(hwnd) && IsNotificationCenterWindow(ClassOf(hwnd), TextOf(hwnd), shellProcesses.Contains(pid)))
-                windows.Add(hwnd);
-            return true;
-        }, IntPtr.Zero);
-        foreach (var hwnd in windows)
-        {
-            if (!IsWindow(hwnd)) continue;
-            if (observed.Count < 32) observed.Add("window " + ClassOf(hwnd) + " " + Quote(TextOf(hwnd)));
-            try
-            {
-                var items = AutomationElement.FromHandle(hwnd).FindAll(TreeScope.Descendants, Condition.TrueCondition);
-                bool hasApp = false;
-                bool hasTitle = false;
-                AutomationElement exact = null;
-                string exactName = "";
-                AutomationElement bodyMatch = null;
-                string bodyName = "";
-                foreach (AutomationElement item in items)
-                {
-                    string name = "";
-                    try { name = item.Current.Name ?? ""; }
-                    catch (ElementNotAvailableException) { continue; }
-                    bool app = name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0;
-                    bool title = name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0;
-                    bool body = name.IndexOf(expected, StringComparison.Ordinal) >= 0;
-                    hasApp |= app;
-                    hasTitle |= title;
-                    if ((app || title || body) && observed.Count < 32)
-                        observed.Add("  " + item.Current.ControlType.ProgrammaticName + " " + Quote(name)
-                            + " offscreen=" + item.Current.IsOffscreen + " bounds=" + item.Current.BoundingRectangle);
-                    if (!body) continue;
-                    var rect = item.Current.BoundingRectangle;
-                    if (item.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0) continue;
-                    if (app && title)
-                    {
-                        exact = item;
-                        exactName = name;
-                        break;
-                    }
-                    if (bodyMatch == null)
-                    {
-                        bodyMatch = item;
-                        bodyName = name;
-                    }
-                }
-                if (exact != null) return ClickVisibleToast(exact, expected, exactName);
-                if (bodyMatch != null && hasApp && hasTitle)
-                {
-                    string combined = bodyName;
-                    if (combined.IndexOf("Transfer Complete", StringComparison.Ordinal) < 0) combined = "Transfer Complete, " + combined;
-                    if (combined.IndexOf("FTPeach", StringComparison.Ordinal) < 0) combined = "FTPeach, " + combined;
-                    return ClickVisibleToast(bodyMatch, expected, combined);
-                }
-            }
-            catch (ElementNotAvailableException) { }
+            var name = item.Current.Name ?? "";
+            if (observed.Count < 32) observed.Add(Quote(name));
+            if (item.Current.IsOffscreen) continue;
+            if (MatchesToast(name, expected, TransferToastGroup)
+                && ClickVisibleToast(item, expected, TransferToastGroup + ", " + name)) return true;
+            if (name == TransferToastTitle) title = item;
+            hasBody |= name == expected;
         }
-        return false;
+        // The scenario requires exactly one toast in the FTPeach history before scanning the group.
+        return title != null && hasBody
+            && ClickVisibleToast(title, expected, TransferToastGroup + ", " + TransferToastTitle + ", " + expected);
     }
 
     static int Toast(string count)
@@ -510,8 +454,9 @@ static class Native
         var start = DateTime.UtcNow;
         var deadline = start.AddSeconds(45);
         bool openedCenter = false;
-        var observed = new List<string>();
+        var groupItems = new HashSet<string>();
         var centerFocus = new HashSet<string>();
+        string enteredGroup = "";
         while (DateTime.UtcNow < deadline)
         {
             try
@@ -523,7 +468,7 @@ static class Native
                     Thread.Sleep(100);
                     var toast = AutomationElement.FocusedElement;
                     seen = toast.Current.Name ?? "";
-                    if (MatchesToast(seen, expected) && ClickVisibleToast(toast, expected, seen))
+                    if (MatchesToast(seen, expected, "") && ClickVisibleToast(toast, expected, seen))
                         return 0;
                     // Windows Server 2025 enables Do Not Disturb by default, routing toasts straight to Notification Center.
                     if ((DateTime.UtcNow - start).TotalSeconds >= 4)
@@ -538,10 +483,20 @@ static class Native
                     var focused = AutomationElement.FocusedElement;
                     var name = focused.Current.Name ?? "";
                     if (centerFocus.Count < 32) centerFocus.Add(Quote(name));
-                    if (MatchesToast(name, expected) && ClickVisibleToast(focused, expected, name)) return 0;
-                    if (ClickToastInNotificationCenter(expected, observed)) return 0;
-                    // Some notification cards only expose their accessible name when focused.
-                    Send(Key(0x09, false), Key(0x09, true));
+                    if (MatchesToast(name, expected, enteredGroup)
+                        && ClickVisibleToast(focused, expected, enteredGroup + " " + name)) return 0;
+                    if (name == TransferToastGroup && enteredGroup == "")
+                    {
+                        if (ClickToastInNotificationGroup(focused, expected, groupItems)) return 0;
+                        // Tab reaches the group; arrow keys move between its notifications.
+                        enteredGroup = name;
+                        Send(Key(0x28, false), Key(0x28, true));
+                    }
+                    else
+                    {
+                        enteredGroup = "";
+                        Send(Key(0x09, false), Key(0x09, true));
+                    }
                 }
             }
             catch (ElementNotAvailableException) { }
@@ -549,7 +504,7 @@ static class Native
         }
         throw new TimeoutException("no visible toast matching " + Quote(expectedSummary) + "; focused: " + Quote(seen)
             + "\nNotification center focus: " + String.Join(", ", centerFocus)
-            + "\nNotification center UIA scan:\n" + String.Join("\n", observed));
+            + "\nFTPeach notification group items: " + String.Join(", ", groupItems));
     }
 
     static int AppWindow(uint processId, string title)

@@ -10,6 +10,7 @@ $local = Join-Path $work 'local'
 $native = Join-Path $work 'native.exe'
 $app = $null
 $appWindow = $null
+$remoteRoot = $null
 $identityKey = 'HKCU:\Software\Classes\AppUserModelId\com.smooveemaan.ftpeach'
 $notificationPolicy = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings'
 $quietHoursPolicy = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\QuietHours'
@@ -90,7 +91,7 @@ function Test-Transfer([string]$Mode) {
     $script:stage = "$Mode notification activation"
     throw
   }
-  $stage = 'foreground after toast activation'
+  $script:stage = "$Mode foreground after toast activation"
   $foreground = Wait-Until {
     $observed = & $native foreground $app.Id 2>$null
     if ($LASTEXITCODE -eq 0) { $observed | ConvertFrom-Json }
@@ -99,6 +100,7 @@ function Test-Transfer([string]$Mode) {
     $observed = Invoke-Native @('tray-icon', $app.Id)
     if (-not $observed.icon) { $observed }
   } "tray icon removal after $Mode toast activation"
+  $script:stage = "$Mode uploaded files"
   try {
     Wait-Until { @($names | Where-Object {
       $target = Join-Path $remoteRoot $_
@@ -115,6 +117,13 @@ function Test-Transfer([string]$Mode) {
 }
 
 try {
+  $stage = 'IIS FTP site'
+  Import-Module WebAdministration
+  $site = Get-Website -Name 'FTPeachTestFtp'
+  if (-not $site.PhysicalPath) { throw 'The acceptance FTP site has no physical path' }
+  $remoteRoot = [Environment]::ExpandEnvironmentVariables($site.PhysicalPath)
+  if (-not (Test-Path -LiteralPath $remoteRoot -PathType Container)) { throw "The acceptance FTP root does not exist: $remoteRoot" }
+  $stage = 'startup'
   New-Item -ItemType Directory -Force $work, $appDir, $local | Out-Null
   $packages = @(Get-ChildItem $root -Filter '*_x64-portable.zip')
   if ($packages.Count -ne 1) { throw 'Expected exactly one candidate portable ZIP' }
@@ -137,7 +146,6 @@ try {
   $sites = @{ schemaVersion = 1; data = @(@{ id = 'acceptance-ftp'; name = 'Acceptance FTP'; protocol = 'ftp'; host = '127.0.0.1'; port = 2121; user = 'ftpeach_test'; plain = 'FTPeach-test-2026!' }) }
   [IO.File]::WriteAllText((Join-Path $data 'settings.json'), ($settings | ConvertTo-Json -Depth 5))
   [IO.File]::WriteAllText((Join-Path $data 'sites.json'), ($sites | ConvertTo-Json -Depth 5))
-  $remoteRoot = 'C:\Dev\ftpeach-test-servers\iis\FTPeachTestFtp'
   $app = Start-Process (Join-Path $appDir 'FTPeach.exe') -WindowStyle Normal -PassThru
   $appWindow = (Invoke-Native @('window', $app.Id, 'FTPeach')).handle
   $stage = 'notification policy'

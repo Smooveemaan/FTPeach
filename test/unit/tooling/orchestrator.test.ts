@@ -148,7 +148,7 @@ test(
 );
 
 test(
-  'notification lookup includes unnamed shell hosts and excludes unrelated windows',
+  'notification lookup accepts the FTPeach group and rejects other senders and transfer counts',
   { skip: process.platform !== 'win32' },
   async (t) => {
     const source = path
@@ -175,22 +175,19 @@ test(
       /r:System.Drawing.dll /r:System.Windows.Forms.dll '${source}'
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the notification adapter' }
     $type = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Native')
-    $method = $type.GetMethod('IsNotificationCenterWindow', [Reflection.BindingFlags]'NonPublic,Static')
-    if (-not $method.Invoke($null, @('Windows.UI.Composition.DesktopWindowContentBridge', '', $true))) {
-      throw 'An unnamed shell window must be searched'
-    }
-    if (-not $method.Invoke($null, @('ControlCenterWindow', '', $false))) {
-      throw 'The legacy notification center window must still be searched'
-    }
-    if ($method.Invoke($null, @('Notepad', 'Untitled', $false))) {
-      throw 'An unrelated window must not be searched'
-    }
     $matches = $type.GetMethod('MatchesToast', [Reflection.BindingFlags]'NonPublic,Static')
-    if (-not $matches.Invoke($null, @('FTPeach, Transfer Complete, 3 files transferred', '3 files transferred'))) {
-      throw 'The focused FTPeach notification must match'
+    $body = '3 files transferred'
+    $card = 'Transfer Complete, 3 files transferred'
+    if (-not $matches.Invoke($null, @("FTPeach, $card", $body, ''))) {
+      throw 'The FTPeach banner must match'
     }
-    if ($matches.Invoke($null, @('Transfer Complete, 3 files transferred', '3 files transferred'))) {
-      throw 'An unidentified notification must not match'
+    if (-not $matches.Invoke($null, @($card, $body, 'Notifications from FTPeach'))) {
+      throw 'The notification card inherits its sender from the FTPeach group'
+    }
+    if ($matches.Invoke($null, @($card, $body, 'Notifications from another app')) -or
+        $matches.Invoke($null, @($card, $body, 'Settings for FTPeach')) -or
+        $matches.Invoke($null, @('Transfer Complete, 13 files transferred', $body, 'Notifications from FTPeach'))) {
+      throw 'Other senders, controls and transfer counts must not match'
     }
     'ok'
   `,

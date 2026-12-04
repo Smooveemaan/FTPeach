@@ -52,3 +52,29 @@ test.each([
     expect(unlisten).toHaveBeenCalledOnce();
   },
 );
+
+test('rapid selectDir clicks only open one native folder picker at a time', async () => {
+  let resolveFirst!: (_value: string | null) => void;
+  const invoke = vi.fn();
+  invoke.mockImplementationOnce(
+    () =>
+      new Promise<string | null>((resolve) => {
+        resolveFirst = resolve;
+      }),
+  );
+  const fsApi = createFilesystemApi(invoke, () => () => readyUnsubscribe(() => {}));
+
+  const first = fsApi.selectDir();
+  const duplicates = Array.from({ length: 14 }, () => fsApi.selectDir());
+
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenCalledWith('dialog_select_local_dir');
+  expect(await Promise.all(duplicates)).toEqual(Array(14).fill(null));
+
+  resolveFirst('/chosen');
+  expect(await first).toBe('/chosen');
+
+  invoke.mockResolvedValueOnce('/next');
+  expect(await fsApi.selectDir()).toBe('/next');
+  expect(invoke).toHaveBeenCalledTimes(2);
+});

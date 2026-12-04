@@ -107,11 +107,22 @@ const isOptionalPath = (value: unknown): value is string | null =>
   value === null || typeof value === 'string';
 
 export function createFilesystemApi(invoke: InvokeFn, onEvent: EventRegistrar) {
+  // Only one native file/folder picker may be in flight at a time so rapid
+  // clicks never stack duplicate OS dialogs.
+  let dialogInFlight = false;
+  const exclusiveDialog = <T>(open: () => Promise<T | null>): Promise<T | null> => {
+    if (dialogInFlight) return Promise.resolve(null);
+    dialogInFlight = true;
+    return open().finally(() => {
+      dialogInFlight = false;
+    });
+  };
+
   // A cancelled native dialog and a failed one are the same thing to every
   // caller — no path was chosen — so these normalize to null instead of
   // widening every call site with a CommandResult.
   const selection = (command: string) =>
-    checkedResponse(command, invoke(command), isOptionalPath, () => null);
+    exclusiveDialog(() => checkedResponse(command, invoke(command), isOptionalPath, () => null));
 
   return {
     watchDirectories: (paths: string[]) => voidOutcome(invoke, 'fs_watch_directories', { paths }),
@@ -196,11 +207,13 @@ export function createFilesystemApi(invoke: InvokeFn, onEvent: EventRegistrar) {
     },
     selectDir: () => selection('dialog_select_local_dir'),
     selectKeyFile: (): Promise<SelectedSshKey | null> =>
-      checkedResponse(
-        'dialog_select_key_file',
-        invoke('dialog_select_key_file'),
-        (value): value is SelectedSshKey | null => value === null || isSelectedSshKey(value),
-        () => null,
+      exclusiveDialog(() =>
+        checkedResponse(
+          'dialog_select_key_file',
+          invoke('dialog_select_key_file'),
+          (value): value is SelectedSshKey | null => value === null || isSelectedSshKey(value),
+          () => null,
+        ),
       ),
     selectCaCertFile: () => selection('dialog_select_ca_cert_file'),
     selectApplication: () => selection('dialog_select_application'),

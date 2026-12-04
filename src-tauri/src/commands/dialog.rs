@@ -1,8 +1,7 @@
 use crate::local_fs::{portable, roots};
-use crate::runtime::file_dialog::picked;
+use crate::runtime::file_dialog::{dialog_builder, picked};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
-use tauri_plugin_dialog::DialogExt;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,7 +41,7 @@ pub async fn dialog_select_local_dir(
     approved: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
 ) -> Result<Option<String>, crate::ipc::CommandError> {
     let selected = picked(|tx| {
-        app.dialog().file().pick_folder(move |path| {
+        dialog_builder(&app).pick_folder(move |path| {
             let _ = tx.send(path);
         })
     })
@@ -59,7 +58,7 @@ pub async fn dialog_select_key_file(
     approved: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
 ) -> Result<Option<SelectedSshKey>, crate::ipc::CommandError> {
     let selected = picked(|tx| {
-        let mut builder = app.dialog().file();
+        let mut builder = dialog_builder(&app);
         if let Some(dir) = key_file_start_dir(portable::root(), roots::home().as_deref()) {
             builder = builder.set_directory(dir);
         }
@@ -113,7 +112,7 @@ pub async fn dialog_select_ca_cert_file(
     approved: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
 ) -> Result<Option<String>, crate::ipc::CommandError> {
     let selected = picked(|tx| {
-        in_portable_folder(app.dialog().file(), PORTABLE_CERTIFICATES)
+        in_portable_folder(dialog_builder(&app), PORTABLE_CERTIFICATES)
             .add_filter("Certificates", &["pem", "crt", "cer"])
             .add_filter("All files", &["*"])
             .pick_file(move |path| {
@@ -136,7 +135,7 @@ pub async fn dialog_select_application(
     store: tauri::State<'_, crate::store::Store>,
 ) -> Result<Option<String>, crate::ipc::CommandError> {
     let selected = picked(|tx| {
-        let mut builder = app.dialog().file();
+        let mut builder = dialog_builder(&app);
         #[cfg(target_os = "macos")]
         {
             builder = builder

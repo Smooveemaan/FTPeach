@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
+import {
+  MACOS_TITLEBAR_HEIGHT,
+  RETINA_PHYS_PIXELS_PER_METER,
+  readPngPhys,
+} from '../release/dmg-background.ts';
 
 const configPath = new URL('../../src-tauri/tauri.conf.json', import.meta.url);
 const macosConfigPath = new URL('../../src-tauri/tauri.macos.conf.json', import.meta.url);
@@ -164,6 +169,68 @@ assert.equal(
   macosConfig?.bundle?.macOS?.entitlements,
   'Entitlements.plist',
   'macOS overlay must reference Entitlements.plist',
+);
+const macDmg = macosConfig?.bundle?.macOS?.dmg;
+assert.equal(
+  macDmg?.background,
+  'installer/dmg-background.png',
+  'macOS DMG must configure the branded background image',
+);
+assert.ok(
+  Number.isInteger(macDmg?.windowSize?.width) &&
+    Number.isInteger(macDmg?.windowSize?.height) &&
+    macDmg.windowSize.width > 0 &&
+    macDmg.windowSize.height > MACOS_TITLEBAR_HEIGHT,
+  'macOS DMG windowSize must define positive integer bounds larger than the Finder titlebar',
+);
+const dmgContentHeight = macDmg.windowSize.height - MACOS_TITLEBAR_HEIGHT;
+for (const [label, pos] of [
+  ['appPosition', macDmg?.appPosition],
+  ['applicationFolderPosition', macDmg?.applicationFolderPosition],
+] as const) {
+  assert.ok(
+    Number.isInteger(pos?.x) &&
+      Number.isInteger(pos?.y) &&
+      pos.x > 64 &&
+      pos.x < macDmg.windowSize.width - 64 &&
+      pos.y > 64 &&
+      pos.y < dmgContentHeight - 64,
+    `macOS DMG ${label} must place its 128pt icon inside the content area`,
+  );
+}
+const dmgBackgroundPng = await readFile(
+  new URL(`../../src-tauri/${macDmg.background}`, import.meta.url),
+);
+assert.equal(
+  dmgBackgroundPng.subarray(0, 8).toString('hex'),
+  '89504e470d0a1a0a',
+  'macOS DMG background must be a valid PNG',
+);
+assert.equal(
+  dmgBackgroundPng.toString('ascii', 12, 16),
+  'IHDR',
+  'macOS DMG background PNG must begin with an IHDR chunk',
+);
+assert.equal(
+  dmgBackgroundPng.readUInt32BE(16),
+  macDmg.windowSize.width * 2,
+  'macOS DMG background width must match 2x Retina windowSize.width',
+);
+assert.equal(
+  dmgBackgroundPng.readUInt32BE(20),
+  dmgContentHeight * 2,
+  'macOS DMG background height must match 2x Retina content height (windowSize.height - 28pt titlebar)',
+);
+const dmgBackgroundPhys = readPngPhys(dmgBackgroundPng);
+assert.ok(
+  dmgBackgroundPhys,
+  'macOS DMG background PNG must declare a pHYs DPI chunk for Retina scaling',
+);
+assert.equal(dmgBackgroundPhys.unit, 1, 'macOS DMG background pHYs unit must be meters');
+assert.ok(
+  dmgBackgroundPhys.xPixelsPerUnit >= RETINA_PHYS_PIXELS_PER_METER &&
+    dmgBackgroundPhys.yPixelsPerUnit >= RETINA_PHYS_PIXELS_PER_METER,
+  'macOS DMG background pHYs must be at least 5670 px/m (144.018 DPI) so Finder avoids a 1px scrollbar',
 );
 const baseWindow = config?.app?.windows?.[0];
 const macWindow = macosConfig?.app?.windows?.[0];

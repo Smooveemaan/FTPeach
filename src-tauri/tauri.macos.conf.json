@@ -24,7 +24,14 @@
     "targets": ["app", "dmg"],
     "macOS": {
       "minimumSystemVersion": "13.3",
-      "entitlements": "Entitlements.plist"
+      "entitlements": "Entitlements.plist",
+      "dmg": {
+        "background": "installer/dmg-background.png",
+        "windowPosition": { "x": 200, "y": 140 },
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 172, "y": 144 },
+        "applicationFolderPosition": { "x": 488, "y": 144 }
+      }
     }
   }
 }

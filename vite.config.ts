@@ -4,6 +4,11 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   base: './',
+  optimizeDeps: {
+    // Only scan the app entry; otherwise Vite crawls HTML under site/, dist-site/,
+    // test/ and local ignored directories during dependency discovery.
+    entries: ['index.html'],
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -29,14 +34,21 @@ export default defineConfig({
         '**/node_modules/**',
         '**/release/**',
         '**/dist/**',
-        // Native SDKs and local build caches are not renderer sources. Crawling
-        // them on startup can block Vite's first responses for several seconds.
+        '**/dist-site/**',
+        '**/coverage/**',
+        '**/test-results/**',
+        // Non-renderer trees and local build caches can hold tens of thousands of
+        // files; crawling them on startup blocks Vite's first responses for seconds.
         '**/.tools/**',
         '**/.local/**',
-        // Rust build output under src-tauri/target churns constantly while
-        // `cargo` compiles — Vite watching it too races cargo's own writes
-        // (EBUSY on Windows) and crashes the whole `tauri dev` process.
-        '**/src-tauri/target/**',
+        '**/.agents/**',
+        '**/private/**',
+        '**/docs/**',
+        '**/site/**',
+        '**/assets/**',
+        // Rust sources and build output under src-tauri/ are watched by Cargo, not
+        // Vite; watching target/ also races cargo writes (EBUSY on Windows).
+        '**/src-tauri/**',
       ],
     },
   },

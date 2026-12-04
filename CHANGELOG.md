@@ -6,10 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The taskbar button shows transfer progress and paused or error states, and flashes when transfers
-  finish in the background.
-- When an update is ready, the system tray menu includes an "Install update" item that confirms
-  before closing active transfers or unsaved remote edits.
+- The taskbar or Dock icon shows transfer progress and paused or error states, and requests
+  attention when transfers finish in the background.
+- Bookmarks and local paths can create a new folder directly from the Folder picker in the editor,
+  and offer 24 icons and 24 colors.
+- Inline error strips include a Copy button so pane and connection error messages can be copied in
+  one click.
+- When an update is ready, the system tray or menu bar menu includes an "Install update" item that
+  confirms before closing active transfers or unsaved remote edits.
 
 ### Changed
 
@@ -17,22 +21,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   failures when both occur) and stay quiet while any FTPeach window is focused.
 - When a saved local folder is unavailable on startup, FTPeach opens your home folder and shows a
   notice.
+- The bookmark and local path editor validates fields when you press Save and moves focus to the
+  first error.
+- "Color scheme" replaces Clay, Cocoa, and Burgundy with Emerald, Ruby, and Storm (saved removed
+  schemes fall back to Peach) and raises contrast across light themes.
+- Destructive and file-conflict dialogs place initial focus on the safe action and show descriptive
+  titles.
+- Lists, dialogs, and menus use overlay scrollbars that appear while scrolling or hovering the edge
+  without shifting content.
 
 ### Fixed
 
 - Bracketed IPv6 addresses (such as `[::1]`) work for FTP, FTPS, SFTP, and proxy connections.
 - Opening an FTP folder that exceeds the listing limit keeps the connection open, and slow
   non-UTF-8 FTP servers close cleanly for reconnect.
-- Moving local files or folders to the Windows Recycle Bin reports cancelled or blocked deletions,
-  refuses silent permanent deletion when the Recycle Bin is unavailable, and supports paths longer
-  than 260 characters where Windows allows recycling them.
-- Brief Windows file locks no longer turn settings or bookmark files permanently read-only, and
+- On Windows, moving local files or folders to the Recycle Bin reports cancelled or blocked
+  deletions, refuses silent permanent deletion when the Recycle Bin is unavailable, and supports
+  paths longer than 260 characters where Windows allows recycling them.
+- On Windows, brief file locks no longer turn settings or bookmark files permanently read-only, and
   persistent locks report the file as in use.
-- Concurrent local file operations on macOS and Linux detect conflicting paths across symlinks and
+- On macOS and Linux, concurrent local file operations detect conflicting paths across symlinks and
   case-insensitive macOS folders.
+- Native file and folder pickers stay modal above the FTPeach window and open only one picker at a
+  time.
 - Saving a WebDAV connection as a bookmark keeps its URL port instead of saving port 21, and
   restoring or reopening an SFTP tab with "Open SSH terminal automatically on connect" opens its
   terminal.
+- Turning off both "Show security confirmations" and "Confirm a new SSH server key" in Settings >
+  Security no longer prompts to confirm the first switch again on Save.
 - Enabling Windows Hello or Touch ID no longer blocks other vault actions, bookmarks without saved
   passwords can be deleted while the vault is locked, and clearing a system-stored password removes
   its saved-password indicator.

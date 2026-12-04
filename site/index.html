@@ -128,7 +128,7 @@
             </div>
           </div>
           <div class="stage">
-            <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" aria-hidden="true"></video></div>
+            <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
           </div>
           <div class="demo-strip">
             <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
@@ -188,18 +188,16 @@
           <p class="section-lead">Switch palettes or match your system appearance. Preview any scheme below without changing the whole page.</p>
           <div class="palette-toolbar">
             <div class="swatches" role="group" aria-label="Color schemes">{{PALETTE_SWATCHES}}</div>
-            <div class="palette-right">
-              <p class="palette-caption"><span class="palette-dot" id="palette-dot" aria-hidden="true"></span><span id="palette-name" aria-live="polite">Peach</span></p>
-              <div class="palette-controls">
-                <div class="palette-navigation" role="group" aria-label="Browse color schemes">
-                  <span class="palette-steps">
-                    <button class="palette-step" type="button" data-palette-step="-1" aria-label="Previous color scheme" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button><button class="palette-step" type="button" data-palette-step="1" aria-label="Next color scheme" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
-                  </span>
-                </div>
-                <div class="palette-modes" role="group" aria-label="Preview appearance" hidden>
-                  <button type="button" data-mode="light" aria-pressed="false">Light</button>
-                  <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
-                </div>
+            <p class="palette-caption"><span class="palette-dot" id="palette-dot" aria-hidden="true"></span><span id="palette-name" aria-live="polite">Peach</span></p>
+            <div class="palette-controls">
+              <div class="palette-navigation" role="group" aria-label="Browse color schemes">
+                <span class="palette-steps">
+                  <button class="palette-step" type="button" data-palette-step="-1" aria-label="Previous color scheme" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button><button class="palette-step" type="button" data-palette-step="1" aria-label="Next color scheme" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
+                </span>
+              </div>
+              <div class="palette-modes" role="group" aria-label="Preview appearance" hidden>
+                <button type="button" data-mode="light" aria-pressed="false">Light</button>
+                <button type="button" data-mode="dark" aria-pressed="false">Dark</button>
               </div>
             </div>
           </div>
@@ -303,7 +301,7 @@
                 </div>
               </div>
               <p class="thanks" id="thanks" role="status"></p>
-              <template id="thanks-text"><span><strong>Thanks for downloading!</strong> Hope it serves you well. <a href="#support">Ways to help</a></span></template>
+              <template id="thanks-text"><span><strong>Thanks for downloading!</strong> Hope it serves you well.</span></template>
             </div>
             <div class="dl-aside">
               <p>I made FTPeach with a lot of help from AI and tested it carefully. Please back up files that matter, and <a href="https://github.com/Smooveemaan/ftpeach/issues">tell me on GitHub</a> if anything is off.</p>
@@ -416,8 +414,13 @@
           { once: true },
         );
       }
+      const demoSrcKey = demos[0].canPlayType('video/mp4; codecs="av01.0.12M.08"')
+        ? 'src'
+        : demos[0].canPlayType('video/mp4; codecs="avc1.640032"')
+          ? 'srcH264'
+          : '';
       function run(demo, at = 0) {
-        if (!demo.hasAttribute('src')) demo.src = demo.dataset.src;
+        if (!demo.hasAttribute('src') && demoSrcKey) demo.src = demo.dataset[demoSrcKey];
         seekDemo(demo, at);
         demo.play().catch(() => {});
       }
@@ -530,7 +533,7 @@
           setTimeout(resolve, 1500);
         });
       }
-      if (demos[0].canPlayType('video/mp4; codecs="av01.0.12M.08"')) {
+      if (demoSrcKey) {
         play.hidden = false;
         demoSteps.hidden = false;
         demoCaption.hidden = true;
@@ -589,7 +592,7 @@
         addEventListener('keydown', (e) => e.key === 'Escape' && !menu.hidden && (show(false), burger.focus()));
         document.addEventListener('click', (e) => !menu.hidden && !top.contains(e.target) && show(false));
         matchMedia('(min-width: 1041px)').addEventListener('change', (e) => e.matches && show(false));
-        // Every in-page link, the header's Support too, and the one the download thanks adds later.
+        // Every in-page link, including the header's Donate link.
         document.addEventListener('click', (e) => {
           const a = e.target.closest('a[href^="#"]:not([href="#"])');
           const s = a && document.querySelector(a.hash);

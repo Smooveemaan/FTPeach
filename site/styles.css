@@ -826,8 +826,7 @@ section[id] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
+  gap: 16px 18px;
   margin: 28px 0 20px;
 }
 .swatches {
@@ -846,21 +845,30 @@ section[id] {
   height: 36px;
   padding: 0;
   border: 0;
+  /* Cartesian oklab keeps each scheme's hue intact in Safari and Firefox when blending toward warm neutrals. */
   background: light-dark(
-    color-mix(in oklch, var(--swatch) 38%, #ece8e1),
-    color-mix(in oklch, var(--swatch) 28%, #181613)
+    color-mix(in oklab, var(--swatch) 64%, #ece8e1),
+    color-mix(in oklab, var(--swatch) 64%, #181613)
   );
   cursor: pointer;
-  transition: background-color 0.13s var(--settle);
+  transition: background-color 0.13s var(--settle), box-shadow 0.13s var(--settle);
+}
+.swatch:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.swatch:last-child {
+  border-radius: 0 7px 7px 0;
 }
 .swatch + .swatch {
   border-inline-start: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));
 }
 .swatch:hover {
   background: light-dark(
-    color-mix(in oklch, var(--swatch) 70%, #ece8e1),
-    color-mix(in oklch, var(--swatch) 62%, #181613)
+    color-mix(in oklab, var(--swatch) 92%, #ece8e1),
+    color-mix(in oklab, var(--swatch) 92%, #181613)
   );
+  box-shadow: inset 0 0 0 2px light-dark(rgb(29 26 23 / 0.38), rgb(255 255 255 / 0.62));
+  z-index: 2;
 }
 .swatch:focus-visible {
   outline-offset: -2px;
@@ -868,26 +876,22 @@ section[id] {
 }
 .swatch[aria-pressed='true'] {
   background: var(--swatch);
+  box-shadow: inset 0 0 0 2px light-dark(rgb(29 26 23 / 0.58), rgb(17 16 14 / 0.72));
   z-index: 2;
-}
-.palette-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
 }
 .palette-caption {
   margin: 0;
   font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.015em;
-  min-width: 82px;
-  text-align: right;
+  text-align: left;
 }
 .palette-dot {
   display: none;
 }
 .palette-controls {
   display: inline-flex;
+  margin-left: auto;
   border: 1px solid var(--edge-control);
   border-radius: 8px;
   overflow: hidden;
@@ -1252,11 +1256,6 @@ section[id] {
 .thanks strong {
   font-weight: 600;
   color: var(--ink);
-}
-.thanks a {
-  color: var(--peach-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 @keyframes thanks-open {
   from {
@@ -1625,7 +1624,7 @@ section[id] {
     --footer-h: 95px;
   }
 }
-@media (max-width: 1040px) {
+@media (max-width: 1080px) {
   .swatches {
     display: grid;
     grid-template-columns: repeat(10, minmax(0, 1fr));
@@ -1638,19 +1637,27 @@ section[id] {
   .swatch:nth-child(11) {
     border-inline-start: 0;
   }
+  .swatch:first-child {
+    border-radius: 7px 0 0 0;
+  }
+  .swatch:nth-child(10) {
+    border-radius: 0 7px 0 0;
+  }
+  .swatch:nth-child(11) {
+    border-radius: 0 0 0 7px;
+  }
+  .swatch:last-child {
+    border-radius: 0 0 7px 0;
+  }
   .swatch:nth-child(n + 11) {
     border-top: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));
-  }
-  .palette-right {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .palette-caption {
-    text-align: left;
   }
 }
 /* Phone: no swatches, the arrows step through the schemes; a dot of the scheme's colour sits by its name. */
 @media (max-width: 540px) {
+  .palette-toolbar {
+    gap: 12px;
+  }
   .swatches {
     display: none;
   }

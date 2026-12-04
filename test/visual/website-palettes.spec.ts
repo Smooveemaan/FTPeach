@@ -103,6 +103,15 @@ for (const width of [320, 390, 768, 1440]) {
       expect(r.right).toBeLessThanOrEqual(width);
       expect(r.height).toBeGreaterThanOrEqual(36);
     }
+    if (width >= 1440) {
+      const toolbarBoxes = await page.evaluate(() => ({
+        swatches: document.querySelector('.swatches')!.getBoundingClientRect(),
+        caption: document.querySelector('.palette-caption')!.getBoundingClientRect(),
+        controls: document.querySelector('.palette-controls')!.getBoundingClientRect(),
+      }));
+      expect(toolbarBoxes.caption.left).toBeGreaterThanOrEqual(toolbarBoxes.swatches.right);
+      expect(toolbarBoxes.caption.right).toBeLessThanOrEqual(toolbarBoxes.controls.left);
+    }
     const rose = page.getByRole('button', { name: 'Previous color scheme' });
     await rose.focus();
     await page.keyboard.press('Space');
@@ -111,6 +120,31 @@ for (const width of [320, 390, 768, 1440]) {
     await page.locator('#themes').screenshot({ path: info.outputPath('themes.png') });
   });
 }
+
+test('swatch colors preserve their hue in dark mode without polar oklch drift', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openSite(page);
+  const rgb = await page.evaluate(() => {
+    const sample = (id: string) => {
+      const bg = getComputedStyle(
+        document.querySelector(`.swatch[data-palette="${id}"]`)!,
+      ).backgroundColor;
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      return { r, g, b };
+    };
+    return { ocean: sample('ocean'), bluebell: sample('catppuccin') };
+  });
+  expect(rgb.ocean.b).toBeGreaterThan(rgb.ocean.r + 30);
+  expect(rgb.ocean.b).toBeGreaterThan(rgb.ocean.g);
+  expect(rgb.bluebell.b).toBeGreaterThan(rgb.bluebell.r + 30);
+  expect(rgb.bluebell.b).toBeGreaterThan(rgb.bluebell.g);
+});
 
 for (const mode of ['dark', 'light'] as const) {
   test(`all palette previews load in ${mode}`, async ({ page }) => {
@@ -470,7 +504,9 @@ test('after a reload the page stays where it was read', async ({ page }) => {
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(2400);
 });
 
-test('the hero demo loads AV1 on play and hides Play without AV1 support', async ({ page }) => {
+test('the hero demo loads AV1 or H.264 fallback on play and hides controls when neither plays', async ({
+  page,
+}) => {
   // Real loopback HTTP so WebKit's media pipeline (which bypasses page.route) fetches the MP4 too.
   const mp4Requests: string[] = [];
   const server = createServer(async (req, res) => {
@@ -572,7 +608,30 @@ test('the hero demo loads AV1 on play and hides Play without AV1 support', async
     );
     await expect(terminalStep).toHaveAttribute('aria-pressed', 'false');
 
-    // Older browsers without AV1 keep the static screenshot and caption with demo controls hidden.
+    // Safari on M1/M2/Intel Macs lacks AV1 decoding and must fall back to H.264 with controls visible.
+    await page.addInitScript(() => {
+      const nativeCanPlayType = HTMLMediaElement.prototype.canPlayType;
+      HTMLMediaElement.prototype.canPlayType = function (type: string) {
+        if (type.includes('av01')) return '';
+        return nativeCanPlayType.call(this, type);
+      };
+    });
+    await page.goto(origin);
+    await expect(page.locator('.play')).toBeVisible();
+    await expect(page.locator('.demo-steps')).toBeVisible();
+    await expect(page.locator('.demo-caption')).toBeHidden();
+    await page.getByRole('button', { name: 'Watch demo' }).click();
+    await expect(page.locator('.demo').first()).toHaveAttribute('src', 'ftpeach-dark-h264.mp4');
+    await expect
+      .poll(() =>
+        page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => v.readyState),
+      )
+      .toBeGreaterThanOrEqual(2);
+
+    // Browsers without AV1 or H.264 keep the static screenshot and caption with demo controls hidden.
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.canPlayType = () => '';
     });
@@ -619,6 +678,17 @@ test('download platform tabs switch operating systems and degrade without JavaSc
   await expect(download.locator('[data-os-pane="windows"]')).toBeVisible();
   await expect(download.getByRole('link', { name: 'Installer (.exe)' })).toBeVisible();
   await expect(download.getByRole('link', { name: 'Portable (.zip)' })).toBeVisible();
+
+  await page.evaluate(() => {
+    document
+      .querySelector('.dl-pane:not([hidden]) a.btn')!
+      .addEventListener('click', (event) => event.preventDefault());
+  });
+  await download.locator('.dl-pane:not([hidden]) a.btn').first().click();
+  await expect(page.locator('#thanks')).toHaveText(
+    'Thanks for downloading! Hope it serves you well.',
+  );
+  await expect(page.locator('#thanks a')).toHaveCount(0);
 
   // Without JavaScript, all three platform panels remain visible so every visitor can download.
   const noJsContext = await browser.newContext({ javaScriptEnabled: false });

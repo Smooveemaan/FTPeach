@@ -2,7 +2,7 @@ FTPeach npm runtime dependency licenses
 ========================================
 
 Generated from package-lock.json. Do not edit manually.
-package-lock.json SHA-256: 5f8e69a1d341315439ffde8a9d85f677b6e08409174dfc177dc72d288102a98f
+package-lock.json SHA-256: d1f8e3da2eb15fc36bf4db3ccfaea634fd65428187ed91a323203f3d9d71304e
 
 @dnd-kit/accessibility 3.1.1
 ============================

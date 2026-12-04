@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-04
+
 ### Added
 
 - The taskbar or Dock icon shows transfer progress and paused or error states, and requests
@@ -29,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   titles.
 - Lists, dialogs, and menus use overlay scrollbars that appear while scrolling or hovering the edge
   without shifting content.
+- On macOS, the app icon and `.dmg` installer use the dark Peach theme.
 
 ### Fixed
 
@@ -54,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   its saved-password indicator.
 - Pressing `Escape` closes the topmost menu, confirmation step, or dialog one level at a time, and
   submenus stay inside the window bounds.
+- On macOS, the menu bar icon renders at native Retina scale.
 
 ## [0.7.1] - 2026-11-30
 

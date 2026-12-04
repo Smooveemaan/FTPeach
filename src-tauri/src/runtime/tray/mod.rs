@@ -18,6 +18,9 @@ use tauri::{
 const TRAY_ID: &str = "main";
 const ACTION_EVENT: &str = "tray:action";
 const MENU_CALLBACK_SETTLE: Duration = Duration::from_millis(100);
+/// Pixel density of `icons/tray/macos.png` (34x36 px -> 17x18 pt in the menu bar).
+#[cfg(target_os = "macos")]
+const MACOS_ICON_SCALE_FACTOR: f64 = 2.0;
 
 fn restores_on_click(button: MouseButton, state: MouseButtonState, is_linux: bool) -> bool {
     state == MouseButtonState::Up
@@ -635,6 +638,17 @@ pub fn tray_icon_config(is_macos: bool, is_linux: bool) -> TrayIconConfig {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn macos_scaled_icon(icon: &Image<'_>) -> tauri::Result<tray_icon::Icon> {
+    tray_icon::Icon::from_rgba_with_scale(
+        icon.rgba().to_vec(),
+        icon.width(),
+        icon.height(),
+        MACOS_ICON_SCALE_FACTOR,
+    )
+    .map_err(|error| tauri::Error::Anyhow(error.into()))
+}
+
 fn create(app: &AppHandle, model: &TrayModel) -> tauri::Result<LiveMenu> {
     let live = LiveMenu::build(app, model)?;
     let scale = app
@@ -644,15 +658,20 @@ fn create(app: &AppHandle, model: &TrayModel) -> tauri::Result<LiveMenu> {
         .map_or(1.0, |monitor| monitor.scale_factor());
     let config = tray_icon_config(cfg!(target_os = "macos"), cfg!(target_os = "linux"));
     let icon = icon_for_scale(scale);
+    #[cfg(target_os = "macos")]
+    let scaled_icon = macos_scaled_icon(&icon)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(live.menu())
         .tooltip(live.tooltip())
         .show_menu_on_left_click(config.show_menu_on_left_click);
-    builder = if config.is_template {
-        builder.icon_templated(icon)
-    } else {
-        builder.icon(icon)
-    };
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = if config.is_template {
+            builder.icon_templated(icon)
+        } else {
+            builder.icon(icon)
+        };
+    }
 
     if config.restore_on_left_click {
         // GNOME's indicator extension reserves a single left click for its menu;
@@ -670,7 +689,28 @@ fn create(app: &AppHandle, model: &TrayModel) -> tauri::Result<LiveMenu> {
         });
     }
 
-    builder.build(app)?;
+    let tray = builder.build(app)?;
+    // Tauri's `Image` conversion passes scale 1.0 to `tray-icon`, which caps
+    // the 34x36 Retina bitmap at the 22pt menu-bar thickness instead of 18pt.
+    #[cfg(target_os = "macos")]
+    {
+        let is_template = config.is_template;
+        let set_icon = tray
+            .with_inner_tray_icon(move |inner| {
+                if is_template {
+                    inner.set_icon_templated(Some(scaled_icon))
+                } else {
+                    inner.set_icon(Some(scaled_icon))
+                }
+            })
+            .and_then(|result| result.map_err(|error| tauri::Error::Anyhow(error.into())));
+        if let Err(error) = set_icon {
+            drop(app.remove_tray_by_id(TRAY_ID));
+            return Err(error);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = tray;
     Ok(live)
 }
 
@@ -871,6 +911,20 @@ mod tests {
                 "at scale {scale}"
             );
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_tray_icon_scales_to_18pt_menu_bar_height() {
+        let icon = icon_for_scale(2.0);
+        assert_eq!(
+            (
+                f64::from(icon.width()) / MACOS_ICON_SCALE_FACTOR,
+                f64::from(icon.height()) / MACOS_ICON_SCALE_FACTOR,
+            ),
+            (17.0, 18.0)
+        );
+        macos_scaled_icon(&icon).expect("macOS Retina tray icon should build with 2x scale");
     }
 
     #[test]

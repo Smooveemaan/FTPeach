@@ -424,6 +424,7 @@ export default function SiteManagerDialog({
   };
 
   const startAddFolder = () => {
+    if (addingFolder) return;
     // The inline new-folder row only renders inside SiteTree, not the flat
     // search results — clear an active search so it's actually visible.
     setSearchQuery('');
@@ -606,6 +607,8 @@ export default function SiteManagerDialog({
                   data-tooltip={t('siteManagerDialog.newFolder')}
                   aria-label={t('siteManagerDialog.newFolder')}
                   disabled={saving}
+                  // Keeps an open folder field focused: its blur would close it, and this click reopen it.
+                  onMouseDown={(event) => addingFolder && event.preventDefault()}
                   onClick={startAddFolder}
                 >
                   <Icon name="folderPlus" size={14} />

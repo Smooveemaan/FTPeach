@@ -226,6 +226,20 @@ describe('Site Manager workflows', () => {
     expect(props.onSave).not.toHaveBeenCalled();
   });
 
+  test('pressing New Folder again keeps the open folder field', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderManager();
+    const newFolder = screen.getByRole('button', { name: 'siteManagerDialog.newFolder' });
+    await user.click(newFolder);
+    const field = screen.getByRole('textbox', { name: 'siteManagerDialog.folderNamePlaceholder' });
+    await user.click(newFolder);
+    await user.click(newFolder);
+    expect(screen.getByRole('textbox', { name: 'siteManagerDialog.folderNamePlaceholder' })).toBe(
+      field,
+    );
+    expect(document.activeElement).toBe(field);
+  });
+
   test('creates and edits a bookmark through the form', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();

@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Clicking New Folder again in the bookmark or local path manager keeps the open folder name field
+  instead of closing and reopening it.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added

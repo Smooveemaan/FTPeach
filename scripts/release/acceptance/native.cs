@@ -422,21 +422,37 @@ static class Native
         return true;
     }
 
-    static bool ClickToastInNotificationCenter(string expected)
+    static bool IsNotificationCenterWindow(string className, string title, bool shellProcess)
     {
-        var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition);
-        foreach (AutomationElement win in windows)
+        return shellProcess || className == "Windows.UI.Core.CoreWindow" || className == "ControlCenterWindow"
+            || title.IndexOf("Notification", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    static bool ClickToastInNotificationCenter(string expected, List<string> observed)
+    {
+        observed.Clear();
+        // The XAML host can have an unnamed top-level window that the desktop UIA tree omits.
+        var shellProcesses = new HashSet<uint>();
+        foreach (var name in new[] { "ShellExperienceHost", "ShellHost", "explorer" })
+            foreach (var process in Process.GetProcessesByName(name))
+                using (process) shellProcesses.Add((uint)process.Id);
+
+        var windows = new List<IntPtr>();
+        EnumWindows((hwnd, _) =>
         {
-            string winClass = "";
-            string winName = "";
-            try { winClass = win.Current.ClassName ?? ""; winName = win.Current.Name ?? ""; }
-            catch (ElementNotAvailableException) { continue; }
-            if (winClass != "Windows.UI.Core.CoreWindow" && winClass != "ControlCenterWindow"
-                && winName.IndexOf("Notification", StringComparison.OrdinalIgnoreCase) < 0)
-                continue;
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (IsWindowVisible(hwnd) && IsNotificationCenterWindow(ClassOf(hwnd), TextOf(hwnd), shellProcesses.Contains(pid)))
+                windows.Add(hwnd);
+            return true;
+        }, IntPtr.Zero);
+        foreach (var hwnd in windows)
+        {
+            if (!IsWindow(hwnd)) continue;
+            if (observed.Count < 32) observed.Add("window " + ClassOf(hwnd) + " " + Quote(TextOf(hwnd)));
             try
             {
-                var items = win.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                var items = AutomationElement.FromHandle(hwnd).FindAll(TreeScope.Descendants, Condition.TrueCondition);
                 bool hasApp = false;
                 bool hasTitle = false;
                 AutomationElement exact = null;
@@ -448,12 +464,18 @@ static class Native
                     string name = "";
                     try { name = item.Current.Name ?? ""; }
                     catch (ElementNotAvailableException) { continue; }
-                    if (name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0) hasApp = true;
-                    if (name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0) hasTitle = true;
-                    if (name.IndexOf(expected, StringComparison.Ordinal) < 0) continue;
+                    bool app = name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0;
+                    bool title = name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0;
+                    bool body = name.IndexOf(expected, StringComparison.Ordinal) >= 0;
+                    hasApp |= app;
+                    hasTitle |= title;
+                    if ((app || title || body) && observed.Count < 32)
+                        observed.Add("  " + item.Current.ControlType.ProgrammaticName + " " + Quote(name)
+                            + " offscreen=" + item.Current.IsOffscreen + " bounds=" + item.Current.BoundingRectangle);
+                    if (!body) continue;
                     var rect = item.Current.BoundingRectangle;
                     if (item.Current.IsOffscreen || rect.Width <= 0 || rect.Height <= 0) continue;
-                    if (name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && MatchesToast(name, expected))
+                    if (app && title)
                     {
                         exact = item;
                         exactName = name;
@@ -487,6 +509,7 @@ static class Native
         var start = DateTime.UtcNow;
         var deadline = start.AddSeconds(45);
         bool openedCenter = false;
+        var observed = new List<string>();
         while (DateTime.UtcNow < deadline)
         {
             try
@@ -511,13 +534,14 @@ static class Native
                 }
                 else
                 {
-                    if (ClickToastInNotificationCenter(expected)) return 0;
+                    if (ClickToastInNotificationCenter(expected, observed)) return 0;
                 }
             }
             catch (ElementNotAvailableException) { }
             Thread.Sleep(250);
         }
-        throw new TimeoutException("no visible toast matching " + Quote(expectedSummary) + "; focused: " + Quote(seen));
+        throw new TimeoutException("no visible toast matching " + Quote(expectedSummary) + "; focused: " + Quote(seen)
+            + "\nNotification center UIA scan:\n" + String.Join("\n", observed));
     }
 
     static int AppWindow(uint processId, string title)

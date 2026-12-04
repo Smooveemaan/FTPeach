@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -102,6 +102,53 @@ test(
     $notifAst = Parse-Script '${dir}\\notification-vm.ps1'
     if ($notifAst.Extent.Text -match 'ms-settings:notifications|Set-NotificationToggle') {
       throw 'notification-vm.ps1 must manage policy via registry without Settings UIA clicks'
+    }
+    'ok'
+  `,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(output.trim(), 'ok');
+  },
+);
+
+test(
+  'notification lookup includes unnamed shell hosts and excludes unrelated windows',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const source = path
+      .resolve(import.meta.dirname, '../../../scripts/release/acceptance/native.cs')
+      .replaceAll("'", "''");
+    const directory = await mkdtemp(path.join(tmpdir(), 'ftpeach-notification-uia-'));
+    const exe = path.join(directory, 'native.exe');
+    t.after(async () => {
+      await rm(exe, { force: true });
+      await rmdir(directory);
+    });
+    const output = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `
+    $ErrorActionPreference = 'Stop'
+    $framework = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319'
+    $exe = '${exe.replaceAll("'", "''")}'
+    & "$framework\\csc.exe" /nologo /target:exe /platform:x64 "/out:$exe" \`
+      "/r:$framework\\WPF\\UIAutomationClient.dll" "/r:$framework\\WPF\\UIAutomationTypes.dll" \`
+      "/r:$framework\\WPF\\WindowsBase.dll" /r:Microsoft.CSharp.dll /r:System.Core.dll \`
+      /r:System.Drawing.dll /r:System.Windows.Forms.dll '${source}'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile the notification adapter' }
+    $type = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Native')
+    $method = $type.GetMethod('IsNotificationCenterWindow', [Reflection.BindingFlags]'NonPublic,Static')
+    if (-not $method.Invoke($null, @('Windows.UI.Composition.DesktopWindowContentBridge', '', $true))) {
+      throw 'An unnamed shell window must be searched'
+    }
+    if (-not $method.Invoke($null, @('ControlCenterWindow', '', $false))) {
+      throw 'The legacy notification center window must still be searched'
+    }
+    if ($method.Invoke($null, @('Notepad', 'Untitled', $false))) {
+      throw 'An unrelated window must not be searched'
     }
     'ok'
   `,

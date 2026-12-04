@@ -8,7 +8,7 @@
  * from the app's `icon.icns`, so the macOS release pipeline replaces
  * `.VolumeIcon.icns` inside the DMG right before notarization.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -429,22 +429,22 @@ function runCommand(
   args: string[],
   options?: { input?: string; errorLabel?: string },
 ): string {
-  try {
-    return execFileSync(command, args, {
-      encoding: 'utf8',
-      stdio: 'pipe',
-      input: options?.input,
-      env: { ...process.env, PAGER: 'cat' },
-    });
-  } catch (error) {
-    // Never leak certificate/keychain passwords embedded in security/codesign args.
-    const stderr =
-      error && typeof error === 'object' && 'stderr' in error && error.stderr
-        ? String(error.stderr).trim()
-        : '';
+  // Use spawnSync so non-zero exits never embed secret CLI args into Node's thrown message.
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    stdio: 'pipe',
+    input: options?.input,
+    env: { ...process.env, PAGER: 'cat' },
+  });
+  if (result.error) {
+    throw new Error(`${options?.errorLabel ?? command} failed to start`, { cause: result.error });
+  }
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() ?? '';
     const detail = stderr ? `: ${stderr}` : '';
     throw new Error(`${options?.errorLabel ?? command} failed${detail}`);
   }
+  return result.stdout ?? '';
 }
 
 async function codesignDmg(

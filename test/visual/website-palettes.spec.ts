@@ -627,9 +627,14 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
         page
           .locator('.demo')
           .first()
-          .evaluate((v: HTMLVideoElement) => v.readyState),
+          .evaluate((v: HTMLVideoElement) => ({
+            ready: v.readyState >= 2,
+            readyState: v.readyState,
+            networkState: v.networkState,
+            error: v.error?.code ?? null,
+          })),
       )
-      .toBeGreaterThanOrEqual(2);
+      .toMatchObject({ ready: true, error: null });
 
     // Browsers without AV1 or H.264 keep the static screenshot and caption with demo controls hidden.
     await page.addInitScript(() => {

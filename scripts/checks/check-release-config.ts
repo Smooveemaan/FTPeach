@@ -5,6 +5,7 @@ import {
   RETINA_PHYS_PIXELS_PER_METER,
   readPngPhys,
 } from '../release/dmg-background.ts';
+import { REQUIRED_DMG_VOLUME_ICON_CHUNKS, parseIcnsEntries } from '../release/dmg-volume-icon.ts';
 
 const configPath = new URL('../../src-tauri/tauri.conf.json', import.meta.url);
 const macosConfigPath = new URL('../../src-tauri/tauri.macos.conf.json', import.meta.url);
@@ -232,6 +233,18 @@ assert.ok(
     dmgBackgroundPhys.yPixelsPerUnit >= RETINA_PHYS_PIXELS_PER_METER,
   'macOS DMG background pHYs must be at least 5670 px/m (144.018 DPI) so Finder avoids a 1px scrollbar',
 );
+const dmgVolumeIcns = await readFile(
+  new URL('../../src-tauri/installer/dmg-volume.icns', import.meta.url),
+);
+const dmgVolumeEntries = new Map(
+  parseIcnsEntries(dmgVolumeIcns).map((entry) => [entry.type, entry]),
+);
+for (const { type, size } of REQUIRED_DMG_VOLUME_ICON_CHUNKS) {
+  const entry = dmgVolumeEntries.get(type);
+  assert.ok(entry, `macOS DMG volume icon must contain ${type} (${size}x${size})`);
+  assert.equal(entry.pngWidth, size, `macOS DMG volume icon ${type} width must be ${size}px`);
+  assert.equal(entry.pngHeight, size, `macOS DMG volume icon ${type} height must be ${size}px`);
+}
 const baseWindow = config?.app?.windows?.[0];
 const macWindow = macosConfig?.app?.windows?.[0];
 assert.ok(
@@ -478,6 +491,12 @@ const requiredWorkflowEntries: [string, string, string][] = [
     'release.yml',
     'APPLE_PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}',
   ],
+  [releaseWorkflow, 'release.yml', 'APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}'],
+  [
+    releaseWorkflow,
+    'release.yml',
+    'node --experimental-strip-types scripts/release/dmg-volume-icon.ts --apply "$dmg_path" --require-eula',
+  ],
   [releaseWorkflow, 'release.yml', 'xcrun stapler validate'],
   [checksWorkflow, 'checks.yml', '  rust-test:'],
   [checksWorkflow, 'checks.yml', '  packaged-smoke:'],
@@ -511,6 +530,21 @@ for (const workflowFile of workflowFiles) {
   );
 }
 
+const buildMacosStart = releaseWorkflow.indexOf('  build-macos:');
+const buildLinuxStart = releaseWorkflow.indexOf('  build-linux:');
+assert.ok(
+  buildMacosStart !== -1 && buildLinuxStart > buildMacosStart,
+  'release.yml must define build-macos before build-linux',
+);
+const buildMacosSection = releaseWorkflow.slice(buildMacosStart, buildLinuxStart);
+const dmgVolumeApplyIdx = buildMacosSection.indexOf(
+  'scripts/release/dmg-volume-icon.ts --apply "$dmg_path" --require-eula',
+);
+const dmgNotarizeIdx = buildMacosSection.indexOf('xcrun notarytool submit "$dmg_path"');
+assert.ok(
+  dmgVolumeApplyIdx >= 0 && dmgNotarizeIdx >= 0 && dmgVolumeApplyIdx < dmgNotarizeIdx,
+  'build-macos must apply the branded DMG volume icon before notarization',
+);
 const buildWindowsSection = releaseWorkflow.slice(
   releaseWorkflow.indexOf('  build-windows:'),
   releaseWorkflow.indexOf('  package-candidate:'),

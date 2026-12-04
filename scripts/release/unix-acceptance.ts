@@ -8,6 +8,7 @@ import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { verifyCandidate } from './candidate.ts';
 import { verifyUpdaterSignature } from './check-published.ts';
+import { parseIcnsEntries } from './dmg-volume-icon.ts';
 
 export function parseUniversalArchs(lipoOutput: string): string[] {
   const archs = lipoOutput.trim().split(/\s+/).filter(Boolean);
@@ -292,6 +293,32 @@ export async function verifyMacosCandidate(directory: string) {
     await mkdir(mountPoint, { recursive: true });
     attachDmg(dmgPath, mountPoint);
     try {
+      const customIconAttr = execFileSync('GetFileInfo', ['-aC', mountPoint], {
+        encoding: 'utf8',
+      }).trim();
+      assert.equal(
+        customIconAttr,
+        '1',
+        'Mounted DMG volume must carry the Finder custom-icon attribute (C)',
+      );
+      const mountedVolumeIcon = await readFile(path.join(mountPoint, '.VolumeIcon.icns'));
+      assert.ok(
+        parseIcnsEntries(mountedVolumeIcon).length > 0,
+        'Mounted DMG .VolumeIcon.icns must be a valid .icns file',
+      );
+      let headSha = '';
+      try {
+        headSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      } catch {
+        // Skip source-tree byte comparison if git metadata is absent.
+      }
+      if (headSha && headSha === candidate.readiness.sha) {
+        const expectedVolumeIcon = await readFile('src-tauri/installer/dmg-volume.icns');
+        assert.ok(
+          mountedVolumeIcon.equals(expectedVolumeIcon),
+          'Mounted DMG .VolumeIcon.icns must match src-tauri/installer/dmg-volume.icns',
+        );
+      }
       const mountedApp = path.join(mountPoint, 'FTPeach.app');
       execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', mountedApp], {
         stdio: 'pipe',

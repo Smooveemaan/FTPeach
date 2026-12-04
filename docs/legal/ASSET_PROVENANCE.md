@@ -5,9 +5,11 @@
 The FTPeach application icon, logo, favicon, and their size/platform variants
 in `public/favicon.ico` and `src-tauri/icons/` are original works created by
 Leonid Lozovskii (Smooveemaan), the FTPeach copyright holder. They are not
-derived from third-party artwork. `src-tauri/installer/dmg-background.png` is
-likewise an original project asset rendered for the macOS disk image window
-from FTPeach's dark Peach palette by `scripts/release/dmg-background.ts`.
+derived from third-party artwork. `src-tauri/installer/dmg-background.png` and
+`src-tauri/installer/dmg-volume.icns` are likewise original project assets
+rendered for the macOS disk image window and mounted volume icon from FTPeach's
+dark Peach palette and logo by `scripts/release/dmg-background.ts` and
+`scripts/release/dmg-volume-icon.ts`.
 
 These project-specific assets are distributed as part of FTPeach under the
 project's Apache License, Version 2.0. This statement does not apply to the

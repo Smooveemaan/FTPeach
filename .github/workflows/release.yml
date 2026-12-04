@@ -118,6 +118,7 @@ jobs:
           bundle_root="src-tauri/target/universal-apple-darwin/release/bundle"
           dmg_path="release-macos/FTPeach_${VERSION}_universal.dmg"
           cp "$bundle_root"/dmg/*.dmg "$dmg_path"
+          node --experimental-strip-types scripts/release/dmg-volume-icon.ts --apply "$dmg_path" --require-eula
           cp "$bundle_root"/macos/*.app.tar.gz "release-macos/FTPeach_${VERSION}_universal.app.tar.gz"
           cp "$bundle_root"/macos/*.app.tar.gz.sig "release-macos/FTPeach_${VERSION}_universal.app.tar.gz.sig"
           xcrun notarytool submit "$dmg_path" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait

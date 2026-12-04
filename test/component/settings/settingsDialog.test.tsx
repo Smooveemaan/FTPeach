@@ -920,6 +920,26 @@ describe('SettingsDialog unsaved-changes gate', () => {
     );
   });
 
+  test('re-enabling one protected switch releases only that switch confirmation', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.security' }));
+    const confirmationsToggle = screen.getByRole('checkbox', {
+      name: 'settings.security.showConfirmations',
+    });
+    const hostKeyToggle = screen.getByRole('checkbox', {
+      name: 'settings.security.strictHostKey',
+    });
+    await user.click(confirmationsToggle);
+    await user.click(hostKeyToggle);
+    await user.click(confirmationsToggle);
+
+    expect(window.api.settings.releaseSecurityChange).toHaveBeenCalledWith(
+      'showSecurityConfirmations',
+    );
+  });
+
   test('a declined confirmation leaves the switch on and says nothing', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(window.api.settings.confirmSecurityChange).mockResolvedValue({

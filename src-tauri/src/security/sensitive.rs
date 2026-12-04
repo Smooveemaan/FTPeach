@@ -447,6 +447,7 @@ pub struct ScaledConfirmationPrompt {
     #[serde(flatten)]
     prompt: ConfirmationPrompt,
     interface_scale: f64,
+    scale_factor: f64,
 }
 
 fn is_own_confirmation_window(window_label: &str, request_id: &str) -> bool {
@@ -480,6 +481,7 @@ pub async fn sensitive_confirmation_prompt(
     Ok(ScaledConfirmationPrompt {
         prompt,
         interface_scale: crate::runtime::confirmation_window::interface_scale(&window),
+        scale_factor: window.scale_factor().unwrap_or(1.0),
     })
 }
 
@@ -781,6 +783,21 @@ pub fn consume<R: tauri::Runtime>(
     consume_for_label(window.label(), state, token, operation, target)
 }
 
+fn grant_matches(
+    grant: &Grant,
+    now: Instant,
+    vault_epoch: u64,
+    window_label: &str,
+    operation: SensitiveOperation,
+    target: &str,
+) -> bool {
+    grant.expires > now
+        && grant.vault_epoch == vault_epoch
+        && grant.window == window_label
+        && grant.operation == operation
+        && grant.target == target
+}
+
 fn consume_for_label(
     window_label: &str,
     state: &AuthorizationState,
@@ -798,13 +815,69 @@ fn consume_for_label(
         .map_err(|_| denied("PermissionDenied"))?
         .remove(token)
         .ok_or_else(|| denied("PermissionDenied"))?;
-    if grant.expires <= Instant::now()
-        || grant.vault_epoch != state.vault_epoch()
-        || grant.window != window_label
-        || grant.operation != operation
-        || grant.target != target
-    {
+    if !grant_matches(
+        &grant,
+        Instant::now(),
+        state.vault_epoch(),
+        window_label,
+        operation,
+        &target,
+    ) {
         return Err(denied("PermissionDenied"));
+    }
+    Ok(())
+}
+
+/// Consumes a set of distinct grants for the same operation atomically.
+/// Every expected target must be matched by a valid grant before any is removed.
+pub fn consume_all<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    state: &AuthorizationState,
+    tokens: &[String],
+    operation: SensitiveOperation,
+    targets: &[String],
+) -> CommandResult<()> {
+    consume_all_for_label(window.label(), state, tokens, operation, targets)
+}
+
+fn consume_all_for_label(
+    window_label: &str,
+    state: &AuthorizationState,
+    tokens: &[String],
+    operation: SensitiveOperation,
+    targets: &[String],
+) -> CommandResult<()> {
+    if window_label != "main" || tokens.is_empty() || tokens.len() != targets.len() {
+        return Err(denied("PermissionDenied"));
+    }
+    let normalized_targets: Vec<String> = targets
+        .iter()
+        .map(|target| normalized_target(operation, target))
+        .collect::<CommandResult<_>>()?;
+    let now = Instant::now();
+    let vault_epoch = state.vault_epoch();
+    let mut grants = state
+        .grants
+        .lock()
+        .map_err(|_| denied("PermissionDenied"))?;
+    let mut unmatched: Vec<&str> = normalized_targets.iter().map(String::as_str).collect();
+    let mut seen = std::collections::HashSet::with_capacity(tokens.len());
+    for token in tokens {
+        if !seen.insert(token.as_str()) {
+            return Err(denied("PermissionDenied"));
+        }
+        let Some(grant) = grants.get(token) else {
+            return Err(denied("PermissionDenied"));
+        };
+        let Some(index) = unmatched.iter().position(|target| {
+            grant_matches(grant, now, vault_epoch, window_label, operation, target)
+        }) else {
+            return Err(denied("PermissionDenied"));
+        };
+        unmatched.swap_remove(index);
+    }
+    for token in tokens {
+        grants.remove(token);
     }
     Ok(())
 }

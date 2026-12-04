@@ -147,18 +147,35 @@ export function createSettingsApi(
 ) {
   /**
    * The settings dialog asks for the confirmation at the switch the user
-   * flips, not when they press Save, so the grant it comes back with waits
-   * here until then. It is applied ahead of everything else in the patch:
-   * applying another protected setting first withdraws it.
+   * flips, not when they press Save, so each confirmed toggle keeps its own
+   * grant here until Save. All pre-confirmed toggles are applied together
+   * ahead of the rest of the patch: applying another protected setting first
+   * withdraws remaining grants.
    */
-  let confirmed: ConfirmedSecurityChange | null = null;
+  const confirmed = new Map<string, ConfirmedSecurityChange>();
+  let confirmedGeneration = 0;
+  const evictKey = (key: string) => {
+    const existing = confirmed.get(key);
+    if (!existing) return;
+    for (const sibling of Object.keys(existing.patch)) {
+      if (confirmed.get(sibling) === existing) confirmed.delete(sibling);
+    }
+  };
 
-  const applySecurity = (patch: Record<string, unknown>, authorizationToken?: string) =>
+  const applySecurity = (
+    patch: Record<string, unknown>,
+    authorizationToken?: string,
+    extraAuthorizationTokens?: string[],
+  ) =>
     checkedResponse(
       'settings_set_security',
       invoke(
         'settings_set_security',
-        authorizationToken === undefined ? { patch } : { patch, authorizationToken },
+        authorizationToken === undefined
+          ? { patch }
+          : extraAuthorizationTokens && extraAuthorizationTokens.length > 0
+            ? { patch, authorizationToken, extraAuthorizationTokens }
+            : { patch, authorizationToken },
       ),
       isSettingsSetResult,
       (raw): SettingsSetResult => ({ ...commandFailure('settings_set_security', raw) }),
@@ -181,25 +198,35 @@ export function createSettingsApi(
       }),
     /**
      * Confirms a change that would relax protection at the moment the user
-     * makes it, rather than when the dialog is saved. The grant is kept for
-     * the save that follows, so the user is asked once, while they are at the
-     * setting and in the language the window is showing them.
+     * makes it, rather than when the dialog is saved. Each confirmed toggle's
+     * grant is kept for the save that follows, so the user is asked once per
+     * switch, while they are looking at it and in the language shown.
      */
     confirmSecurityChange: async (patch: Record<string, unknown>): Promise<CommandResult> => {
-      confirmed = null;
+      const keys = Object.keys(patch);
+      for (const key of keys) evictKey(key);
       if (!authorize) return { ok: true };
+      const startedGeneration = confirmedGeneration;
       try {
         const token = await authorize('settings_set_security', securityAuthorizationTarget(patch));
-        confirmed = { patch, token };
+        if (confirmedGeneration === startedGeneration) {
+          const entry: ConfirmedSecurityChange = { patch, token };
+          for (const key of keys) confirmed.set(key, entry);
+        }
         return { ok: true };
       } catch (rawError) {
         const error = normalizeCommandError(rawError);
         return { ok: false, error: error.message, errorCode: error.code };
       }
     },
-    /** Forgets a confirmation whose change was undone or never saved. */
-    releaseSecurityChange: (): void => {
-      confirmed = null;
+    /** Forgets one confirmed change (by setting key) or every pending one. */
+    releaseSecurityChange: (key?: string): void => {
+      if (key === undefined) {
+        confirmedGeneration += 1;
+        confirmed.clear();
+      } else {
+        evictKey(key);
+      }
     },
     set: async (patch: Record<string, unknown>): Promise<SettingsSetResult> => {
       // The backend confirms relaxing protection itself, in its own window,
@@ -208,20 +235,30 @@ export function createSettingsApi(
       const security = Object.fromEntries(
         Object.entries(patch).filter(([key]) => SECURITY_SETTINGS.has(key)),
       );
-      const held = confirmed;
-      confirmed = null;
+      confirmedGeneration += 1;
+      const held = new Set(confirmed.values());
+      confirmed.clear();
       if (Object.keys(security).length > 0) {
-        const preconfirmed =
-          held &&
-          Object.entries(held.patch).every(
-            ([key, value]) => key in security && security[key] === value,
-          )
-            ? held
-            : null;
-        if (preconfirmed) {
-          const applied = await applySecurity(preconfirmed.patch, preconfirmed.token);
+        const preconfirmed = [...held].filter(
+          (entry) =>
+            Object.keys(entry.patch).length > 0 &&
+            Object.entries(entry.patch).every(
+              ([key, value]) => key in security && security[key] === value,
+            ),
+        );
+        if (preconfirmed.length > 0) {
+          const mergedPatch = Object.assign(
+            {},
+            ...preconfirmed.map((entry) => entry.patch),
+          ) as Record<string, unknown>;
+          const [first, ...rest] = preconfirmed;
+          const applied = await applySecurity(
+            mergedPatch,
+            first!.token,
+            rest.length > 0 ? rest.map((entry) => entry.token) : undefined,
+          );
           if (applied.ok !== false) {
-            for (const key of Object.keys(preconfirmed.patch)) delete security[key];
+            for (const key of Object.keys(mergedPatch)) delete security[key];
           } else if (applied.errorCode !== 'permissionDenied') {
             return applied;
           }

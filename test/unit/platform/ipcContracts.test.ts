@@ -267,6 +267,123 @@ test('a protection relaxed with the user watching is saved on the grant it was c
   ]);
 });
 
+test('confirming two security switches keeps both grants and saves them together', async () => {
+  const calls: Array<{ command: string; args?: InvokeArgs | undefined }> = [];
+  const invoke: InvokeFn = async (command, args) => {
+    calls.push({ command, args });
+    return { ok: true } as const;
+  };
+  let nextToken = 0;
+  let declineNext = false;
+  const authorize = mock.fn(async () => {
+    if (declineNext) {
+      declineNext = false;
+      throw { code: 'cancelled', message: 'Operation was cancelled' };
+    }
+    return `token-${++nextToken}`;
+  });
+  const settings = createSettingsApi(invoke, authorize);
+
+  assert.deepEqual(await settings.confirmSecurityChange({ showSecurityConfirmations: false }), {
+    ok: true,
+  });
+  assert.deepEqual(await settings.confirmSecurityChange({ strictHostKeyCheck: false }), {
+    ok: true,
+  });
+
+  await settings.set({
+    showSecurityConfirmations: false,
+    strictHostKeyCheck: false,
+  });
+  assert.deepEqual(calls, [
+    {
+      command: 'settings_set_security',
+      args: {
+        patch: { showSecurityConfirmations: false, strictHostKeyCheck: false },
+        authorizationToken: 'token-1',
+        extraAuthorizationTokens: ['token-2'],
+      },
+    },
+    { command: 'settings_set', args: { patch: {} } },
+  ]);
+
+  // Cancelling a second switch or re-enabling one switch keeps the other's grant.
+  calls.length = 0;
+  await settings.confirmSecurityChange({ showSecurityConfirmations: false });
+  declineNext = true;
+  assert.equal(
+    (await settings.confirmSecurityChange({ strictHostKeyCheck: false })).errorCode,
+    'cancelled',
+  );
+  await settings.confirmSecurityChange({ strictHostKeyCheck: false });
+  settings.releaseSecurityChange('showSecurityConfirmations');
+  await settings.set({ strictHostKeyCheck: false });
+  assert.deepEqual(calls, [
+    {
+      command: 'settings_set_security',
+      args: {
+        patch: { strictHostKeyCheck: false },
+        authorizationToken: 'token-4',
+      },
+    },
+    { command: 'settings_set', args: { patch: {} } },
+  ]);
+});
+
+test('expired multi-grant save falls through cleanly and release discards in-flight grants', async () => {
+  const calls: Array<{ command: string; args?: InvokeArgs | undefined }> = [];
+  const invoke: InvokeFn = async (command, args) => {
+    calls.push({ command, args });
+    if (command === 'settings_set_security' && args?.authorizationToken) {
+      return { ok: false, error: 'Denied', errorCode: 'permissionDenied' } as const;
+    }
+    return { ok: true } as const;
+  };
+  let resolvePending!: (_token: string) => void;
+  let seq = 0;
+  const authorize = mock.fn(async () => {
+    seq += 1;
+    if (seq === 3) {
+      return await new Promise<string>((resolve) => {
+        resolvePending = resolve;
+      });
+    }
+    return `tok-${seq}`;
+  });
+  const settings = createSettingsApi(invoke, authorize);
+
+  await settings.confirmSecurityChange({ showSecurityConfirmations: false });
+  await settings.confirmSecurityChange({ strictHostKeyCheck: false });
+  await settings.set({ showSecurityConfirmations: false, strictHostKeyCheck: false });
+  assert.deepEqual(calls, [
+    {
+      command: 'settings_set_security',
+      args: {
+        patch: { showSecurityConfirmations: false, strictHostKeyCheck: false },
+        authorizationToken: 'tok-1',
+        extraAuthorizationTokens: ['tok-2'],
+      },
+    },
+    {
+      command: 'settings_set_security',
+      args: { patch: { showSecurityConfirmations: false, strictHostKeyCheck: false } },
+    },
+    { command: 'settings_set', args: { patch: {} } },
+  ]);
+
+  // Discarding the dialog while a confirmation is still open ignores its late token.
+  calls.length = 0;
+  const inflight = settings.confirmSecurityChange({ showSecurityConfirmations: false });
+  settings.releaseSecurityChange();
+  resolvePending('late-token');
+  await inflight;
+  await settings.set({ showSecurityConfirmations: false });
+  assert.deepEqual(calls, [
+    { command: 'settings_set_security', args: { patch: { showSecurityConfirmations: false } } },
+    { command: 'settings_set', args: { patch: {} } },
+  ]);
+});
+
 test('a declined confirmation is reported as a cancellation and grants nothing', async () => {
   const calls: string[] = [];
   const invoke: InvokeFn = async (command) => {

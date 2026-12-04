@@ -396,7 +396,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
   ) => {
     if (securityConfirmationPendingRef.current) return;
     if (next) {
-      api.settings.releaseSecurityChange();
+      api.settings.releaseSecurityChange(key);
       dispatch({ field, value: true });
       return;
     }

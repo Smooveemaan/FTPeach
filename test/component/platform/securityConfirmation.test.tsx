@@ -510,3 +510,27 @@ test('unmount during native resize never reports a detached window as ready', as
     expect.anything(),
   );
 });
+
+test('Windows sizes from Rust scaleFactor * interfaceScale even when hidden WebView2 devicePixelRatio lags, and clears fixed modal dimensions', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows');
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1);
+  vi.spyOn(window.screen, 'availWidth', 'get').mockReturnValue(1920);
+  vi.spyOn(window.screen, 'availHeight', 'get').mockReturnValue(1080);
+  const view = await open({ scaleFactor: 1.5, interfaceScale: 1.2 });
+  const modal = view.container.querySelector<HTMLElement>('.security-confirmation')!;
+  const finalSize = mocks.setSize.mock.lastCall![0];
+  expect(finalSize.width).toBe(Math.ceil(440 * 1.5 * 1.2));
+  expect(modal.style.width).toBe('');
+  expect(modal.style.height).toBe('');
+});
+
+test('long prose messages stay at the standard 440px confirmation width instead of inflating', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows');
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1);
+  vi.spyOn(window.screen, 'availWidth', 'get').mockReturnValue(1920);
+  vi.spyOn(window.screen, 'availHeight', 'get').mockReturnValue(1080);
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(650);
+  await open({ kind: 'useSystemProtection', scaleFactor: 1.5, interfaceScale: 1 });
+  const finalSize = mocks.setSize.mock.lastCall![0];
+  expect(finalSize.width).toBe(Math.ceil(440 * 1.5));
+});

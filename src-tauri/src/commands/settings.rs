@@ -103,10 +103,13 @@ pub async fn settings_set(
 /// backend when the grant is requested; every grant issued earlier is
 /// withdrawn once something changes.
 #[tauri::command]
+// Managed Tauri state accounts for five of these parameters.
+#[allow(clippy::too_many_arguments)]
 pub async fn settings_set_security(
     window: tauri::WebviewWindow,
     authorization: State<'_, crate::security::sensitive::AuthorizationState>,
     authorization_token: String,
+    extra_authorization_tokens: Option<Vec<String>>,
     store: State<'_, Store>,
     vault: State<'_, Vault>,
     auto_lock: State<'_, AutoLock>,
@@ -116,13 +119,52 @@ pub async fn settings_set_security(
         &serde_json::to_string(&patch.0).unwrap_or_default(),
     )?;
     let current = store.get_settings().await;
-    crate::security::sensitive::consume(
-        &window,
-        &authorization,
-        &authorization_token,
-        crate::security::sensitive::SensitiveOperation::SettingsSetSecurity,
-        &security_policy::grant_target(&current, &patch),
-    )?;
+    let extra = extra_authorization_tokens.unwrap_or_default();
+    if extra.is_empty() {
+        crate::security::sensitive::consume(
+            &window,
+            &authorization,
+            &authorization_token,
+            crate::security::sensitive::SensitiveOperation::SettingsSetSecurity,
+            &security_policy::grant_target(&current, &patch),
+        )?;
+    } else {
+        // Multi-token saves apply independent pre-confirmed toggles atomically
+        // before revoking grants; proxy fields must still be judged together.
+        if 1 + extra.len() != patch.len()
+            || !patch.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    security_policy::CONFIRMATIONS
+                        | security_policy::STRICT_HOST_KEY
+                        | security_policy::AUTO_LOCK
+                )
+            })
+        {
+            return Err(CommandError::new(
+                ErrorCode::PermissionDenied,
+                "PermissionDenied",
+            ));
+        }
+        let mut tokens = Vec::with_capacity(1 + extra.len());
+        tokens.push(authorization_token);
+        tokens.extend(extra);
+        let targets: Vec<String> = patch
+            .iter()
+            .map(|(key, value)| {
+                let mut single = JsonMap::new();
+                single.insert(key.clone(), value.clone());
+                security_policy::grant_target(&current, &single)
+            })
+            .collect();
+        crate::security::sensitive::consume_all(
+            &window,
+            &authorization,
+            &tokens,
+            crate::security::sensitive::SensitiveOperation::SettingsSetSecurity,
+            &targets,
+        )?;
+    }
     let changed = patch
         .iter()
         .any(|(key, value)| current.get(key) != Some(value));

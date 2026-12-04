@@ -132,40 +132,36 @@ impl Store {
         }
         // Checked before the vault is asked for: a save the settings would
         // refuse must not cost an unlock, or a secret deleted and put back.
-        check_merged(&self.get_settings().await, &patch)?;
-        if !vault.is_unlocked().await {
-            return Err(crate::ipc::vault_locked());
-        }
-
+        let current = self.get_settings().await;
+        check_merged(&current, &patch)?;
         let previous = vault.get_proxy_password().await?;
-        let update = match &password {
-            Some(password) if !remove_password => SecretUpdate::SetProxyPassword {
-                value: password.as_bytes(),
+        let update = match password.as_deref() {
+            Some(value) => SecretUpdate::SetProxyPassword {
+                value: value.as_bytes(),
             },
-            _ => SecretUpdate::DeleteProxyPassword,
+            None => SecretUpdate::DeleteProxyPassword,
         };
-        let saved = matches!(update, SecretUpdate::SetProxyPassword { .. });
+        let saved = password.is_some();
         let applied = vault.apply_secret_updates(&[update]).await;
         if let Some(password) = password.as_mut() {
             password.zeroize();
         }
         applied?;
-
         match self
-            .write_settings(
-                patch,
-                ProxyPasswordWrite::Vault { saved },
-                Self::protect_secret,
-            )
+            .write_settings(patch, ProxyPasswordWrite::Vault { saved }, |_| {
+                unreachable!("DPAPI is unused when the vault holds the proxy password")
+            })
             .await
         {
             Ok(settings) => Ok(settings),
             Err(error) => {
-                restore_proxy_password(vault, previous.as_deref())
-                    .await
-                    .with_context(|| {
-                        format!("Settings save failed ({error:#}); vault rollback also failed")
-                    })?;
+                if let Err(rollback) = restore_proxy_password(vault, previous.as_deref()).await {
+                    return Err(error).with_context(|| {
+                        format!(
+                            "Settings could not be saved; rolling back the proxy password also failed: {rollback:#}"
+                        )
+                    });
+                }
                 Err(error)
             }
         }

@@ -62,6 +62,7 @@ interface HostKeyFingerprints {
 
 interface ConfirmationPrompt {
   interfaceScale?: number;
+  scaleFactor?: number;
   kind: ConfirmationKind;
   locale: string;
   target?: string | null;
@@ -152,34 +153,32 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
       if (!content || cancelled) return;
       const titlebar = content.previousElementSibling as HTMLElement | null;
       const actions = content.nextElementSibling as HTMLElement | null;
-      const message = content.querySelector('p');
-      // Measured in CSS pixels, which the interface scale enlarges; a CSS
-      // pixel also includes WKWebView pageZoom on macOS; WebView2 includes
-      // that zoom in devicePixelRatio already.
-      const interfaceScale = hostPlatform() === 'macos' ? (prompt.interfaceScale ?? 1) : 1;
-      const pixelScale = window.devicePixelRatio * interfaceScale;
-      const availWidth = window.screen.availWidth / interfaceScale;
-      const availHeight = window.screen.availHeight / interfaceScale;
+      const modal = content.parentElement;
+      // On Windows WebView2, SetRasterizationScale(1.0) + SetZoomFactor(dpi * scale)
+      // updates window.devicePixelRatio asynchronously while the window is hidden.
+      // Rust reports the exact monitor scaleFactor and interfaceScale so physical
+      // sizing never under-sizes the window before the zoom lands.
+      const isMac = hostPlatform() === 'macos';
+      const interfaceScale = prompt.interfaceScale ?? 1;
+      const dpr = window.devicePixelRatio || 1;
+      const pixelScale =
+        typeof prompt.scaleFactor === 'number' && prompt.scaleFactor > 0
+          ? prompt.scaleFactor * interfaceScale
+          : dpr * (isMac ? interfaceScale : 1);
+      const availWidth = (window.screen.availWidth * dpr) / pixelScale;
+      const availHeight = (window.screen.availHeight * dpr) / pixelScale;
       const size = (width: number, height: number) =>
         new PhysicalSize(
           Math.ceil(
-            Math.min(
-              Math.max(hostPlatform() === 'macos' ? 400 / interfaceScale : 0, width),
-              availWidth,
-            ) * pixelScale,
+            Math.min(Math.max(isMac ? 400 / interfaceScale : 0, width), availWidth) * pixelScale,
           ),
           Math.ceil(
-            Math.min(
-              Math.max(hostPlatform() === 'macos' ? 160 / interfaceScale : 0, height),
-              availHeight,
-            ) * pixelScale,
+            Math.min(Math.max(isMac ? 160 / interfaceScale : 0, height), availHeight) * pixelScale,
           ),
         );
-      // As wide as the unlock dialog, unless the message needs more.
-      const availableWidth = Math.max(440, availWidth - 48);
-      const messageWidth = message?.scrollWidth ?? 0;
-      const width = Math.ceil(Math.min(720, availableWidth, Math.max(440, messageWidth + 28)));
-      const modal = content.parentElement;
+      // Match the unlock dialog's 440px width instead of measuring the unzoomed
+      // hidden viewport's line length, which inflated confirmations on HiDPI displays.
+      const width = Math.ceil(Math.min(440, Math.max(320, availWidth - 48)));
       if (modal) modal.style.width = `${size(width, 170).width / pixelScale}px`;
       await getCurrentWindow().setSize(size(width, Math.max(170, window.innerHeight)));
       // Set by this effect's cleanup, which the compiler does not model.
@@ -207,8 +206,9 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           await invoke('plugin:sensitive|sensitive_confirmation_ready', { requestId }).catch(
             () => undefined,
           );
-          if (modal && hostPlatform() === 'linux') {
-            // GTK may allocate more than the requested size; fill its actual viewport.
+          if (modal && !isMac) {
+            // Once shown on Windows/Linux, let the modal fill the actual viewport so
+            // the close button and footer actions stay anchored inside the window.
             modal.style.width = '';
             modal.style.height = '';
           }
@@ -441,6 +441,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
               onChange={(event) => setConfirmation(event.target.value)}
               autoComplete="off"
               spellCheck={false}
+              autoCapitalize="off"
               placeholder={prompt.confirmationPhrase}
               autoFocus
               onKeyDown={(event) => {
@@ -471,6 +472,8 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
                 <span>{t('settings.security.masterPassword')}</span>
                 <input
                   type="password"
+                  spellCheck={false}
+                  autoCapitalize="off"
                   value={masterPassword}
                   autoComplete="current-password"
                   autoFocus

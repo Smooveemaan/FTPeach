@@ -924,3 +924,78 @@ fn every_operation_is_a_command_of_the_sensitive_plugin() {
         assert!(manifest.contains(&format!("\"{name}\"")), "{name}");
     }
 }
+
+#[test]
+fn consume_all_validates_every_grant_atomically_before_removing_any() {
+    let state = AuthorizationState::default();
+    let target_a = r#"{"patch":{"showSecurityConfirmations":false},"transfer":null}"#;
+    let target_b = r#"{"patch":{"strictHostKeyCheck":false},"transfer":null}"#;
+    let future = Instant::now() + SETTINGS_TOKEN_TTL;
+    grant(&state, "tok-a", Op::SettingsSetSecurity, target_a, future);
+    grant(&state, "tok-b", Op::SettingsSetSecurity, target_b, future);
+
+    // Duplicate token is rejected and leaves both grants intact.
+    assert!(
+        consume_all_for_label(
+            "main",
+            &state,
+            &["tok-a".into(), "tok-a".into()],
+            Op::SettingsSetSecurity,
+            &[target_a.into(), target_b.into()],
+        )
+        .is_err()
+    );
+
+    // An expired second grant fails without consuming the valid first grant.
+    grant(
+        &state,
+        "tok-expired",
+        Op::SettingsSetSecurity,
+        target_b,
+        Instant::now() - Duration::from_secs(1),
+    );
+    assert!(
+        consume_all_for_label(
+            "main",
+            &state,
+            &["tok-a".into(), "tok-expired".into()],
+            Op::SettingsSetSecurity,
+            &[target_a.into(), target_b.into()],
+        )
+        .is_err()
+    );
+
+    // A missing second grant fails without consuming the valid first grant.
+    assert!(
+        consume_all_for_label(
+            "main",
+            &state,
+            &["tok-a".into(), "missing".into()],
+            Op::SettingsSetSecurity,
+            &[target_a.into(), target_b.into()],
+        )
+        .is_err()
+    );
+
+    // Both valid grants succeed regardless of target order, and cannot be reused.
+    assert!(
+        consume_all_for_label(
+            "main",
+            &state,
+            &["tok-a".into(), "tok-b".into()],
+            Op::SettingsSetSecurity,
+            &[target_b.into(), target_a.into()],
+        )
+        .is_ok()
+    );
+    assert!(
+        consume_all_for_label(
+            "main",
+            &state,
+            &["tok-a".into(), "tok-b".into()],
+            Op::SettingsSetSecurity,
+            &[target_a.into(), target_b.into()],
+        )
+        .is_err()
+    );
+}

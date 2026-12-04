@@ -12,6 +12,7 @@ import { auditLayout } from './layoutAudit.ts';
 import type { LayoutProblem } from './layoutAudit.ts';
 import { PSEUDO_CLOSE, PSEUDO_OPEN, pseudoLocalize } from './pseudoLocale.ts';
 import { PROMPTS } from './securityConfirmationHarness.ts';
+import { MAX_SITE_CONNECTIONS } from '../../src/platform/ipcContracts.ts';
 
 const pageErrors = new WeakMap<Page, string[]>();
 
@@ -421,6 +422,17 @@ const SCREENS: Record<
       await snap('settings/vault-damaged');
     },
   },
+  'search-without-shortcut': {
+    search: 'unboundSearch=1',
+    run: async ({ page, t, snap }) => {
+      await expect(
+        page
+          .locator('.pane[data-side="a"]')
+          .getByRole('button', { name: t('filePane.search'), exact: true }),
+      ).toBeVisible();
+      await snap('search-without-shortcut');
+    },
+  },
   search: {
     run: async ({ page, t, snap }) => {
       await page
@@ -433,10 +445,15 @@ const SCREENS: Record<
     },
   },
   'settings-transfer': {
-    run: async ({ page, snap }) => {
+    run: async ({ page, t, snap }) => {
       await menuItem(page, MENU.file, 'export-settings');
       await expect(dialog(page)).toBeVisible();
       await snap('export-settings');
+      await dialog(page)
+        .getByRole('checkbox', { name: t('exportSettingsDialog.includeBookmarks') })
+        .check();
+      await expect(dialog(page)).toContainText(t('exportSettingsDialog.noSavedPasswords'));
+      await snap('export-settings/no-passwords');
       await page.keyboard.press('Escape');
       await menuItem(page, MENU.file, 'import-settings');
       await expect(dialog(page)).toBeVisible();
@@ -455,6 +472,13 @@ const SCREENS: Record<
       await menuItem(page, MENU.edit, 'reset-layout');
       await expect(dialog(page)).toBeVisible();
       await snap('reset-layout');
+    },
+  },
+  'replace-connection': {
+    run: async ({ page, t, snap }) => {
+      await menuItem(page, MENU.file, 'new-connection-b');
+      await expect(dialog(page)).toHaveAccessibleName(t('confirm.replaceConnectionTitle'));
+      await snap('replace-connection');
     },
   },
   'name-conflict': {
@@ -490,6 +514,26 @@ const SCREENS: Record<
       await snap('name-conflict');
     },
   },
+  'merge-folder': {
+    run: async ({ page, t, snap }) => {
+      await page.evaluate(() => {
+        const list = window.api.session.list;
+        window.api.session.list = async (...args) => {
+          const result = await list(...args);
+          return {
+            ...result,
+            entries: [...result.entries, { name: 'Projects', isDirectory: true }],
+          };
+        };
+      });
+      const folder = page.locator('.pane[data-side="a"] [data-name="Projects"]');
+      await folder.click();
+      await contextMenu(page, folder);
+      await page.getByRole('menuitem', { name: t('paneMenu.uploadToOtherPane') }).click();
+      await expect(dialog(page)).toHaveAccessibleName(t('confirm.mergeFolderTitle'));
+      await snap('merge-folder');
+    },
+  },
   about: {
     run: async ({ page, snap }) => {
       await menuItem(page, MENU.help, 'about');
@@ -510,36 +554,126 @@ const SCREENS: Record<
       await row.hover();
       await row.getByRole('button', { name: t('siteManagerDialog.titleEdit') }).click();
       await snap('sites/edit');
+      const color = dialog(page).getByRole('button', {
+        name: t('siteManagerDialog.fields.color'),
+        exact: true,
+      });
+      await color.click();
+      await snap('sites/color-picker');
+      await color.click();
       await dialog(page)
         .getByRole('button', { name: t('common.cancel'), exact: true })
         .click();
       await dialog(page)
         .getByRole('button', { name: t('siteManagerDialog.addBookmark') })
         .click();
+      await dialog(page)
+        .getByText(t('siteManagerDialog.advancedSettings'), { exact: true })
+        .click();
+      await dialog(page)
+        .getByRole('button', { name: t('siteManagerDialog.fields.maxConnections'), exact: true })
+        .click();
+      await page
+        .getByRole('option', { name: t('siteManagerDialog.connectionLimit.limited'), exact: true })
+        .click();
+      await dialog(page)
+        .getByRole('spinbutton', { name: t('siteManagerDialog.connectionLimit.count') })
+        .fill('1');
+      await dialog(page).getByLabel(t('connectionBar.fields.port'), { exact: true }).fill('99999');
+      await dialog(page)
+        .getByRole('button', { name: t('common.save'), exact: true })
+        .click();
+      await expect(dialog(page)).toContainText(
+        t('siteManagerDialog.validation.invalidConnections').replace(
+          '{{max}}',
+          String(MAX_SITE_CONNECTIONS),
+        ),
+      );
+      await snap('sites/invalid-bookmark');
+      await dialog(page)
+        .getByRole('spinbutton', { name: t('siteManagerDialog.connectionLimit.count') })
+        .fill('4');
       const protocol = dialog(page).locator('.protocol-select-trigger');
-      for (let index = 0; index < 4; index += 1) {
+      for (const [index, name] of ['FTP', 'FTPS', 'SFTP', 'WebDAV'].entries()) {
         await protocol.click();
-        await page.locator('.protocol-select-dropdown [role="option"]').nth(index).click();
+        await page.locator('.protocol-select-dropdown').getByText(name, { exact: true }).click();
         await snap(`sites/new-protocol-${index}`);
       }
       await dialog(page)
         .getByRole('button', { name: t('siteManagerDialog.fields.icon'), exact: true })
         .click();
       await snap('sites/icon-picker');
+      await dialog(page)
+        .getByRole('button', { name: t('siteManagerDialog.fields.icon'), exact: true })
+        .click();
+      await protocol.click();
+      await page.locator('.protocol-select-dropdown').getByText('SFTP', { exact: true }).click();
+      await dialog(page)
+        .getByLabel(t('siteManagerDialog.fields.name'), { exact: true })
+        .fill('Production');
+      await dialog(page)
+        .getByLabel(t('connectionBar.fields.address'), { exact: true })
+        .fill('sftp.example.com');
+      await dialog(page).getByLabel(t('connectionBar.fields.port'), { exact: true }).fill('22');
+      await dialog(page).getByLabel(t('connectionBar.fields.user'), { exact: true }).fill('deploy');
+      await dialog(page)
+        .getByRole('button', { name: t('common.save'), exact: true })
+        .click();
+      await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.duplicateTitle'));
+      await snap('sites/duplicate');
     },
   },
   'site-manager-context': {
-    run: async ({ page, snap }) => {
+    run: async ({ page, t, snap }) => {
       await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
       await contextMenu(page, dialog(page).locator('.site-manage-row').first());
       await snap('sites/context-menu');
+      await page.getByRole('menuitem', { name: t('paneMenu.delete'), exact: true }).click();
+      await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteBookmarkTitle'));
+      await snap('sites/delete-bookmark');
+    },
+  },
+  'local-paths-empty': {
+    run: async ({ page, t, snap }) => {
+      await menuItem(page, MENU.bookmarks, 'manage-local-paths');
+      await expect(dialog(page)).toContainText(t('siteManager.emptyList'));
+      await snap('local-paths/empty');
     },
   },
   'local-paths': {
-    run: async ({ page, snap }) => {
+    search: 'localPathAudit=1',
+    run: async ({ page, t, snap }) => {
       await menuItem(page, MENU.bookmarks, 'manage-local-paths');
       await expect(dialog(page)).toBeVisible();
       await snap('local-paths/list');
+      const folder = dialog(page)
+        .locator('.site-manage-row.is-folder')
+        .filter({ hasText: 'Projects' });
+      await folder.hover();
+      await folder.getByRole('button', { name: t('paneMenu.delete'), exact: true }).click();
+      await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteFolderTitle'));
+      await snap('local-paths/delete-folder');
+      await dialog(page)
+        .getByRole('button', { name: t('common.cancel'), exact: true })
+        .click();
+      const entry = dialog(page)
+        .locator('.site-manage-row.is-site')
+        .filter({ hasText: 'Downloads' });
+      await contextMenu(page, entry);
+      await page.getByRole('menuitem', { name: t('paneMenu.delete'), exact: true }).click();
+      await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteLocalPathTitle'));
+      await snap('local-paths/delete-path');
+      await dialog(page)
+        .getByRole('button', { name: t('common.cancel'), exact: true })
+        .click();
+      await dialog(page)
+        .getByRole('button', { name: t('siteManagerDialog.addLocalBookmark') })
+        .click();
+      await dialog(page)
+        .getByRole('button', { name: t('common.save'), exact: true })
+        .click();
+      await expect(dialog(page)).toContainText(t('siteManagerDialog.validation.localPathRequired'));
+      await snap('local-paths/invalid-path');
     },
   },
   prompts: {

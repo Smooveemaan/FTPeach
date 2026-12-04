@@ -95,7 +95,18 @@ const remoteEntries: FileEntry[] = [
   },
 ];
 
+const localPathAudit = new URLSearchParams(window.location.search).has('localPathAudit');
+const localPathAuditSites: ManagedSite[] = [
+  { id: 'audit-folder', name: 'Projects', kind: 'folder', managerScope: 'localPaths' },
+  {
+    id: 'audit-path',
+    name: 'Downloads',
+    kind: 'local',
+    localPath: 'C:\\Users\\developer\\Downloads',
+  },
+];
 const sites: ManagedSite[] = [
+  ...(localPathAudit ? localPathAuditSites : []),
   {
     id: 'production',
     name: 'Production',
@@ -145,6 +156,9 @@ const requestedExtendedLogging =
 
 const settings = {
   ...defaults,
+  ...(new URLSearchParams(window.location.search).has('unboundSearch')
+    ? { keyboardShortcuts: { 'search-local': '' } }
+    : {}),
   autoCheckUpdates: false,
   autoReconnectTabs: true,
   legacyPasswordNoticeShown: true,

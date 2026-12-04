@@ -147,6 +147,7 @@ KbdInteractiveAuthentication no
 AllowUsers $UserName
 Subsystem sftp internal-sftp
 ForceCommand internal-sftp
+PermitTTY no
 ChrootDirectory $jailPath
 SyslogFacility LOCAL0
 LogLevel VERBOSE

@@ -420,7 +420,7 @@
 
   margin-bottom: 0;
 }
-.site-edit-form .settings-field > :is(span, label) {
+.site-edit-form .settings-field > :is(span, label):not(.site-toggle) {
   flex: 0 0 auto;
 }
 

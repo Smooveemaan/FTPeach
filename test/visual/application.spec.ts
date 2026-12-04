@@ -704,8 +704,7 @@ test('tab rename keeps panes steady, closing search clears filter, and segmented
   await expect(firstPane.locator('.pane-list .row:not(.row-header)')).toHaveCount(rowCountBefore);
 
   // Hovering a non-first option in Settings SegmentedControl must not highlight the first button.
-  await page.getByRole('menuitem', { name: 'Edit' }).click();
-  await page.getByRole('menuitem', { name: 'Settings…' }).click();
+  await page.locator('.view-toolbar-settings').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: en.settings.categories.interface, exact: true }).click();

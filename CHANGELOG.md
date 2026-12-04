@@ -4,19 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-
-- Clicking New Folder again in the bookmark or local path manager keeps the open folder name field
-  instead of closing and reopening it.
-
 ## [0.8.0] - 2026-12-04
 
 ### Added
 
 - The taskbar or Dock icon shows transfer progress and paused or error states, and requests
   attention when transfers finish in the background.
-- Bookmarks and local paths can create a new folder directly from the Folder picker in the editor,
-  and offer 24 icons and 24 colors.
+- The bookmark and local path managers can create folders directly from the Folder picker and offer
+  24 icons and 24 colors. Clicking New Folder again keeps the open name field in place.
 - Inline error strips include a Copy button so pane and connection error messages can be copied in
   one click.
 - When an update is ready, the system tray or menu bar menu includes an "Install update" item that

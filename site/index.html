@@ -127,22 +127,24 @@
               <a class="gh-link" href="https://github.com/Smooveemaan/ftpeach"><span class="label">View on GitHub</span> <span class="stars" role="img" aria-label="{{STARS_LABEL}}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.3l2 4.1 4.5.6-3.3 3.2.8 4.5L8 11.6l-4 2.1.8-4.5L1.5 6l4.5-.6Z" /></svg>{{STARS}}</span></a>
             </div>
           </div>
-          <div class="demo-strip">
-            <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
-            <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
-              <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
-              <svg class="i-stop" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" /></svg>
-              <span class="demo-toggle-label">Watch demo</span>
-            </button>
-            <div class="demo-steps" role="group" aria-label="Demo chapters" hidden>
-              <button class="demo-step" type="button" data-step="connect" data-at="0.0" aria-pressed="false">Bookmarks &amp; drag</button>
-              <button class="demo-step" type="button" data-step="pause" data-at="5.1" aria-pressed="false">Pause &amp; resume</button>
-              <button class="demo-step" type="button" data-step="terminal" data-at="8.0" aria-pressed="false">SSH terminal</button>
-              <button class="demo-step" type="button" data-step="s2s" data-at="13.2" aria-pressed="false">Server to server</button>
+          <div class="demo-view">
+            <div class="demo-strip">
+              <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
+              <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
+                <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
+                <svg class="i-stop" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" /></svg>
+                <span class="demo-toggle-label">Watch demo</span>
+              </button>
+              <div class="demo-steps" role="group" aria-label="Demo chapters" hidden>
+                <button class="demo-step" type="button" data-step="connect" data-at="0.0" aria-pressed="false">Bookmarks &amp; drag</button>
+                <button class="demo-step" type="button" data-step="pause" data-at="5.1" aria-pressed="false">Pause &amp; resume</button>
+                <button class="demo-step" type="button" data-step="terminal" data-at="8.0" aria-pressed="false">SSH terminal</button>
+                <button class="demo-step" type="button" data-step="s2s" data-at="13.2" aria-pressed="false">Server to server</button>
+              </div>
             </div>
-          </div>
-          <div class="stage">
-            <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
+            <div class="stage">
+              <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
+            </div>
           </div>
         </div>
       </section>
@@ -387,7 +389,13 @@
 
       // The screenshot shows until the visitor plays the demo; the video is fetched on that click.
       // Stop fades the screenshot back in, and the next play starts from the beginning.
-      const frame = document.querySelector('.stage');
+      const headerBar = document.querySelector('.top > .wrap');
+      function scrollBelowHeader(top, gap = 0) {
+        moved = true;
+        scrollTo({ top: scrollY + top - headerBar.offsetHeight - gap });
+      }
+      const demoView = document.querySelector('.demo-view');
+      const frame = demoView.querySelector('.stage');
       const demos = [...frame.querySelectorAll('.demo')]; // dark, light
       const play = document.querySelector('.play');
       const playLabel = play.querySelector('.demo-toggle-label');
@@ -534,7 +542,16 @@
         playLabel.textContent = 'Watch demo';
         markStep(0);
       }
-      play.addEventListener('click', () => (frame.hasAttribute('data-demo') ? stopDemo() : startDemo(0)));
+      play.addEventListener('click', () => {
+        if (frame.hasAttribute('data-demo')) {
+          stopDemo();
+          return;
+        }
+        startDemo();
+        const { top, height } = demoView.getBoundingClientRect();
+        const gap = Math.max(0, (innerHeight - headerBar.offsetHeight - height) / 2);
+        scrollBelowHeader(top, gap);
+      });
       for (const btn of stepButtons) {
         btn.addEventListener('click', () => startDemo(+btn.dataset.at));
       }
@@ -590,16 +607,22 @@
         }
       } catch {}
       // The header's edge shows once the page moves under it, its link to the section being read is lit,
-      // and the compact Download icon expands once the hero Download CTA leaves the screen.
+      // and Download expands between the hero button and the downloads section.
       {
         const top = document.querySelector('.top');
         const heroDownload = document.getElementById('hero-download');
+        const download = document.getElementById('download');
         const links = [...document.querySelectorAll('.jump a')];
         const sections = links.map((a) => document.querySelector(a.hash));
+        let keepDownloadCompact = false;
         let queued = false;
         const mark = () => {
           queued = false;
           top.classList.toggle('stuck', scrollY > 0);
+          const headerHeight = headerBar.offsetHeight;
+          const downloadBounds = download.getBoundingClientRect();
+          const atDownload = downloadBounds.top <= headerHeight + 1 && downloadBounds.bottom > headerHeight;
+          top.classList.toggle('scrolled', !keepDownloadCompact && !atDownload && heroDownload.getBoundingClientRect().bottom <= headerHeight);
           const line = top.offsetHeight + innerHeight * 0.3;
           let current = -1;
           sections.forEach((s, i) => {
@@ -608,11 +631,21 @@
           if (current >= 0 && sections[current].getBoundingClientRect().bottom < top.offsetHeight) current = -1;
           links.forEach((a, i) => a.setAttribute('aria-current', String(i === current)));
         };
-        new IntersectionObserver(
-          (entries) => top.classList.toggle('scrolled', !entries[0].isIntersecting),
-          { rootMargin: '-68px 0px 0px 0px', threshold: 0 },
-        ).observe(heroDownload);
-        addEventListener('scroll', () => queued || ((queued = true), requestAnimationFrame(mark)), { passive: true });
+        const queueMark = () => queued || ((queued = true), requestAnimationFrame(mark));
+        addEventListener('scroll', queueMark, { passive: true });
+        addEventListener('resize', queueMark);
+        const resumeDownloadExpansion = () => {
+          if (!keepDownloadCompact) return;
+          keepDownloadCompact = false;
+          queueMark();
+        };
+        for (const type of ['wheel', 'touchmove', 'pointerdown']) {
+          addEventListener(type, resumeDownloadExpansion, { passive: true });
+        }
+        addEventListener('popstate', resumeDownloadExpansion);
+        addEventListener('keydown', (e) => {
+          if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) resumeDownloadExpansion();
+        });
         mark();
         // The menu on narrow screens: a link, Esc, a tap outside or a wider window closes it.
         const burger = top.querySelector('.burger');
@@ -633,8 +666,10 @@
           const s = a && document.querySelector(a.hash);
           if (!s) return;
           e.preventDefault();
+          const atHero = heroDownload.getBoundingClientRect().bottom > headerBar.offsetHeight;
+          keepDownloadCompact = s === download && (atHero || !top.classList.contains('scrolled'));
           // The header bar alone: an open menu closes on this click.
-          scrollTo({ top: s.getBoundingClientRect().top + scrollY - top.firstElementChild.offsetHeight });
+          scrollBelowHeader(s.getBoundingClientRect().top);
           // Back and Forward return to the sections read before; keyboard reading goes on from the section.
           if (location.hash !== a.hash) history.pushState(null, '', a.hash);
           if (!s.hasAttribute('tabindex')) s.setAttribute('tabindex', '-1');
@@ -647,8 +682,7 @@
         const land = () => {
           const s = document.getElementById(location.hash.slice(1));
           if (!s) return;
-          const bar = document.querySelector('.top > .wrap').offsetHeight;
-          scrollTo({ top: s.getBoundingClientRect().top + scrollY - bar, behavior: 'instant' });
+          scrollTo({ top: s.getBoundingClientRect().top + scrollY - headerBar.offsetHeight, behavior: 'instant' });
         };
         land();
         const again = () => moved || land();

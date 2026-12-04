@@ -234,7 +234,7 @@ section[id] {
   color: var(--peach);
   flex-shrink: 0;
 }
-/* Header Download: icon-only while hero Download is on screen; expands to a labelled button once scrolled past. */
+/* Header Download: icon-only at the hero and downloads section; labelled while browsing away from them. */
 .header-dl {
   display: inline-flex;
   align-items: center;
@@ -593,8 +593,10 @@ section[id] {
   opacity: var(--demo-light);
 }
 /* Compact demo bar tucked above the screenshot so it stays quiet under the hero heading. */
-.demo-strip {
+.demo-view {
   margin-top: clamp(28px, 4.5vh, 44px);
+}
+.demo-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

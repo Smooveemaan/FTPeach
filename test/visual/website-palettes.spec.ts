@@ -554,6 +554,109 @@ test('the header reaches every page at every width and reduced motion skips scro
   expect(errors).toEqual([]);
 });
 
+test('the header Download button folds back when the download anchor is reached', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openSite(page);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  const button = page.locator('.top .header-dl');
+  const label = button.locator('.dl-label');
+  await expect(label).toHaveCSS('max-width', '0px');
+
+  await page.evaluate(() => {
+    const heroButton = document.getElementById('hero-download')!;
+    scrollTo({ top: scrollY + heroButton.getBoundingClientRect().bottom, behavior: 'instant' });
+  });
+  await expect(label).toHaveCSS('max-width', '90px');
+
+  const movedImmediately = await button.evaluate((element: HTMLAnchorElement) => {
+    const label = element.querySelector('.dl-label')!;
+    label.addEventListener('transitionend', (event) => {
+      if (event.propertyName === 'max-width' && getComputedStyle(label).maxWidth === '0px') {
+        label.setAttribute('data-folded', 'true');
+      }
+    });
+    const before = scrollY;
+    element.click();
+    return scrollY !== before;
+  });
+  expect(movedImmediately).toBe(false);
+  await expect(page).toHaveURL(/#download$/);
+  await expect(label).toHaveAttribute('data-folded', 'true');
+  await expect
+    .poll(() =>
+      button.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return Math.abs(width - height);
+      }),
+    )
+    .toBeLessThan(1);
+});
+
+for (const source of ['#hero-download', '.top .header-dl']) {
+  test(`a direct Download jump from ${source} keeps the header button compact`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openSite(page);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    const header = page.locator('.top');
+    await expect(header).not.toHaveClass(/\bscrolled\b/);
+    await expect(header.locator('.dl-label')).toHaveCSS('max-width', '0px');
+    await header.evaluate((element) => {
+      new MutationObserver(() => {
+        if (element.classList.contains('scrolled'))
+          element.setAttribute(
+            'data-expanded-on-jump',
+            JSON.stringify({
+              y: scrollY,
+              hero: document.querySelector('#hero-download')!.getBoundingClientRect().bottom,
+              download: document.getElementById('download')!.getBoundingClientRect().top,
+              hash: location.hash,
+            }),
+          );
+      }).observe(element, { attributeFilter: ['class'] });
+    });
+
+    await page.locator(source).click();
+    await expect(page).toHaveURL(/#download$/);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const bar = document.querySelector('.top > .wrap') as HTMLElement;
+          return Math.abs(
+            document.getElementById('download')!.getBoundingClientRect().top - bar.offsetHeight,
+          );
+        }),
+      )
+      .toBeLessThan(2);
+    // Layout can settle a little above the anchor after the smooth scroll.
+    await page.evaluate(async () => {
+      scrollBy({ top: -8, behavior: 'instant' });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await expect(header).not.toHaveAttribute('data-expanded-on-jump');
+    await expect(header.locator('.dl-label')).toHaveCSS('max-width', '0px');
+  });
+}
+
+test('interrupting a direct Download jump restores expansion during reading', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openSite(page);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  const label = page.locator('.top .dl-label');
+  await expect(label).toHaveCSS('max-width', '0px');
+  await page.evaluate(() => {
+    const hero = document.getElementById('hero-download')!;
+    const readingPosition = scrollY + hero.getBoundingClientRect().bottom;
+    hero.click();
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+    scrollTo({ top: readingPosition, behavior: 'instant' });
+  });
+  await expect(label).toHaveCSS('max-width', '90px');
+});
+
 test('after a reload the page stays where it was read', async ({ page }) => {
   await openSite(page);
   await page.evaluate(() => scrollTo({ top: 2400, behavior: 'instant' }));
@@ -663,6 +766,38 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
           })),
       )
       .toMatchObject({ ready: true, error: null });
+
+    // Fit the controls and video together, or keep the controls below the header in a short window.
+    for (const [width, height, reducedMotion] of [
+      [1280, 900, 'no-preference'],
+      [1280, 540, 'reduce'],
+      [390, 740, 'reduce'],
+    ] as const) {
+      await page.getByRole('button', { name: 'Stop demo' }).click();
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ reducedMotion });
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      const movedImmediately = await page
+        .getByRole('button', { name: 'Watch demo' })
+        .evaluate((element: HTMLButtonElement) => {
+          const before = scrollY;
+          element.click();
+          return scrollY !== before;
+        });
+      expect(movedImmediately).toBe(reducedMotion === 'reduce');
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const header = document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom;
+            const controls = document.querySelector('.demo-strip')!.getBoundingClientRect();
+            const video = document.querySelector('.stage')!.getBoundingClientRect();
+            const above = controls.top - header;
+            const below = innerHeight - video.bottom;
+            return Math.abs(above - Math.max(0, below));
+          }),
+        )
+        .toBeLessThan(2);
+    }
 
     // Browsers without AV1 or H.264 keep the static screenshot and caption with demo controls hidden.
     await page.addInitScript(() => {

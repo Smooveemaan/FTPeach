@@ -571,7 +571,7 @@ test('the header Download button folds back when the download anchor is reached'
   await expect(label).toHaveCSS('max-width', '90px');
 
   const movedImmediately = await button.evaluate((element: HTMLAnchorElement) => {
-    const label = element.querySelector('.dl-label')!;
+    const label = element.querySelector<HTMLElement>('.dl-label')!;
     label.addEventListener('transitionend', (event) => {
       if (event.propertyName === 'max-width' && getComputedStyle(label).maxWidth === '0px') {
         label.setAttribute('data-folded', 'true');

@@ -406,7 +406,8 @@ static class Native
 
     static bool MatchesToast(string name, string expected)
     {
-        return name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0
+        return name.IndexOf("FTPeach", StringComparison.Ordinal) >= 0
+            && name.IndexOf("Transfer Complete", StringComparison.Ordinal) >= 0
             && name.IndexOf(expected, StringComparison.Ordinal) >= 0;
     }
 
@@ -510,6 +511,7 @@ static class Native
         var deadline = start.AddSeconds(45);
         bool openedCenter = false;
         var observed = new List<string>();
+        var centerFocus = new HashSet<string>();
         while (DateTime.UtcNow < deadline)
         {
             try
@@ -521,8 +523,7 @@ static class Native
                     Thread.Sleep(100);
                     var toast = AutomationElement.FocusedElement;
                     seen = toast.Current.Name ?? "";
-                    if (seen.IndexOf("FTPeach", StringComparison.Ordinal) >= 0 && MatchesToast(seen, expected)
-                        && ClickVisibleToast(toast, expected, seen))
+                    if (MatchesToast(seen, expected) && ClickVisibleToast(toast, expected, seen))
                         return 0;
                     // Windows Server 2025 enables Do Not Disturb by default, routing toasts straight to Notification Center.
                     if ((DateTime.UtcNow - start).TotalSeconds >= 4)
@@ -534,13 +535,20 @@ static class Native
                 }
                 else
                 {
+                    var focused = AutomationElement.FocusedElement;
+                    var name = focused.Current.Name ?? "";
+                    if (centerFocus.Count < 32) centerFocus.Add(Quote(name));
+                    if (MatchesToast(name, expected) && ClickVisibleToast(focused, expected, name)) return 0;
                     if (ClickToastInNotificationCenter(expected, observed)) return 0;
+                    // Some notification cards only expose their accessible name when focused.
+                    Send(Key(0x09, false), Key(0x09, true));
                 }
             }
             catch (ElementNotAvailableException) { }
             Thread.Sleep(250);
         }
         throw new TimeoutException("no visible toast matching " + Quote(expectedSummary) + "; focused: " + Quote(seen)
+            + "\nNotification center focus: " + String.Join(", ", centerFocus)
             + "\nNotification center UIA scan:\n" + String.Join("\n", observed));
     }
 

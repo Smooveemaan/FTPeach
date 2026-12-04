@@ -27,8 +27,12 @@ function Wait-Until([scriptblock]$Probe, [string]$What, [int]$Seconds = 30) {
 
 function Invoke-Native([string[]]$Arguments) {
   $script:stage = $Arguments -join ' '
+  # Windows PowerShell treats each redirected stderr line as an error record.
+  $ErrorActionPreference = 'Continue'
   $result = & $native @Arguments 2>&1
-  if ($LASTEXITCODE -ne 0) { throw "native $($Arguments[0]) failed: $result" }
+  $exitCode = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($exitCode -ne 0) { throw "native $($Arguments[0]) failed ($exitCode):`n$($result -join "`n")" }
   return ($result | ConvertFrom-Json)
 }
 
@@ -80,7 +84,12 @@ function Test-Transfer([string]$Mode) {
   }
   $new = @(Wait-Until { $history = @(Get-Toasts); if ($history.Count) { $history } } "$Mode notification history")
   if ($new.Count -ne 1 -or $new[0] -ne 'Transfer Complete3 files transferred') { throw "Unexpected $Mode notification history: $($new -join ' | ')" }
-  $toast = Invoke-Native @('toast', '3')
+  try {
+    $toast = Invoke-Native @('toast', '3')
+  } catch {
+    $script:stage = "$Mode notification activation"
+    throw
+  }
   $stage = 'foreground after toast activation'
   $foreground = Wait-Until {
     $observed = & $native foreground $app.Id 2>$null

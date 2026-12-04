@@ -113,6 +113,41 @@ test(
 );
 
 test(
+  'notification diagnostics retain every line of a failing native command',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const source = path
+      .resolve(import.meta.dirname, '../../../scripts/release/acceptance/notification-vm.ps1')
+      .replaceAll("'", "''");
+    const output = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `
+    $ErrorActionPreference = 'Stop'
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile('${source}', [ref]$null, [ref]$null)
+    $function = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-Native'}, $true)
+    Invoke-Expression $function.Extent.Text
+    $native = (Get-Command powershell.exe).Source
+    try {
+      Invoke-Native @('-NoProfile', '-Command', "[Console]::Error.WriteLine('first failure'); [Console]::Error.WriteLine('UIA details'); exit 7")
+      throw 'Expected a native failure'
+    } catch {
+      if (-not $_.Exception.Message.Contains('failed (7)') -or
+          $_.Exception.Message -notmatch 'first failure' -or
+          $_.Exception.Message -notmatch 'UIA details') { throw }
+    }
+    'ok'
+  `,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(output.trim(), 'ok');
+  },
+);
+
+test(
   'notification lookup includes unnamed shell hosts and excludes unrelated windows',
   { skip: process.platform !== 'win32' },
   async (t) => {
@@ -149,6 +184,13 @@ test(
     }
     if ($method.Invoke($null, @('Notepad', 'Untitled', $false))) {
       throw 'An unrelated window must not be searched'
+    }
+    $matches = $type.GetMethod('MatchesToast', [Reflection.BindingFlags]'NonPublic,Static')
+    if (-not $matches.Invoke($null, @('FTPeach, Transfer Complete, 3 files transferred', '3 files transferred'))) {
+      throw 'The focused FTPeach notification must match'
+    }
+    if ($matches.Invoke($null, @('Transfer Complete, 3 files transferred', '3 files transferred'))) {
+      throw 'An unidentified notification must not match'
     }
     'ok'
   `,

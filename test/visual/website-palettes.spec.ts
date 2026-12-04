@@ -61,6 +61,57 @@ function resolveSiteAsset(name: string): { file: string; type: string } {
   return { file, type };
 }
 
+/** Serves the built site over loopback HTTP so real browser caches and media pipelines run. */
+async function serveSite(onRequest?: (_pathname: string) => void) {
+  const server = createServer(async (req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    onRequest?.(pathname);
+    const name = pathname.slice(1);
+    if (name === '') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(html);
+      return;
+    }
+    const { file, type } = resolveSiteAsset(name);
+    const body = await readFile(path.join(root, file));
+    const cacheHeaders = type.startsWith('image/')
+      ? { 'cache-control': 'public, max-age=3600' }
+      : {};
+    const range = req.headers.range;
+    const match = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+    if (match) {
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
+      const chunk = body.subarray(start, end + 1);
+      res.writeHead(206, {
+        'content-type': type,
+        ...cacheHeaders,
+        'accept-ranges': 'bytes',
+        'content-range': `bytes ${start}-${end}/${body.length}`,
+        'content-length': chunk.length,
+      });
+      res.end(chunk);
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': type,
+      ...cacheHeaders,
+      'accept-ranges': 'bytes',
+      'content-length': body.length,
+    });
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
 /** `routes` adds the test's own routes before the page opens; Playwright tries the latest route first. */
 async function openSite(page: Page, routes?: () => Promise<unknown>) {
   await page.route('https://preview.test/**', async (route) => {
@@ -384,41 +435,49 @@ test('homepage sections keep their address and browser history, the other screen
 test('a theme switch after the load downloads nothing and fades the page as one', async ({
   page,
 }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await openSite(page);
-  await page.waitForLoadState('load');
-  // Everything the switch needs is fetched ahead; wait until it has been.
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        ['/ftpeach-light.png', '/palettes/peach-light.webp'].every((name) =>
-          performance.getEntriesByType('resource').some((entry) => entry.name.endsWith(name)),
-        ),
-      ),
-    )
-    .toBe(true);
+  // Real loopback HTTP so Chromium's HTTP cache backs MemoryCache eviction, matching GitHub Pages.
+  let recordLate = false;
   const late: string[] = [];
-  page.on('request', (request) => late.push(request.url()));
-  const during = await page.evaluate(() => {
-    document.getElementById('theme')!.click();
-    const button = document.querySelector('.dl-pane:not([hidden]) .btn')!;
-    return {
-      switching: document.documentElement.classList.contains('theme-switch'),
-      transition: getComputedStyle(button).transitionDuration,
-    };
+  const site = await serveSite((pathname) => {
+    if (recordLate) late.push(pathname);
   });
-  expect(during).toEqual({ switching: true, transition: '0s' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
-    'src',
-    'palettes/peach-light.webp',
-  );
-  await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
-  // After the switch only the next pictures ahead are fetched: the neighbours in the light appearance.
-  expect(late.map((url) => new URL(url).pathname).sort()).toEqual([
-    '/palettes/black-light.webp',
-    '/palettes/rose-light.webp',
-  ]);
+  try {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(site.origin);
+    await page.locator('#themes').scrollIntoViewIfNeeded();
+    await expect(page.locator('.palette-preview > img')).toBeVisible();
+    await page.waitForLoadState('load');
+    // Everything the switch needs is fetched ahead; wait until it has been.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          ['/ftpeach-light.png', '/palettes/peach-light.webp'].every((name) =>
+            performance.getEntriesByType('resource').some((entry) => entry.name.endsWith(name)),
+          ),
+        ),
+      )
+      .toBe(true);
+    recordLate = true;
+    const during = await page.evaluate(() => {
+      document.getElementById('theme')!.click();
+      const button = document.querySelector('.dl-pane:not([hidden]) .btn')!;
+      return {
+        switching: document.documentElement.classList.contains('theme-switch'),
+        transition: getComputedStyle(button).transitionDuration,
+      };
+    });
+    expect(during).toEqual({ switching: true, transition: '0s' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
+      'src',
+      'palettes/peach-light.webp',
+    );
+    await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
+    // After the switch only the next pictures ahead are fetched: the neighbours in the light appearance.
+    expect(late.sort()).toEqual(['/palettes/black-light.webp', '/palettes/rose-light.webp']);
+  } finally {
+    site.close();
+  }
 });
 
 test('a theme switch before the other screenshot arrives waits for it only briefly', async ({
@@ -509,43 +568,12 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
 }) => {
   // Real loopback HTTP so WebKit's media pipeline (which bypasses page.route) fetches the MP4 too.
   const mp4Requests: string[] = [];
-  const server = createServer(async (req, res) => {
-    const name = new URL(req.url ?? '/', 'http://127.0.0.1').pathname.slice(1);
-    if (name === '') {
-      res.writeHead(200, { 'content-type': 'text/html' });
-      res.end(html);
-      return;
-    }
-    if (name.endsWith('.mp4')) mp4Requests.push(name);
-    const { file, type } = resolveSiteAsset(name);
-    const body = await readFile(path.join(root, file));
-    const range = req.headers.range;
-    const match = range && /^bytes=(\d+)-(\d*)$/.exec(range);
-    if (match) {
-      const start = Number(match[1]);
-      const end = match[2] ? Math.min(Number(match[2]), body.length - 1) : body.length - 1;
-      const chunk = body.subarray(start, end + 1);
-      res.writeHead(206, {
-        'content-type': type,
-        'accept-ranges': 'bytes',
-        'content-range': `bytes ${start}-${end}/${body.length}`,
-        'content-length': chunk.length,
-      });
-      res.end(chunk);
-      return;
-    }
-    res.writeHead(200, {
-      'content-type': type,
-      'accept-ranges': 'bytes',
-      'content-length': body.length,
-    });
-    res.end(body);
+  const site = await serveSite((pathname) => {
+    if (pathname.endsWith('.mp4')) mp4Requests.push(pathname.slice(1));
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(origin);
+    await page.goto(site.origin);
     expect(mp4Requests).toEqual([]);
     await expect(page.locator('.demo-steps')).toBeVisible();
     await expect(page.locator('.demo-caption')).toBeHidden();
@@ -616,7 +644,7 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
         return nativeCanPlayType.call(this, type);
       };
     });
-    await page.goto(origin);
+    await page.goto(site.origin);
     await expect(page.locator('.play')).toBeVisible();
     await expect(page.locator('.demo-steps')).toBeVisible();
     await expect(page.locator('.demo-caption')).toBeHidden();
@@ -640,12 +668,12 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.canPlayType = () => '';
     });
-    await page.goto(origin);
+    await page.goto(site.origin);
     await expect(page.locator('.play')).toBeHidden();
     await expect(page.locator('.demo-steps')).toBeHidden();
     await expect(page.locator('.demo-caption')).toBeVisible();
   } finally {
-    server.close();
+    site.close();
   }
 });
 

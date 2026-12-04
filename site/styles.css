@@ -538,11 +538,11 @@ section[id] {
   font-size: 14px;
 }
 
-/* Frameless app window directly on the canvas, cleanly separated from the demo strip below. */
+/* Frameless app window directly on the canvas, tucked below the compact demo strip. */
 .stage {
   position: relative;
   isolation: isolate;
-  margin-top: clamp(36px, 5.5vh, 56px);
+  margin-top: 10px;
   border-radius: 12px;
   background: var(--raise);
   overflow: hidden;
@@ -592,17 +592,17 @@ section[id] {
 .stage[data-demo] .demo-light {
   opacity: var(--demo-light);
 }
-/* Detached caption and Watch demo control below the screenshot. */
+/* Compact demo bar tucked above the screenshot so it stays quiet under the hero heading. */
 .demo-strip {
-  margin-top: 16px;
+  margin-top: clamp(28px, 4.5vh, 44px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
+  justify-content: flex-start;
+  gap: 8px 10px;
 }
 .demo-caption {
-  font-size: 14.5px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 .demo-caption[hidden],
@@ -613,9 +613,9 @@ section[id] {
 .demo-steps {
   display: inline-flex;
   align-items: stretch;
-  border: 1px solid var(--edge-control);
-  border-radius: 8px;
-  background: var(--raise);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: transparent;
   overflow: hidden;
   max-width: 100%;
 }
@@ -626,12 +626,12 @@ section[id] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 36px;
-  padding: 0 13px;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 600 13.5px/1 var(--font);
+  font: 500 12.5px/1 var(--font);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.14s var(--settle), color 0.14s var(--settle);
@@ -659,19 +659,19 @@ section[id] {
 }
 .demo-step:focus-visible {
   outline-offset: -2px;
-  border-radius: 7px;
+  border-radius: 6px;
 }
 .demo-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 14px 0 12px;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px 0 9px;
   border: 1px solid var(--edge-control);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--raise);
   color: var(--ink);
-  font: 600 13.5px/1 var(--font);
+  font: 600 12.5px/1 var(--font);
   cursor: pointer;
   transition: background-color 0.14s var(--settle), border-color 0.14s var(--settle);
 }
@@ -680,6 +680,9 @@ section[id] {
   border-color: var(--edge-control-hover);
 }
 @media (max-width: 680px) {
+  .demo-strip {
+    gap: 8px;
+  }
   .demo-steps {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -687,8 +690,9 @@ section[id] {
   }
   .demo-step {
     height: auto;
-    min-height: 40px;
-    padding: 8px 10px;
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 12px;
     white-space: normal;
     text-align: center;
     line-height: 1.2;
@@ -701,8 +705,8 @@ section[id] {
   }
 }
 .demo-toggle svg {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   color: var(--peach-ink);
   flex-shrink: 0;
 }
@@ -1693,18 +1697,21 @@ section[id] {
 }
 .hero h1,
 .row,
+.demo-strip,
 .stage {
   animation: rise 0.8s var(--settle) both;
 }
 .row {
   animation-delay: 0.08s;
 }
+.demo-strip,
 .stage {
   animation-delay: 0.18s;
 }
 @media (prefers-reduced-motion: reduce) {
   .hero h1,
   .row,
+  .demo-strip,
   .stage,
   .give-heart,
   .give-ripple {

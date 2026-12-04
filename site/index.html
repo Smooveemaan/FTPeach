@@ -127,22 +127,22 @@
               <a class="gh-link" href="https://github.com/Smooveemaan/ftpeach"><span class="label">View on GitHub</span> <span class="stars" role="img" aria-label="{{STARS_LABEL}}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.3l2 4.1 4.5.6-3.3 3.2.8 4.5L8 11.6l-4 2.1.8-4.5L1.5 6l4.5-.6Z" /></svg>{{STARS}}</span></a>
             </div>
           </div>
-          <div class="stage">
-            <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
-          </div>
           <div class="demo-strip">
             <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
+            <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
+              <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
+              <svg class="i-stop" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" /></svg>
+              <span class="demo-toggle-label">Watch demo</span>
+            </button>
             <div class="demo-steps" role="group" aria-label="Demo chapters" hidden>
               <button class="demo-step" type="button" data-step="connect" data-at="0.0" aria-pressed="false">Bookmarks &amp; drag</button>
               <button class="demo-step" type="button" data-step="pause" data-at="5.1" aria-pressed="false">Pause &amp; resume</button>
               <button class="demo-step" type="button" data-step="terminal" data-at="8.0" aria-pressed="false">SSH terminal</button>
               <button class="demo-step" type="button" data-step="s2s" data-at="13.2" aria-pressed="false">Server to server</button>
             </div>
-            <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
-              <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
-              <svg class="i-stop" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" /></svg>
-              <span class="demo-toggle-label">Watch demo</span>
-            </button>
+          </div>
+          <div class="stage">
+            <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
           </div>
         </div>
       </section>
@@ -396,20 +396,42 @@
       const stepButtons = [...demoSteps.querySelectorAll('.demo-step')];
       const shown = () => demos[isDark() ? 0 : 1];
       const pendingSeek = new WeakMap();
+      const pendingPlay = new WeakSet();
+      function applySeek(demo, at) {
+        const playAfter = pendingPlay.delete(demo);
+        const needsSeek = Math.abs(demo.currentTime - at) > 0.01;
+        if (playAfter) {
+          if (!needsSeek) {
+            if (frame.hasAttribute('data-demo')) demo.play().catch(() => {});
+            return;
+          }
+          // Seek before starting playback so WebKit/GStreamer does not stall on a PLAYING seek.
+          demo.addEventListener(
+            'seeked',
+            () => {
+              if (frame.hasAttribute('data-demo')) demo.play().catch(() => {});
+            },
+            { once: true },
+          );
+        }
+        if (needsSeek) demo.currentTime = at;
+      }
       function seekDemo(demo, at) {
-        pendingSeek.set(demo, at);
         if (demo.readyState >= 1) {
           pendingSeek.delete(demo);
-          demo.currentTime = at;
+          applySeek(demo, at);
           return;
         }
+        const hadPending = pendingSeek.has(demo);
+        pendingSeek.set(demo, at);
+        if (hadPending) return;
         demo.addEventListener(
           'loadedmetadata',
           () => {
             const next = pendingSeek.get(demo);
             if (next === undefined) return;
             pendingSeek.delete(demo);
-            demo.currentTime = next;
+            applySeek(demo, next);
           },
           { once: true },
         );
@@ -420,9 +442,19 @@
           ? 'srcH264'
           : '';
       function run(demo, at = 0) {
-        if (!demo.hasAttribute('src') && demoSrcKey) demo.src = demo.dataset[demoSrcKey];
+        const fresh = !demo.hasAttribute('src');
+        if (fresh && demoSrcKey) {
+          if (at > 0.01) demo.preload = 'metadata';
+          demo.src = demo.dataset[demoSrcKey];
+        }
+        if (fresh && at <= 0.01) {
+          pendingSeek.delete(demo);
+          pendingPlay.delete(demo);
+          demo.play().catch(() => {});
+          return;
+        }
+        pendingPlay.add(demo);
         seekDemo(demo, at);
-        demo.play().catch(() => {});
       }
       const stepTimes = stepButtons.map((btn) => +btn.dataset.at);
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -473,6 +505,9 @@
             if (demo.hasAttribute('src')) seekDemo(demo, at);
           }
         } else {
+          frame.dataset.demo = '';
+          play.setAttribute('aria-pressed', 'true');
+          playLabel.textContent = 'Stop demo';
           // The theme's own video loads first and the other one once it plays.
           run(first, at);
           if (second.hasAttribute('src')) run(second, at);
@@ -483,9 +518,6 @@
               { once: true },
             );
           }
-          frame.dataset.demo = '';
-          play.setAttribute('aria-pressed', 'true');
-          playLabel.textContent = 'Stop demo';
         }
         markStep(at, first.duration || 0);
         startStepLoop();
@@ -494,6 +526,7 @@
         stopStepLoop();
         for (const demo of demos) {
           pendingSeek.delete(demo);
+          pendingPlay.delete(demo);
           demo.pause();
         }
         delete frame.dataset.demo;
@@ -525,11 +558,13 @@
         const next = shown();
         const prev = demos.find((demo) => demo !== next);
         const target = pendingSeek.get(prev) ?? prev.currentTime;
-        if (next.paused) run(next, target);
+        const wasPaused = next.paused;
+        if (wasPaused) run(next, target);
         if (next.readyState >= 2 && Math.abs(next.currentTime - target) < 0.15) return;
-        seekDemo(next, target);
+        if (!wasPaused) seekDemo(next, target);
+        const doneEvent = wasPaused && target <= 0.01 && next.currentTime <= 0.01 ? 'loadeddata' : 'seeked';
         return new Promise((resolve) => {
-          next.addEventListener('seeked', resolve, { once: true });
+          next.addEventListener(doneEvent, resolve, { once: true });
           setTimeout(resolve, 1500);
         });
       }

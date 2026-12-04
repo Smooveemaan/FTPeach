@@ -847,28 +847,20 @@ section[id] {
   border: 0;
   /* Cartesian oklab keeps each scheme's hue intact in Safari and Firefox when blending toward warm neutrals. */
   background: light-dark(
-    color-mix(in oklab, var(--swatch) 64%, #ece8e1),
-    color-mix(in oklab, var(--swatch) 64%, #181613)
+    color-mix(in oklab, var(--swatch) 60%, #ece8e1),
+    color-mix(in oklab, var(--swatch) 58%, #181613)
   );
   cursor: pointer;
-  transition: background-color 0.13s var(--settle), box-shadow 0.13s var(--settle);
-}
-.swatch:first-child {
-  border-radius: 7px 0 0 7px;
-}
-.swatch:last-child {
-  border-radius: 0 7px 7px 0;
+  transition: background-color 0.13s var(--settle);
 }
 .swatch + .swatch {
   border-inline-start: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));
 }
 .swatch:hover {
   background: light-dark(
-    color-mix(in oklab, var(--swatch) 92%, #ece8e1),
-    color-mix(in oklab, var(--swatch) 92%, #181613)
+    color-mix(in oklab, var(--swatch) 90%, #ece8e1),
+    color-mix(in oklab, var(--swatch) 88%, #181613)
   );
-  box-shadow: inset 0 0 0 2px light-dark(rgb(29 26 23 / 0.38), rgb(255 255 255 / 0.62));
-  z-index: 2;
 }
 .swatch:focus-visible {
   outline-offset: -2px;
@@ -876,7 +868,6 @@ section[id] {
 }
 .swatch[aria-pressed='true'] {
   background: var(--swatch);
-  box-shadow: inset 0 0 0 2px light-dark(rgb(29 26 23 / 0.58), rgb(17 16 14 / 0.72));
   z-index: 2;
 }
 .palette-caption {
@@ -1636,18 +1627,6 @@ section[id] {
   }
   .swatch:nth-child(11) {
     border-inline-start: 0;
-  }
-  .swatch:first-child {
-    border-radius: 7px 0 0 0;
-  }
-  .swatch:nth-child(10) {
-    border-radius: 0 7px 0 0;
-  }
-  .swatch:nth-child(11) {
-    border-radius: 0 0 0 7px;
-  }
-  .swatch:last-child {
-    border-radius: 0 0 7px 0;
   }
   .swatch:nth-child(n + 11) {
     border-top: 1px solid light-dark(rgb(29 26 23 / 0.14), rgb(0 0 0 / 0.45));

@@ -39,7 +39,7 @@ body::after {
 .brand img { width: 52px; height: 52px; }
 h1 { position: absolute; left: 64px; top: 170px; width: 7.4em; font: 650 68px/0.98 'Albert Sans', sans-serif; letter-spacing: -0.05em; }
 p { position: absolute; left: 64px; bottom: 60px; font-size: 26px; line-height: 1.4; color: #aba6a0; }
-.app { position: absolute; left: 600px; top: 96px; width: 900px; }
+.app { position: absolute; left: 658px; top: 142px; width: 782px; border-radius: 7px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); }
 </style></head><body>
 <div class="brand"><img src="data:image/png;base64,${icon}" alt="">FTPeach</div>
 <h1>Drag files to your server and back.</h1>

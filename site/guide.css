@@ -370,7 +370,7 @@
   width: auto;
   height: auto;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 /* Each screenshot in the reader's theme; the other one has loaded too, so a switch never waits. */
 :root[data-theme='dark'] .shot-light,
@@ -403,48 +403,55 @@
 }
 .guide-image-viewer {
   margin: auto;
-  padding: 56px 16px 16px;
+  padding: 36px 0 0;
+  width: fit-content;
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 32px);
-  border: 1px solid var(--edge);
-  border-radius: 18px;
-  background: var(--bg);
+  border: 0;
+  background: transparent;
   color: var(--ink);
+  overflow: visible;
 }
 .guide-image-viewer::backdrop {
-  background: rgb(0 0 0 / 0.8);
+  background: rgb(0 0 0 / 0.78);
 }
 .guide-image-viewer .icon-btn {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 28px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 6px;
+  background: rgb(20 19 18 / 0.72);
+  color: #f0ebe6;
+  font-size: 20px;
+  line-height: 1;
   cursor: pointer;
+}
+.guide-image-viewer .icon-btn:hover {
+  background: rgb(36 33 30 / 0.9);
+  border-color: rgb(255 255 255 / 0.28);
 }
 .guide-image-stage {
   overflow: auto;
-  max-width: calc(100vw - 66px);
-  max-height: calc(100dvh - 140px);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 76px);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
 }
 .guide-image-hint {
   display: none;
 }
 .guide-image-viewer img {
   display: block;
-  max-width: calc(100vw - 66px);
-  max-height: calc(100dvh - 140px);
+  width: auto;
   height: auto;
-  object-fit: contain;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
+  max-width: calc(100vw - 34px);
+  max-height: calc(100dvh - 78px);
 }
 
 /* The page's end: where to read it on GitHub. */

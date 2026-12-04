@@ -134,9 +134,9 @@
             <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
             <div class="demo-steps" role="group" aria-label="Demo chapters" hidden>
               <button class="demo-step" type="button" data-step="connect" data-at="0.0" aria-pressed="false">Bookmarks &amp; drag</button>
-              <button class="demo-step" type="button" data-step="pause" data-at="5.0" aria-pressed="false">Pause &amp; resume</button>
-              <button class="demo-step" type="button" data-step="terminal" data-at="7.8" aria-pressed="false">SSH terminal</button>
-              <button class="demo-step" type="button" data-step="s2s" data-at="13.0" aria-pressed="false">Server to server</button>
+              <button class="demo-step" type="button" data-step="pause" data-at="5.1" aria-pressed="false">Pause &amp; resume</button>
+              <button class="demo-step" type="button" data-step="terminal" data-at="8.0" aria-pressed="false">SSH terminal</button>
+              <button class="demo-step" type="button" data-step="s2s" data-at="13.2" aria-pressed="false">Server to server</button>
             </div>
             <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
               <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
@@ -151,46 +151,32 @@
         <div class="wrap">
           <div class="features-head">
             <h2 id="features-title">What’s included</h2>
-            <p>Everything you need for daily file transfers, without accounts, ads, or features locked behind a paid tier.</p>
-          </div>
-          <div class="shown">
-            <div class="feature">
-              <h3>Server to server</h3>
-              <p>Open any folder or remote connection in either pane. Copy between two servers directly while watching both directories side by side.</p>
-            </div>
-            <div class="feature">
-              <h3>OS-protected credentials</h3>
-              <p>Saved passwords use your Windows account, macOS Keychain, or Linux Secret Service. Add a master password and unlock with Windows Hello or Touch ID.</p>
-            </div>
-            <div class="feature">
-              <h3>Queue you control</h3>
-              <p>Pause, resume or cancel transfers, cap speed anytime, and inspect every server reply in the searchable connection log below.</p>
-            </div>
+            <p>Tools for daily server work, built into one desktop window.</p>
           </div>
           <div class="feature-list">
             <div class="feature">
-              <h3>Free and open source</h3>
-              <p>No trial, no Pro edition, no features held back. Licensed under Apache-2.0.</p>
+              <h3>Server to server</h3>
+              <p>Open a local folder or a remote connection in either pane, and copy between two servers side by side.</p>
             </div>
             <div class="feature">
-              <h3>No ads, no account, no tracking</h3>
-              <p>FTPeach only goes online to reach your servers and to check GitHub for updates.</p>
+              <h3>Built-in SSH terminal</h3>
+              <p>Open a shell inside any SFTP connection without switching windows or re-entering credentials.</p>
             </div>
             <div class="feature">
-              <h3>Use your own editor</h3>
-              <p>Open any remote file in your preferred editor; FTPeach asks before uploading changes back.</p>
+              <h3>Queue and connection log</h3>
+              <p>Pause, resume or cancel transfers, set speed limits, and search server replies in the log below.</p>
             </div>
             <div class="feature">
-              <h3>Verified automatic updates</h3>
-              <p>Updates download in the background, verify signature before install, and apply on next start.</p>
+              <h3>OS-protected credentials</h3>
+              <p>Saved passwords use your Windows account, macOS Keychain, or Linux Secret Service, with optional master password and Windows Hello or Touch ID unlock.</p>
             </div>
             <div class="feature">
-              <h3>Portable Windows build</h3>
-              <p>Run from a folder or USB drive — settings and bookmarks stay beside FTPeach.exe.</p>
+              <h3>Signed updates, no tracking</h3>
+              <p>Updates download in the background and verify their signature before install. FTPeach needs no account and collects no telemetry.</p>
             </div>
             <div class="feature">
               <h3>27 languages, including RTL</h3>
-              <p>Hand-translated interface with full right-to-left layout support. Switch anytime in Settings.</p>
+              <p>Hand-translated interface with full right-to-left layout support. Switch languages anytime in Settings.</p>
             </div>
           </div>
         </div>
@@ -435,16 +421,47 @@
         seekDemo(demo, at);
         demo.play().catch(() => {});
       }
-      function markStep(time) {
+      const stepTimes = stepButtons.map((btn) => +btn.dataset.at);
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      let stepRaf = 0;
+      function markStep(time, duration = 0) {
         const active = frame.hasAttribute('data-demo');
         let current = -1;
         if (active) {
-          for (let i = 0; i < stepButtons.length; i++) {
-            if (time + 0.05 >= +stepButtons[i].dataset.at) current = i;
+          for (let i = 0; i < stepTimes.length; i++) {
+            if (time + 0.05 >= stepTimes[i]) current = i;
           }
         }
-        stepButtons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === current)));
+        stepButtons.forEach((btn, i) => {
+          const on = i === current;
+          btn.setAttribute('aria-pressed', String(on));
+          let fill = 0;
+          if (on) {
+            const start = stepTimes[i];
+            const end = i + 1 < stepTimes.length ? stepTimes[i + 1] : duration;
+            fill = end > start ? Math.max(0, Math.min(1, (time - start) / (end - start))) : 0;
+          }
+          btn.style.setProperty('--step-fill', fill.toFixed(4));
+        });
       }
+      function tickStep() {
+        stepRaf = 0;
+        if (!frame.hasAttribute('data-demo') || document.hidden || reducedMotion.matches) return;
+        const lead = shown();
+        if (pendingSeek.get(lead) === undefined) markStep(lead.currentTime, lead.duration || 0);
+        stepRaf = requestAnimationFrame(tickStep);
+      }
+      function startStepLoop() {
+        if (!stepRaf && !document.hidden && !reducedMotion.matches && frame.hasAttribute('data-demo')) {
+          stepRaf = requestAnimationFrame(tickStep);
+        }
+      }
+      function stopStepLoop() {
+        if (!stepRaf) return;
+        cancelAnimationFrame(stepRaf);
+        stepRaf = 0;
+      }
+      document.addEventListener('visibilitychange', () => (document.hidden ? stopStepLoop() : startStepLoop()));
       function startDemo(at = 0) {
         const first = shown();
         const second = demos.find((demo) => demo !== first);
@@ -467,9 +484,11 @@
           play.setAttribute('aria-pressed', 'true');
           playLabel.textContent = 'Stop demo';
         }
-        markStep(at);
+        markStep(at, first.duration || 0);
+        startStepLoop();
       }
       function stopDemo() {
+        stopStepLoop();
         for (const demo of demos) {
           pendingSeek.delete(demo);
           demo.pause();
@@ -489,7 +508,7 @@
         const lead = shown();
         const other = demos.find((demo) => demo !== lead);
         lead.playbackRate = 1;
-        if (frame.hasAttribute('data-demo') && pendingSeek.get(lead) === undefined) markStep(lead.currentTime);
+        if (frame.hasAttribute('data-demo') && pendingSeek.get(lead) === undefined) markStep(lead.currentTime, lead.duration || 0);
         if (lead.paused || other.paused || !lead.duration) return;
         let lag = lead.currentTime - other.currentTime;
         lag -= Math.round(lag / lead.duration) * lead.duration; // across the loop's end

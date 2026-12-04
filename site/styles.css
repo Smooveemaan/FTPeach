@@ -541,21 +541,32 @@ section[id] {
 /* Frameless app window directly on the canvas, cleanly separated from the demo strip below. */
 .stage {
   position: relative;
+  isolation: isolate;
   margin-top: clamp(36px, 5.5vh, 56px);
-  border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--raise);
   overflow: hidden;
 }
-/* Both the 200%-DPI screenshot (window 2364x1484 at 178, 138) and the 200%-DPI video have a 2 px border; trim 2 px per side on both so they match 1:1. */
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  pointer-events: none;
+  z-index: 2;
+}
+/* Trim 3 px per side on both the 200%-DPI screenshot (window 2364x1484) and the
+   200%-DPI video to match .palette-preview and keep the baked-in window frame out of the corners. */
 .crop {
-  --iw: 2721;
-  --ih: 1761;
-  --x: 180;
-  --y: 140;
-  --w: 2360;
-  --h: 1480;
+  --iw: 2364;
+  --ih: 1484;
+  --x: 3;
+  --y: 3;
+  --w: 2358;
+  --h: 1478;
   position: relative;
+  border-radius: inherit;
   overflow: hidden;
   aspect-ratio: var(--w) / var(--h);
   background: var(--shot) no-repeat;
@@ -564,13 +575,13 @@ section[id] {
 }
 /* The demo is downloaded only when its button is pressed and fades in over the screenshot;
    both theme videos play in step and only the current theme's one is opaque.
-   Bleed 2 px of the 2364x1484 recording past .crop so its outer frame and rounded corners stay clipped. */
+   Bleed 3 px of the 2364x1484 recording past .crop so its outer frame and rounded corners stay clipped. */
 .demo {
   display: block;
   position: absolute;
-  inset: calc(-200% / 1480) calc(-200% / 2360);
-  width: calc(100% + 400% / 2360);
-  height: calc(100% + 400% / 1480);
+  inset: calc(-300% / 1478) calc(-300% / 2358);
+  width: calc(100% + 600% / 2358);
+  height: calc(100% + 600% / 1478);
   object-fit: cover;
   opacity: 0;
   transition: opacity 0.35s;
@@ -609,6 +620,9 @@ section[id] {
   max-width: 100%;
 }
 .demo-step {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -622,6 +636,16 @@ section[id] {
   cursor: pointer;
   transition: background-color 0.14s var(--settle), color 0.14s var(--settle);
 }
+.demo-step::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: light-dark(rgb(29 26 23 / 0.1), rgb(242 239 233 / 0.12));
+  transform-origin: left center;
+  transform: scaleX(var(--step-fill, 0));
+  pointer-events: none;
+}
 .demo-step + .demo-step {
   border-inline-start: 1px solid var(--edge);
 }
@@ -631,8 +655,7 @@ section[id] {
 }
 .demo-step[aria-pressed='true'] {
   color: var(--ink);
-  background: var(--hover);
-  box-shadow: inset 0 -2px 0 var(--peach);
+  background: light-dark(rgb(29 26 23 / 0.03), rgb(242 239 233 / 0.04));
 }
 .demo-step:focus-visible {
   outline-offset: -2px;
@@ -735,7 +758,7 @@ section[id] {
   }
 }
 
-/* Features: clean 2-tier typography grid on the alternating warm band. */
+/* Features: single 3x2 typography grid on the alternating warm band. */
 .features {
   padding: var(--section) 0;
   background: var(--band);
@@ -761,45 +784,23 @@ section[id] {
   line-height: 1.5;
   text-wrap: pretty;
 }
-.shown {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px 36px;
-  margin-top: 40px;
-}
-.shown .feature {
-  padding-top: 18px;
-  border-top: 1px solid var(--edge-control);
-}
-.shown .feature h3 {
-  margin: 0 0 8px;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-.shown .feature p {
-  font-size: 15.5px;
-  line-height: 1.55;
-  color: var(--muted);
-  text-wrap: pretty;
-}
 .feature-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 28px 36px;
-  margin-top: 44px;
-  padding-top: 36px;
+  gap: 32px 40px;
+  margin-top: 36px;
+  padding-top: 32px;
   border-top: 1px solid var(--edge);
 }
 .feature-list .feature h3 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0 0 8px;
+  font-size: 18px;
   font-weight: 650;
+  letter-spacing: -0.015em;
   line-height: 1.3;
 }
 .feature-list .feature p {
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--muted);
   text-wrap: pretty;
@@ -809,21 +810,12 @@ section[id] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
-  .shown {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-  .feature-list {
-    gap: 24px 28px;
-  }
-}
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .feature-list {
     grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
 }
-
 /* Color schemes: unified full-bleed segmented swatch bar + preview controls. */
 .schemes {
   position: relative;
@@ -1732,8 +1724,12 @@ section[id] {
   .give-ripple {
     animation: none;
   }
-  .give-ripples {
+  .give-ripples,
+  .demo-step::before {
     display: none;
+  }
+  .demo-step[aria-pressed='true'] {
+    background: var(--hover);
   }
 }
 

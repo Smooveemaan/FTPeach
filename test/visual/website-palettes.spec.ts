@@ -191,9 +191,9 @@ test('a slow earlier preview cannot overwrite the latest selection', async ({ pa
   );
   await page.getByRole('button', { name: 'Previous color scheme' }).click();
   await page.getByRole('button', { name: 'Previous color scheme' }).click();
-  await expect(page.locator('#palette-name')).toHaveText('Burgundy');
+  await expect(page.locator('#palette-name')).toHaveText('Ruby');
   await page.waitForTimeout(650);
-  await expect(page.locator('#palette-name')).toHaveText('Burgundy');
+  await expect(page.locator('#palette-name')).toHaveText('Ruby');
   await expect(page.locator('.palette-preview > img')).toHaveCount(1);
 });
 
@@ -225,7 +225,7 @@ test('only the shown preview, its neighbours and its other appearance are fetche
     .toEqual(['black-dark.webp', 'peach-dark.webp', 'peach-light.webp', 'rose-dark.webp']);
   await page.getByRole('button', { name: 'Previous color scheme' }).click();
   await expect(page.locator('#palette-name')).toHaveText('Rose');
-  await expect.poll(() => requested.has('burgundy-dark.webp')).toBe(true);
+  await expect.poll(() => requested.has('ruby-dark.webp')).toBe(true);
   expect(requested.size).toBe(6);
 });
 

@@ -109,7 +109,6 @@ if (imageViewer) {
       imageOpener = link;
       enlargedImage.src = thumbnail.classList.contains('shot-light') ? thumbnail.src : link.href;
       enlargedImage.alt = thumbnail.alt;
-      enlargedImage.style.width = `${Math.max(thumbnail.naturalWidth, thumbnail.width * 2)}px`;
       imageViewer.showModal();
       imageViewer.querySelector('.guide-image-stage').scrollTo(0, 0);
       guideRoot.classList.add('guide-image-open');

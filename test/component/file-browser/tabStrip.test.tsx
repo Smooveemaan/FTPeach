@@ -213,24 +213,36 @@ test('clampTabDragX constrains tab dragging inside the inline-start inset and co
   ).toBe(0);
 });
 
-test('colored tabs tint only the bookmark icon and keep the tab label neutral', () => {
-  const tab = makeTab('tab-1');
-  tab.panes.b.siteId = 'site-colored';
-  tab.panes.b.siteLabel = 'Production';
-  tab.panes.b.status = 'connected';
+test('colored tabs tint the tab label and bookmark icon when enabled', () => {
+  const tabWithIcon = makeTab('tab-1');
+  tabWithIcon.panes.b.siteId = 'site-icon';
+  tabWithIcon.panes.b.siteLabel = 'Production';
+  tabWithIcon.panes.b.status = 'connected';
+  const tabTextOnly = makeTab('tab-2');
+  tabTextOnly.panes.b.siteId = 'site-text';
+  tabTextOnly.panes.b.siteLabel = 'Staging';
+  tabTextOnly.panes.b.status = 'connected';
   const sites = [
     {
-      id: 'site-colored',
+      id: 'site-icon',
       name: 'Production',
       protocol: 'sftp' as const,
       host: 'prod.example.test',
       color: '#e88b5a',
+      icon: 'server',
+    },
+    {
+      id: 'site-text',
+      name: 'Staging',
+      protocol: 'sftp' as const,
+      host: 'stage.example.test',
+      color: '#7fc8da',
     },
   ];
   const { container, rerender } = render(
     <TabStrip
-      tabs={[tab]}
-      activeTabId={tab.id}
+      tabs={[tabWithIcon, tabTextOnly]}
+      activeTabId={tabWithIcon.id}
       sites={sites}
       colored
       onSelect={vi.fn()}
@@ -238,16 +250,22 @@ test('colored tabs tint only the bookmark icon and keep the tab label neutral', 
       onNew={vi.fn()}
     />,
   );
-  const label = container.querySelector<HTMLElement>('.tab-strip-label')!;
-  expect(label.style.color).toBe('');
-  const svg = container.querySelector<SVGSVGElement>('.tab-strip-content svg');
-  expect(svg).not.toBeNull();
-  expect(svg?.style.color).toBe('rgb(232, 139, 90)');
+  const items = container.querySelectorAll<HTMLElement>('.tab-strip-item');
+  expect(items[0]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe(
+    'rgb(232, 139, 90)',
+  );
+  expect(items[0]?.querySelector<SVGSVGElement>('.tab-strip-content svg')?.style.color).toBe(
+    'rgb(232, 139, 90)',
+  );
+  expect(items[1]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe(
+    'rgb(127, 200, 218)',
+  );
+  expect(items[1]?.querySelector('.tab-strip-content svg')).toBeNull();
 
   rerender(
     <TabStrip
-      tabs={[tab]}
-      activeTabId={tab.id}
+      tabs={[tabWithIcon, tabTextOnly]}
+      activeTabId={tabWithIcon.id}
       sites={sites}
       colored={false}
       onSelect={vi.fn()}
@@ -255,8 +273,7 @@ test('colored tabs tint only the bookmark icon and keep the tab label neutral', 
       onNew={vi.fn()}
     />,
   );
-  expect(container.querySelector('.tab-strip-content svg')).toBeNull();
-  expect(container.querySelector('.tab-strip-item')?.classList.contains('muted-identity')).toBe(
-    false,
-  );
+  expect(items[0]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe('');
+  expect(items[0]?.querySelector<SVGSVGElement>('.tab-strip-content svg')?.style.color).toBe('');
+  expect(items[1]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe('');
 });

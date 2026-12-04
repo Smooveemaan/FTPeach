@@ -28,12 +28,26 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   min-width: 0;
   padding: 6px 0 0;
   background: var(--bg-base);
-  border-bottom: 1px solid var(--border-soft);
+}
+/* Full-width bottom hairline painted behind .tab-strip-scroll so the active tab's
+   opaque --bg-panel surface covers it directly underneath while inactive tabs and
+   empty strip space keep the divider intact. Uses a 1px border on a 0-height box
+   so fractional Windows DPI keeps it strictly 1 device pixel. */
+.tab-strip::before {
+  content: '';
+  box-sizing: content-box;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 0;
+  border-top: 1px solid var(--border-soft);
+  pointer-events: none;
 }
 .tab-strip.disabled { opacity: 0.6; pointer-events: none; }
 
 
 .tab-strip-scroll {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: flex-end;
@@ -67,15 +81,14 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   border-bottom: none;
   background: transparent;
   color: var(--text-secondary);
-  /* One pixel higher than even: the label's capitals, and the dot and icon
-     centered on them, then sit in the middle of the tab. Sized so .tab-strip
-     matches .view-toolbar and .pane-titlebar's 38px surface height. */
+  /* Sized so .tab-strip matches .view-toolbar and .pane-titlebar's 38px
+     surface height while letting the active tab merge into .view-toolbar below
+     and cover .tab-strip::before cleanly. */
   padding: 7px 10px 8px;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   cursor: pointer;
   font-size: 12px;
   position: relative;
-  top: 1px;
 }
 .tab-strip-item:hover { color: var(--text-primary); }
 .tab-strip-item.active {
@@ -83,26 +96,19 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   border-color: var(--border-soft);
   color: var(--text-primary);
 }
-.tab-strip-item.active::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  bottom: -1px;
-  height: 1px;
-  background: var(--bg-panel);
-}
 
-/* Inactive tabs use one short, centered divider. Around the active tab its
-   own border already marks the edge, so an extra line would look doubled. */
+/* Inactive tabs use one short, centered divider rendered as a 1px border on a
+   0-width box so fractional DPI keeps it strictly 1 device pixel. Around the
+   active tab its own border already marks the edge. */
 .tab-strip-item:not(.active) + .tab-strip-item:not(.active)::before {
   content: '';
+  box-sizing: content-box;
   position: absolute;
   inset-inline-start: -2px;
-  top: 11px;
+  top: 10px;
   bottom: 10px;
-  width: 1px;
-  border-radius: 1px;
-  background: var(--border-soft);
+  width: 0;
+  border-inline-start: 1px solid var(--border-soft);
 }
 
 
@@ -117,6 +123,11 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
      line box (such as SF Pro on macOS). */
   min-height: 16px;
   overflow: hidden;
+}
+/* Let the inline rename frame expand 2px above/below the 16px text line box
+   without clipping its border or growing .tab-strip's 38px height. */
+.tab-strip-content:has(> .tab-strip-rename-input) {
+  overflow: visible;
 }
 
 
@@ -163,13 +174,15 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   min-width: 0;
   flex: 0 1 auto;
   max-width: 22ch;
-  height: 18px;
-  padding: 1px 4px;
+  height: 20px;
+  margin-block: -2px;
+  padding: 0 4px;
   border: 1px solid var(--control-border-active);
-  border-radius: 3px;
-  background: var(--bg-base);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-base) 55%, var(--bg-panel));
   color: var(--text-primary);
   font: inherit;
+  line-height: 18px;
   outline: none;
 }
 
@@ -264,48 +277,43 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 
 @keyframes status-strip-in {
   from {
-    grid-template-rows: 0fr;
+    height: 0;
     opacity: 0;
   }
   to {
-    grid-template-rows: 1fr;
+    height: var(--strip-height);
     opacity: 1;
   }
 }
 
 @keyframes status-strip-out {
   from {
-    grid-template-rows: 1fr;
+    height: var(--strip-height);
     opacity: 1;
   }
   to {
-    grid-template-rows: 0fr;
+    height: 0;
     opacity: 0;
   }
 }
 
 .status-strip-error {
   flex: 0 0 auto;
-  display: grid;
-  grid-template-rows: 1fr;
   overflow: hidden;
   background: var(--bg-base);
-  animation: status-strip-in 180ms ease;
+}
+.status-strip-error.is-opening {
+  animation: status-strip-in 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 .status-strip-error.is-closing {
   pointer-events: none;
-  animation: status-strip-out 180ms ease forwards;
+  animation: status-strip-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .status-strip-error,
+  .status-strip-error.is-opening,
   .status-strip-error.is-closing {
     animation: none;
   }
-}
-
-.status-strip-error-clip {
-  min-height: 0;
-  overflow: hidden;
 }
 
 .status-strip-error-inner {
@@ -319,14 +327,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   font-size: 11px;
   line-height: 1.4;
   color: var(--text-secondary);
-}
-
-/* Pane strips sit directly above .section-resizer's --bg-base track; a
-   matching bottom hairline bounds the strip so top and bottom insets
-   remain visually symmetric. In maximized terminal mode the terminal
-   header directly below already draws its own top border. */
-.pane:not(.has-maximized-terminal-pane) .pane-error-bar .status-strip-error-inner {
-  border-bottom: 1px solid var(--border-soft);
 }
 
 .status-strip-error-text {
@@ -371,16 +371,11 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 
 
+/* Static structural boundary between .view-toolbar and .panes (non-draggable).
+   Uses a 1px border on a 0-height box so fractional Windows DPI keeps it 1 device px. */
 .pane-area-divider {
-  flex: 0 0 6px;
-  position: relative;
-  background: var(--divider-track);
-}
-.pane-area-divider::after {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  top: 2px;
-  height: 2px;
-  background: var(--divider-color);
+  box-sizing: content-box;
+  flex: 0 0 auto;
+  height: 0;
+  border-top: 1px solid var(--divider-color);
 }

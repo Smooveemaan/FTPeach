@@ -18,7 +18,8 @@
    to the panel behind, which dismisses the menu. */
 .modal-settings
   label.settings-field
-  :is(input, button, select, textarea, [role='radio'], .menu-dropdown:not(.select-menu-sizer)) {
+  :is(input, button, select, textarea, [role='radio'], .menu-dropdown:not(.select-menu-sizer)),
+.modal-settings label.settings-field:has(input:not([type='checkbox'])) > span {
   pointer-events: auto;
 }
 
@@ -54,8 +55,10 @@
   cursor: not-allowed;
 }
 .settings-field input[aria-invalid='true'] {
-  border-color: var(--status-error);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-error) 35%, transparent);
+  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-panel));
+}
+.settings-field input[aria-invalid='true']:focus {
+  border-color: color-mix(in srgb, var(--status-error) 68%, var(--bg-panel));
 }
 
 .settings-security .settings-field > .password-input {
@@ -319,44 +322,10 @@
   position: relative;
 }
 .language-select-trigger {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 6px;
   width: 134px;
-  height: var(--control-height);
-  background: var(--btn-bg);
-  color: var(--text-primary);
-  border: 1px solid var(--btn-border);
-  border-radius: var(--control-radius);
-  padding: 0 8px 0 var(--control-padding-inline);
-  outline: none;
-  cursor: pointer;
   font: inherit;
-  line-height: 1;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.language-select-trigger:hover:not(:disabled) {
-  background: var(--bg-raised);
-  border-color: var(--border);
-  color: var(--text-primary);
-}
-.language-select-trigger.active {
-  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
-  border-color: var(--control-border-active);
-  color: var(--accent-primary);
-}
-.language-select-trigger.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
-  border-color: var(--control-border-active);
-  color: var(--accent-primary);
-}
-
-.language-select-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline: 1.5px solid var(--accent-primary);
-  outline-offset: -2px;
-}
-.language-select-trigger:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .language-select-value {
   overflow: hidden;
@@ -367,36 +336,23 @@
   -webkit-mask-image: var(--truncate-fade);
 }
 
-.language-select-caret {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  color: var(--text-faint);
-  transition: transform 0.15s ease, color 0.15s ease;
-}
-.language-select-trigger.active .language-select-caret {
-  color: var(--accent-primary);
-  transform: rotate(180deg);
-}
-
 
 .language-select .language-select-dropdown {
   max-height: 240px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 0;
+  padding: 4px 0;
+}
+.language-select .language-select-dropdown.select-menu-sizer {
+  padding-block: 0;
 }
 
 .language-select-dropdown > .menu-items {
   min-height: 0;
-  padding: 4px;
+  padding: 0 4px;
   overflow-y: auto;
   overflow-anchor: none;
-}
-.language-select-dropdown.select-menu-sizer > .menu-items {
-  padding-block: 0;
 }
 
 .color-scheme-select .language-select-trigger {

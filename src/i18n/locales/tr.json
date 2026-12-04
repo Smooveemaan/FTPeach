@@ -841,7 +841,13 @@
       "flask": "Test / hazırlık ortamı",
       "gamepad": "Oyun sunucusu",
       "clapperboard": "Medya sunucusu",
-      "camera": "Kamera"
+      "camera": "Kamera",
+      "server": "Sunucu",
+      "database": "Veritabanı",
+      "terminal": "Terminal",
+      "folder": "Klasör",
+      "wrench": "Araçlar",
+      "star": "Favori"
     },
     "colors": {
       "default": "Renk yok",
@@ -861,7 +867,13 @@
       "wine": "Bordo",
       "brown": "Kahverengi",
       "olive": "Zeytin yeşili",
-      "emerald": "Zümrüt"
+      "emerald": "Zümrüt",
+      "orange": "Turuncu",
+      "sky": "Gök mavisi",
+      "lavender": "Lavanta",
+      "magenta": "Macenta",
+      "copper": "Bakır",
+      "slate": "Arduvaz"
     },
     "saveFailed": "Kaydedilemedi",
     "revealFailed": "Kaydedilen şifre gösterilemedi",
@@ -931,7 +943,14 @@
     "footerFolders": "Klasörler: {{count}}",
     "footerSites": "Yer imleri: {{count}}",
     "footerPaths": "Yollar: {{count}}",
-    "openTerminalOnConnect": "Bağlanırken SSH terminalini otomatik aç"
+    "openTerminalOnConnect": "Bağlanırken SSH terminalini otomatik aç",
+    "validation": {
+      "nameRequired": "Bir ad girin.",
+      "localPathRequired": "Bir yerel klasör yolu girin.",
+      "addressRequired": "Bir sunucu adresi girin.",
+      "invalidPort": "1 ile 65535 arasında bir port girin.",
+      "invalidConnections": "2 ile {{max}} arasında bir sayı girin."
+    }
   },
   "connectionBar": {
     "fields": {

@@ -18,7 +18,7 @@ for (const theme of ['dark', 'light']) {
     await expect(save).toHaveCSS('outline-offset', '2px');
     await expect(save).toHaveCSS(
       'outline-color',
-      theme === 'dark' ? 'rgb(255, 157, 114)' : 'rgb(173, 68, 32)',
+      theme === 'dark' ? 'rgb(255, 157, 114)' : 'rgb(232, 120, 82)',
     );
     await page.locator('.modal-header').click();
     await save.focus();

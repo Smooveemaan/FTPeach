@@ -5,6 +5,7 @@ import {
   createPaneSiteForm,
   createSiteForm,
   normalizeSiteForm,
+  validateSiteForm,
 } from '../../../src/features/sites/siteForm.ts';
 import { siteManagerDialogReducer } from '../../../src/features/sites/useSiteManagerDialogState.ts';
 import type { SiteManagerDialogState } from '../../../src/features/sites/useSiteManagerDialogState.ts';
@@ -130,6 +131,33 @@ test('site form validation rejects ports outside the TCP range', () => {
   assert.equal(canSubmitSiteForm({ ...valid, port: '0' }), false);
   assert.equal(canSubmitSiteForm({ ...valid, port: '65536' }), false);
   assert.equal(canSubmitSiteForm({ ...valid, port: 'abc' }), false);
+});
+
+test('validateSiteForm reports per-field validation keys for server and local bookmarks', () => {
+  assert.deepEqual(validateSiteForm(createSiteForm()), {
+    name: 'siteManagerDialog.validation.nameRequired',
+    host: 'siteManagerDialog.validation.addressRequired',
+  });
+  assert.deepEqual(
+    validateSiteForm({ ...createSiteForm(), protocol: 'webdav', maxConnections: '1' }),
+    {
+      name: 'siteManagerDialog.validation.nameRequired',
+      webdavUrl: 'siteManagerDialog.validation.addressRequired',
+      maxConnections: 'siteManagerDialog.validation.invalidConnections',
+    },
+  );
+  assert.deepEqual(
+    validateSiteForm({ ...createSiteForm(), name: 'FTP', host: 'example.test', port: '70000' }),
+    { port: 'siteManagerDialog.validation.invalidPort' },
+  );
+  assert.deepEqual(validateSiteForm({ ...createSiteForm(), kind: 'local' }), {
+    name: 'siteManagerDialog.validation.nameRequired',
+    localPath: 'siteManagerDialog.validation.localPathRequired',
+  });
+  assert.deepEqual(
+    validateSiteForm({ ...createSiteForm(), kind: 'local', name: 'Work', localPath: 'C:\\Work' }),
+    {},
+  );
 });
 
 test('site manager dialog reducer supports atomic modal transitions and functional updates', () => {

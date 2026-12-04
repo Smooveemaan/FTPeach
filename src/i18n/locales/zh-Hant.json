@@ -841,7 +841,13 @@
       "flask": "測試 / 預備環境",
       "gamepad": "遊戲伺服器",
       "clapperboard": "媒體伺服器",
-      "camera": "相機"
+      "camera": "相機",
+      "server": "伺服器",
+      "database": "資料庫",
+      "terminal": "終端機",
+      "folder": "資料夾",
+      "wrench": "工具",
+      "star": "最愛"
     },
     "colors": {
       "default": "無顏色",
@@ -861,7 +867,13 @@
       "wine": "酒紅色",
       "brown": "棕色",
       "olive": "橄欖色",
-      "emerald": "翠綠色"
+      "emerald": "翠綠色",
+      "orange": "橘色",
+      "sky": "天藍色",
+      "lavender": "薰衣草紫",
+      "magenta": "洋紅色",
+      "copper": "古銅色",
+      "slate": "石板灰"
     },
     "saveFailed": "無法儲存",
     "revealFailed": "無法顯示已儲存的密碼",
@@ -931,7 +943,14 @@
     "footerFolders": "資料夾：{{count}}",
     "footerSites": "書籤：{{count}}",
     "footerPaths": "路徑：{{count}}",
-    "openTerminalOnConnect": "連線時自動開啟 SSH 終端機"
+    "openTerminalOnConnect": "連線時自動開啟 SSH 終端機",
+    "validation": {
+      "nameRequired": "請輸入名稱。",
+      "localPathRequired": "請輸入本機資料夾路徑。",
+      "addressRequired": "請輸入伺服器位址。",
+      "invalidPort": "請輸入 1 到 65535 之間的連接埠。",
+      "invalidConnections": "請輸入 2 到 {{max}} 之間的數字。"
+    }
   },
   "connectionBar": {
     "fields": {

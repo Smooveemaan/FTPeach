@@ -38,4 +38,11 @@ test('typing reuses search text and replacing site data invalidates the index', 
   expect(result.current.filteredSites).toEqual([]);
   act(() => result.current.setSearchQuery('after'));
   expect(result.current.filteredSites).toEqual([site]);
+
+  // Closing the search bar clears the active query so no bookmarks stay hidden out of sight.
+  act(() => result.current.setSearchOpen(true));
+  act(() => result.current.closeSearch());
+  expect(result.current.searchOpen).toBe(false);
+  expect(result.current.searchQuery).toBe('');
+  expect(result.current.isSearching).toBe(false);
 });

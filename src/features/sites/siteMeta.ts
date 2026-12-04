@@ -6,24 +6,34 @@ import i18n from '../../i18n/index.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 
 export const SITE_ICONS = [
+  // Row 1: General, favorites & places
   'bookmark',
-  'globe',
-  'briefcase',
-  'house',
-  'cloud',
-  'flask',
-  'gamepad',
-  'clapperboard',
-  'camera',
-  'building2',
-  'bookOpen',
-  'music',
-  'codeXml',
-  'mapPin',
-  'graduationCap',
-  'shoppingBag',
+  'star',
   'heart',
+  'folder',
+  'house',
+  'globe',
+  // Row 2: Servers, infrastructure & dev
+  'server',
+  'database',
+  'cloud',
+  'terminal',
+  'codeXml',
+  'wrench',
+  // Row 3: Work, testing & docs
+  'briefcase',
+  'building2',
+  'flask',
+  'bookOpen',
   'newspaper',
+  'graduationCap',
+  // Row 4: Media, games & lifestyle
+  'camera',
+  'clapperboard',
+  'music',
+  'gamepad',
+  'shoppingBag',
+  'mapPin',
 ] as const;
 
 export const SITE_ICON_LABEL_KEYS: Partial<Record<(typeof SITE_ICONS)[number], string>> = {
@@ -45,24 +55,34 @@ export interface SiteColorOption {
 
 /** The first entry is the "no colour" default every unmatched lookup lands on. */
 export const SITE_COLORS: [SiteColorOption, ...SiteColorOption[]] = [
+  // Row 1: Default + warm reds to yellow
   { key: 'default', value: '' },
-  { key: 'peach', value: 'var(--accent-primary)' },
   { key: 'red', value: 'var(--accent-red)' },
+  { key: 'peach', value: 'var(--accent-primary)' },
+  { key: 'orange', value: 'var(--site-orange)' },
   { key: 'amber', value: 'var(--accent-amber)' },
-  { key: 'green', value: 'var(--accent-green)' },
-  { key: 'blue', value: 'var(--file-text)' },
-  { key: 'purple', value: 'var(--file-code)' },
-  { key: 'pink', value: 'var(--file-video)' },
-  { key: 'teal', value: 'var(--file-spreadsheet)' },
   { key: 'yellow', value: 'var(--site-yellow)' },
+  // Row 2: Greens & teals
   { key: 'lime', value: 'var(--site-lime)' },
+  { key: 'olive', value: 'var(--site-olive)' },
+  { key: 'green', value: 'var(--accent-green)' },
+  { key: 'emerald', value: 'var(--site-emerald)' },
+  { key: 'teal', value: 'var(--file-spreadsheet)' },
   { key: 'cyan', value: 'var(--site-cyan)' },
+  // Row 3: Blues & purples
+  { key: 'sky', value: 'var(--site-sky)' },
+  { key: 'blue', value: 'var(--file-text)' },
   { key: 'indigo', value: 'var(--site-indigo)' },
+  { key: 'lavender', value: 'var(--site-lavender)' },
+  { key: 'purple', value: 'var(--file-code)' },
+  { key: 'magenta', value: 'var(--site-magenta)' },
+  // Row 4: Pinks, wines & earth/steel
+  { key: 'pink', value: 'var(--file-video)' },
   { key: 'rose', value: 'var(--site-rose)' },
   { key: 'wine', value: 'var(--site-wine)' },
+  { key: 'copper', value: 'var(--site-copper)' },
   { key: 'brown', value: 'var(--site-brown)' },
-  { key: 'olive', value: 'var(--site-olive)' },
-  { key: 'emerald', value: 'var(--site-emerald)' },
+  { key: 'slate', value: 'var(--site-slate)' },
 ];
 
 export type SiteEncodingScript =

@@ -841,7 +841,13 @@
       "flask": "Test / staging",
       "gamepad": "Spilserver",
       "clapperboard": "Medieserver",
-      "camera": "Kamera"
+      "camera": "Kamera",
+      "server": "Server",
+      "database": "Database",
+      "terminal": "Terminal",
+      "folder": "Mappe",
+      "wrench": "Værktøjer",
+      "star": "Favorit"
     },
     "colors": {
       "default": "Ingen farve",
@@ -861,7 +867,13 @@
       "wine": "Vinrød",
       "brown": "Brun",
       "olive": "Oliven",
-      "emerald": "Smaragd"
+      "emerald": "Smaragd",
+      "orange": "Orange",
+      "sky": "Himmelblå",
+      "lavender": "Lavendel",
+      "magenta": "Magenta",
+      "copper": "Kobber",
+      "slate": "Skifer"
     },
     "saveFailed": "Det lykkedes ikke at gemme",
     "revealFailed": "Den gemte adgangskode kunne ikke vises",
@@ -931,7 +943,14 @@
     "footerFolders": "Mapper: {{count}}",
     "footerSites": "Bogmærker: {{count}}",
     "footerPaths": "Stier: {{count}}",
-    "openTerminalOnConnect": "Åbn SSH-terminal automatisk ved forbindelse"
+    "openTerminalOnConnect": "Åbn SSH-terminal automatisk ved forbindelse",
+    "validation": {
+      "nameRequired": "Indtast et navn.",
+      "localPathRequired": "Indtast en sti til en lokal mappe.",
+      "addressRequired": "Indtast en serveradresse.",
+      "invalidPort": "Indtast en port mellem 1 og 65535.",
+      "invalidConnections": "Indtast et tal mellem 2 og {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

@@ -841,7 +841,13 @@
       "flask": "परीक्षण/स्टेजिंग",
       "gamepad": "गेम सर्वर",
       "clapperboard": "मीडिया सर्वर",
-      "camera": "कैमरा"
+      "camera": "कैमरा",
+      "server": "सर्वर",
+      "database": "डेटाबेस",
+      "terminal": "टर्मिनल",
+      "folder": "फ़ोल्डर",
+      "wrench": "उपकरण",
+      "star": "पसंदीदा"
     },
     "colors": {
       "default": "कोई रंग नहीं",
@@ -861,7 +867,13 @@
       "wine": "मैरून",
       "brown": "भूरा",
       "olive": "जैतूनी",
-      "emerald": "पन्ना"
+      "emerald": "पन्ना",
+      "orange": "नारंगी",
+      "sky": "आसमानी",
+      "lavender": "लैवेंडर",
+      "magenta": "मैजेंटा",
+      "copper": "ताँबा",
+      "slate": "स्लेटी"
     },
     "saveFailed": "सहेजा नहीं जा सका",
     "revealFailed": "सहेजा गया पासवर्ड नहीं दिखाया जा सका",
@@ -931,7 +943,14 @@
     "footerFolders": "फ़ोल्डर: {{count}}",
     "footerSites": "बुकमार्क: {{count}}",
     "footerPaths": "पथ: {{count}}",
-    "openTerminalOnConnect": "कनेक्ट होने पर SSH टर्मिनल अपने आप खोलें"
+    "openTerminalOnConnect": "कनेक्ट होने पर SSH टर्मिनल अपने आप खोलें",
+    "validation": {
+      "nameRequired": "नाम दर्ज करें।",
+      "localPathRequired": "स्थानीय फ़ोल्डर का पथ दर्ज करें।",
+      "addressRequired": "सर्वर का पता दर्ज करें।",
+      "invalidPort": "1 से 65535 के बीच का पोर्ट दर्ज करें।",
+      "invalidConnections": "2 से {{max}} के बीच की संख्या दर्ज करें।"
+    }
   },
   "connectionBar": {
     "fields": {

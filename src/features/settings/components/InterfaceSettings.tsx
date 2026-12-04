@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import LanguageSelect from '../../../components/LanguageSelect.tsx';
 import DateFormatSelect, {
@@ -83,6 +84,7 @@ export default function InterfaceSettings({
   selectDirectory,
 }: InterfaceSettingsProps) {
   const { t } = useTranslation();
+  const themeLabelId = useId();
   const isMac = hostPlatform() === 'macos';
   const dateOnlyFormat =
     DATE_FORMAT_OPTIONS.find((option) => dateFormatValue.startsWith(option.value))?.value ||
@@ -98,9 +100,10 @@ export default function InterfaceSettings({
   return (
     <div className="settings-option-list">
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.themeLabel')}</span>
+        <div className="settings-field">
+          <span id={themeLabelId}>{t('settings.themeLabel')}</span>
           <SegmentedControl
+            labelledBy={themeLabelId}
             value={themeValue}
             onChange={setThemeValue}
             options={[
@@ -109,7 +112,7 @@ export default function InterfaceSettings({
               { value: 'system', label: t('settings.themeSystem') },
             ]}
           />
-        </label>
+        </div>
       </div>
       <div className="settings-option-group">
         <label className="settings-field">
@@ -174,7 +177,7 @@ export default function InterfaceSettings({
         />
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
+        <div className="settings-field">
           <span>{t('settings.dateFormatLabel')}</span>
           <div className="date-time-format-controls">
             <DateFormatSelect
@@ -197,7 +200,7 @@ export default function InterfaceSettings({
               disabled={usesPresetFormat}
             />
           </div>
-        </label>
+        </div>
       </div>
       <div className="settings-option-group">
         <label className="settings-field">
@@ -205,6 +208,8 @@ export default function InterfaceSettings({
           <div className="saved-secret-control">
             <input
               type="text"
+              spellCheck={false}
+              autoCapitalize="off"
               aria-label={t('settings.defaultLocalPathLabel')}
               value={defaultLocalPathValue}
               onChange={(e) => setDefaultLocalPathValue(e.target.value)}

@@ -88,7 +88,7 @@
   width: auto;
   min-width: var(--port-width);
 }
-.field-port { width: var(--port-width); flex: 0 0 auto; }
+.field-port { width: var(--port-width); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 /* Replaces field-host + field-port together in WebDAV mode (a single URL,
    no separate host/port) — sized wider than field-host alone to cover the
    room both fields would otherwise take. */
@@ -383,13 +383,13 @@
 /* Opaque fill and opaque --control-border-active prevent double-alpha seams
    between adjacent active buttons in .btn-group and keep borders steady on hover. */
 .btn-icon.active {
-  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  background: var(--btn-active-bg);
   border-color: var(--control-border-active);
   color: var(--accent-primary);
   box-shadow: none;
 }
 .btn-icon.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  background: var(--btn-active-hover-bg);
   border-color: var(--control-border-active);
   color: var(--accent-primary);
 }
@@ -403,32 +403,59 @@
   border-color: var(--border);
 }
 
-/* Unified semantic status toggles (connection power button & vault lock):
-   button tile stays on the standard neutral .btn surface; only the glyph
-   carries the semantic status colour at rest and on hover. */
+/* Vault lock stays quiet/neutral while safely locked; only the unlocked glyph
+   turns green so an open vault stands out at a glance. */
 .vault-lock-toggle {
   flex: none;
   width: var(--control-height);
   min-width: var(--control-height);
   padding: 0;
 }
-.connect-toggle-btn.state-idle,
-.connect-toggle-btn.state-idle:hover:not(:disabled),
-.vault-lock-toggle.is-locked,
-.vault-lock-toggle.is-locked:hover:not(:disabled) {
-  color: var(--status-error);
-}
-.connect-toggle-btn.state-connecting,
-.connect-toggle-btn.state-connecting:hover:not(:disabled),
-.connect-toggle-btn.state-paused,
-.connect-toggle-btn.state-paused:hover:not(:disabled) {
-  color: var(--status-warning);
-}
-.connect-toggle-btn.state-connected,
-.connect-toggle-btn.state-connected:hover:not(:disabled),
 .vault-lock-toggle.is-unlocked,
 .vault-lock-toggle.is-unlocked:hover:not(:disabled) {
   color: var(--status-success);
+}
+
+/* Connection toggle carries a tinted focal tile for live link state. */
+.connect-toggle-btn.state-idle {
+  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-base));
+  color: var(--status-error);
+  background: var(--status-error-dim);
+}
+.connect-toggle-btn.state-idle:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--status-error) 65%, var(--bg-base));
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 22%, var(--bg-base));
+}
+.connect-toggle-btn.state-connecting {
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+  background: var(--status-warning-dim);
+}
+.connect-toggle-btn.state-connecting:hover:not(:disabled) {
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning-fill) 22%, var(--bg-base));
+}
+.connect-toggle-btn.state-paused {
+  border-color: color-mix(in srgb, var(--status-warning) 50%, var(--bg-base));
+  color: var(--status-warning);
+  background: var(--status-warning-dim);
+}
+.connect-toggle-btn.state-paused:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--status-warning) 65%, var(--bg-base));
+  color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 22%, var(--bg-base));
+}
+.connect-toggle-btn.state-connected {
+  border-color: color-mix(in srgb, var(--status-success) 50%, var(--bg-base));
+  color: var(--status-success);
+  background: var(--status-success-dim);
+}
+.connect-toggle-btn.state-connected:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--status-success) 65%, var(--bg-base));
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 22%, var(--bg-base));
 }
 
 /* Segmented 1px button group: each shared seam belongs exclusively to the

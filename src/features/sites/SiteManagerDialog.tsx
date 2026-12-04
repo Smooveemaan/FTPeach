@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
@@ -10,12 +10,13 @@ import { SettingsTransferDialog } from '../settings/ui.ts';
 import type { SettingsTransferModel } from '../settings/index.ts';
 import Icon from '../../components/Icon.tsx';
 import {
-  canSubmitSiteForm,
   createSiteForm,
   duplicateName,
   normalizeSiteForm,
+  PENDING_FOLDER_ID,
   siteFormsEqual,
 } from './siteForm.ts';
+import type { SiteForm, SiteFormErrorField, SiteFormErrors } from './siteForm.ts';
 import SiteEditor from './SiteEditor.tsx';
 import type { SiteTextField } from './SiteEditor.tsx';
 import SiteSearchResults from './SiteSearchResults.tsx';
@@ -34,7 +35,6 @@ import { entriesForManager, sortManagedEntries } from './siteManagerModel.ts';
 import type { SiteManagerKind, SiteSortMode } from './siteManagerModel.ts';
 import { portAfterProtocolChange } from '../../shared/siteContracts.ts';
 import type { ManagedSite, SiteProtocol } from '../../shared/siteContracts.ts';
-import type { SiteForm } from './siteForm.ts';
 import type { SavedSite, SiteLayout, SiteMutationResult } from '../../platform/api/sites.ts';
 import { handler, reportRejection } from '../../shared/asyncFailure.ts';
 import { api } from '../../platform/api/index.ts';
@@ -59,6 +59,14 @@ const collapsedFolderIds = new Set<string>();
 const forgetCollapsedFolder = (id: string) => collapsedFolderIds.delete(id);
 const errorMessage = (cause: unknown): string =>
   cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+const FIELD_ERROR_ORDER: readonly SiteFormErrorField[] = [
+  'name',
+  'localPath',
+  'webdavUrl',
+  'host',
+  'port',
+  'maxConnections',
+];
 
 export default function SiteManagerDialog({
   managerKind = 'bookmarks',
@@ -101,6 +109,13 @@ export default function SiteManagerDialog({
 
   const [sortMode, setSortMode] = useState<SiteSortMode>('manual');
   const [rsaKeySelected, setRsaKeySelected] = useState(false);
+  const [pendingFolderName, setPendingFolderName] = useState('');
+  const folderDraftRef = useRef('');
+  const [fieldErrors, setFieldErrors] = useState<SiteFormErrors>({});
+  const [focusFieldSignal, setFocusFieldSignal] = useState<{
+    field: SiteFormErrorField;
+    seq: number;
+  } | null>(null);
   // The footer counts what the manager holds; an export or import started here
   // reports in its place, the way the app's status bar does.
   const [notice, showNotice] = useStatusNotice();
@@ -210,10 +225,38 @@ export default function SiteManagerDialog({
     setSearchQuery,
   } = useSiteSearch({ entries: localEntries, entriesById });
 
-  const canSubmit = canSubmitSiteForm(form);
+  const clearFieldError = useCallback((key: SiteFormErrorField) => {
+    setFieldErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const clearPendingFolder = useCallback(() => {
+    folderDraftRef.current = '';
+    setPendingFolderName('');
+  }, []);
+
+  const readPendingFolderName = useCallback(() => {
+    const liveDraft = folderDraftRef.current.trim();
+    if (liveDraft) return liveDraft;
+    return form.parentId === PENDING_FOLDER_ID ? pendingFolderName : '';
+  }, [form.parentId, pendingFolderName]);
+
+  const handleValidationFailed = useCallback((errors: SiteFormErrors) => {
+    setFieldErrors(errors);
+    const firstInvalid = FIELD_ERROR_ORDER.find((field) => field in errors);
+    if (firstInvalid) {
+      setFocusFieldSignal((prev) => ({ field: firstInvalid, seq: (prev?.seq ?? 0) + 1 }));
+    }
+  }, []);
 
   const openEditor = (id: string, nextForm: SiteForm) => {
     setRsaKeySelected(false);
+    clearPendingFolder();
+    setFieldErrors({});
     resetSecrets();
     editorBaselineRef.current = nextForm;
     patch({
@@ -259,6 +302,8 @@ export default function SiteManagerDialog({
 
   const cancelEdit = () => {
     if (saving) return;
+    clearPendingFolder();
+    setFieldErrors({});
     if (initialForm) {
       onClose();
       return;
@@ -271,14 +316,31 @@ export default function SiteManagerDialog({
   // before dropping edits; the footer's Cancel discards them outright.
   const requestCancelEdit = () => {
     if (saving) return;
-    if (siteFormsEqual(form, editorBaselineRef.current) && !secretsChanged()) cancelEdit();
+    if (
+      siteFormsEqual(form, editorBaselineRef.current) &&
+      !secretsChanged() &&
+      !folderDraftRef.current.trim()
+    )
+      cancelEdit();
     else setConfirmDiscardEdit(true);
   };
 
-  const handleField = (key: SiteTextField) => (e: ChangeEvent<HTMLInputElement>) =>
+  const handleField = (key: SiteTextField) => (e: ChangeEvent<HTMLInputElement>) => {
+    if (FIELD_ERROR_ORDER.includes(key as SiteFormErrorField)) {
+      clearFieldError(key as SiteFormErrorField);
+    }
     setForm((f) => ({ ...f, [key]: e.target.value }));
+  };
 
   const handleProtocolChange = (protocol: SiteProtocol) => {
+    setFieldErrors((current) => {
+      if (!('host' in current) && !('webdavUrl' in current) && !('port' in current)) return current;
+      const next = { ...current };
+      delete next.host;
+      delete next.webdavUrl;
+      delete next.port;
+      return next;
+    });
     setForm((f) => ({ ...f, protocol, port: portAfterProtocolChange(f.port) }));
   };
 
@@ -308,6 +370,8 @@ export default function SiteManagerDialog({
       const selected = await api.fsLocal.selectDir();
       if (selected) {
         const suggestedName = selected.split(/[\\/]/).filter(Boolean).at(-1) || selected;
+        clearFieldError('localPath');
+        clearFieldError('name');
         setForm((current) => ({
           ...current,
           localPath: selected,
@@ -328,10 +392,12 @@ export default function SiteManagerDialog({
     pendingDuplicate,
     setPendingDuplicate,
   } = useSiteManagerMutations({
-    canSubmit,
     dialog,
     entries: managedEntries,
     isLocalPathManager,
+    readPendingFolderName,
+    clearPendingFolder,
+    onValidationFailed: handleValidationFailed,
     readSecrets,
     saveFailedMessage: t('siteManagerDialog.saveFailed'),
     onSave,
@@ -428,7 +494,7 @@ export default function SiteManagerDialog({
               onConfirm={handler(handleSubmit)}
               confirmLabel={t('common.save')}
               cancelDisabled={saving}
-              confirmDisabled={!canSubmit || saving}
+              confirmDisabled={saving}
             />
           ) : (
             <div
@@ -482,6 +548,8 @@ export default function SiteManagerDialog({
               <input
                 ref={searchInputRef}
                 type="text"
+                spellCheck={false}
+                autoCapitalize="off"
                 tabIndex={searchOpen ? undefined : -1}
                 placeholder={t('siteManagerDialog.searchPlaceholder')}
                 aria-label={t('siteManagerDialog.searchPlaceholder')}
@@ -574,6 +642,12 @@ export default function SiteManagerDialog({
             key={editingId}
             form={form}
             folders={displayEntries.filter((entry) => entry.kind === 'folder')}
+            pendingFolderName={pendingFolderName}
+            onPendingFolderChange={setPendingFolderName}
+            folderDraftRef={folderDraftRef}
+            fieldErrors={fieldErrors}
+            focusFieldSignal={focusFieldSignal}
+            onClearFieldError={clearFieldError}
             setForm={setForm}
             error={error}
             onDismissError={() => setError('')}
@@ -698,7 +772,7 @@ export default function SiteManagerDialog({
       {editing && confirmDiscardEdit && (
         <UnsavedChangesDialog
           message={t('siteManagerDialog.unsavedChangesMessage')}
-          saveDisabled={!canSubmit || saving}
+          saveDisabled={saving}
           onCancel={() => setConfirmDiscardEdit(false)}
           onDiscard={() => {
             setConfirmDiscardEdit(false);

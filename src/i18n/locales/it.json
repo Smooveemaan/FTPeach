@@ -847,7 +847,13 @@
       "flask": "Test / staging",
       "gamepad": "Server di gioco",
       "clapperboard": "Server multimediale",
-      "camera": "Fotocamera"
+      "camera": "Fotocamera",
+      "server": "Server",
+      "database": "Database",
+      "terminal": "Terminale",
+      "folder": "Cartella",
+      "wrench": "Strumenti",
+      "star": "Preferito"
     },
     "colors": {
       "default": "Senza colore",
@@ -867,7 +873,13 @@
       "wine": "Bordeaux",
       "brown": "Marrone",
       "olive": "Oliva",
-      "emerald": "Smeraldo"
+      "emerald": "Smeraldo",
+      "orange": "Arancione",
+      "sky": "Azzurro",
+      "lavender": "Lavanda",
+      "magenta": "Magenta",
+      "copper": "Rame",
+      "slate": "Ardesia"
     },
     "saveFailed": "Impossibile salvare",
     "revealFailed": "Impossibile visualizzare la password salvata",
@@ -937,7 +949,14 @@
     "footerFolders": "Cartelle: {{count}}",
     "footerSites": "Segnalibri: {{count}}",
     "footerPaths": "Percorsi: {{count}}",
-    "openTerminalOnConnect": "Apri automaticamente il terminale SSH alla connessione"
+    "openTerminalOnConnect": "Apri automaticamente il terminale SSH alla connessione",
+    "validation": {
+      "nameRequired": "Inserisci un nome.",
+      "localPathRequired": "Inserisci il percorso di una cartella locale.",
+      "addressRequired": "Inserisci l'indirizzo del server.",
+      "invalidPort": "Inserisci una porta compresa tra 1 e 65535.",
+      "invalidConnections": "Inserisci un numero compreso tra 2 e {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

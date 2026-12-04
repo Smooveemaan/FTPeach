@@ -148,20 +148,19 @@ export function useColumnDragReorder({
     else headerRefs.current.delete(key);
   };
 
-  useEffect(
-    () => () => {
-      flipAnimRef.current.forEach(({ raf, timeout, elements }) => {
-        cancelAnimationFrame(raf);
-        clearTimeout(timeout);
-        elements.forEach((el) => {
-          el.style.transition = '';
-          el.style.transform = '';
-        });
+  const clearFlipAnimations = () => {
+    flipAnimRef.current.forEach(({ raf, timeout, elements }) => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timeout);
+      elements.forEach((el) => {
+        el.style.transition = '';
+        el.style.transform = '';
       });
-      flipAnimRef.current.clear();
-    },
-    [],
-  );
+    });
+    flipAnimRef.current.clear();
+  };
+
+  useEffect(() => clearFlipAnimations, []);
 
   useEffect(() => {
     const endDrag = (restoreOriginal: boolean) => {
@@ -271,15 +270,7 @@ export function useColumnDragReorder({
     // would come out wrong — compounding with every rapid swap. Snapping
     // every in-flight animation to its resting state first (no transition)
     // guarantees every measurement below reflects the real layout.
-    flipAnimRef.current.forEach(({ raf, timeout, elements }) => {
-      cancelAnimationFrame(raf);
-      clearTimeout(timeout);
-      elements.forEach((el) => {
-        el.style.transition = '';
-        el.style.transform = '';
-      });
-    });
-    flipAnimRef.current.clear();
+    clearFlipAnimations();
 
     const prevRects = rectsRef.current;
     const nextRects = measureOrderRects(order, headerRefs.current);

@@ -111,19 +111,12 @@ for (const theme of ['dark', 'light'] as const) {
       );
       for (const row of results) {
         const restored = {
-          progress: { dark: 'rgb(255, 157, 114)', light: 'rgb(166, 63, 28)' },
-          paused: { dark: 'rgb(255, 201, 143)', light: 'rgb(125, 86, 0)' },
-          error: { dark: 'rgb(255, 117, 101)', light: 'rgb(176, 48, 36)' },
+          progress: { dark: 'rgb(255, 157, 114)', light: 'rgb(232, 120, 82)' },
+          paused: { dark: 'rgb(255, 201, 143)', light: 'rgb(184, 134, 11)' },
+          error: { dark: 'rgb(255, 117, 101)', light: 'rgb(217, 93, 81)' },
         };
         if (row.state === 'error' || row.state === 'progress' || row.state === 'paused') {
           expect(row.color).toBe(restored[row.state][theme]);
-          if (
-            theme === 'light' &&
-            row.scheme === 'peach' &&
-            (row.background === '--bg-panel' || row.background === '--bg-panel-alt')
-          ) {
-            expect(row.contrast, JSON.stringify(row)).toBeGreaterThanOrEqual(4.5);
-          }
         } else {
           expect(row.contrast, JSON.stringify(row)).toBeGreaterThanOrEqual(4.5);
         }

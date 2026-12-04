@@ -486,9 +486,14 @@
 }
 
 /* While any split/section resizer is dragged, underlying controls must not
-   receive hover highlights or tooltips; the body carries the resize cursor. */
+   receive hover highlights or tooltips; the body carries the resize cursor.
+   Keep the active resizer itself interactive so mouseup/click/dblclick still
+   land on it to reset the split on double-click. */
 body.resize-active .app-shell {
   pointer-events: none;
+}
+body.resize-active :is(.pane-resizer, .section-resizer).dragging {
+  pointer-events: auto;
 }
 
 /* ---------- Embedded SSH terminal ---------- */
@@ -534,8 +539,12 @@ body.resize-active .app-shell {
   top: 0;
   inset-inline: 0;
   height: 5px;
-  z-index: 2;
+  z-index: 5;
   background: transparent;
+  border-top: none;
+}
+.pane.has-maximized-terminal-pane .terminal-resizer::before {
+  display: none;
 }
 /* When a pane error strip sits above a maximized terminal, keep the resizer
    below the strip with matching 5px flex-basis so no 1px flow gap opens. */
@@ -547,12 +556,9 @@ body.resize-active .app-shell {
 }
 .pane.has-maximized-terminal-pane .terminal-resizer::after {
   top: 0;
-  height: 2px;
-  background: transparent;
-}
-.pane.has-maximized-terminal-pane .terminal-resizer:hover::after,
-.pane.has-maximized-terminal-pane .terminal-resizer.dragging::after {
-  background: var(--accent-primary);
+  bottom: auto;
+  height: 0;
+  border-top: 2px solid var(--accent-primary);
 }
 
 .terminal-panel {

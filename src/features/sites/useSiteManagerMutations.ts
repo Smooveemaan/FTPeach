@@ -3,7 +3,13 @@ import { useCallback, useState } from 'react';
 import type { SavedSite, SiteMutationResult } from '../../platform/api/sites.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
-import { createSiteForm, normalizeSiteForm } from './siteForm.ts';
+import {
+  createSiteForm,
+  normalizeSiteForm,
+  PENDING_FOLDER_ID,
+  validateSiteForm,
+} from './siteForm.ts';
+import type { SiteFormErrors } from './siteForm.ts';
 import { findProbableDuplicate } from './siteManagerModel.ts';
 import type { SiteManagerDialogState } from './useSiteManagerDialogState.ts';
 
@@ -11,6 +17,7 @@ type DialogController = SiteManagerDialogState & {
   setAddingFolder: Dispatch<SetStateAction<boolean>>;
   setEditingId: Dispatch<SetStateAction<string | null>>;
   setError: Dispatch<SetStateAction<string>>;
+  setForm: Dispatch<SetStateAction<SiteManagerDialogState['form']>>;
   setPendingDelete: Dispatch<SetStateAction<SiteManagerDialogState['pendingDelete']>>;
   setRenamingFolderId: Dispatch<SetStateAction<string | null>>;
   setRenamingSiteId: Dispatch<SetStateAction<string | null>>;
@@ -18,10 +25,12 @@ type DialogController = SiteManagerDialogState & {
 };
 
 interface UseSiteManagerMutationsOptions {
-  canSubmit: boolean;
   dialog: DialogController;
   entries: readonly ManagedSite[];
   isLocalPathManager: boolean;
+  readPendingFolderName: () => string;
+  clearPendingFolder: () => void;
+  onValidationFailed: (errors: SiteFormErrors) => void;
   readSecrets: () => { password: string; keyPassphrase: string };
   saveFailedMessage: string;
   onSave: (payload: SavedSite) => Promise<SiteMutationResult | undefined>;
@@ -47,10 +56,12 @@ export interface SiteManagerMutationsModel {
 }
 
 export function useSiteManagerMutations({
-  canSubmit,
   dialog,
   entries,
   isLocalPathManager,
+  readPendingFolderName,
+  clearPendingFolder,
+  onValidationFailed,
   readSecrets,
   saveFailedMessage,
   onSave,
@@ -73,6 +84,7 @@ export function useSiteManagerMutations({
     setAddingFolder,
     setEditingId,
     setError,
+    setForm,
     setPendingDelete,
     setRenamingFolderId,
     setRenamingSiteId,
@@ -80,10 +92,35 @@ export function useSiteManagerMutations({
   } = dialog;
 
   const handleSubmit = useCallback(
-    async (allowDuplicate = false, secrets = readSecrets()) => {
-      if (!canSubmit || saving) return;
-      const payload = normalizeSiteForm(form, editingId, secrets);
-      const duplicate = findProbableDuplicate(entries, payload, payload.id);
+    async (allowDuplicate = false, secrets = readSecrets(), resolvedParentId?: string | null) => {
+      if (saving) return;
+      const validationErrors = validateSiteForm(form);
+      if (Object.keys(validationErrors).length > 0) {
+        onValidationFailed(validationErrors);
+        return;
+      }
+      const pendingFolder = resolvedParentId === undefined ? readPendingFolderName().trim() : '';
+      const existingFolder = pendingFolder
+        ? entries.find(
+            (entry) =>
+              entry.kind === 'folder' &&
+              entry.name.trim().toLowerCase() === pendingFolder.toLowerCase(),
+          )
+        : undefined;
+      let effectiveParentId =
+        resolvedParentId !== undefined
+          ? resolvedParentId
+          : existingFolder
+            ? existingFolder.id
+            : form.parentId === PENDING_FOLDER_ID
+              ? null
+              : form.parentId;
+      const draftPayload = normalizeSiteForm(
+        { ...form, parentId: effectiveParentId },
+        editingId,
+        secrets,
+      );
+      const duplicate = findProbableDuplicate(entries, draftPayload, draftPayload.id);
       if (duplicate && allowDuplicate !== true) {
         setPendingDuplicate(duplicate);
         return;
@@ -91,12 +128,39 @@ export function useSiteManagerMutations({
       setSaving(true);
       setError('');
       try {
+        // Create the deferred folder right before saving the bookmark so Cancel
+        // leaves no stray empty folder, then pin its real id before saving so a
+        // vault-unlock retry or save failure cannot create a duplicate folder.
+        if (pendingFolder && !existingFolder) {
+          const folderResult = await onSaveFolder({
+            name: pendingFolder,
+            parentId: null,
+            managerScope: isLocalPathManager ? 'localPaths' : 'bookmarks',
+          });
+          if (!folderResult?.ok || !folderResult.id) {
+            setError(friendlyError(commandResultError(folderResult ?? {})) || saveFailedMessage);
+            return;
+          }
+          effectiveParentId = folderResult.id;
+          clearPendingFolder();
+          setForm((current) => ({ ...current, parentId: effectiveParentId }));
+        } else if (existingFolder && form.parentId === PENDING_FOLDER_ID) {
+          clearPendingFolder();
+          setForm((current) => ({ ...current, parentId: effectiveParentId }));
+        }
+        const payload = normalizeSiteForm(
+          { ...form, parentId: effectiveParentId },
+          editingId,
+          secrets,
+        );
         const result = await onSave(payload);
         if (!result?.ok) {
           if (result?.errorCode === 'vaultLocked') {
             // The retry keeps the password read now: unlocking with Windows Hello
             // takes the focus away, and the fields clear when the window loses it.
-            onVaultUnlockRequired(() => void handleSubmit(allowDuplicate, secrets));
+            onVaultUnlockRequired(
+              () => void handleSubmit(allowDuplicate, secrets, effectiveParentId),
+            );
             return;
           }
           // Declining the backend's confirmation is not a failure to report:
@@ -105,6 +169,7 @@ export function useSiteManagerMutations({
             setError(friendlyError(commandResultError(result ?? {})) || saveFailedMessage);
           return;
         }
+        clearPendingFolder();
         setEditingId(null);
       } catch (cause) {
         setError(causeMessage(cause) || saveFailedMessage);
@@ -113,17 +178,22 @@ export function useSiteManagerMutations({
       }
     },
     [
+      clearPendingFolder,
       editingId,
       entries,
       form,
-      canSubmit,
+      isLocalPathManager,
       onSave,
+      onSaveFolder,
+      onValidationFailed,
       onVaultUnlockRequired,
+      readPendingFolderName,
       readSecrets,
       saveFailedMessage,
       saving,
       setEditingId,
       setError,
+      setForm,
       setSaving,
     ],
   );
@@ -267,8 +337,7 @@ export function useSiteManagerMutations({
       try {
         const result = await onSave(normalizeSiteForm({ ...createSiteForm(site), name }, site.id));
         if (result?.ok === false) {
-          if (result.errorCode !== 'cancelled')
-            setError(friendlyError(commandResultError(result)) || saveFailedMessage);
+          setError(friendlyError(commandResultError(result)) || saveFailedMessage);
           return;
         }
         setRenamingSiteId(null);

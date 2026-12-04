@@ -841,7 +841,13 @@
       "flask": "Test / Staging",
       "gamepad": "Spielserver",
       "clapperboard": "Medienserver",
-      "camera": "Kamera"
+      "camera": "Kamera",
+      "server": "Server",
+      "database": "Datenbank",
+      "terminal": "Terminal",
+      "folder": "Ordner",
+      "wrench": "Werkzeuge",
+      "star": "Favorit"
     },
     "colors": {
       "default": "Keine Farbe",
@@ -861,7 +867,13 @@
       "wine": "Weinrot",
       "brown": "Braun",
       "olive": "Oliv",
-      "emerald": "Smaragd"
+      "emerald": "Smaragd",
+      "orange": "Orange",
+      "sky": "Himmelblau",
+      "lavender": "Lavendel",
+      "magenta": "Magenta",
+      "copper": "Kupfer",
+      "slate": "Schiefer"
     },
     "saveFailed": "Speichern fehlgeschlagen",
     "revealFailed": "Das gespeicherte Passwort konnte nicht angezeigt werden",
@@ -931,7 +943,14 @@
     "footerFolders": "Ordner: {{count}}",
     "footerSites": "Lesezeichen: {{count}}",
     "footerPaths": "Pfade: {{count}}",
-    "openTerminalOnConnect": "SSH-Terminal beim Verbinden automatisch öffnen"
+    "openTerminalOnConnect": "SSH-Terminal beim Verbinden automatisch öffnen",
+    "validation": {
+      "nameRequired": "Geben Sie einen Namen ein.",
+      "localPathRequired": "Geben Sie den Pfad zu einem lokalen Ordner ein.",
+      "addressRequired": "Geben Sie eine Serveradresse ein.",
+      "invalidPort": "Geben Sie einen Port zwischen 1 und 65535 ein.",
+      "invalidConnections": "Geben Sie eine Zahl zwischen 2 und {{max}} ein."
+    }
   },
   "connectionBar": {
     "fields": {

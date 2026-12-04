@@ -841,7 +841,13 @@
       "flask": "测试 / 预发布",
       "gamepad": "游戏服务器",
       "clapperboard": "媒体服务器",
-      "camera": "相机"
+      "camera": "相机",
+      "server": "服务器",
+      "database": "数据库",
+      "terminal": "终端",
+      "folder": "文件夹",
+      "wrench": "工具",
+      "star": "收藏"
     },
     "colors": {
       "default": "无颜色",
@@ -861,7 +867,13 @@
       "wine": "酒红色",
       "brown": "棕色",
       "olive": "橄榄色",
-      "emerald": "翠绿色"
+      "emerald": "翠绿色",
+      "orange": "橙色",
+      "sky": "天蓝色",
+      "lavender": "薰衣草紫",
+      "magenta": "品红色",
+      "copper": "古铜色",
+      "slate": "石板灰"
     },
     "saveFailed": "无法保存",
     "revealFailed": "无法显示已保存的密码",
@@ -931,7 +943,14 @@
     "footerFolders": "文件夹：{{count}}",
     "footerSites": "书签：{{count}}",
     "footerPaths": "路径：{{count}}",
-    "openTerminalOnConnect": "连接时自动打开 SSH 终端"
+    "openTerminalOnConnect": "连接时自动打开 SSH 终端",
+    "validation": {
+      "nameRequired": "请输入名称。",
+      "localPathRequired": "请输入本地文件夹路径。",
+      "addressRequired": "请输入服务器地址。",
+      "invalidPort": "请输入 1 到 65535 之间的端口。",
+      "invalidConnections": "请输入 2 到 {{max}} 之间的数字。"
+    }
   },
   "connectionBar": {
     "fields": {

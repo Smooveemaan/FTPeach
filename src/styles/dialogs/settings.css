@@ -61,7 +61,7 @@
 }
 
 .settings-hint.settings-warning {
-  color: var(--status-error);
+  color: color-mix(in srgb, var(--status-error) 84%, var(--text-secondary));
 }
 
 .settings-hint.settings-caution {
@@ -645,7 +645,7 @@
      min-height: 0 this row wouldn't shrink past its content's natural size,
      so overflow-y below would never actually get a chance to kick in. */
   min-height: 0;
-  padding: 14px 16px;
+  padding: 14px var(--modal-inset);
   background: var(--bg-panel);
   overflow-y: auto;
   /* Its own layer: centred in the window, the dialog often sits on a

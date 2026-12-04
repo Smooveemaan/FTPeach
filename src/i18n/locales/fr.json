@@ -847,7 +847,13 @@
       "flask": "Test / préproduction",
       "gamepad": "Serveur de jeu",
       "clapperboard": "Serveur multimédia",
-      "camera": "Appareil photo"
+      "camera": "Appareil photo",
+      "server": "Serveur",
+      "database": "Base de données",
+      "terminal": "Terminal",
+      "folder": "Dossier",
+      "wrench": "Outils",
+      "star": "Favori"
     },
     "colors": {
       "default": "Sans couleur",
@@ -867,7 +873,13 @@
       "wine": "Bordeaux",
       "brown": "Marron",
       "olive": "Olive",
-      "emerald": "Émeraude"
+      "emerald": "Émeraude",
+      "orange": "Orange",
+      "sky": "Bleu ciel",
+      "lavender": "Lavande",
+      "magenta": "Magenta",
+      "copper": "Cuivre",
+      "slate": "Ardoise"
     },
     "saveFailed": "Impossible d'enregistrer",
     "revealFailed": "Impossible d'afficher le mot de passe enregistré",
@@ -937,7 +949,14 @@
     "footerFolders": "Dossiers : {{count}}",
     "footerSites": "Signets : {{count}}",
     "footerPaths": "Chemins : {{count}}",
-    "openTerminalOnConnect": "Ouvrir automatiquement le terminal SSH à la connexion"
+    "openTerminalOnConnect": "Ouvrir automatiquement le terminal SSH à la connexion",
+    "validation": {
+      "nameRequired": "Saisissez un nom.",
+      "localPathRequired": "Saisissez le chemin d'un dossier local.",
+      "addressRequired": "Saisissez l'adresse du serveur.",
+      "invalidPort": "Saisissez un port entre 1 et 65535.",
+      "invalidConnections": "Saisissez un nombre entre 2 et {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

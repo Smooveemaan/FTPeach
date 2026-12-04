@@ -4,6 +4,7 @@ import ErrorBoundary from '../components/ErrorBoundary.tsx';
 import { TransferQueue } from '../features/transfers/ui.ts';
 import { LogPanel } from '../features/logs/index.ts';
 import {
+  TRANSFER_HEADER_HEIGHT,
   TRANSFER_HEADER_HEIGHT_NARROW,
   LOG_HEADER_HEIGHT_NARROW,
 } from '../shared/layoutMetrics.ts';
@@ -78,6 +79,12 @@ export default function TransferLogSection({
   const { t } = useTranslation();
 
   if (windowNarrow && showTransferQueue && logEnabled) {
+    const narrowRowHeight = Math.max(
+      transfersEmpty && !transferManuallyResized
+        ? TRANSFER_HEADER_HEIGHT_NARROW
+        : transferQueueHeight,
+      logEmpty && !logManuallyResized ? LOG_HEADER_HEIGHT_NARROW : logPanelHeight,
+    );
     return (
       <>
         <div
@@ -93,12 +100,8 @@ export default function TransferLogSection({
           className="narrow-sections"
           ref={transferLogRef}
           style={{
-            flex: `0 0 ${Math.max(
-              transfersEmpty && !transferManuallyResized
-                ? TRANSFER_HEADER_HEIGHT_NARROW
-                : transferQueueHeight,
-              logEmpty && !logManuallyResized ? LOG_HEADER_HEIGHT_NARROW : logPanelHeight,
-            )}px`,
+            flex: `0 1 ${narrowRowHeight}px`,
+            minHeight: Math.max(TRANSFER_HEADER_HEIGHT_NARROW, LOG_HEADER_HEIGHT_NARROW),
           }}
         >
           <ErrorBoundary local style={{ flex: `${transferLogSplitRatio} 1 0%` }}>
@@ -128,6 +131,7 @@ export default function TransferLogSection({
           <LogPanel
             lines={log.lines}
             onClear={log.onClear}
+            height={narrowRowHeight}
             narrow
             widthRatio={1 - transferLogSplitRatio}
             activeConnectionIds={log.activeConnectionIds}
@@ -150,7 +154,13 @@ export default function TransferLogSection({
             onDoubleClick={resetSectionHeight('transfers')}
             data-tooltip={t('resize.height')}
           />
-          <ErrorBoundary local style={{ flex: `0 0 ${transferQueueHeight}px` }}>
+          <ErrorBoundary
+            local
+            style={{
+              flex: `0 1 ${transferQueueHeight}px`,
+              minHeight: windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT,
+            }}
+          >
             <TransferQueue
               key={transfer.layoutVersion}
               onRetry={transfer.onRetry}

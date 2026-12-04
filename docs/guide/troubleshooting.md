@@ -124,7 +124,7 @@ and note the version beside the application name.
 Use the log's search field to find the relevant message. This example filters
 for "Permission denied".
 
-<!-- verified-by: pr test/component/logs/logPanel.test.tsx::search shows only the lines that contain the text, and Escape clears it -->
+<!-- verified-by: pr test/component/logs/logPanel.test.tsx::search expands from its grouped toggle, keeps actions visible, and Escape clears and closes it -->
 
 Use **Copy log to clipboard** or **Save log to file** in the log toolbar to
 collect the relevant lines. Check the copied or saved text before sharing it;

@@ -25,9 +25,9 @@ interface SectionResizeOptions {
 // .pane-titlebar (39px) + .pane-path (28px) — any taller and the top of the
 // column header shows above whatever section was dragged up against it.
 const PANE_MIN_HEIGHT = 67;
-const PANE_DIVIDER_HEIGHT = 6;
-const SECTION_RESIZER_HEIGHT = 6;
-const PANE_RESIZER_WIDTH = 6;
+const PANE_DIVIDER_HEIGHT = 1;
+const SECTION_RESIZER_HEIGHT = 1;
+const PANE_RESIZER_WIDTH = 1;
 const PANE_MIN_WIDTH_FALLBACK = 120;
 
 // The log starts as tall as the transfer list, narrow or not.

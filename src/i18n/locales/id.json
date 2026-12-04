@@ -841,7 +841,13 @@
       "flask": "Pengujian / staging",
       "gamepad": "Server game",
       "clapperboard": "Server media",
-      "camera": "Kamera"
+      "camera": "Kamera",
+      "server": "Server",
+      "database": "Basis data",
+      "terminal": "Terminal",
+      "folder": "Folder",
+      "wrench": "Alat",
+      "star": "Favorit"
     },
     "colors": {
       "default": "Tanpa warna",
@@ -861,7 +867,13 @@
       "wine": "Merah anggur",
       "brown": "Cokelat",
       "olive": "Zaitun",
-      "emerald": "Zamrud"
+      "emerald": "Zamrud",
+      "orange": "Oranye",
+      "sky": "Biru langit",
+      "lavender": "Lavender",
+      "magenta": "Magenta",
+      "copper": "Tembaga",
+      "slate": "Abu-abu batu"
     },
     "saveFailed": "Tidak dapat disimpan",
     "revealFailed": "Tidak dapat menampilkan kata sandi yang tersimpan",
@@ -931,7 +943,14 @@
     "footerFolders": "Folder: {{count}}",
     "footerSites": "Bookmark: {{count}}",
     "footerPaths": "Jalur: {{count}}",
-    "openTerminalOnConnect": "Buka terminal SSH secara otomatis saat terhubung"
+    "openTerminalOnConnect": "Buka terminal SSH secara otomatis saat terhubung",
+    "validation": {
+      "nameRequired": "Masukkan nama.",
+      "localPathRequired": "Masukkan jalur folder lokal.",
+      "addressRequired": "Masukkan alamat server.",
+      "invalidPort": "Masukkan port antara 1 dan 65535.",
+      "invalidConnections": "Masukkan angka antara 2 dan {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

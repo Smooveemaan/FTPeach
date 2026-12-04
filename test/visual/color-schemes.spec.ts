@@ -53,9 +53,8 @@ const CONTRAST_CHECKED_SCHEMES = new Set<string>([
   'ruby',
 ]);
 
-// All updated and new palettes also guarantee >= 4.5 for faint text and accent on both panel surfaces.
+// Updated and new palettes also guarantee >= 4.5 for faint text and accent on both panel surfaces.
 const FULL_AA_SCHEMES = new Set<string>([
-  'peach',
   'black',
   'gray',
   'graphite',

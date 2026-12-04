@@ -307,7 +307,7 @@ export default function TabStrip({
     const sitesById = new Map(sites.map((site) => [site.id, site]));
     return tabs.map((tab) => ({ tab, ...describeTab(tab, t, sitesById, lastActivePaneId) }));
   }, [tabs, sites, t, lastActivePaneId]);
-  const labelsKey = described.map((d) => `${d.label}:${d.icon}:${d.color}`).join(' ');
+  const labelsKey = described.map((d) => `${d.label}:${d.icon}`).join(' ');
 
   const [needsShrink, setNeedsShrink] = useState(false);
   useLayoutEffect(() => {
@@ -327,7 +327,7 @@ export default function TabStrip({
           sum +
           ITEM_PADDING +
           (d.status ? DOT_SPACE : 0) +
-          (d.icon || (colored && d.color) ? ICON_SPACE : 0) +
+          (d.icon ? ICON_SPACE : 0) +
           labelWidth +
           (n > 1 ? CLOSE_BUTTON_SPACE : 0)
         );
@@ -337,7 +337,7 @@ export default function TabStrip({
     setNeedsShrink(naturalTotal > available);
     // labelsKey captures every description change without depending on the unstable array.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containerWidth, labelsKey, tabs.length, colored]);
+  }, [containerWidth, labelsKey, tabs.length]);
 
   const { tabWidth, overflow } = useMemo(() => {
     if (!needsShrink) return { tabWidth: undefined, overflow: false };
@@ -353,7 +353,7 @@ export default function TabStrip({
   const [truncated, setTruncated] = useState<boolean[]>([]);
   useLayoutEffect(() => {
     setTruncated(labelRefs.current.map((el) => !!el && el.scrollWidth > el.clientWidth + 1));
-  }, [tabWidth, containerWidth, labelsKey, tabs.length, colored]);
+  }, [tabWidth, containerWidth, labelsKey, tabs.length]);
 
   useEffect(() => {
     const index = tabs.findIndex((t) => t.id === activeTabId);
@@ -458,8 +458,7 @@ export default function TabStrip({
             strategy={horizontalListSortingStrategy}
           >
             {described.map(({ tab, label, status, icon, color: savedColor }, index) => {
-              const displayIcon = icon || (colored && savedColor ? 'bookmark' : '');
-              const iconColor = colored ? savedColor : '';
+              const color = colored ? savedColor : '';
               const active = tab.id === activeTabId;
               return (
                 <SortableTab
@@ -496,22 +495,14 @@ export default function TabStrip({
                   }}
                 >
                   {/* Clips dot+label independently of the item itself — the item
-                  can't have overflow:hidden, since .active::after (the
-                  bottom-fusion border) and the inter-tab divider both
-                  deliberately poke a px or two outside its box. Without
-                  this wrapper, a label that ends up wider than its
-                  flex-shrunk allowance (rounding, font metrics) paints past
-                  the tab's own rounded background instead of being clipped
-                  to it. */}
+                  can't have overflow:hidden, since the inter-tab divider pokes
+                  2px outside its start edge. Without this wrapper, a label that
+                  ends up wider than its flex-shrunk allowance (rounding, font
+                  metrics) paints past the tab's own rounded background instead
+                  of being clipped to it. */}
                   <span className="tab-strip-content">
                     {status && <span className={`tab-strip-dot ${status}`} />}
-                    {displayIcon && (
-                      <Icon
-                        name={displayIcon as IconName}
-                        size={13}
-                        color={iconColor || undefined}
-                      />
-                    )}
+                    {icon && <Icon name={icon as IconName} size={13} color={color || undefined} />}
                     {editing?.id === tab.id ? (
                       <input
                         ref={editInputRef}
@@ -545,6 +536,7 @@ export default function TabStrip({
                           labelRefs.current[index] = el;
                         }}
                         className={`tab-strip-label ${status === 'idle' ? 'idle' : ''} ${truncated[index] ? 'truncated' : ''}`}
+                        style={color ? { color } : undefined}
                       >
                         {label}
                       </span>

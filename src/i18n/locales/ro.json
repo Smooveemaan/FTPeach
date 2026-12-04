@@ -847,7 +847,13 @@
       "flask": "Test / staging",
       "gamepad": "Server de jocuri",
       "clapperboard": "Server media",
-      "camera": "Cameră foto"
+      "camera": "Cameră foto",
+      "server": "Server",
+      "database": "Bază de date",
+      "terminal": "Terminal",
+      "folder": "Folder",
+      "wrench": "Unelte",
+      "star": "Favorit"
     },
     "colors": {
       "default": "Fără culoare",
@@ -867,7 +873,13 @@
       "wine": "Vișiniu",
       "brown": "Maro",
       "olive": "Oliv",
-      "emerald": "Smarald"
+      "emerald": "Smarald",
+      "orange": "Portocaliu",
+      "sky": "Azuriu",
+      "lavender": "Lavandă",
+      "magenta": "Magenta",
+      "copper": "Cupru",
+      "slate": "Ardezie"
     },
     "saveFailed": "Nu s-a putut salva",
     "revealFailed": "Nu s-a putut afișa parola salvată",
@@ -937,7 +949,14 @@
     "footerFolders": "Foldere: {{count}}",
     "footerSites": "Marcaje: {{count}}",
     "footerPaths": "Căi: {{count}}",
-    "openTerminalOnConnect": "Deschide automat terminalul SSH la conectare"
+    "openTerminalOnConnect": "Deschide automat terminalul SSH la conectare",
+    "validation": {
+      "nameRequired": "Introduceți un nume.",
+      "localPathRequired": "Introduceți calea unui folder local.",
+      "addressRequired": "Introduceți adresa serverului.",
+      "invalidPort": "Introduceți un port între 1 și 65535.",
+      "invalidConnections": "Introduceți un număr între 2 și {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

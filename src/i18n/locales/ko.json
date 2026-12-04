@@ -841,7 +841,13 @@
       "flask": "테스트 / 스테이징",
       "gamepad": "게임 서버",
       "clapperboard": "미디어 서버",
-      "camera": "카메라"
+      "camera": "카메라",
+      "server": "서버",
+      "database": "데이터베이스",
+      "terminal": "터미널",
+      "folder": "폴더",
+      "wrench": "도구",
+      "star": "즐겨찾기"
     },
     "colors": {
       "default": "색상 없음",
@@ -861,7 +867,13 @@
       "wine": "와인색",
       "brown": "갈색",
       "olive": "올리브색",
-      "emerald": "에메랄드"
+      "emerald": "에메랄드",
+      "orange": "주황",
+      "sky": "하늘색",
+      "lavender": "라벤더",
+      "magenta": "마젠타",
+      "copper": "구리색",
+      "slate": "슬레이트"
     },
     "saveFailed": "저장할 수 없습니다",
     "revealFailed": "저장된 비밀번호를 표시할 수 없습니다",
@@ -931,7 +943,14 @@
     "footerFolders": "폴더: {{count}}",
     "footerSites": "북마크: {{count}}",
     "footerPaths": "경로: {{count}}",
-    "openTerminalOnConnect": "연결 시 SSH 터미널 자동 열기"
+    "openTerminalOnConnect": "연결 시 SSH 터미널 자동 열기",
+    "validation": {
+      "nameRequired": "이름을 입력하세요.",
+      "localPathRequired": "로컬 폴더 경로를 입력하세요.",
+      "addressRequired": "서버 주소를 입력하세요.",
+      "invalidPort": "1에서 65535 사이의 포트를 입력하세요.",
+      "invalidConnections": "2에서 {{max}} 사이의 숫자를 입력하세요."
+    }
   },
   "connectionBar": {
     "fields": {

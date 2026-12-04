@@ -187,6 +187,8 @@ export default function PathBar({
           <input
             className="path-input"
             autoFocus
+            spellCheck={false}
+            autoCapitalize="off"
             value={value}
             onClick={(event) => event.stopPropagation()}
             onFocus={(event) => event.target.select()}

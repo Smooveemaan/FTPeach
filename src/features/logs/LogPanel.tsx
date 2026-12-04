@@ -263,6 +263,11 @@ export default function LogPanel({
     if (el && scrollRef.current.stuck) placeView(el, scrollRef.current);
   }, [visibleLines]);
 
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (el) placeView(el, scrollRef.current);
+  }, [height, narrow]);
+
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -291,8 +296,11 @@ export default function LogPanel({
     return () => ro.disconnect();
   }, []);
 
+  const headerFloor = narrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT;
   const rootStyle =
-    widthRatio != null ? { flex: `${widthRatio} 1 0%`, minWidth: 0 } : { flex: `0 0 ${height}px` };
+    widthRatio != null
+      ? { flex: `${widthRatio} 1 0%`, minWidth: 0 }
+      : { flex: `0 1 ${height}px`, minHeight: headerFloor };
 
   const isCollapsed =
     height != null && height <= (narrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT);
@@ -449,6 +457,8 @@ export default function LogPanel({
             <input
               ref={searchInputRef}
               type="text"
+              spellCheck={false}
+              autoCapitalize="off"
               value={search}
               placeholder={t('logPanel.searchPlaceholder')}
               aria-label={t('logPanel.searchPlaceholder')}

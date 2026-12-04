@@ -289,7 +289,9 @@ for (const { name, picker: selector } of [
   { name: 'Icon', picker: '.site-icon-dropdown' },
   { name: 'Color', picker: '.site-color-dropdown' },
 ]) {
-  test(`${name.toLowerCase()} picker shows a scrollable 3 by 3 grid`, async ({ page }) => {
+  test(`${name.toLowerCase()} picker shows all 24 options in a 6 by 4 grid without scrolling`, async ({
+    page,
+  }) => {
     await openHarness(page);
     await openBookmarks(page);
     await page.getByRole('button', { name: 'New Bookmark' }).click();
@@ -297,44 +299,34 @@ for (const { name, picker: selector } of [
 
     const picker = page.locator(selector);
     await expect(picker).toBeVisible();
-    await expect(picker.getByRole('menuitemradio')).toHaveCount(18);
+    await expect(picker.getByRole('menuitemradio')).toHaveCount(24);
     const geometry = await picker.evaluate((menu) => {
       const grid = menu.querySelector('.menu-items')!;
+      const style = getComputedStyle(grid);
+      const contentHeight =
+        grid.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       return {
         menuHeight: menu.clientHeight,
+        contentHeight,
         clientHeight: grid.clientHeight,
         scrollHeight: grid.scrollHeight,
-        columns: getComputedStyle(grid).gridTemplateColumns,
+        columns: style.gridTemplateColumns,
       };
     });
-    expect(geometry.columns.split(' ')).toHaveLength(3);
-    expect(geometry.clientHeight).toBe(98);
-    expect(geometry.menuHeight).toBe(108);
-    expect(geometry.scrollHeight).toBeGreaterThan(geometry.clientHeight);
+    expect(geometry.columns.split(' ')).toHaveLength(6);
+    expect(geometry.contentHeight).toBe(132);
+    expect(geometry.scrollHeight).toBe(geometry.clientHeight);
 
-    const grid = picker.locator('.menu-items');
-    const bottom = await grid.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-      return element.scrollTop;
-    });
-    const lastIcon = picker.getByRole('menuitemradio').last();
-    const box = await lastIcon.boundingBox();
-    expect(box).not.toBeNull();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-    await page.waitForTimeout(200);
-    expect(await grid.evaluate((element) => element.scrollTop)).toBe(bottom);
-
-    // Reopened, the grid scrolls to the item chosen from its last row, with
-    // room below it so pixel rounding at a fractional scale cannot clip its border.
-    await lastIcon.click();
+    const lastOption = picker.getByRole('menuitemradio').last();
+    await lastOption.click();
     await expect(picker).toHaveCount(0);
     await page.getByRole('button', { name }).click();
     await expect(picker.getByRole('menuitemradio').last()).toHaveAttribute('aria-checked', 'true');
     expect(
-      await grid.evaluate((element) => {
-        const item = element.querySelector('[aria-checked="true"]')!.getBoundingClientRect();
-        const view = element.getBoundingClientRect();
-        return item.top >= view.top && item.bottom <= view.top + element.clientHeight - 1;
+      await picker.evaluate((menu) => {
+        const item = menu.querySelector('[aria-checked="true"]')!.getBoundingClientRect();
+        const view = menu.getBoundingClientRect();
+        return item.top >= view.top && item.bottom <= view.bottom;
       }),
     ).toBe(true);
   });
@@ -602,4 +594,127 @@ test('import settings places the password toggle on step one and keeps a single-
     await expect(unlockDialog).toHaveCount(0);
     await expect(dialog).toHaveCount(0);
   }
+});
+
+test('double-clicking pane and section resizers resets them to default size', async ({ page }) => {
+  await openHarness(page);
+  await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+
+  const paneResizer = page.locator('.pane-resizer').first();
+  const initialPaneX = (await paneResizer.boundingBox())!.x;
+  await page.mouse.move(initialPaneX + 0.5, 300);
+  await page.mouse.down();
+  await page.mouse.move(400, 300, { steps: 5 });
+  await page.mouse.up();
+  const movedPaneX = (await paneResizer.boundingBox())!.x;
+  expect(Math.abs(movedPaneX - initialPaneX)).toBeGreaterThan(100);
+  await page.mouse.dblclick(movedPaneX + 0.5, 300);
+  expect(Math.abs((await paneResizer.boundingBox())!.x - initialPaneX)).toBeLessThanOrEqual(1);
+
+  const sectionResizers = page.locator('.section-resizer');
+  await expect(sectionResizers).toHaveCount(2);
+  for (const [index, deltaY] of [
+    [0, -120],
+    [1, -80],
+  ] as const) {
+    const resizer = sectionResizers.nth(index);
+    const initialY = (await resizer.boundingBox())!.y;
+    await page.mouse.move(400, initialY + 0.5);
+    await page.mouse.down();
+    await page.mouse.move(400, initialY + deltaY, { steps: 5 });
+    await page.mouse.up();
+    const movedY = (await resizer.boundingBox())!.y;
+    expect(Math.abs(movedY - initialY)).toBeGreaterThan(40);
+    await page.mouse.dblclick(400, movedY + 0.5);
+    expect(Math.abs((await resizer.boundingBox())!.y - initialY)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('status bar stays anchored synchronously when shell compresses below section heights', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openHarness(page);
+  await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+
+  const initial = await page.evaluate(() => {
+    const transfers = document.querySelector<HTMLElement>('.transfer-queue')!;
+    const log = document.querySelector<HTMLElement>('.log-panel')!;
+    return {
+      transfersHeight: transfers.getBoundingClientRect().height,
+      transfersBasis: parseFloat(getComputedStyle(transfers).flexBasis),
+      logHeight: log.getBoundingClientRect().height,
+      logBasis: parseFloat(getComputedStyle(log).flexBasis),
+    };
+  });
+  expect(Math.abs(initial.transfersHeight - initial.transfersBasis)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(initial.logHeight - initial.logBasis)).toBeLessThanOrEqual(0.5);
+
+  // Shrink #root directly without dispatching window.resize so reconcileToWindow
+  // cannot run: CSS flexbox alone must shrink sections and keep .status-bar inside .app-shell.
+  const compressed = await page.evaluate(() => {
+    const root = document.getElementById('root')!;
+    root.style.height = '320px';
+    const shell = document.querySelector('.app-shell')!.getBoundingClientRect();
+    const status = document.querySelector('.status-bar')!.getBoundingClientRect();
+    const transfers = document.querySelector('.transfer-queue')!.getBoundingClientRect();
+    const log = document.querySelector('.log-panel')!.getBoundingClientRect();
+    return {
+      shellBottom: shell.bottom,
+      statusBottom: status.bottom,
+      transfersHeight: transfers.height,
+      logHeight: log.height,
+    };
+  });
+  expect(compressed.statusBottom).toBeLessThanOrEqual(compressed.shellBottom + 0.5);
+  expect(compressed.transfersHeight).toBeLessThan(initial.transfersHeight);
+  expect(compressed.transfersHeight).toBeGreaterThanOrEqual(28);
+  expect(compressed.logHeight).toBeLessThan(initial.logHeight);
+  expect(compressed.logHeight).toBeGreaterThanOrEqual(28);
+});
+
+test('tab rename keeps panes steady, closing search clears filter, and segmented hover stays isolated', async ({
+  page,
+}) => {
+  await openHarness(page);
+
+  // Right-clicking a tab to rename must not shift the workspace below.
+  const panesTopBefore = await page
+    .locator('.panes')
+    .evaluate((el) => el.getBoundingClientRect().top);
+  await page.locator('.tab-strip-item.active').click({ button: 'right' });
+  const renameInput = page.locator('.tab-strip-rename-input');
+  await expect(renameInput).toBeVisible();
+  const panesTopDuring = await page
+    .locator('.panes')
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(panesTopDuring - panesTopBefore)).toBeLessThanOrEqual(0.5);
+  await renameInput.press('Escape');
+  await expect(renameInput).toHaveCount(0);
+
+  // Closing pane search via its toggle button clears the query so rows are not left hidden.
+  const firstPane = page.locator('.pane').first();
+  const rowCountBefore = await firstPane.locator('.pane-list .row:not(.row-header)').count();
+  const searchToggle = firstPane.locator('.pane-search-toggle');
+  await searchToggle.click();
+  await firstPane.locator('.pane-filter input').fill('release');
+  await expect(firstPane.locator('.pane-list .row:not(.row-header)')).toHaveCount(1);
+  await searchToggle.click();
+  await expect(firstPane.locator('.pane-filter input')).toHaveValue('');
+  await expect(firstPane.locator('.pane-list .row:not(.row-header)')).toHaveCount(rowCountBefore);
+
+  // Hovering a non-first option in Settings SegmentedControl must not highlight the first button.
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('menuitem', { name: 'Settings…' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: en.settings.categories.interface, exact: true }).click();
+  const systemBtn = dialog.getByRole('radio', { name: en.settings.themeSystem, exact: true });
+  const lightBtn = dialog.getByRole('radio', { name: en.settings.themeLight, exact: true });
+  await systemBtn.hover();
+  const hoverState = await Promise.all([
+    systemBtn.evaluate((el) => el.matches(':hover')),
+    lightBtn.evaluate((el) => el.matches(':hover')),
+  ]);
+  expect(hoverState).toEqual([true, false]);
 });

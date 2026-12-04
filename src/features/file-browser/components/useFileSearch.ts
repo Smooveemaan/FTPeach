@@ -41,10 +41,11 @@ export default function useFileSearch({
   );
   const [open, setOpen] = useState(() => Boolean(value));
   const inputRef = useRef<HTMLInputElement>(null);
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
+    setText('');
     inputRef.current?.blur();
-  };
+  }, [setText]);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -56,7 +57,7 @@ export default function useFileSearch({
       focus: () => setOpen(true),
       toggle: () => (open ? close() : setOpen(true)),
     };
-  }, [externalRef, open]);
+  }, [externalRef, open, close]);
 
   const previousPathRef = useRef(currentPath);
   useEffect(() => {

@@ -841,7 +841,13 @@
       "flask": "Δοκιμή / staging",
       "gamepad": "Διακομιστής παιχνιδιών",
       "clapperboard": "Διακομιστής πολυμέσων",
-      "camera": "Φωτογραφική μηχανή"
+      "camera": "Φωτογραφική μηχανή",
+      "server": "Διακομιστής",
+      "database": "Βάση δεδομένων",
+      "terminal": "Τερματικό",
+      "folder": "Φάκελος",
+      "wrench": "Εργαλεία",
+      "star": "Αγαπημένο"
     },
     "colors": {
       "default": "Χωρίς χρώμα",
@@ -861,7 +867,13 @@
       "wine": "Μπορντό",
       "brown": "Καφέ",
       "olive": "Λαδί",
-      "emerald": "Σμαραγδί"
+      "emerald": "Σμαραγδί",
+      "orange": "Πορτοκαλί",
+      "sky": "Γαλάζιο",
+      "lavender": "Λεβάντα",
+      "magenta": "Ματζέντα",
+      "copper": "Χάλκινο",
+      "slate": "Σχιστόλιθος"
     },
     "saveFailed": "Δεν ήταν δυνατή η αποθήκευση",
     "revealFailed": "Δεν ήταν δυνατή η εμφάνιση του αποθηκευμένου κωδικού πρόσβασης",
@@ -931,7 +943,14 @@
     "footerFolders": "Φάκελοι: {{count}}",
     "footerSites": "Σελιδοδείκτες: {{count}}",
     "footerPaths": "Διαδρομές: {{count}}",
-    "openTerminalOnConnect": "Αυτόματο άνοιγμα τερματικού SSH κατά τη σύνδεση"
+    "openTerminalOnConnect": "Αυτόματο άνοιγμα τερματικού SSH κατά τη σύνδεση",
+    "validation": {
+      "nameRequired": "Εισαγάγετε ένα όνομα.",
+      "localPathRequired": "Εισαγάγετε τη διαδρομή ενός τοπικού φακέλου.",
+      "addressRequired": "Εισαγάγετε τη διεύθυνση του διακομιστή.",
+      "invalidPort": "Εισαγάγετε μια θύρα από 1 έως 65535.",
+      "invalidConnections": "Εισαγάγετε έναν αριθμό από 2 έως {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

@@ -847,7 +847,13 @@
       "flask": "בדיקה / סביבת ביניים",
       "gamepad": "שרת משחקים",
       "clapperboard": "שרת מדיה",
-      "camera": "מצלמה"
+      "camera": "מצלמה",
+      "server": "שרת",
+      "database": "מסד נתונים",
+      "terminal": "מסוף",
+      "folder": "תיקייה",
+      "wrench": "כלים",
+      "star": "מועדף"
     },
     "colors": {
       "default": "ללא צבע",
@@ -867,7 +873,13 @@
       "wine": "בורדו",
       "brown": "חום",
       "olive": "זית",
-      "emerald": "אזמרגד"
+      "emerald": "אזמרגד",
+      "orange": "כתום",
+      "sky": "תכלת",
+      "lavender": "לבנדר",
+      "magenta": "מג'נטה",
+      "copper": "נחושת",
+      "slate": "צפחה"
     },
     "saveFailed": "לא ניתן לשמור",
     "revealFailed": "לא ניתן להציג את הסיסמה השמורה",
@@ -937,7 +949,14 @@
     "footerFolders": "תיקיות: {{count}}",
     "footerSites": "סימניות: {{count}}",
     "footerPaths": "נתיבים: {{count}}",
-    "openTerminalOnConnect": "פתח מסוף SSH אוטומטית בעת ההתחברות"
+    "openTerminalOnConnect": "פתח מסוף SSH אוטומטית בעת ההתחברות",
+    "validation": {
+      "nameRequired": "הזן שם.",
+      "localPathRequired": "הזן נתיב לתיקייה מקומית.",
+      "addressRequired": "הזן כתובת שרת.",
+      "invalidPort": "הזן פורט בין 1 ל-65535.",
+      "invalidConnections": "הזן מספר בין 2 ל-{{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

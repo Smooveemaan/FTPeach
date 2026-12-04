@@ -2,12 +2,6 @@
 .modal-site-manager {
   width: min(440px, calc(var(--app-viewport-w) - 40px));
 }
-.modal-site-manager:has(.site-edit-form) .modal-body {
-  padding: 14px 16px;
-}
-.modal-site-manager:has(.site-edit-form) .modal-footer {
-  padding: 10px 14px;
-}
 /* The list's footer is always there and a fixed height, which the list gives
    up (see .site-manage-list): the window is as tall as it was without it. */
 .modal-site-manager {
@@ -18,7 +12,7 @@
   height: var(--site-manager-footer-height);
   flex-wrap: nowrap;
   align-items: center;
-  padding: 0 14px;
+  padding: 0 var(--modal-inset);
   background: var(--bg-base);
 }
 
@@ -46,12 +40,6 @@
 }
 .modal-site-manager:not(:has(.site-edit-form)) .site-manage-toolbar {
   flex: none;
-}
-
-@media (max-width: 560px) {
-  .modal-site-manager:has(.site-edit-form) .modal-body {
-    padding: 14px;
-  }
 }
 
 /* Set like the app's status bar, whose messages it repeats. */

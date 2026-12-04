@@ -121,6 +121,8 @@ export default function LoggingSettings({
           <div className="saved-secret-control">
             <input
               type="text"
+              spellCheck={false}
+              autoCapitalize="off"
               aria-label={t('settings.logFolderLabel')}
               placeholder={t('settings.logFolderDefault')}
               value={logFolderValue}

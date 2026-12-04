@@ -40,6 +40,7 @@ export default function ProxySettings({
   password,
 }: ProxySettingsProps) {
   const { t } = useTranslation();
+  const proxyTypeLabelId = useId();
   const hostId = useId();
   const portId = useId();
   const testHostId = useId();
@@ -82,9 +83,10 @@ export default function ProxySettings({
   return (
     <div ref={revealRef} className={`settings-option-list settings-proxy-options is-${motion}`}>
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.proxy.typeLabel')}</span>
+        <div className="settings-field">
+          <span id={proxyTypeLabelId}>{t('settings.proxy.typeLabel')}</span>
           <SegmentedControl
+            labelledBy={proxyTypeLabelId}
             value={proxyTypeValue}
             onChange={setProxyTypeValue}
             options={[
@@ -93,7 +95,7 @@ export default function ProxySettings({
               { value: 'http', label: 'HTTP' },
             ]}
           />
-        </label>
+        </div>
       </div>
       <div className="settings-option-group settings-proxy-fields">
         {/* Rows with two inputs are divs, not wrapping labels: a text selection
@@ -105,6 +107,8 @@ export default function ProxySettings({
             <input
               id={hostId}
               type="text"
+              spellCheck={false}
+              autoCapitalize="off"
               className="settings-proxy-field-grow"
               value={proxyHostValue}
               onChange={(e) => setProxyHostValue(e.target.value)}
@@ -128,6 +132,8 @@ export default function ProxySettings({
             <input
               type="text"
               autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="off"
               value={proxyUsernameValue}
               onChange={(e) => setProxyUsernameValue(e.target.value)}
             />
@@ -171,6 +177,8 @@ export default function ProxySettings({
             <input
               id={testHostId}
               type="text"
+              spellCheck={false}
+              autoCapitalize="off"
               className="settings-proxy-field-grow"
               value={password.proxyTestHost}
               onChange={(e) => password.setProxyTestHost(e.target.value)}

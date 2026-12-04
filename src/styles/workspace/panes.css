@@ -1,13 +1,15 @@
 /* ---------- Panes ---------- */
 
 .panes {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   display: flex;
   min-height: 66px;
   overflow: hidden;
 }
 .panes.vertical {
   flex-direction: column;
+  /* Two 66px pane floors plus the 1px vertical resizer between them. */
+  min-height: 133px;
 }
 
 
@@ -25,59 +27,118 @@
 }
 
 
+/* Rendered as a 1px CSS border on a 0-width box rather than a 1px filled box:
+   Chromium snaps border widths once per DPI (always 1 device pixel at 125%/150%),
+   whereas 1px backgrounds round each edge independently and flicker 1px/2px on drag. */
 .pane-resizer {
-  flex: 0 0 6px;
+  box-sizing: content-box;
+  flex: 0 0 auto;
+  width: 0;
   position: relative;
+  z-index: 5;
   cursor: col-resize;
-  background: var(--divider-track);
+  background: transparent;
+  border-inline-start: 1px solid var(--divider-color);
 }
+/* Invisible 7px hit target centered on the 1px border (padding box starts after border). */
+.pane-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: -4px;
+  width: 7px;
+}
+/* Symmetric 3px accent highlight centered on the 1px seam; delayed on hover
+   so quick pointer pass-throughs between panes do not flicker. */
 .pane-resizer::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  inset-inline-start: 2px;
-  width: 2px;
-  background: var(--divider-color);
-  transition: background 0.1s ease;
+  inset-inline-start: -2px;
+  width: 0;
+  border-inline-start: 3px solid var(--accent-primary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
 }
-.pane-resizer:hover::after,
+.pane-resizer:hover::after {
+  opacity: 1;
+  transition-delay: 0.12s;
+}
 .pane-resizer.dragging::after {
-  background: var(--accent-primary);
+  opacity: 1;
+  transition-delay: 0s;
 }
 /* Panes stacked top/bottom instead of side by side — the resizer between
    them drags vertically, so it's a horizontal bar (like .section-resizer)
    rather than a vertical one. */
 .pane-resizer.vertical {
-  flex: 0 0 6px;
+  width: auto;
+  height: 0;
   cursor: row-resize;
+  border-inline-start: none;
+  border-top: 1px solid var(--divider-color);
 }
-.pane-resizer.vertical::after {
-  top: 2px;
+.pane-resizer.vertical::before {
+  top: -4px;
   bottom: auto;
+  height: 7px;
   inset-inline: 0;
   width: auto;
-  height: 2px;
+}
+.pane-resizer.vertical::after {
+  top: -2px;
+  bottom: auto;
+  height: 0;
+  inset-inline: 0;
+  width: auto;
+  border-inline-start: none;
+  border-top: 3px solid var(--accent-primary);
 }
 
 .section-resizer {
-  flex: 0 0 6px;
+  box-sizing: content-box;
+  flex: 0 0 auto;
+  height: 0;
   position: relative;
+  z-index: 5;
   cursor: row-resize;
-  background: var(--divider-track);
+  background: transparent;
+  border-top: 1px solid var(--divider-color);
+}
+.section-resizer::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  height: 7px;
+  inset-inline: 0;
 }
 .section-resizer::after {
   content: '';
   position: absolute;
+  top: -2px;
+  height: 0;
   inset-inline: 0;
-  top: 2px;
-  height: 2px;
-  background: var(--divider-color);
-  transition: background 0.1s ease;
+  border-top: 3px solid var(--accent-primary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
 }
-.section-resizer:hover::after,
+.section-resizer:hover::after {
+  opacity: 1;
+  transition-delay: 0.12s;
+}
 .section-resizer.dragging::after {
-  background: var(--accent-primary);
+  opacity: 1;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-resizer::after,
+  .section-resizer::after {
+    transition: none;
+  }
 }
 
 
@@ -240,17 +301,6 @@
   border-end-end-radius: 0;
 }
 .pane-titlebar.search-open .pane-filter {
-  position: relative;
-  flex: 1 1 auto;
-  width: auto;
-  height: var(--control-height);
-  background: var(--bg-base);
-  border: 1px solid var(--control-border-active);
-  border-inline-start: none;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  border-start-end-radius: var(--radius-sm);
-  border-end-end-radius: var(--radius-sm);
   padding: 0 8px;
   /* Cancels .pane-titlebar's 6px gap so the field sits flush against the search
      toggle's single inline-end border without creating a double seam. */
@@ -840,23 +890,22 @@ body.column-resize-active .col-header.sortable:hover {
 }
 .col-resize-handle::after {
   content: '';
+  box-sizing: content-box;
   position: absolute;
   top: 0;
   bottom: 0;
   inset-inline-end: 0;
-  width: 1px;
-  background: var(--border);
+  width: 0;
+  border-inline-end: 1px solid var(--border);
 }
 .col-resize-handle:hover::after {
-  background: var(--accent-primary);
-  width: 2px;
+  border-inline-end: 2px solid var(--accent-primary);
 }
 /* A column reorder drag is in progress — a resize handle the pointer sweeps
    over on the way to a drop target shouldn't light up; that accent is for
    an actual resize grab, not incidental hover mid-drag. */
 body.column-reorder-active .col-resize-handle:hover::after {
-  background: var(--border);
-  width: 1px;
+  border-inline-end: 1px solid var(--border);
 }
 
 .row.pane-list-width {
@@ -942,19 +991,50 @@ body.column-reorder-active .col-resize-handle:hover::after {
   text-align: center;
   margin-bottom: 2px;
 }
+.pane-quicklist-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
 .pane-quicklist-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--bg-panel-alt);
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.pane-quicklist-row + .pane-quicklist-row {
+  border-top-width: 0;
+}
+.pane-quicklist-row:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-start-end-radius: var(--radius-sm);
+}
+.pane-quicklist-row:last-child {
+  border-end-start-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
 }
 .pane-quicklist-row:hover {
-  border-color: var(--control-border-active);
+  background: var(--bg-raised);
+  border-color: var(--border);
+}
+.pane-quicklist-row:active {
+  background: color-mix(in srgb, var(--bg-raised) 78%, var(--bg-base));
+}
+.pane-quicklist-row:has(+ .pane-quicklist-row:hover),
+.pane-quicklist-row:has(+ .pane-quicklist-row:active) {
+  border-bottom-color: var(--border);
+}
+.pane-quicklist-row:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -1.5px;
+  z-index: 4;
 }
 .pane-quicklist-icon {
   display: flex;
@@ -1024,11 +1104,12 @@ body.column-reorder-active .col-resize-handle:hover::after {
 
 
 .toolbar-divider {
+  box-sizing: content-box;
   align-self: stretch;
   flex-shrink: 0;
-  width: 1px;
+  width: 0;
   margin: 5px 2px;
-  background: var(--border-soft);
+  border-inline-start: 1px solid var(--border-soft);
 }
 
 

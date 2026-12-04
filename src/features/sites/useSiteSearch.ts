@@ -30,6 +30,7 @@ export function useSiteSearch({ entries, entriesById }: UseSiteSearchOptions): S
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
+    setSearchQuery('');
     searchInputRef.current?.blur();
   }, []);
 

@@ -142,6 +142,8 @@ export default function ConnectionBar({
     <input
       key="host"
       className="field-host"
+      spellCheck={false}
+      autoCapitalize="off"
       placeholder={t('connectionBar.fields.address')}
       maxLength={255}
       aria-label={t('connectionBar.fields.address')}
@@ -155,6 +157,9 @@ export default function ConnectionBar({
     <input
       key="port"
       className="field-port"
+      inputMode="numeric"
+      spellCheck={false}
+      autoCapitalize="off"
       // An empty port is the protocol's default, so that is what the field shows.
       placeholder={DEFAULT_PORTS[form.protocol] || t('connectionBar.fields.port')}
       aria-label={t('connectionBar.fields.port')}
@@ -168,6 +173,8 @@ export default function ConnectionBar({
     <input
       key="webdavUrl"
       className="field-webdav-url"
+      spellCheck={false}
+      autoCapitalize="off"
       placeholder={t('connectionBar.fields.address')}
       aria-label={t('connectionBar.fields.address')}
       value={form.webdavUrl}
@@ -180,6 +187,8 @@ export default function ConnectionBar({
     <input
       key="user"
       className="field-user"
+      spellCheck={false}
+      autoCapitalize="off"
       placeholder={t('connectionBar.fields.user')}
       aria-label={t('connectionBar.fields.user')}
       value={form.user}

@@ -7,15 +7,17 @@ interface SegmentedControlProps<Value extends string> {
   value: Value;
   onChange: (value: Value) => unknown;
   options: readonly SegmentedOption<Value>[];
+  labelledBy?: string;
 }
 
 export default function SegmentedControl<Value extends string>({
   value,
   onChange,
   options,
+  labelledBy,
 }: SegmentedControlProps<Value>) {
   return (
-    <div className="btn-group settings-segmented" role="radiogroup">
+    <div className="btn-group settings-segmented" role="radiogroup" aria-labelledby={labelledBy}>
       {options.map((opt) => (
         <button
           key={opt.value}

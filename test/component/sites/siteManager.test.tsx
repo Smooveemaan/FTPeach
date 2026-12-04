@@ -435,6 +435,7 @@ describe('Site Manager workflows', () => {
       within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
     );
     expect(screen.queryByLabelText('siteManagerDialog.connectionLimit.count')).toBeNull();
+    expect(screen.queryByText('siteManagerDialog.maxConnectionsHint')).toBeNull();
     expect(screen.queryByText('siteManagerDialog.maxConnectionsChanged')).toBeNull();
 
     await user.click(
@@ -447,16 +448,24 @@ describe('Site Manager workflows', () => {
       'siteManagerDialog.connectionLimit.count',
     );
     expect(count.value).toBe('4');
+    expect(screen.getByText('siteManagerDialog.maxConnectionsHint')).toBeTruthy();
     expect(screen.getByText('siteManagerDialog.maxConnectionsChanged')).toBeTruthy();
 
     await user.clear(count);
     await user.type(count, '1');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'common.save' }).disabled).toBe(
-      true,
+    const saveButton = screen.getByRole<HTMLButtonElement>('button', { name: 'common.save' });
+    expect(saveButton.disabled).toBe(false);
+    await user.click(saveButton);
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'siteManagerDialog.validation.invalidConnections',
     );
+    expect(document.activeElement).toBe(count);
+
     await user.clear(count);
     await user.type(count, '6');
-    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(saveButton);
     expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ maxConnections: 6 }));
   });
 
@@ -820,15 +829,128 @@ describe('Site Manager workflows', () => {
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.icon' }));
 
     const dropdown = requireHtml(document.querySelector('.site-appearance-dropdown'));
-    // Mirrors the fixed 3-column, 30px-cell grid .site-appearance-dropdown
-    // .menu-items sets in dialogs.css for SITE_ICONS' entries (3 columns).
-    const menuSide = 3 * 30 + 2 * 4 + 2 * 5;
+    // Mirrors the fixed 6-column, 30px-cell grid .site-icon-dropdown
+    // .menu-items sets for SITE_ICONS (24 icons -> 6x4, padding 6px).
+    const menuWidth = 6 * 30 + 5 * 4 + 2 * 6;
+    const menuHeight = 4 * 30 + 3 * 4 + 2 * 6;
     const top = parseFloat(dropdown.style.top);
     const left = parseFloat(dropdown.style.left);
     expect(top).toBeGreaterThanOrEqual(0);
     expect(left).toBeGreaterThanOrEqual(0);
-    expect(top + menuSide).toBeLessThanOrEqual(window.innerHeight);
-    expect(left + menuSide).toBeLessThanOrEqual(window.innerWidth);
+    expect(top + menuHeight).toBeLessThanOrEqual(window.innerHeight);
+    expect(left + menuWidth).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  test('validates required fields on submit, focuses the first invalid field and clears errors on edit', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderManager();
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByText('siteManagerDialog.validation.nameRequired')).toBeTruthy();
+    expect(screen.getByText('siteManagerDialog.validation.addressRequired')).toBeTruthy();
+    const nameInput = screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name');
+    expect(document.activeElement).toBe(nameInput);
+
+    await user.type(nameInput, 'Staging');
+    expect(screen.queryByText('siteManagerDialog.validation.nameRequired')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    const hostInput = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.address');
+    expect(document.activeElement).toBe(hostInput);
+
+    await user.type(hostInput, 'staging.example.test');
+    const portInput = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.port');
+    await user.type(portInput, '99999');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByText('siteManagerDialog.validation.invalidPort')).toBeTruthy();
+    expect(document.activeElement).toBe(portInput);
+
+    await user.clear(portInput);
+    await user.type(portInput, '2121');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Staging', host: 'staging.example.test', port: 2121 }),
+    );
+  });
+
+  test('creates a folder inline from the bookmark editor only on save and reuses it on vault retry', async () => {
+    const user = userEvent.setup({ delay: null });
+    let pendingRetry: (() => void) | null = null;
+    const onSaveFolder = vi.fn(async () => ({ ok: true as const, id: 'folder-new' }));
+    const onSave = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, errorCode: 'vaultLocked' })
+      .mockResolvedValueOnce({ ok: true });
+    const onVaultUnlockRequired = vi.fn((retry: () => void) => {
+      pendingRetry = retry;
+    });
+    renderManager({ onSaveFolder, onSave, onVaultUnlockRequired });
+
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), 'Client FTP');
+    await user.type(screen.getByLabelText('connectionBar.fields.address'), 'client.example.test');
+
+    // Creating a folder inline defers persistence until Save.
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    const folderInput = screen.getByLabelText<HTMLInputElement>(
+      'siteManagerDialog.folderNamePlaceholder',
+    );
+    await user.type(folderInput, 'Clients{Enter}');
+    expect(onSaveFolder).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: 'siteManagerDialog.fields.folder' }).textContent,
+    ).toContain('Clients');
+
+    // Save creates the folder once, then vaultLocked triggers retry without creating a duplicate folder.
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(onVaultUnlockRequired).toHaveBeenCalledOnce());
+    expect(onSaveFolder).toHaveBeenCalledOnce();
+    expect(onSaveFolder).toHaveBeenCalledWith({
+      name: 'Clients',
+      parentId: null,
+      managerScope: 'bookmarks',
+    });
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ parentId: 'folder-new' }));
+
+    await act(async () => {
+      pendingRetry?.();
+    });
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSaveFolder).toHaveBeenCalledOnce();
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: 'folder-new' }));
+  });
+
+  test('cancelling an editor with an inline folder draft creates no folder and exact match reuses existing folder', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSaveFolder = vi.fn(async () => ({ ok: true as const, id: 'folder-new' }));
+    const { props } = renderManager({ onSaveFolder });
+
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.type(
+      screen.getByLabelText('siteManagerDialog.folderNamePlaceholder'),
+      'Temporary{Enter}',
+    );
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(onSaveFolder).not.toHaveBeenCalled();
+
+    // Exact case-insensitive match to existing "Servers" folder selects it without calling onSaveFolder.
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), 'Backup');
+    await user.type(screen.getByLabelText('connectionBar.fields.address'), 'backup.example.test');
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.type(
+      screen.getByLabelText('siteManagerDialog.folderNamePlaceholder'),
+      'servers{Enter}',
+    );
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(props.onSave).toHaveBeenCalledOnce());
+    expect(onSaveFolder).not.toHaveBeenCalled();
+    expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ parentId: 'folder-1' }));
   });
 
   test('search filters bookmarks by name, host, user and folder, and connects from results', async () => {

@@ -455,7 +455,7 @@ test('FilePane terminal divider drags smoothly across collapsed, split, and maxi
   fireEvent.mouseDown(resizer, { clientY: 300 });
   fireEvent.mouseMove(document, { clientY: 120 });
   expect(onTerminalModeChange).not.toHaveBeenCalled();
-  expect(onTerminalSplitChange).toHaveBeenLastCalledWith(377 / 394);
+  expect(onTerminalSplitChange).toHaveBeenLastCalledWith(379.5 / 399);
   fireEvent.mouseMove(document, { clientY: 102 });
   expect(onTerminalModeChange).toHaveBeenCalledWith('maximized');
   fireEvent.mouseUp(document);
@@ -469,7 +469,7 @@ test('FilePane terminal divider drags smoothly across collapsed, split, and maxi
   fireEvent.mouseDown(resizer, { clientY: 300 });
   fireEvent.mouseMove(document, { clientY: 460 });
   expect(onTerminalModeChange).not.toHaveBeenCalled();
-  expect(onTerminalSplitChange).toHaveBeenLastCalledWith(37 / 394);
+  expect(onTerminalSplitChange).toHaveBeenLastCalledWith(39.5 / 399);
   fireEvent.mouseMove(document, { clientY: 470 });
   expect(onTerminalModeChange).toHaveBeenCalledWith('collapsed');
   fireEvent.mouseUp(document);

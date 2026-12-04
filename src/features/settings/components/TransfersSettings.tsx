@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 import type { OverwriteAction } from '../useSettings.ts';
@@ -49,6 +50,7 @@ export default function TransfersSettings({
   selectApplication,
 }: TransfersSettingsProps) {
   const { t } = useTranslation();
+  const overwriteLabelId = useId();
 
   return (
     <div className="settings-option-list">
@@ -90,9 +92,10 @@ export default function TransfersSettings({
         <p className="settings-hint">{t('settings.notifyOnCompleteHint')}</p>
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.overwriteActionLabel')}</span>
+        <div className="settings-field">
+          <span id={overwriteLabelId}>{t('settings.overwriteActionLabel')}</span>
           <SegmentedControl
+            labelledBy={overwriteLabelId}
             value={overwriteActionValue}
             onChange={setOverwriteActionValue}
             options={[
@@ -101,7 +104,7 @@ export default function TransfersSettings({
               { value: 'skip', label: t('settings.overwriteSkip') },
             ]}
           />
-        </label>
+        </div>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">
@@ -146,6 +149,8 @@ export default function TransfersSettings({
                     <span aria-hidden="true">.</span>
                     <input
                       type="text"
+                      spellCheck={false}
+                      autoCapitalize="off"
                       aria-label={t('settings.openWithAssociations.extension')}
                       placeholder={t('settings.openWithAssociations.extensionPlaceholder')}
                       value={row.extension}
@@ -162,6 +167,8 @@ export default function TransfersSettings({
                 <label className="settings-openwith-field">
                   <input
                     type="text"
+                    spellCheck={false}
+                    autoCapitalize="off"
                     className="settings-openwith-application-input"
                     aria-label={t('settings.openWithAssociations.application')}
                     placeholder={t('settings.openWithAssociations.applicationPlaceholder')}

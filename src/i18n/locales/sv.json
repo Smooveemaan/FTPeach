@@ -841,7 +841,13 @@
       "flask": "Test / staging",
       "gamepad": "Spelserver",
       "clapperboard": "Mediaserver",
-      "camera": "Kamera"
+      "camera": "Kamera",
+      "server": "Server",
+      "database": "Databas",
+      "terminal": "Terminal",
+      "folder": "Mapp",
+      "wrench": "Verktyg",
+      "star": "Favorit"
     },
     "colors": {
       "default": "Ingen färg",
@@ -861,7 +867,13 @@
       "wine": "Vinröd",
       "brown": "Brun",
       "olive": "Oliv",
-      "emerald": "Smaragd"
+      "emerald": "Smaragd",
+      "orange": "Orange",
+      "sky": "Himmelsblå",
+      "lavender": "Lavendel",
+      "magenta": "Magenta",
+      "copper": "Koppar",
+      "slate": "Skiffer"
     },
     "saveFailed": "Det gick inte att spara",
     "revealFailed": "Det gick inte att visa det sparade lösenordet",
@@ -931,7 +943,14 @@
     "footerFolders": "Mappar: {{count}}",
     "footerSites": "Bokmärken: {{count}}",
     "footerPaths": "Sökvägar: {{count}}",
-    "openTerminalOnConnect": "Öppna SSH-terminal automatiskt vid anslutning"
+    "openTerminalOnConnect": "Öppna SSH-terminal automatiskt vid anslutning",
+    "validation": {
+      "nameRequired": "Ange ett namn.",
+      "localPathRequired": "Ange sökvägen till en lokal mapp.",
+      "addressRequired": "Ange en serveradress.",
+      "invalidPort": "Ange en port mellan 1 och 65535.",
+      "invalidConnections": "Ange ett tal mellan 2 och {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

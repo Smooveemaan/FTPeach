@@ -853,7 +853,13 @@
       "flask": "Test / staging",
       "gamepad": "Herní server",
       "clapperboard": "Mediální server",
-      "camera": "Fotoaparát"
+      "camera": "Fotoaparát",
+      "server": "Server",
+      "database": "Databáze",
+      "terminal": "Terminál",
+      "folder": "Složka",
+      "wrench": "Nástroje",
+      "star": "Oblíbené"
     },
     "colors": {
       "default": "Bez barvy",
@@ -873,7 +879,13 @@
       "wine": "Vínová",
       "brown": "Hnědá",
       "olive": "Olivová",
-      "emerald": "Smaragdová"
+      "emerald": "Smaragdová",
+      "orange": "Oranžová",
+      "sky": "Nebeská",
+      "lavender": "Levandulová",
+      "magenta": "Purpurová",
+      "copper": "Měděná",
+      "slate": "Břidlicová"
     },
     "saveFailed": "Nepodařilo se uložit",
     "revealFailed": "Nelze zobrazit uložené heslo",
@@ -943,7 +955,14 @@
     "footerFolders": "Složky: {{count}}",
     "footerSites": "Záložky: {{count}}",
     "footerPaths": "Cesty: {{count}}",
-    "openTerminalOnConnect": "Automaticky otevřít terminál SSH při připojení"
+    "openTerminalOnConnect": "Automaticky otevřít terminál SSH při připojení",
+    "validation": {
+      "nameRequired": "Zadejte název.",
+      "localPathRequired": "Zadejte cestu k místní složce.",
+      "addressRequired": "Zadejte adresu serveru.",
+      "invalidPort": "Zadejte port od 1 do 65535.",
+      "invalidConnections": "Zadejte číslo od 2 do {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

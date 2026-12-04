@@ -34,6 +34,8 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(function 
   return (
     <span className={`password-input ${className}`.trim()}>
       <input
+        spellCheck={false}
+        autoCapitalize="off"
         {...props}
         ref={ref}
         type={visible ? 'text' : 'password'}

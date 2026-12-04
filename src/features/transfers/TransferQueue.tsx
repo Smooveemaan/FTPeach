@@ -634,8 +634,11 @@ export default function TransferQueue({
     if (colHeaderRef.current) colHeaderRef.current.scrollLeft = e.currentTarget.scrollLeft;
     setScrollTop(e.currentTarget.scrollTop);
   };
+  const headerFloor = narrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT;
   const rootStyle: CSSProperties =
-    widthRatio != null ? { flex: `${widthRatio} 1 0%`, minWidth: 0 } : { flex: `0 0 ${height}px` };
+    widthRatio != null
+      ? { flex: `${widthRatio} 1 0%`, minWidth: 0 }
+      : { flex: `0 1 ${height}px`, minHeight: headerFloor };
 
   const isCollapsed =
     height != null && height <= (narrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT);

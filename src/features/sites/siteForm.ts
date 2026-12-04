@@ -7,7 +7,21 @@ import type {
   SiteProtocol,
 } from '../../shared/siteContracts.ts';
 
+export const PENDING_FOLDER_ID = '__pending_folder__';
+
 export type NormalizedSitePayload = Record<string, unknown> & { id?: string; name: string };
+
+export type SiteFormErrorField =
+  'name' | 'localPath' | 'host' | 'webdavUrl' | 'port' | 'maxConnections';
+
+export type SiteFormErrorKey =
+  | 'siteManagerDialog.validation.nameRequired'
+  | 'siteManagerDialog.validation.localPathRequired'
+  | 'siteManagerDialog.validation.addressRequired'
+  | 'siteManagerDialog.validation.invalidPort'
+  | 'siteManagerDialog.validation.invalidConnections';
+
+export type SiteFormErrors = Partial<Record<SiteFormErrorField, SiteFormErrorKey>>;
 
 export function createSiteForm(site?: ManagedSite | null): SiteForm {
   return {
@@ -149,19 +163,30 @@ export function isValidConnectionLimit(value: string): boolean {
   );
 }
 
+export function validateSiteForm(form: SiteForm): SiteFormErrors {
+  const errors: SiteFormErrors = {};
+  if (!form.name.trim()) errors.name = 'siteManagerDialog.validation.nameRequired';
+  if (form.kind === 'local') {
+    if (!form.localPath.trim()) errors.localPath = 'siteManagerDialog.validation.localPathRequired';
+    return errors;
+  }
+  if (form.protocol === 'webdav') {
+    if (!form.webdavUrl.trim()) errors.webdavUrl = 'siteManagerDialog.validation.addressRequired';
+  } else {
+    if (!form.host.trim()) errors.host = 'siteManagerDialog.validation.addressRequired';
+    const port = form.port.trim();
+    const validPort =
+      port === '' || (/^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535);
+    if (!validPort) errors.port = 'siteManagerDialog.validation.invalidPort';
+  }
+  if (!isValidConnectionLimit(form.maxConnections)) {
+    errors.maxConnections = 'siteManagerDialog.validation.invalidConnections';
+  }
+  return errors;
+}
+
 export function canSubmitSiteForm(form: SiteForm): boolean {
-  if (form.kind === 'local') return !!(form.name.trim() && form.localPath.trim());
-  const port = form.port.trim();
-  const validPort =
-    form.protocol === 'webdav' ||
-    port === '' ||
-    (/^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535);
-  return !!(
-    form.name.trim() &&
-    validPort &&
-    isValidConnectionLimit(form.maxConnections) &&
-    (form.protocol === 'webdav' ? form.webdavUrl.trim() : form.host.trim())
-  );
+  return Object.keys(validateSiteForm(form)).length === 0;
 }
 
 export interface SiteForm {

@@ -167,8 +167,9 @@
 }
 
 .menu-separator {
-  height: 1px;
-  background: var(--border-soft);
+  box-sizing: content-box;
+  height: 0;
+  border-top: 1px solid var(--border-soft);
   margin: 4px 2px;
 }
 

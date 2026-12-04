@@ -57,6 +57,8 @@ export default function PromptDialog({
         <input
           type="text"
           autoFocus
+          spellCheck={false}
+          autoCapitalize="off"
           value={value}
           aria-invalid={error ? true : undefined}
           onChange={(e) => {

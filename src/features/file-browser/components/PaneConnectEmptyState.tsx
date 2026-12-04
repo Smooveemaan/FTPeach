@@ -50,9 +50,11 @@ export default function PaneConnectEmptyState({
   return (
     <div className="pane-connect-empty pane-connect-quicklist">
       <div className="pane-quicklist-label">{t('paneConnectEmptyState.quicklistLabel')}</div>
-      {orderedSites.slice(0, QUICKLIST_LIMIT).map((site) => (
-        <PaneQuicklistRow key={site.id} site={site} onSiteConnect={onSiteConnect} />
-      ))}
+      <div className="pane-quicklist-group">
+        {orderedSites.slice(0, QUICKLIST_LIMIT).map((site) => (
+          <PaneQuicklistRow key={site.id} site={site} onSiteConnect={onSiteConnect} />
+        ))}
+      </div>
       <button
         type="button"
         className="btn btn-ghost pane-quicklist-more"

@@ -114,10 +114,10 @@ body.column-reorder-active
   .transfer-col-header
   > .transfer-resizable-header:nth-last-child(2)
   > .col-resize-handle:hover::after {
-  background: transparent;
+  border-inline-end-color: transparent;
 }
 .transfer-col-header > .transfer-resizable-header:nth-last-child(2) > .col-resize-handle:hover::after {
-  background: var(--accent-primary);
+  border-inline-end-color: var(--accent-primary);
 }
 
 

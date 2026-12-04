@@ -841,7 +841,13 @@
       "flask": "Teszt / staging",
       "gamepad": "Játékszerver",
       "clapperboard": "Médiaszerver",
-      "camera": "Fényképezőgép"
+      "camera": "Fényképezőgép",
+      "server": "Szerver",
+      "database": "Adatbázis",
+      "terminal": "Terminál",
+      "folder": "Mappa",
+      "wrench": "Eszközök",
+      "star": "Kedvenc"
     },
     "colors": {
       "default": "Nincs szín",
@@ -861,7 +867,13 @@
       "wine": "Bordó",
       "brown": "Barna",
       "olive": "Olíva",
-      "emerald": "Smaragd"
+      "emerald": "Smaragd",
+      "orange": "Narancs",
+      "sky": "Égkék",
+      "lavender": "Levendula",
+      "magenta": "Magenta",
+      "copper": "Réz",
+      "slate": "Palaszürke"
     },
     "saveFailed": "Nem sikerült menteni",
     "revealFailed": "A mentett jelszót nem sikerült megjeleníteni",
@@ -931,7 +943,14 @@
     "footerFolders": "Mappák: {{count}}",
     "footerSites": "Könyvjelzők: {{count}}",
     "footerPaths": "Útvonalak: {{count}}",
-    "openTerminalOnConnect": "SSH-terminál automatikus megnyitása csatlakozáskor"
+    "openTerminalOnConnect": "SSH-terminál automatikus megnyitása csatlakozáskor",
+    "validation": {
+      "nameRequired": "Adjon meg egy nevet.",
+      "localPathRequired": "Adja meg a helyi mappa útvonalát.",
+      "addressRequired": "Adja meg a szerver címét.",
+      "invalidPort": "Adjon meg egy portot 1 és 65535 között.",
+      "invalidConnections": "Adjon meg egy számot 2 és {{max}} között."
+    }
   },
   "connectionBar": {
     "fields": {

@@ -865,7 +865,13 @@
       "flask": "اختبار / بيئة تجريبية",
       "gamepad": "خادم ألعاب",
       "clapperboard": "خادم وسائط",
-      "camera": "كاميرا"
+      "camera": "كاميرا",
+      "server": "خادم",
+      "database": "قاعدة بيانات",
+      "terminal": "طرفية",
+      "folder": "مجلد",
+      "wrench": "أدوات",
+      "star": "مفضل"
     },
     "colors": {
       "default": "بدون لون",
@@ -885,7 +891,13 @@
       "wine": "خمري",
       "brown": "بني",
       "olive": "زيتوني",
-      "emerald": "زمردي"
+      "emerald": "زمردي",
+      "orange": "برتقالي",
+      "sky": "سماوي",
+      "lavender": "خزامي",
+      "magenta": "أرجواني فاقع",
+      "copper": "نحاسي",
+      "slate": "رمادي أردوازي"
     },
     "saveFailed": "تعذر الحفظ",
     "revealFailed": "تعذر عرض كلمة المرور المحفوظة",
@@ -955,7 +967,14 @@
     "footerFolders": "المجلدات: {{count}}",
     "footerSites": "الإشارات المرجعية: {{count}}",
     "footerPaths": "المسارات: {{count}}",
-    "openTerminalOnConnect": "فتح طرفية SSH تلقائيًا عند الاتصال"
+    "openTerminalOnConnect": "فتح طرفية SSH تلقائيًا عند الاتصال",
+    "validation": {
+      "nameRequired": "أدخل اسمًا.",
+      "localPathRequired": "أدخل مسار مجلد محلي.",
+      "addressRequired": "أدخل عنوان خادم.",
+      "invalidPort": "أدخل منفذًا بين 1 و65535.",
+      "invalidConnections": "أدخل رقمًا بين 2 و{{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

@@ -42,9 +42,11 @@ import { getDoubleClickMs } from './doubleClick.ts';
 import { preloadExtensions } from '../open-with/index.ts';
 import { useDragSession } from '../../hooks/resize/useDragSession.ts';
 
-/** Matches `.section-resizer` (6px) and `.section-panel-header` (28px) in CSS. */
-const TERMINAL_RESIZER_HEIGHT = 6;
+/** Matches `.section-resizer` (1px) and `.section-panel-header` (28px) in CSS. */
+const TERMINAL_RESIZER_HEIGHT = 1;
 const TERMINAL_HEADER_HEIGHT = 28;
+/** Half-width of the 7px invisible grab zone; snaps cleanly to top/bottom edges. */
+const TERMINAL_EDGE_SNAP_PX = 3;
 /** Small click-deadzone before dragging out of collapsed or maximized edges. */
 const TERMINAL_DRAG_DEADZONE_PX = 4;
 
@@ -223,12 +225,12 @@ function FilePane({
           Math.abs(clientY - dragStartYRef.current) >= TERMINAL_DRAG_DEADZONE_PX;
 
         if (dragModeRef.current === 'collapsed') {
-          if (!pastDeadzone || terminalPx <= TERMINAL_HEADER_HEIGHT) return;
+          if (!pastDeadzone || terminalPx <= TERMINAL_HEADER_HEIGHT + TERMINAL_EDGE_SNAP_PX) return;
           dragMovedRef.current = true;
           dragModeRef.current = 'split';
           onTerminalModeChangeRef.current?.('split');
         } else if (dragModeRef.current === 'maximized') {
-          if (!pastDeadzone || filesPx <= 0) return;
+          if (!pastDeadzone || filesPx <= TERMINAL_EDGE_SNAP_PX) return;
           dragMovedRef.current = true;
           dragModeRef.current = 'split';
           onTerminalModeChangeRef.current?.('split');
@@ -236,12 +238,12 @@ function FilePane({
           dragMovedRef.current = true;
         }
 
-        if (filesPx <= 0) {
+        if (filesPx <= TERMINAL_EDGE_SNAP_PX) {
           dragModeRef.current = 'maximized';
           onTerminalModeChangeRef.current?.('maximized');
           return;
         }
-        if (terminalPx <= TERMINAL_HEADER_HEIGHT) {
+        if (terminalPx <= TERMINAL_HEADER_HEIGHT + TERMINAL_EDGE_SNAP_PX) {
           dragModeRef.current = 'collapsed';
           onTerminalModeChangeRef.current?.('collapsed');
           return;
@@ -505,6 +507,8 @@ function FilePane({
         <input
           className="rename-input"
           autoFocus
+          spellCheck={false}
+          autoCapitalize="off"
           value={rename.value}
           // Like Explorer: the name is selected without its extension.
           onFocus={(e) => {

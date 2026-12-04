@@ -156,7 +156,7 @@ test.each([false, true])(
     fireEvent.mouseMove(document, { clientY: 0, buttons: 1 });
     fireEvent.mouseUp(document);
     const { transferQueueHeight, logPanelHeight } = result.current;
-    const sections = transferQueueHeight + 6 + (logEnabled ? logPanelHeight + 6 : 0);
+    const sections = transferQueueHeight + 1 + (logEnabled ? logPanelHeight + 1 : 0);
     const paneHeight = 874 - sections - 136.8;
     // Title and path rows are 67px together. A fraction short of that clips
     // the path row's empty bottom edge; a fraction over shows the column

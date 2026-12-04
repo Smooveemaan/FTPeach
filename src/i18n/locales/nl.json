@@ -841,7 +841,13 @@
       "flask": "Test / staging",
       "gamepad": "Spelserver",
       "clapperboard": "Mediaserver",
-      "camera": "Camera"
+      "camera": "Camera",
+      "server": "Server",
+      "database": "Database",
+      "terminal": "Terminal",
+      "folder": "Map",
+      "wrench": "Hulpmiddelen",
+      "star": "Favoriet"
     },
     "colors": {
       "default": "Geen kleur",
@@ -861,7 +867,13 @@
       "wine": "Wijnrood",
       "brown": "Bruin",
       "olive": "Olijf",
-      "emerald": "Smaragd"
+      "emerald": "Smaragd",
+      "orange": "Oranje",
+      "sky": "Hemelsblauw",
+      "lavender": "Lavendel",
+      "magenta": "Magenta",
+      "copper": "Koper",
+      "slate": "Leigrijs"
     },
     "saveFailed": "Opslaan mislukt",
     "revealFailed": "Het opgeslagen wachtwoord kon niet worden weergegeven",
@@ -931,7 +943,14 @@
     "footerFolders": "Mappen: {{count}}",
     "footerSites": "Bladwijzers: {{count}}",
     "footerPaths": "Paden: {{count}}",
-    "openTerminalOnConnect": "SSH-terminal automatisch openen bij verbinden"
+    "openTerminalOnConnect": "SSH-terminal automatisch openen bij verbinden",
+    "validation": {
+      "nameRequired": "Voer een naam in.",
+      "localPathRequired": "Voer het pad naar een lokale map in.",
+      "addressRequired": "Voer een serveradres in.",
+      "invalidPort": "Voer een poort tussen 1 en 65535 in.",
+      "invalidConnections": "Voer een getal tussen 2 en {{max}} in."
+    }
   },
   "connectionBar": {
     "fields": {

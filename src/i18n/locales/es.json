@@ -847,7 +847,13 @@
       "flask": "Pruebas / preproducción",
       "gamepad": "Servidor de juegos",
       "clapperboard": "Servidor multimedia",
-      "camera": "Cámara"
+      "camera": "Cámara",
+      "server": "Servidor",
+      "database": "Base de datos",
+      "terminal": "Terminal",
+      "folder": "Carpeta",
+      "wrench": "Herramientas",
+      "star": "Favorito"
     },
     "colors": {
       "default": "Sin color",
@@ -867,7 +873,13 @@
       "wine": "Burdeos",
       "brown": "Marrón",
       "olive": "Oliva",
-      "emerald": "Esmeralda"
+      "emerald": "Esmeralda",
+      "orange": "Naranja",
+      "sky": "Celeste",
+      "lavender": "Lavanda",
+      "magenta": "Magenta",
+      "copper": "Cobre",
+      "slate": "Pizarra"
     },
     "saveFailed": "No se ha podido guardar",
     "revealFailed": "No se ha podido mostrar la contraseña guardada",
@@ -937,7 +949,14 @@
     "footerFolders": "Carpetas: {{count}}",
     "footerSites": "Marcadores: {{count}}",
     "footerPaths": "Rutas: {{count}}",
-    "openTerminalOnConnect": "Abrir el terminal SSH automáticamente al conectar"
+    "openTerminalOnConnect": "Abrir el terminal SSH automáticamente al conectar",
+    "validation": {
+      "nameRequired": "Escribe un nombre.",
+      "localPathRequired": "Escribe la ruta de una carpeta local.",
+      "addressRequired": "Escribe la dirección del servidor.",
+      "invalidPort": "Escribe un puerto entre 1 y 65535.",
+      "invalidConnections": "Escribe un número entre 2 y {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

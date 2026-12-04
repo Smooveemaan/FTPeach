@@ -841,7 +841,13 @@
       "flask": "ทดสอบ / สเตจจิง",
       "gamepad": "เซิร์ฟเวอร์เกม",
       "clapperboard": "เซิร์ฟเวอร์สื่อ",
-      "camera": "กล้อง"
+      "camera": "กล้อง",
+      "server": "เซิร์ฟเวอร์",
+      "database": "ฐานข้อมูล",
+      "terminal": "เทอร์มินัล",
+      "folder": "โฟลเดอร์",
+      "wrench": "เครื่องมือ",
+      "star": "รายการโปรด"
     },
     "colors": {
       "default": "ไม่มีสี",
@@ -861,7 +867,13 @@
       "wine": "สีเลือดหมู",
       "brown": "สีน้ำตาล",
       "olive": "สีเขียวมะกอก",
-      "emerald": "สีมรกต"
+      "emerald": "สีมรกต",
+      "orange": "สีส้ม",
+      "sky": "สีฟ้า",
+      "lavender": "สีลาเวนเดอร์",
+      "magenta": "สีบานเย็น",
+      "copper": "สีทองแดง",
+      "slate": "สีเทาอมฟ้า"
     },
     "saveFailed": "ไม่สามารถบันทึกได้",
     "revealFailed": "ไม่สามารถแสดงรหัสผ่านที่บันทึกไว้ได้",
@@ -931,7 +943,14 @@
     "footerFolders": "โฟลเดอร์: {{count}}",
     "footerSites": "บุ๊กมาร์ก: {{count}}",
     "footerPaths": "เส้นทาง: {{count}}",
-    "openTerminalOnConnect": "เปิดเทอร์มินัล SSH อัตโนมัติเมื่อเชื่อมต่อ"
+    "openTerminalOnConnect": "เปิดเทอร์มินัล SSH อัตโนมัติเมื่อเชื่อมต่อ",
+    "validation": {
+      "nameRequired": "โปรดป้อนชื่อ",
+      "localPathRequired": "โปรดป้อนเส้นทางโฟลเดอร์ในเครื่อง",
+      "addressRequired": "โปรดป้อนที่อยู่เซิร์ฟเวอร์",
+      "invalidPort": "โปรดป้อนพอร์ตระหว่าง 1 ถึง 65535",
+      "invalidConnections": "โปรดป้อนตัวเลขระหว่าง 2 ถึง {{max}}"
+    }
   },
   "connectionBar": {
     "fields": {

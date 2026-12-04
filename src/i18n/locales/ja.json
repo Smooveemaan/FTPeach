@@ -841,7 +841,13 @@
       "flask": "テスト／ステージング",
       "gamepad": "ゲームサーバー",
       "clapperboard": "メディアサーバー",
-      "camera": "カメラ"
+      "camera": "カメラ",
+      "server": "サーバー",
+      "database": "データベース",
+      "terminal": "ターミナル",
+      "folder": "フォルダー",
+      "wrench": "ツール",
+      "star": "お気に入り"
     },
     "colors": {
       "default": "色なし",
@@ -861,7 +867,13 @@
       "wine": "ワイン",
       "brown": "ブラウン",
       "olive": "オリーブ",
-      "emerald": "エメラルド"
+      "emerald": "エメラルド",
+      "orange": "オレンジ",
+      "sky": "スカイ",
+      "lavender": "ラベンダー",
+      "magenta": "マゼンタ",
+      "copper": "カッパー",
+      "slate": "スレート"
     },
     "saveFailed": "保存できませんでした",
     "revealFailed": "保存済みのパスワードを表示できませんでした",
@@ -931,7 +943,14 @@
     "footerFolders": "フォルダー: {{count}}",
     "footerSites": "ブックマーク: {{count}}",
     "footerPaths": "パス: {{count}}",
-    "openTerminalOnConnect": "接続時に SSH ターミナルを自動で開く"
+    "openTerminalOnConnect": "接続時に SSH ターミナルを自動で開く",
+    "validation": {
+      "nameRequired": "名前を入力してください。",
+      "localPathRequired": "ローカルフォルダーのパスを入力してください。",
+      "addressRequired": "サーバーアドレスを入力してください。",
+      "invalidPort": "1 から 65535 の間のポート番号を入力してください。",
+      "invalidConnections": "2 から {{max}} の間の数値を入力してください。"
+    }
   },
   "connectionBar": {
     "fields": {

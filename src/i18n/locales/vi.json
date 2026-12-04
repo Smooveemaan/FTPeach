@@ -841,7 +841,13 @@
       "flask": "Thử nghiệm / staging",
       "gamepad": "Máy chủ trò chơi",
       "clapperboard": "Máy chủ đa phương tiện",
-      "camera": "Máy ảnh"
+      "camera": "Máy ảnh",
+      "server": "Máy chủ",
+      "database": "Cơ sở dữ liệu",
+      "terminal": "Thiết bị đầu cuối",
+      "folder": "Thư mục",
+      "wrench": "Công cụ",
+      "star": "Yêu thích"
     },
     "colors": {
       "default": "Không có màu",
@@ -861,7 +867,13 @@
       "wine": "Đỏ rượu vang",
       "brown": "Nâu",
       "olive": "Ô liu",
-      "emerald": "Ngọc lục bảo"
+      "emerald": "Ngọc lục bảo",
+      "orange": "Cam",
+      "sky": "Xanh da trời",
+      "lavender": "Oải hương",
+      "magenta": "Đỏ tươi",
+      "copper": "Đồng",
+      "slate": "Xám đá"
     },
     "saveFailed": "Không thể lưu",
     "revealFailed": "Không thể hiển thị mật khẩu đã lưu",
@@ -931,7 +943,14 @@
     "footerFolders": "Thư mục: {{count}}",
     "footerSites": "Dấu trang: {{count}}",
     "footerPaths": "Đường dẫn: {{count}}",
-    "openTerminalOnConnect": "Tự động mở terminal SSH khi kết nối"
+    "openTerminalOnConnect": "Tự động mở terminal SSH khi kết nối",
+    "validation": {
+      "nameRequired": "Nhập tên.",
+      "localPathRequired": "Nhập đường dẫn thư mục cục bộ.",
+      "addressRequired": "Nhập địa chỉ máy chủ.",
+      "invalidPort": "Nhập cổng từ 1 đến 65535.",
+      "invalidConnections": "Nhập số từ 2 đến {{max}}."
+    }
   },
   "connectionBar": {
     "fields": {

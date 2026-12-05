@@ -10,6 +10,8 @@ import { verifyCandidate } from './candidate.ts';
 import { verifyUpdaterSignature } from './check-published.ts';
 import { parseIcnsEntries } from './dmg-volume-icon.ts';
 
+const DMG_BACKGROUND_NAME = 'dmg-background.png';
+
 export function parseUniversalArchs(lipoOutput: string): string[] {
   const archs = lipoOutput.trim().split(/\s+/).filter(Boolean);
   assert.ok(
@@ -30,6 +32,23 @@ export function attachDmg(
     input: 'Y\n',
     env: { ...process.env, PAGER: 'cat' },
   });
+}
+
+/**
+ * Finder stores the DMG window layout in `.DS_Store` only when Tauri's bundle_dmg.sh runs its
+ * Finder AppleScript step, which Tauri skips under `CI=true` unless TAURI_BUNDLER_DMG_IGNORE_CI is set.
+ */
+export function assertDmgFinderLayout(dsStore: Buffer | undefined, backgroundName: string): void {
+  assert.ok(dsStore, 'DMG must contain the Finder window layout (.DS_Store)');
+  assert.ok(
+    dsStore.includes('backgroundImageAlias') && dsStore.includes(backgroundName),
+    `DMG Finder layout must use ${backgroundName} as the window background`,
+  );
+  for (const item of ['FTPeach.app', 'Applications']) {
+    // `.DS_Store` records are keyed by UTF-16BE file name followed by the record type.
+    const record = Buffer.concat([Buffer.from(item, 'utf16le').swap16(), Buffer.from('Iloc')]);
+    assert.ok(dsStore.includes(record), `DMG Finder layout must position ${item}`);
+  }
 }
 
 export function parseDebMetadata(
@@ -319,6 +338,15 @@ export async function verifyMacosCandidate(directory: string) {
           'Mounted DMG .VolumeIcon.icns must match src-tauri/installer/dmg-volume.icns',
         );
       }
+      const dsStorePath = path.join(mountPoint, '.DS_Store');
+      assertDmgFinderLayout(
+        existsSync(dsStorePath) ? await readFile(dsStorePath) : undefined,
+        DMG_BACKGROUND_NAME,
+      );
+      assert.ok(
+        existsSync(path.join(mountPoint, '.background', DMG_BACKGROUND_NAME)),
+        `DMG must contain .background/${DMG_BACKGROUND_NAME}`,
+      );
       const mountedApp = path.join(mountPoint, 'FTPeach.app');
       execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', mountedApp], {
         stdio: 'pipe',

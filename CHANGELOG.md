@@ -4,17 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-
-- The AppImage includes AppStream metadata, so software catalogs show the FTPeach screenshot and
-  description.
-
 ### Changed
 
-- When a server pane's sign-in form runs out of room, Manage Bookmarks, Save Connection and Open
-  SSH terminal move into the More menu, so both panes keep narrowing with the window.
-- On Linux, FTPeach uses its bundled Inter and JetBrains Mono fonts, so bold labels and file names
-  look as they do on Windows and macOS.
+- Both panes fit in a narrower window, with connection actions grouped in the server pane's
+  More menu when space is tight.
+
+### Fixed
+
+- The macOS installer shows where to drag FTPeach by placing it next to the Applications folder.
 
 ## [0.8.0] - 2026-12-04
 

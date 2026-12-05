@@ -410,7 +410,8 @@ test('three recent connections fit a disconnected pane in the default layout', a
    cells. */
 /* The disconnected pane's floor is measured from its connection form, so the
    port field, the last one on the form's first row, stays whole however far
-   the window or the pane divider narrows it, whichever protocol is picked. */
+   the window or the pane divider narrows it, whichever protocol is picked;
+   at that floor the utility buttons have folded into the "more" menu. */
 test('a narrowed disconnected pane keeps its port field whole', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 740 });
   await openHarness(page);
@@ -422,6 +423,8 @@ test('a narrowed disconnected pane keeps its port field whole', async ({ page })
       const bar = field.closest('.connection-bar')!.getBoundingClientRect();
       return field.getBoundingClientRect().right - (bar.right - 12);
     });
+  await page.setViewportSize({ width: 1400, height: 740 });
+  await expect(pane.locator('.connection-tools')).toBeVisible();
   const options = page.locator('.protocol-select-dropdown [role="option"]');
   await pane.locator('.protocol-select-trigger').click();
   const count = await options.count();
@@ -430,13 +433,20 @@ test('a narrowed disconnected pane keeps its port field whole', async ({ page })
     await pane.locator('.protocol-select-trigger').click();
     await options.nth(index).click();
     await page.setViewportSize({ width: 800, height: 740 });
-    expect(await cut(), `protocol ${index}, narrow window`).toBeLessThanOrEqual(0.5);
+    await expect
+      .poll(cut, { message: `protocol ${index}, narrow window` })
+      .toBeLessThanOrEqual(0.5);
     const box = (await divider.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 200);
     await page.mouse.down();
     await page.mouse.move(790, box.y + 200, { steps: 5 });
     await page.mouse.up();
-    expect(await cut(), `protocol ${index}, divider dragged`).toBeLessThanOrEqual(0.5);
+    await expect
+      .poll(cut, { message: `protocol ${index}, divider dragged` })
+      .toBeLessThanOrEqual(0.5);
+    // At its floor the pane has folded the utility buttons into "more".
+    await expect(pane.locator('.connection-row .toolbar-overflow-anchor')).toBeVisible();
+    await expect(pane.locator('.connection-tools')).toHaveCount(0);
   }
 });
 

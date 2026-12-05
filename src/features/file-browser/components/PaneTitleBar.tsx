@@ -40,6 +40,8 @@ export interface PaneSourceMinWidthModel {
   paneStyle: React.CSSProperties | undefined;
 }
 
+const FOLDED_TOOLS_WIDTH = 26; // the .btn-icon "more" button
+
 export function usePaneSourceMinWidth({
   disconnected,
   style,
@@ -54,6 +56,8 @@ export function usePaneSourceMinWidth({
     // the address field there may shrink (down to its min-width). The pane
     // takes the rest of the row as its floor, so the port is never cut off
     // whatever the protocol, its warning or the language's source label add.
+    // The floor counts the utility buttons folded into the 26px "more" button
+    // (ConnectionBar folds them), or the pane could never narrow enough to fold.
     let previousWidth: number | undefined | null = null;
     const measure = () => {
       let nextWidth: number | undefined;
@@ -61,6 +65,7 @@ export function usePaneSourceMinWidth({
         const row = element.querySelector<HTMLElement>('.connection-row');
         const address = row?.querySelector<HTMLElement>('.field-host, .field-webdav-url');
         const pane = element.closest<HTMLElement>('.pane');
+        const tools = row?.querySelector<HTMLElement>(':scope > .connection-tools');
         nextWidth =
           row && address && pane
             ? Math.ceil(
@@ -68,7 +73,8 @@ export function usePaneSourceMinWidth({
                   address.offsetWidth +
                   (parseFloat(getComputedStyle(address).minWidth) || 0) +
                   pane.offsetWidth -
-                  row.clientWidth,
+                  row.clientWidth -
+                  (tools ? tools.offsetWidth - FOLDED_TOOLS_WIDTH : 0),
               )
             : undefined;
         if (nextWidth === 0) nextWidth = undefined;

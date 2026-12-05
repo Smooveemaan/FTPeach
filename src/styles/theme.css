@@ -1,3 +1,6 @@
+/* Bundled for Linux only, see --font-ui in foundation.css; other platforms never request them. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 @import './foundation.css';
 @import './palettes.css';
 @import './shell.css';

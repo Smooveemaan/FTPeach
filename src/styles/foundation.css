@@ -68,6 +68,14 @@
   color-scheme: dark;
 }
 
+/* Linux has neither Segoe UI nor SF, and its usual fallbacks (DejaVu on many
+   systems) have no semibold, so 600 and 700 both render as a wide Bold. The
+   bundled variable fonts give it the weights Windows and macOS get. */
+:root[data-platform='linux'] {
+  --font-ui: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'DejaVu Sans Mono', monospace;
+}
+
 @media (max-width: 560px) {
   :root {
     --modal-inset: 14px;

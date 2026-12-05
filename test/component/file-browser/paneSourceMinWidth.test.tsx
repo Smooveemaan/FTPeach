@@ -26,6 +26,7 @@ test('stretching a disconnected form does not render its pane unless the minimum
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
+    if (this.classList.contains('connection-tools')) return 76;
     return this.classList.contains('field-host') ? width - fixedWidth : width;
   });
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => width - 28);
@@ -38,6 +39,7 @@ test('stretching a disconnected form does not render its pane unless the minimum
       <div className="pane" style={paneStyle} data-testid="pane">
         <section ref={sourceRef}>
           <div className="connection-row">
+            <div className="connection-tools" />
             <input className="field-host" style={{ minWidth: 56 }} />
           </div>
         </section>
@@ -47,7 +49,8 @@ test('stretching a disconnected form does not render its pane unless the minimum
 
   render(<Pane />);
   act(() => resize());
-  expect(screen.getByTestId('pane').style.minWidth).toBe('256px');
+  // 256px of row less the 50px the utility buttons give up when folded.
+  expect(screen.getByTestId('pane').style.minWidth).toBe('206px');
   const initial = renders.mock.calls.length;
   for (const nextWidth of [600, 450, 800, 350]) {
     act(() => {
@@ -60,6 +63,6 @@ test('stretching a disconnected form does not render its pane unless the minimum
     fixedWidth = 230;
     resize();
   });
-  expect(screen.getByTestId('pane').style.minWidth).toBe('286px');
+  expect(screen.getByTestId('pane').style.minWidth).toBe('236px');
   expect(renders.mock.calls.length).toBeGreaterThan(initial);
 });

@@ -1,3 +1,4 @@
+/* eslint no-unused-vars: ["warn", { "argsIgnorePattern": "^_|^this$" }] -- TypeScript receiver annotations are not runtime arguments. */
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
@@ -192,6 +193,38 @@ test('WebDAV distinguishes HTTP authentication permission from certificate valid
     expect(screen.queryByLabelText('connectionBar.cleartextToggle.label')).toBeNull();
     expect(h.form().webdavUrl).toBe('https://example/dav');
     h.unmount();
+  }
+});
+
+test('a narrow form folds its utility buttons into a "more" menu that still works', () => {
+  let rowWidth = 400;
+  const clientWidth = vi
+    .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('connection-row') ? rowWidth : 0;
+    });
+  const offsetWidth = vi
+    .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('connection-tools') ? 76 : 20;
+    });
+  try {
+    const wide = open({}, 'idle', true);
+    expect(screen.getByRole('button', { name: 'menu.file.manageBookmarks' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'toolbarOverflowMenu.more' })).toBeNull();
+    wide.unmount();
+
+    // The other controls take 80px, which leaves 40px: too few for the 76px group.
+    rowWidth = 120;
+    const narrow = open({}, 'idle', true);
+    expect(screen.queryByRole('button', { name: 'menu.file.manageBookmarks' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'toolbarOverflowMenu.more' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'menu.file.manageBookmarks' }));
+    expect(narrow.callbacks.onOpenSiteManager).toHaveBeenCalledTimes(1);
+    narrow.unmount();
+  } finally {
+    clientWidth.mockRestore();
+    offsetWidth.mockRestore();
   }
 });
 

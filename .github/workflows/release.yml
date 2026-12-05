@@ -216,6 +216,16 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "release-linux/FTPeach_${VERSION}_amd64.AppImage.sig"
           cp src-tauri/target/release/bundle/deb/*.deb "release-linux/FTPeach_${VERSION}_amd64.deb"
           cp src-tauri/target/release/bundle/deb/*.deb.sig "release-linux/FTPeach_${VERSION}_amd64.deb.sig"
+      # AppImage catalogs read this file for the screenshot and description and
+      # require it to pass appstreamcli. The screenshot URL is checked when the
+      # file changes, not here, so a slow website cannot block a release.
+      - name: Check the AppImage carries valid AppStream metadata
+        if: steps.preflight.outputs.multiplatform == 'true'
+        run: |
+          sudo apt-get install -y appstream
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE"/release-linux/*.AppImage --appimage-extract usr/share/metainfo/com.smooveemaan.ftpeach.appdata.xml
+          appstreamcli validate --no-net squashfs-root/usr/share/metainfo/com.smooveemaan.ftpeach.appdata.xml
       - name: Check Linux packages for signing key leaks
         if: steps.preflight.outputs.multiplatform == 'true'
         env:

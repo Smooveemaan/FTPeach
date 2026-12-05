@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ProtocolSelect from './ProtocolSelect.tsx';
 import Icon from '../../components/Icon.tsx';
+import ToolbarOverflowMenu from '../../components/ToolbarOverflowMenu.tsx';
 import PasswordInput from '../../components/PasswordInput.tsx';
 import {
   DEFAULT_PORTS,
@@ -54,6 +55,45 @@ export default function ConnectionBar({
   const isKeyAuth = form.protocol === 'sftp' && form.useKeyAuth;
   const isWebdav = form.protocol === 'webdav';
   const [rsaKeySelected, setRsaKeySelected] = useState(false);
+
+  // Like the file pane toolbars, the narrow form folds its utility buttons into
+  // a "more" menu once the first row cannot hold them beside the address at its
+  // minimum width; the pane's floor counts the folded row (usePaneSourceMinWidth).
+  const rowRef = useRef<HTMLDivElement>(null);
+  const toolsWidthRef = useRef(0);
+  const [toolsFolded, setToolsFolded] = useState(false);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return undefined;
+    // The other controls widen with a label or a late font without resizing
+    // the row, so each of them is observed too.
+    const resizes = new ResizeObserver(() => measure());
+    const mutations = new MutationObserver(() => measure());
+    function measure() {
+      if (!row || row.clientWidth === 0) return;
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      let others = -gap;
+      for (const child of row.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        resizes.observe(child);
+        if (child.matches('.connection-tools')) toolsWidthRef.current = child.offsetWidth;
+        if (child.matches('.connection-tools, .toolbar-overflow-anchor')) continue;
+        others +=
+          gap +
+          (child.matches('.field-host, .field-webdav-url')
+            ? parseFloat(getComputedStyle(child).minWidth) || 0
+            : child.offsetWidth);
+      }
+      setToolsFolded(row.clientWidth - others < toolsWidthRef.current + gap);
+    }
+    resizes.observe(row);
+    mutations.observe(row, { childList: true, subtree: true, characterData: true });
+    measure();
+    return () => {
+      resizes.disconnect();
+      mutations.disconnect();
+    };
+  }, [narrow]);
 
   const handleField = (key: TextFieldKey) => (e: ChangeEvent<HTMLInputElement>) =>
     onChange({ ...form, [key]: e.target.value });
@@ -388,11 +428,33 @@ export default function ConnectionBar({
   );
 
   const utilityGroup = (
-    <div className="btn-group">
+    <div className="btn-group connection-tools">
       {manageBookmarksButton}
       {saveConnectionButton}
       {terminalButton}
     </div>
+  );
+
+  const foldedUtilities = (
+    <ToolbarOverflowMenu
+      items={[
+        { label: t('menu.file.manageBookmarks'), onClick: onOpenSiteManager },
+        {
+          label: t('menu.file.saveConnection'),
+          disabled: !(isWebdav ? form.webdavUrl : form.host),
+          onClick: onSaveSite,
+        },
+        ...(onOpenTerminal
+          ? [
+              {
+                label: terminalActive ? t('terminal.close') : t('terminal.open'),
+                disabled: !isSftp || isBusy || (!isConnected && !form.host),
+                onClick: onOpenTerminal,
+              },
+            ]
+          : []),
+      ]}
+    />
   );
 
   return (
@@ -402,10 +464,10 @@ export default function ConnectionBar({
           {/* Two fixed rows instead of one wrapping one — see the .narrow
               CSS rule for why: a plain flex-wrap reflow has a different,
               ambiguous break point at every in-between width. */}
-          <div className="connection-row">
+          <div className="connection-row" ref={rowRef}>
             {leadingSlot}
             {connectButton}
-            {utilityGroup}
+            {toolsFolded ? foldedUtilities : utilityGroup}
             {protocolSelect}
             {protocolWarning}
             {isWebdav ? (

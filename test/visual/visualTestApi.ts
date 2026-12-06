@@ -279,6 +279,11 @@ export const visualTestApi = {
           emitTerminalText(session, '\r\n');
           if (cmd === 'size') {
             emitTerminalText(session, `SIZE:${session.cols}x${session.rows}\r\n`);
+          } else if (cmd === 'ansi') {
+            emitTerminalText(
+              session,
+              '\x1b[30;107mBLK_ON_BRWHT\x1b[0m \x1b[97;40mBRWHT_ON_BLK\x1b[0m \x1b[97mBARE_BRWHT\x1b[0m\r\n',
+            );
           } else if (cmd === 'flood') {
             let bulk = '';
             for (let i = 1; i <= 60; i += 1) {

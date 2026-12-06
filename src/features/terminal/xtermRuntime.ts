@@ -77,6 +77,7 @@ export const createXtermInstance: XtermFactory = async ({ theme, fontFamily, fon
     fontFamily,
     fontSize,
     lineHeight: 1.3,
+    minimumContrastRatio: 4.5,
     scrollback: 10000,
     theme,
   });

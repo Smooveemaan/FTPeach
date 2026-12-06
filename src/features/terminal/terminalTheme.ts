@@ -42,6 +42,7 @@ interface AnsiChromaticPalette {
 
 const DARK_CHROME_FALLBACKS = {
   bgBase: '#141312',
+  bgPanel: '#1a1917',
   bgRaised: '#2b2824',
   textPrimary: '#f3eee7',
   textSecondary: '#bcb5ad',
@@ -52,7 +53,8 @@ const DARK_CHROME_FALLBACKS = {
 };
 
 const LIGHT_CHROME_FALLBACKS = {
-  bgBase: '#faf9f7',
+  bgBase: '#f2f0ed',
+  bgPanel: '#faf9f7',
   bgRaised: '#e2ded8',
   textPrimary: '#27231f',
   textSecondary: '#5e5750',
@@ -284,10 +286,15 @@ export function buildTerminalTheme(
     cursorAccent: background,
     selectionBackground,
     selectionInactiveBackground,
+    // Keep ANSI black dark and ANSI white/brightWhite light in light themes so
+    // TUI black-on-white / white-on-black pairs preserve contrast; xterm's
+    // minimumContrastRatio keeps bare brightWhite foregrounds legible on bgBase.
     black: isLight ? foreground : pick(readVar, '--bg-raised', fb.bgRaised),
-    white: pick(readVar, '--text-secondary', fb.textSecondary),
+    white: isLight
+      ? pick(readVar, '--bg-raised', fb.bgRaised)
+      : pick(readVar, '--text-secondary', fb.textSecondary),
     brightBlack: pick(readVar, '--text-faint', fb.textFaint),
-    brightWhite: foreground,
+    brightWhite: isLight ? pick(readVar, '--bg-panel', fb.bgPanel) : foreground,
     ...ansi,
   };
 }

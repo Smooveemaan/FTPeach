@@ -37,6 +37,19 @@ function parseRgb(color: string): [number, number, number] {
   return [Number(match![0]), Number(match![1]), Number(match![2])];
 }
 
+function rgbContrast(a: [number, number, number], b: [number, number, number]): number {
+  const lum = (rgb: [number, number, number]) => {
+    const [r, g, bl] = rgb.map((c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const la = lum(a);
+  const lb = lum(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 test('real xterm.js I/O, UTF-8, FitAddon resize, header alignment and smooth divider drag', async ({
   page,
 }) => {
@@ -165,7 +178,9 @@ test('selection enables copy, scrollback survives collapse and tab switch, and t
   await page.locator('.view-toolbar-settings').click();
   await page.locator('.settings-nav-item[data-category="interface"]').click();
   await page.getByRole('radio', { name: 'Light', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.modal-footer').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await expect
     .poll(async () => {
@@ -179,6 +194,37 @@ test('selection enables copy, scrollback survives collapse and tab switch, and t
       return (fg[0] + fg[1] + fg[2]) / 3;
     })
     .toBeLessThan(80);
+
+  // Light ANSI palette preserves TUI black/brightWhite contrast and keeps bare \x1b[97m readable.
+  await runTerminalLine(page, panel, 'ansi');
+  await expect(rows).toContainText('BLK_ON_BRWHT');
+  await expect(rows).toContainText('BRWHT_ON_BLK');
+  await expect(rows).toContainText('BARE_BRWHT');
+
+  const spanColors = await rows.evaluate((container) => {
+    const baseBg = getComputedStyle(container.closest('.terminal-panel-body')!).backgroundColor;
+    const findToken = (token: string) => {
+      const span = [...container.querySelectorAll('span')].find((el) =>
+        el.textContent?.includes(token),
+      );
+      if (!span) return null;
+      const style = getComputedStyle(span);
+      const isTransparent =
+        style.backgroundColor === 'transparent' || style.backgroundColor === 'rgba(0, 0, 0, 0)';
+      return { fg: style.color, bg: isTransparent ? baseBg : style.backgroundColor };
+    };
+    return {
+      blkOnBrWht: findToken('BLK_ON_BRWHT'),
+      brWhtOnBlk: findToken('BRWHT_ON_BLK'),
+      bareBrWht: findToken('BARE_BRWHT'),
+    };
+  });
+
+  for (const [label, colors] of Object.entries(spanColors)) {
+    expect(colors, label).not.toBeNull();
+    const ratio = rgbContrast(parseRgb(colors!.fg), parseRgb(colors!.bg));
+    expect(ratio, `${label} contrast (${colors!.fg} on ${colors!.bg})`).toBeGreaterThanOrEqual(4.4);
+  }
 });
 
 test('shellRefused notice and non-zero exit with Reconnect placed left of Copy/Paste', async ({

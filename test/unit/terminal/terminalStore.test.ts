@@ -2,11 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTerminalStore } from '../../../src/features/terminal/index.ts';
 import type { XtermInstance } from '../../../src/features/terminal/index.ts';
+import { createXtermModulesLoader } from '../../../src/features/terminal/xtermRuntime.ts';
 import type {
   TerminalApi,
   TerminalEvent,
   TerminalOpenResult,
 } from '../../../src/platform/api/terminal.ts';
+import { setAsyncFailureSink } from '../../../src/shared/asyncFailure.ts';
 
 interface FakeXtermHandle {
   instance: XtermInstance;
@@ -155,6 +157,7 @@ function makeFakeApi(
     _rows: number,
     _onEvent: (_e: TerminalEvent) => void,
   ) => Promise<TerminalOpenResult>,
+  writeImpl?: (_terminalId: string, _data: string) => Promise<{ ok: boolean; error?: string }>,
 ) {
   const calls = {
     open: [] as Array<{ connectionId: string; cols: number; rows: number }>,
@@ -176,6 +179,7 @@ function makeFakeApi(
     },
     async write(terminalId, data) {
       calls.write.push({ terminalId, data });
+      if (writeImpl) return writeImpl(terminalId, data);
       return { ok: true };
     },
     async resize(terminalId, cols, rows) {
@@ -409,5 +413,168 @@ describe('terminalStore', () => {
     // Newly opened session receives the active font size.
     await store.open('conn-b');
     assert.deepEqual(receivedInitialSizes, [12, 24]);
+  });
+
+  it('recovers write queue after a rejected write and resets stalled queue on reconnect', async () => {
+    const reported: unknown[] = [];
+    const disposeSink = setAsyncFailureSink((error) => reported.push(error));
+    try {
+      let writeCount = 0;
+      const fakeXterm = makeFakeXterm();
+      const fakeApi = makeFakeApi(undefined, async (_terminalId, data) => {
+        writeCount += 1;
+        if (writeCount === 1) {
+          throw new Error('transient write failure');
+        }
+        if (data === 'hang') {
+          return new Promise(() => {});
+        }
+        return { ok: true };
+      });
+      const store = createTerminalStore({
+        terminalApi: () => fakeApi.api,
+        createXterm: async () => fakeXterm.instance,
+      });
+
+      await store.open('conn-write');
+      fakeXterm.emitInput('first\r');
+      fakeXterm.emitInput('second\r');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      assert.equal(reported.length, 1);
+      assert.deepEqual(fakeApi.calls.write, [
+        { terminalId: 'term-1', data: 'first\r' },
+        { terminalId: 'term-1', data: 'second\r' },
+      ]);
+
+      // A hung write on the old channel must not block writes after reconnecting.
+      fakeXterm.emitInput('hang');
+      await Promise.resolve();
+      await store.reconnect('conn-write');
+      fakeXterm.emitInput('after-reconnect\r');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      assert.deepEqual(fakeApi.calls.write.at(-1), {
+        terminalId: 'term-2',
+        data: 'after-reconnect\r',
+      });
+    } finally {
+      disposeSink();
+    }
+  });
+
+  it('transitions out of connecting on xterm or IPC open failure and supports retry', async () => {
+    let xtermAttempt = 0;
+    let openAttempt = 0;
+    const fakeXterm = makeFakeXterm();
+    const fakeApi = makeFakeApi(async () => {
+      openAttempt += 1;
+      if (openAttempt === 1) {
+        throw new Error('IPC transport closed');
+      }
+      return { ok: true, outcome: 'opened', terminalId: `term-${openAttempt}` };
+    });
+    const store = createTerminalStore({
+      terminalApi: () => fakeApi.api,
+      createXterm: async () => {
+        xtermAttempt += 1;
+        if (xtermAttempt === 1) {
+          throw new Error('xterm chunk load failed');
+        }
+        return fakeXterm.instance;
+      },
+    });
+
+    await store.open('conn-fail');
+    assert.equal(store.getSession('conn-fail')?.status, 'error');
+    assert.equal(store.getSession('conn-fail')?.message, 'xterm chunk load failed');
+
+    // Retry loads xterm, then hits the rejected IPC open and reports that error too.
+    await store.open('conn-fail');
+    assert.equal(store.getSession('conn-fail')?.status, 'error');
+    assert.equal(store.getSession('conn-fail')?.message, 'IPC transport closed');
+
+    // Next reconnect succeeds cleanly.
+    await store.reconnect('conn-fail');
+    assert.equal(store.getSession('conn-fail')?.status, 'open');
+    assert.equal(store.getSession('conn-fail')?.terminalId, 'term-2');
+  });
+
+  it('ignores stale ensureXterm rejection when a newer generation superseded it', async () => {
+    let rejectFirst!: (_error: Error) => void;
+    let attempt = 0;
+    const fakeXterm = makeFakeXterm();
+    const fakeApi = makeFakeApi();
+    const store = createTerminalStore({
+      terminalApi: () => fakeApi.api,
+      createXterm: () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return new Promise<XtermInstance>((_resolve, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        return Promise.resolve(fakeXterm.instance);
+      },
+    });
+
+    const firstOpen = store.open('conn-gen');
+    await Promise.resolve();
+    const secondOpen = store.reconnect('conn-gen');
+    await secondOpen;
+    assert.equal(store.getSession('conn-gen')?.status, 'open');
+
+    rejectFirst(new Error('stale failure'));
+    await firstOpen;
+    assert.equal(store.getSession('conn-gen')?.status, 'open');
+    assert.equal(store.getSession('conn-gen')?.message, null);
+  });
+
+  it('handles malformed base64 output without throwing or skipping flow-control ack', async () => {
+    const reported: unknown[] = [];
+    const disposeSink = setAsyncFailureSink((error) => reported.push(error));
+    try {
+      const fakeXterm = makeFakeXterm();
+      const fakeApi = makeFakeApi();
+      const store = createTerminalStore({
+        terminalApi: () => fakeApi.api,
+        createXterm: async () => fakeXterm.instance,
+      });
+
+      await store.open('conn-b64');
+      assert.doesNotThrow(() => {
+        fakeApi.emit({ event: 'output', data: '%%%invalid-base64%%%', bytes: 12 });
+      });
+
+      assert.equal(reported.length, 1);
+      assert.equal(fakeXterm.writes.length, 0);
+      assert.deepEqual(fakeApi.calls.ack, [{ terminalId: 'term-1', bytes: 12 }]);
+
+      // Valid output after a malformed frame continues rendering and acking normally.
+      fakeApi.emit({ event: 'output', data: btoa('ok'), bytes: 2 });
+      assert.equal(new TextDecoder().decode(fakeXterm.writes[0]), 'ok');
+      assert.deepEqual(fakeApi.calls.ack, [
+        { terminalId: 'term-1', bytes: 12 },
+        { terminalId: 'term-1', bytes: 2 },
+      ]);
+    } finally {
+      disposeSink();
+    }
+  });
+
+  it('retries xterm module loading after a transient failure and caches once loaded', async () => {
+    let attempts = 0;
+    const load = createXtermModulesLoader(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error('network hiccup');
+      }
+      return { token: 'loaded' };
+    });
+
+    await assert.rejects(() => load(), /network hiccup/);
+    assert.deepEqual(await load(), { token: 'loaded' });
+    assert.deepEqual(await load(), { token: 'loaded' });
+    assert.equal(attempts, 2);
   });
 });

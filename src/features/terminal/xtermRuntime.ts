@@ -32,24 +32,39 @@ export interface XtermRuntimeOptions {
 
 export type XtermFactory = (options: XtermRuntimeOptions) => Promise<XtermInstance>;
 
-let xtermModulesPromise: Promise<{
+export interface XtermModules {
   Terminal: typeof import('@xterm/xterm').Terminal;
   FitAddon: typeof import('@xterm/addon-fit').FitAddon;
-}> | null = null;
-
-async function loadXtermModules() {
-  if (!xtermModulesPromise) {
-    xtermModulesPromise = Promise.all([
-      import('@xterm/xterm'),
-      import('@xterm/addon-fit'),
-      import('@xterm/xterm/css/xterm.css'),
-    ]).then(([xterm, fit]) => ({
-      Terminal: xterm.Terminal,
-      FitAddon: fit.FitAddon,
-    }));
-  }
-  return xtermModulesPromise;
 }
+
+export function createXtermModulesLoader<T = XtermModules>(
+  load: () => Promise<T>,
+): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () => {
+    if (!pending) {
+      const next = load().catch((error: unknown) => {
+        if (pending === next) {
+          pending = null;
+        }
+        throw error;
+      });
+      pending = next;
+    }
+    return pending;
+  };
+}
+
+const loadXtermModules = createXtermModulesLoader(() =>
+  Promise.all([
+    import('@xterm/xterm'),
+    import('@xterm/addon-fit'),
+    import('@xterm/xterm/css/xterm.css'),
+  ]).then(([xterm, fit]) => ({
+    Terminal: xterm.Terminal,
+    FitAddon: fit.FitAddon,
+  })),
+);
 
 export const createXtermInstance: XtermFactory = async ({ theme, fontFamily, fontSize = 12 }) => {
   const { Terminal, FitAddon } = await loadXtermModules();

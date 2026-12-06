@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Error strips stack multiple messages with Previous and Next buttons, and dragging the top edge
   expands long messages without squeezing Transfers or Log.
 
+### Fixed
+
+- The built-in SSH terminal reports startup failures so you can retry without restarting FTPeach,
+  and keeps accepting input after a failed write.
+
 ## [0.8.0] - 2026-12-04
 
 ### Added

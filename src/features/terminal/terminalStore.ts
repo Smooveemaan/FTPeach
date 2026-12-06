@@ -3,7 +3,7 @@ import type { TerminalApi, TerminalEvent } from '../../platform/api/terminal.ts'
 import { clipboard } from '../../platform/clipboard.ts';
 import { hostPlatform } from '../../platform/os.ts';
 import type { Platform } from '../../platform/os.ts';
-import { reportRejection } from '../../shared/asyncFailure.ts';
+import { reportAsyncFailure, reportRejection } from '../../shared/asyncFailure.ts';
 import { clampTerminalFontSize, TERMINAL_FONT_SIZE_DEFAULT } from '../../shared/contentZoom.ts';
 import { classifyTerminalKey } from './terminalKeymap.ts';
 import { readDocumentTerminalTheme } from './terminalTheme.ts';
@@ -62,13 +62,24 @@ const DEFAULT_ROWS = 24;
 /** Safely under Rust's 64 KiB `MAX_WRITE_BYTES` even with 4-byte UTF-8 code points. */
 const MAX_WRITE_CHARS = 16 * 1024;
 
-function decodeBase64(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+function errorText(error: unknown): string | null {
+  if (error instanceof Error) return error.message || null;
+  if (typeof error === 'string') return error || null;
+  return null;
+}
+
+function decodeBase64(base64: string): Uint8Array | null {
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch (error) {
+    reportAsyncFailure(error);
+    return null;
   }
-  return bytes;
 }
 
 function toSnapshot(entry: InternalSession): TerminalSessionSnapshot {
@@ -156,7 +167,7 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
 
     // Chain writes sequentially so pasted chunks reach the PTY in exact order
     // without splitting UTF-16 surrogate pairs across chunk boundaries.
-    entry.pendingWrite = entry.pendingWrite.then(async () => {
+    const nextWrite = entry.pendingWrite.then(async () => {
       let offset = 0;
       while (offset < data.length) {
         if (entry.terminalId !== terminalId || entry.status !== 'open') return;
@@ -172,7 +183,9 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
         await getApi().write(terminalId, chunk);
       }
     });
-    reportRejection(entry.pendingWrite);
+    reportRejection(nextWrite);
+    // Keep the write queue alive after a rejected IPC call so subsequent input still flows.
+    entry.pendingWrite = nextWrite.catch(() => {});
   }
 
   function attachKeyHandler(entry: InternalSession, xterm: XtermInstance): void {
@@ -211,7 +224,7 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
     });
   }
 
-  async function ensureXterm(entry: InternalSession): Promise<XtermInstance> {
+  async function ensureXterm(entry: InternalSession, generation: number): Promise<XtermInstance> {
     if (entry.xterm) {
       openXtermIfConnected(entry);
       return entry.xterm;
@@ -219,7 +232,7 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
     const { theme, fontFamily } = readTheme();
     const initialFontSize = fontSize;
     const xterm = await createXterm({ theme, fontFamily, fontSize: initialFontSize });
-    if (sessions.get(entry.connectionId) !== entry) {
+    if (sessions.get(entry.connectionId) !== entry || entry.generation !== generation) {
       xterm.dispose();
       throw new Error('Terminal closed before runtime initialized');
     }
@@ -253,7 +266,7 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
     if (event.event === 'output') {
       const terminalId = entry.terminalId;
       const bytes = decodeBase64(event.data);
-      if (entry.xterm) {
+      if (bytes && entry.xterm) {
         entry.xterm.write(bytes, () => {
           if (terminalId && entry.terminalId === terminalId) {
             reportRejection(getApi().ack(terminalId, event.bytes));
@@ -285,6 +298,7 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
     const generation = ++entry.generation;
     const prevTerminalId = entry.terminalId;
     entry.terminalId = null;
+    entry.pendingWrite = Promise.resolve();
     entry.status = 'connecting';
     entry.exitCode = null;
     entry.message = null;
@@ -294,25 +308,32 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
       reportRejection(getApi().close(prevTerminalId));
     }
 
-    let xterm: XtermInstance;
+    const isStale = () =>
+      sessions.get(entry.connectionId) !== entry || entry.generation !== generation;
+
+    let result: Awaited<ReturnType<TerminalApi['open']>>;
     try {
-      xterm = await ensureXterm(entry);
-    } catch {
+      const xterm = await ensureXterm(entry, generation);
+      if (isStale()) return;
+
+      const fitted = entry.opened || typeof document === 'undefined' ? xterm.fit() : null;
+      const cols = fitted?.cols ?? (entry.cols || DEFAULT_COLS);
+      const rows = fitted?.rows ?? (entry.rows || DEFAULT_ROWS);
+      entry.cols = cols;
+      entry.rows = rows;
+
+      result = await getApi().open(entry.connectionId, cols, rows, (event) => {
+        handleBackendEvent(entry, generation, event);
+      });
+    } catch (error) {
+      if (isStale()) return;
+      entry.status = 'error';
+      entry.message = errorText(error);
+      emit();
       return;
     }
-    if (sessions.get(entry.connectionId) !== entry || entry.generation !== generation) return;
 
-    const fitted = entry.opened || typeof document === 'undefined' ? xterm.fit() : null;
-    const cols = fitted?.cols ?? (entry.cols || DEFAULT_COLS);
-    const rows = fitted?.rows ?? (entry.rows || DEFAULT_ROWS);
-    entry.cols = cols;
-    entry.rows = rows;
-
-    const result = await getApi().open(entry.connectionId, cols, rows, (event) => {
-      handleBackendEvent(entry, generation, event);
-    });
-
-    if (sessions.get(entry.connectionId) !== entry || entry.generation !== generation) {
+    if (isStale()) {
       if (result.ok && result.outcome === 'opened') {
         reportRejection(getApi().close(result.terminalId));
       }

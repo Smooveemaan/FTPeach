@@ -189,13 +189,11 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
           targetTabId === undefined
             ? refreshPaneIfAt(targetId, targetPane.path)
             : refreshPaneIfAt(targetId, targetPane.path, targetTabId),
-      })
-        .then((result) => {
-          // A skipped or refused move leaves the cut available for another try.
-          if (isMove && result.ok && !result.sourceRetained)
-            setClipboard((current) => (current === pasted ? null : current));
-        })
-        .catch((error: unknown) => console.error('Paste failed', error)),
+      }).then((result) => {
+        // A skipped or refused move leaves the cut available for another try.
+        if (isMove && result.ok && !result.sourceRetained)
+          setClipboard((current) => (current === pasted ? null : current));
+      }),
     );
   };
 

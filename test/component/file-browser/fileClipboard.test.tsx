@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import { useAppDialogs } from '../../../src/app/useAppDialogs.ts';
 import { useFileClipboard } from '../../../src/features/file-browser/useFileClipboard.ts';
+import { setAsyncFailureSink } from '../../../src/shared/asyncFailure.ts';
 import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
 import { createTransferAttempts } from '../../../src/features/transfers/transferAttempts.ts';
 import {
@@ -235,5 +236,45 @@ describe('useFileClipboard endpoint identity and live sessions', () => {
     });
 
     expect(result.current.cutNames(nextPane)).toEqual(new Set(['second.txt']));
+  });
+
+  test('a rejected paste reaches the async failure sink and preserves a cut clipboard entry', async () => {
+    window.api = { dragOut: { onMotion: () => () => {} } } as unknown as Window['api'];
+    const failures: unknown[] = [];
+    const release = setAsyncFailureSink((error) => failures.push(error));
+    try {
+      const tab = makeTab('tab-1');
+      tab.panes.a.kind = 'local';
+      tab.panes.a.path = 'C:\\src';
+      tab.panes.a.selected = new Set(['file.txt']);
+      tab.panes.b.kind = 'local';
+      tab.panes.b.path = 'C:\\dst';
+
+      const failure = new Error('Destination listing failed');
+      const copyEntries = vi.fn().mockRejectedValue(failure);
+      const { result } = renderHook(() =>
+        useFileClipboard({
+          browser: {
+            tabs: [tab],
+            activeTabId: 'tab-1',
+            panes: tab.panes,
+            canCopyBetween: () => true,
+            refreshPaneIfAt: vi.fn().mockResolvedValue(undefined),
+          },
+          transfers: { copyEntries },
+        }),
+      );
+
+      act(() => result.current.cutToClipboard('a', tab.panes.a));
+      await act(async () => {
+        result.current.pasteClipboard('b', tab.panes.b);
+        await Promise.resolve();
+      });
+
+      expect(failures).toEqual([failure]);
+      expect(result.current.cutNames(tab.panes.a)).toEqual(new Set(['file.txt']));
+    } finally {
+      release();
+    }
   });
 });

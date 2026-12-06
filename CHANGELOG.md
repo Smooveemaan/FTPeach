@@ -15,10 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   SSH terminal move into the More menu, so both panes keep narrowing with the window.
 - On Linux, FTPeach uses its bundled Inter and JetBrains Mono fonts, so bold labels and file names
   look as they do on Windows and macOS.
-- Error strips stack multiple messages with circular paging, drag upward without squeezing
-  Transfers or Log, and keep panel positions steady when dismissed.
-- Delete confirmations name the item being removed, and security and unsaved-changes dialogs keep
-  initial focus on the active input or primary action.
+- Error strips stack multiple messages with Previous and Next buttons, and dragging the top edge
+  expands long messages without squeezing Transfers or Log.
 
 ## [0.8.0] - 2026-12-04
 

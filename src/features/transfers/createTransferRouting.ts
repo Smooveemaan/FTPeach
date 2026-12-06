@@ -133,8 +133,8 @@ export function createTransferRouting(
             : { kind: 'remote', path: sourcePath, connectionId: source.connectionId! },
         target:
           target.kind === 'local'
-            ? { kind: 'local', path: targetPath }
-            : { kind: 'remote', path: targetPath, connectionId: target.connectionId! },
+            ? { kind: 'local', path: approved.path }
+            : { kind: 'remote', path: approved.path, connectionId: target.connectionId! },
         moving,
         overwrite: approved.overwrite,
         skipExisting: overwriteAction === 'skip',

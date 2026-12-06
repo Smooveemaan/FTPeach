@@ -64,10 +64,14 @@ export function createTransferAttempts({
 
   const beginAttempt = (id: string, overwrite?: boolean) => {
     const attemptId = crypto.randomUUID();
-    setTransfersStore((previous) => ({
-      ...previous,
-      [id]: { ...previous[id]!, attemptId, ...(overwrite === undefined ? {} : { overwrite }) },
-    }));
+    setTransfersStore((previous) => {
+      const row = previous[id];
+      if (!row) return previous;
+      return {
+        ...previous,
+        [id]: { ...row, attemptId, ...(overwrite === undefined ? {} : { overwrite }) },
+      };
+    });
     return attemptId;
   };
 
@@ -115,6 +119,7 @@ export function createTransferAttempts({
   ) => {
     if (getTransferRow(id)?.attemptId !== attemptId) return false;
     const intent = cancelIntentRef.current[id];
+    delete cancelIntentRef.current[id];
     const cancelled = !result.ok && !intent && result.errorCode === 'cancelled';
     const message = result.ok
       ? undefined

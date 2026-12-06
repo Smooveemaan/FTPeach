@@ -21,7 +21,7 @@ test('local file Move to an absolute breadcrumb uses rename and never copy/delet
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(false),
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
     'ask',
     setError,
   );
@@ -60,7 +60,7 @@ test('folder Copy to a remote breadcrumb preserves the absolute endpoint and cop
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(false),
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
     'ask',
     vi.fn(),
   );

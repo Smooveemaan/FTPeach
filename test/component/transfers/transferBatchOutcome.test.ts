@@ -36,7 +36,7 @@ test('a selection reports what each file did, not just that it finished', async 
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(false),
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
     'ask',
     setError,
   );
@@ -80,7 +80,7 @@ test('a transfer the user paused, stopped or skipped is not reported as failed',
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(false),
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
     'ask',
     setError,
   );
@@ -128,7 +128,7 @@ test('a folder walk counts as skipped only when the user ended it', async () => 
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(false),
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
     'ask',
     vi.fn(),
   );
@@ -160,7 +160,7 @@ test('a move that was refused says the originals are still in place', async () =
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(true),
+    vi.fn(async (target) => ({ path: target.path, overwrite: true })),
     'ask',
     setError,
   );
@@ -226,7 +226,7 @@ test('a Move between endpoints is refused as a whole and keeps its sources', asy
       runDownload: vi.fn(),
       runRemoteCopy: vi.fn(),
     },
-    vi.fn().mockResolvedValue(true),
+    vi.fn(async (target) => ({ path: target.path, overwrite: true })),
     'ask',
     setError,
   );

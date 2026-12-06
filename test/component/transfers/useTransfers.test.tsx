@@ -5,7 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { setAsyncFailureSink } from '../../../src/shared/asyncFailure.ts';
 import { friendlyError } from '../../../src/shared/errorMessages.ts';
 import { act, renderHook } from '@testing-library/react';
-import { getTransfersSnapshot, useTransfers } from '../../../src/features/transfers/index.ts';
+import {
+  adoptClosedConnections,
+  getTransfersSnapshot,
+  useTransfers,
+} from '../../../src/features/transfers/index.ts';
 import {
   beginTransferBatch,
   COMPLETED_RETENTION,
@@ -3557,6 +3561,411 @@ test('copy decisions reach OS uploads and Move with overwrite disabled', async (
         'C:\\target\\sub\\file (copy).txt',
         false,
       ]);
+    },
+    { confirmOverwrite: async () => ({ action: 'copy' }) },
+  );
+});
+
+for (const direction of ['up', 'down', 'copy', 'local'] as const) {
+  test(`rejected ${direction} IPC settles initial and retried rows as error`, async () => {
+    await withHarness(
+      async ({ getApi, mockApi, getSnapshot, errors }) => {
+        let message = 'IPC lost';
+        const fail = async (): Promise<CommandResult> => {
+          throw new Error(message);
+        };
+        mockApi.transfer.upload = fail;
+        mockApi.transfer.download = fail;
+        mockApi.transfer.remoteCopy = fail;
+        mockApi.fsLocal.validateCopy = async () => ({ ok: true });
+        mockApi.fsLocal.copyFile = fail;
+
+        await act(async () => {
+          if (direction === 'up') {
+            await getApi().runUpload('c1', 'sftp', 'C:\\src\\a.txt', 'a.txt', '/dst', 10, true);
+          } else if (direction === 'down') {
+            await getApi().runDownload('c1', 'sftp', '/src/a.txt', 'a.txt', 'C:\\dst', true, true);
+          } else if (direction === 'local') {
+            await getApi().handleOsDropFiles(localDropTarget, [
+              { path: 'C:\\src\\a.txt', name: 'a.txt', isDirectory: false, size: 10 },
+            ]);
+          } else {
+            await getApi().copyEntries({
+              sourcePane: {
+                kind: 'remote',
+                status: 'connected',
+                connectionId: 'c1',
+                protocol: 'sftp',
+                path: '/src',
+                entries: [{ name: 'a.txt', isDirectory: false, size: 10 }],
+              },
+              targetPane: {
+                kind: 'remote',
+                status: 'connected',
+                connectionId: 'c2',
+                protocol: 'sftp',
+                path: '/dst',
+                entries: [],
+              },
+              names: ['a.txt'],
+            });
+          }
+        });
+
+        const row = Object.values(getSnapshot())[0]!;
+        assert.equal(row.status, 'error');
+        assert.match(row.errorMessage ?? '', /IPC lost/);
+        assert.equal(errors.length, 1);
+
+        message = 'Retry IPC lost';
+        await act(async () => {
+          await getApi().retryTransfer(row.id);
+        });
+        assert.equal(getSnapshot()[row.id]?.status, 'error');
+        assert.match(getSnapshot()[row.id]?.errorMessage ?? '', /Retry IPC lost/);
+      },
+      { overwriteAction: 'overwrite' },
+    );
+  });
+}
+
+for (const direction of ['local', 'up'] as const) {
+  test(`rejected overwrite check during ${direction} retry settles the row as error`, async () => {
+    await withHarness(async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
+      mockApi.fsLocal.list = async () => {
+        throw new Error('Listing failed');
+      };
+      mockApi.session.list = async () => {
+        throw new Error('Listing failed');
+      };
+      setSnapshot(() => ({
+        t1:
+          direction === 'local'
+            ? {
+                id: 't1',
+                direction: 'local',
+                name: 'a.txt',
+                localFile: 'C:\\src\\a.txt',
+                localTarget: 'C:\\dst\\a.txt',
+                bytes: 0,
+                total: 10,
+                status: 'stopped',
+                startedAt: 1,
+              }
+            : makeTransferRow({
+                id: 't1',
+                direction: 'up',
+                name: 'a.txt',
+                status: 'stopped',
+                connectionId: 'c1',
+                localFile: 'C:\\src\\a.txt',
+                remoteTarget: '/dst/a.txt',
+              }),
+      }));
+      await act(async () => {
+        await getApi().retryTransfer('t1');
+      });
+      assert.equal(getSnapshot().t1?.status, 'error');
+      assert.match(getSnapshot().t1?.errorMessage ?? '', /Listing failed/);
+    });
+  });
+}
+
+for (const direction of ['local', 'up'] as const) {
+  for (const decision of ['overwrite', 'skip'] as const) {
+    test(`removing a ${direction} row during retry confirmation (${decision}) leaves no ghost row or IPC`, async () => {
+      const answer = createDeferred<{ action: 'overwrite' | 'skip' }>();
+      const confirmOverwrite = vi.fn(() => answer.promise);
+      await withHarness(
+        async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
+          const copyFile = vi.fn().mockResolvedValue({ ok: true });
+          const upload = vi.fn().mockResolvedValue({ ok: true });
+          mockApi.fsLocal.copyFile = copyFile;
+          mockApi.transfer.upload = upload;
+          mockApi.fsLocal.list = async (path = '') => ({
+            ok: true,
+            path,
+            entries: [{ name: 'a.txt', isDirectory: false }],
+          });
+          mockApi.session.list = async () => ({
+            ok: true,
+            entries: [{ name: 'a.txt', isDirectory: false }],
+          });
+          setSnapshot(() => ({
+            t1:
+              direction === 'local'
+                ? {
+                    id: 't1',
+                    direction: 'local',
+                    name: 'a.txt',
+                    localFile: 'C:\\src\\a.txt',
+                    localTarget: 'C:\\dst\\a.txt',
+                    bytes: 0,
+                    total: 10,
+                    status: 'stopped',
+                    startedAt: 1,
+                  }
+                : makeTransferRow({
+                    id: 't1',
+                    direction: 'up',
+                    name: 'a.txt',
+                    status: 'stopped',
+                    connectionId: 'c1',
+                    localFile: 'C:\\src\\a.txt',
+                    remoteTarget: '/dst/a.txt',
+                  }),
+          }));
+          let retrying!: Promise<void>;
+          await act(async () => {
+            retrying = getApi().retryTransfer('t1');
+            await Promise.resolve();
+          });
+          assert.equal(confirmOverwrite.mock.calls.length, 1);
+          setSnapshot(() => ({}));
+          await act(async () => {
+            answer.resolve({ action: decision });
+            await retrying;
+          });
+          assert.deepEqual(getSnapshot(), {});
+          assert.equal(copyFile.mock.calls.length, 0);
+          assert.equal(upload.mock.calls.length, 0);
+        },
+        { confirmOverwrite },
+      );
+    });
+  }
+}
+
+for (const decision of [true, false] as const) {
+  test(`removing a recursive row during merge confirmation (${decision}) leaves no ghost row or backend walk`, async () => {
+    const answer = createDeferred<boolean>();
+    const confirmMerge = vi.fn(() => answer.promise);
+    await withHarness(
+      async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
+        const recursive = vi.fn().mockResolvedValue({
+          ok: true,
+          outcome: 'complete',
+          scanned: 1,
+          completed: 1,
+          errors: [],
+        });
+        mockApi.transfer.recursive = recursive;
+        mockApi.fsLocal.list = async (path = '') => ({
+          ok: true,
+          path,
+          entries: [folderEntry],
+        });
+        setSnapshot(() => ({
+          t1: {
+            id: 't1',
+            direction: 'recursive',
+            name: 'C:\\source\\folder',
+            intent: {
+              id: 't1',
+              source: { kind: 'local', path: 'C:\\source\\folder' },
+              target: { kind: 'local', path: 'C:\\target\\folder' },
+              moving: false,
+              overwrite: false,
+              skipExisting: false,
+            },
+            bytes: 0,
+            status: 'stopped',
+            startedAt: 1,
+          },
+        }));
+        let retrying!: Promise<void>;
+        await act(async () => {
+          retrying = getApi().retryTransfer('t1');
+          await Promise.resolve();
+        });
+        assert.equal(confirmMerge.mock.calls.length, 1);
+        setSnapshot(() => ({}));
+        await act(async () => {
+          answer.resolve(decision);
+          await retrying;
+        });
+        assert.deepEqual(getSnapshot(), {});
+        assert.equal(recursive.mock.calls.length, 0);
+      },
+      { confirmMerge },
+    );
+  });
+}
+
+test('a stale recursive attempt finishing does not break cancelling a superseding retry', async () => {
+  const mergePrompt = createDeferred<boolean>();
+  const confirmMerge = vi.fn(() => mergePrompt.promise);
+  await withHarness(
+    async ({ getApi, mockApi, getSnapshot }) => {
+      adoptClosedConnections('c1', 'server A');
+      const firstWalk = createDeferred<RecursiveReport>();
+      const recursive = vi.fn().mockReturnValueOnce(firstWalk.promise);
+      mockApi.transfer.recursive = recursive;
+      mockApi.transfer.cancelRecursive = async () => {};
+
+      const options = {
+        ...localFolderMove(),
+        move: false,
+        targetPane: {
+          kind: 'remote' as const,
+          status: 'connected' as const,
+          connectionId: 'c1',
+          protocol: 'sftp' as const,
+          path: '/target',
+          entries: [],
+        },
+      };
+      let firstRun!: Promise<unknown>;
+      await act(async () => {
+        firstRun = getApi().copyEntries(options);
+        await Promise.resolve();
+      });
+      const row = Object.values(getSnapshot())[0]!;
+      assert.equal(recursive.mock.calls.length, 1);
+
+      await act(async () => {
+        await getApi().stopTransfersForConnection('c1');
+        adoptClosedConnections('c2', 'server A');
+      });
+      assert.equal(getSnapshot()[row.id]?.status, 'stopped');
+
+      mockApi.session.list = async () => ({ ok: true, entries: [folderEntry] });
+      let retryRun!: Promise<void>;
+      await act(async () => {
+        retryRun = getApi().retryTransfer(row.id);
+        await Promise.resolve();
+      });
+      assert.equal(confirmMerge.mock.calls.length, 1);
+
+      // The old attempt finishes unwinding while the retry waits on merge consent.
+      await act(async () => {
+        firstWalk.resolve({ ok: false, outcome: 'partial', scanned: 1, completed: 0, errors: [] });
+        await firstRun;
+      });
+
+      // Stopping the superseding retry must still abort its waiting controller.
+      await act(async () => {
+        await getApi().stopTransfer(row.id);
+        mergePrompt.resolve(true);
+        await retryRun;
+      });
+      assert.equal(recursive.mock.calls.length, 1);
+      assert.equal(getSnapshot()[row.id]?.status, 'stopped');
+    },
+    { confirmMerge },
+  );
+});
+
+test('a rejected cancel IPC restores a running row and pause cannot downgrade a stop', async () => {
+  await withHarness(
+    async ({ getApi, mockApi, getSnapshot, emitProgress }) => {
+      const upload = createDeferred<CommandResult>();
+      mockApi.transfer.upload = () => upload.promise;
+      let shouldFailCancel = true;
+      mockApi.transfer.cancel = async () => {
+        if (shouldFailCancel) throw new Error('Cancel IPC lost');
+        return { ok: true };
+      };
+
+      let running!: Promise<unknown>;
+      await act(async () => {
+        running = getApi().runUpload('c1', 'sftp', 'C:\\src\\a.txt', 'a.txt', '/dst', 100, true);
+        await Promise.resolve();
+      });
+      const row = Object.values(getSnapshot())[0]!;
+      act(() => {
+        emitProgress({ id: row.attemptId!, connectionId: 'c1', status: 'progress', bytes: 20 });
+        flushTransferUpdates();
+      });
+      assert.equal(getSnapshot()[row.id]?.status, 'progress');
+
+      await act(async () => {
+        await assert.rejects(() => getApi().stopTransfer(row.id), /Cancel IPC lost/);
+      });
+      assert.equal(getSnapshot()[row.id]?.status, 'progress');
+
+      shouldFailCancel = false;
+      await act(async () => {
+        await getApi().stopTransfer(row.id);
+        await getApi().pauseTransfer(row.id);
+      });
+      assert.equal(getSnapshot()[row.id]?.status, 'cancelling');
+
+      await act(async () => {
+        upload.resolve({ ok: false, error: 'Cancelled', errorCode: 'cancelled' });
+        await running;
+      });
+      assert.equal(getSnapshot()[row.id]?.status, 'stopped');
+    },
+    { overwriteAction: 'overwrite' },
+  );
+});
+
+test('a local copy whose row disappears before completion does not resurrect a ghost row', async () => {
+  await withHarness(
+    async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
+      const pending = createDeferred<CommandResult>();
+      mockApi.fsLocal.validateCopy = async () => ({ ok: true });
+      mockApi.fsLocal.copyFile = () => pending.promise;
+      let operation!: Promise<unknown>;
+      await act(async () => {
+        operation = getApi().handleOsDropFiles(localDropTarget, [
+          { path: 'C:\\source\\a.txt', name: 'a.txt', isDirectory: false, size: 42 },
+        ]);
+      });
+      assert.equal(Object.keys(getSnapshot()).length, 1);
+      setSnapshot(() => ({}));
+      await act(async () => {
+        pending.resolve({ ok: true });
+        await operation;
+      });
+      assert.deepEqual(getSnapshot(), {});
+    },
+    { overwriteAction: 'overwrite' },
+  );
+});
+test('remote folder move with Keep both passes the renamed destination to recursive transfer', async () => {
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const submitted: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        submitted.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      mockApi.session.list = async () => ({
+        ok: true,
+        entries: [folderEntry],
+      });
+      await act(async () => {
+        await getApi().copyEntries({
+          sourcePane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            path: '/source',
+            entries: [folderEntry],
+          },
+          targetPane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            path: '/target',
+            entries: [folderEntry],
+          },
+          names: ['folder'],
+          move: true,
+        });
+      });
+      assert.equal(submitted.length, 1);
+      assert.deepEqual(submitted[0]?.target, {
+        kind: 'remote',
+        connectionId: 'c1',
+        path: '/target/folder (copy)',
+      });
+      assert.equal(submitted[0]?.moving, true);
+      assert.equal(submitted[0]?.overwrite, false);
     },
     { confirmOverwrite: async () => ({ action: 'copy' }) },
   );

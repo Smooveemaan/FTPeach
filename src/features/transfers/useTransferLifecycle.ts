@@ -113,6 +113,10 @@ export interface TransferLifecycleModel {
 /** The user paused or stopped the transfer: its ending is their call, not a refusal. */
 type Settled = { cancelled?: boolean };
 
+function failureResult(error: unknown): CommandResult {
+  return { ok: false, error: error instanceof Error ? error.message : String(error) };
+}
+
 export function useTransferLifecycle(
   setErrorMessage: (message: string | undefined, owner: string) => unknown,
   approveTarget: OverwriteApproval = (target) =>
@@ -147,6 +151,36 @@ export function useTransferLifecycle(
       withdrawErrorMessage,
     });
 
+  const executeLocalCopy = async (
+    id: string,
+    attemptId: string,
+    source: string,
+    destination: string,
+    overwrite: boolean,
+    size?: number,
+  ): Promise<CommandResult> => {
+    setTransfersStore((previous) => {
+      const row = previous[id];
+      if (row?.attemptId !== attemptId) return previous;
+      return { ...previous, [id]: { ...row, status: 'progress', overwrite } };
+    });
+    let result: CommandResult;
+    try {
+      result = await api.fsLocal.copyFile(source, destination, overwrite);
+    } catch (error) {
+      result = failureResult(error);
+    }
+    if (result.ok) {
+      setTransfersStore((previous) => {
+        const row = previous[id];
+        if (row?.attemptId !== attemptId) return previous;
+        return { ...previous, [id]: { ...row, bytes: size ?? 0 } };
+      });
+    }
+    settleTransferResult(id, result, attemptId, { kind: 'local', path: destination });
+    return result;
+  };
+
   const runLocalCopy: TransferLifecycleModel['runLocalCopy'] = async (
     source,
     destination,
@@ -166,23 +200,7 @@ export function useTransferLifecycle(
     const attemptId = existingId
       ? requeueAttempt(id, { keepBytes: false, overwrite })
       : beginAttempt(id, overwrite);
-    setTransfersStore((previous) => ({
-      ...previous,
-      [id]: { ...previous[id]!, status: 'progress' },
-    }));
-    let result: CommandResult;
-    try {
-      result = await api.fsLocal.copyFile(source, destination, overwrite);
-    } catch (error) {
-      result = { ok: false, error: String(error) };
-    }
-    if (result.ok)
-      setTransfersStore((previous) => ({
-        ...previous,
-        [id]: { ...previous[id]!, bytes: size ?? 0 },
-      }));
-    settleTransferResult(id, result, attemptId, { kind: 'local', path: destination });
-    return result;
+    return executeLocalCopy(id, attemptId, source, destination, overwrite, size);
   };
 
   /**
@@ -234,7 +252,12 @@ export function useTransferLifecycle(
     const attemptId = existing
       ? requeueAttempt(id, { keepBytes, overwrite: approval.overwrite })
       : beginAttempt(id, approval.overwrite);
-    const result = await run(attemptId, approval.overwrite, approval.path);
+    let result: CommandResult;
+    try {
+      result = await run(attemptId, approval.overwrite, approval.path);
+    } catch (error) {
+      result = failureResult(error);
+    }
     const cancelled = settleTransferResult(id, result, attemptId, approvedTarget);
     return { ...result, cancelled };
   };
@@ -373,6 +396,9 @@ export function useTransferLifecycle(
           // Stop leaves completed uploads in place; a fresh attempt needs merge consent.
           const approval = await approveTarget({ ...intent.target, merge: true });
           waiting.signal.throwIfAborted();
+          if (getTransferRow(id)?.attemptId !== attemptId) {
+            throw new Error('Folder transfer superseded');
+          }
           if (approval === null) {
             cancelIntentRef.current[id] = 'stopped';
             throw new Error('Folder transfer retry cancelled');
@@ -382,13 +408,18 @@ export function useTransferLifecycle(
             target: { ...intent.target, path: approval.path },
             overwrite: approval.overwrite,
           };
-          setTransfersStore((previous) => ({
-            ...previous,
-            [id]: { ...previous[id]!, intent },
-          }));
+          setTransfersStore((previous) => {
+            const row = previous[id];
+            if (row?.attemptId !== attemptId) return previous;
+            return { ...previous, [id]: { ...row, intent } };
+          });
+        }
+        waiting.signal.throwIfAborted();
+        if (getTransferRow(id)?.attemptId !== attemptId) {
+          throw new Error('Folder transfer superseded');
         }
         dispatch.started = true;
-        waitingRecursive.current.delete(id);
+        if (waitingRecursive.current.get(id) === waiting) waitingRecursive.current.delete(id);
         return api.transfer.recursive({
           ...intent,
           id: attemptId,
@@ -406,11 +437,13 @@ export function useTransferLifecycle(
     } finally {
       // Whoever started the walk lists the target once more when it ends.
       stopFollowing();
-      waitingRecursive.current.delete(id);
+      if (waitingRecursive.current.get(id) === waiting) waitingRecursive.current.delete(id);
     }
     // A stop that overtook the pause reached the walk too late to change how
     // it ended: it kept what it wrote for a resume that will now never come.
+    const stillOwned = getTransferRow(id)?.attemptId === attemptId;
     if (
+      stillOwned &&
       cancelIntentRef.current[id] === 'stopped' &&
       (report.paused || (!dispatch.started && resumeFrom !== undefined))
     ) {
@@ -422,7 +455,12 @@ export function useTransferLifecycle(
     }
     const cleanupFailure = report.errors.find((error) => error.code === 'cleanupIncomplete');
     if (cleanupFailure) reportAsyncFailure(cleanupFailure);
-    if (dispatch.started && !report.paused && cancelIntentRef.current[id] === 'paused') {
+    if (
+      stillOwned &&
+      dispatch.started &&
+      !report.paused &&
+      cancelIntentRef.current[id] === 'paused'
+    ) {
       delete cancelIntentRef.current[id];
     }
     // Zero too: an empty folder or one skipped whole delivered no file.
@@ -496,35 +534,37 @@ export function useTransferLifecycle(
       const target = { kind: 'local' as const, path: transfer.localTarget };
       try {
         const approval = await approveTarget(target);
+        if (getTransferRow(id)?.attemptId !== attemptId) return;
         if (approval === null) {
-          setTransfersStore((previous) => ({
-            ...previous,
-            [id]: { ...previous[id]!, status: 'stopped' },
-          }));
+          setTransfersStore((previous) => {
+            const row = previous[id];
+            if (row?.attemptId !== attemptId) return previous;
+            return { ...previous, [id]: { ...row, status: 'stopped' } };
+          });
         } else {
-          setTransfersStore((previous) => ({
-            ...previous,
-            [id]: {
-              ...previous[id]!,
-              localTarget: approval.path,
-              name: approval.path.split(/[\\/]/).pop()!,
-            },
-          }));
-          await runLocalCopy(
+          setTransfersStore((previous) => {
+            const row = previous[id];
+            if (row?.attemptId !== attemptId) return previous;
+            return {
+              ...previous,
+              [id]: {
+                ...row,
+                localTarget: approval.path,
+                name: approval.path.split(/[\\/]/).pop()!,
+              },
+            };
+          });
+          await executeLocalCopy(
+            id,
+            attemptId,
             transfer.localFile,
             approval.path,
             approval.overwrite,
             transfer.total,
-            id,
           );
         }
       } catch (error) {
-        settleTransferResult(
-          id,
-          { ok: false, error: error instanceof Error ? error.message : String(error) },
-          attemptId,
-          target,
-        );
+        settleTransferResult(id, failureResult(error), attemptId, target);
       }
       refreshTarget?.();
       return;
@@ -608,22 +648,24 @@ export function useTransferLifecycle(
                   },
             );
     } catch (error) {
-      settleTransferResult(
-        id,
-        { ok: false, error: error instanceof Error ? error.message : String(error) },
-        attemptId,
-        {
-          kind: 'local',
-          path: '',
-        },
-      );
+      settleTransferResult(id, failureResult(error), attemptId, {
+        kind: 'local',
+        path: '',
+      });
       return;
     }
-    if (approval === null || cancelIntentRef.current[id]) {
-      setTransfersStore((previous) => ({
-        ...previous,
-        [id]: { ...previous[id]!, status: 'stopped' },
-      }));
+    if (getTransferRow(id)?.attemptId !== attemptId) return;
+    const cancelIntent = cancelIntentRef.current[id];
+    if (approval === null || cancelIntent) {
+      delete cancelIntentRef.current[id];
+      setTransfersStore((previous) => {
+        const current = previous[id];
+        if (current?.attemptId !== attemptId) return previous;
+        return {
+          ...previous,
+          [id]: { ...current, status: approval === null ? 'stopped' : cancelIntent! },
+        };
+      });
       return;
     }
     const targetPath = approval.path;
@@ -656,46 +698,47 @@ export function useTransferLifecycle(
         },
       };
     });
-    if (transfer.direction === 'up') {
-      const result = await api.transfer.upload(
-        transfer.connectionId,
-        attemptId,
-        transfer.localFile,
-        targetPath,
-        resume,
-        overwrite,
-      );
-      settleTransferResult(id, result, attemptId, {
-        kind: 'remote',
-        connectionId: transfer.connectionId,
-        path: targetPath,
-      });
-    } else if (transfer.direction === 'copy') {
-      // Relay copies cannot be paused, so retries always start from scratch.
-      const result = await api.transfer.remoteCopy(
-        transfer.sourceConnectionId,
-        transfer.targetConnectionId,
-        attemptId,
-        transfer.sourcePath,
-        targetPath,
-        overwrite,
-      );
-      settleTransferResult(id, result, attemptId, {
-        kind: 'remote',
-        connectionId: transfer.targetConnectionId,
-        path: targetPath,
-      });
-    } else {
-      const result = await api.transfer.download(
-        transfer.connectionId,
-        attemptId,
-        transfer.remoteFile,
-        targetPath,
-        resume,
-        overwrite,
-      );
-      settleTransferResult(id, result, attemptId, { kind: 'local', path: targetPath });
+    const target: TransferTarget =
+      transfer.direction === 'up'
+        ? { kind: 'remote', connectionId: transfer.connectionId, path: targetPath }
+        : transfer.direction === 'copy'
+          ? { kind: 'remote', connectionId: transfer.targetConnectionId, path: targetPath }
+          : { kind: 'local', path: targetPath };
+    let result: CommandResult;
+    try {
+      if (transfer.direction === 'up') {
+        result = await api.transfer.upload(
+          transfer.connectionId,
+          attemptId,
+          transfer.localFile,
+          targetPath,
+          resume,
+          overwrite,
+        );
+      } else if (transfer.direction === 'copy') {
+        // Relay copies cannot be paused, so retries always start from scratch.
+        result = await api.transfer.remoteCopy(
+          transfer.sourceConnectionId,
+          transfer.targetConnectionId,
+          attemptId,
+          transfer.sourcePath,
+          targetPath,
+          overwrite,
+        );
+      } else {
+        result = await api.transfer.download(
+          transfer.connectionId,
+          attemptId,
+          transfer.remoteFile,
+          targetPath,
+          resume,
+          overwrite,
+        );
+      }
+    } catch (error) {
+      result = failureResult(error);
     }
+    settleTransferResult(id, result, attemptId, target);
     refreshTarget?.();
   };
 
@@ -704,7 +747,8 @@ export function useTransferLifecycle(
     if (
       !current ||
       current.direction === 'local' ||
-      ['done', 'error', 'stopped'].includes(current.status)
+      ['done', 'error', 'stopped'].includes(current.status) ||
+      (current.status === 'cancelling' && intent === 'paused')
     )
       return;
     const wasRunning = current.status === 'progress' || current.status === 'queued';
@@ -724,6 +768,22 @@ export function useTransferLifecycle(
           }
         : previous,
     );
+    const restoreRunning = () => {
+      const latest = getTransferRow(id);
+      if (
+        !latest ||
+        latest.attemptId !== current.attemptId ||
+        cancelIntentRef.current[id] !== intent
+      )
+        return;
+      delete cancelIntentRef.current[id];
+      setTransfersStore((previous) => {
+        const row = previous[id];
+        return row && row.attemptId === current.attemptId && row.status === 'cancelling'
+          ? { ...previous, [id]: { ...row, status: current.status } }
+          : previous;
+      });
+    };
     if (current.direction === 'recursive') {
       const waiting = waitingRecursive.current.get(id);
       if (waiting) {
@@ -732,14 +792,23 @@ export function useTransferLifecycle(
       }
       const attemptId = current.attemptId || id;
       if (wasRunning) {
-        await api.transfer.cancelRecursive(attemptId, intent === 'paused' ? 'pause' : 'stop');
+        try {
+          await api.transfer.cancelRecursive(attemptId, intent === 'paused' ? 'pause' : 'stop');
+        } catch (error) {
+          restoreRunning();
+          throw error;
+        }
       } else if (discarding) {
         try {
           await api.transfer.discardRecursive(attemptId);
         } finally {
+          const latest = getTransferRow(id);
+          if (latest && latest.attemptId === current.attemptId) {
+            delete cancelIntentRef.current[id];
+          }
           setTransfersStore((previous) => {
             const row = previous[id];
-            return row?.status === 'cancelling'
+            return row && row.attemptId === current.attemptId && row.status === 'cancelling'
               ? { ...previous, [id]: { ...row, status: 'stopped' } }
               : previous;
           });
@@ -757,18 +826,23 @@ export function useTransferLifecycle(
         (current.status === 'paused' || current.status === 'cancelling') &&
         (current.direction === 'down' || current.direction === 'up'))
     ) {
-      if (current.direction === 'copy') {
-        await api.transfer.cancelRemoteCopy(
-          current.sourceConnectionId,
-          current.targetConnectionId,
-          current.attemptId || id,
-        );
-      } else {
-        await api.transfer.cancel(
-          current.connectionId,
-          current.attemptId || id,
-          intent === 'paused' ? 'pause' : 'stop',
-        );
+      try {
+        if (current.direction === 'copy') {
+          await api.transfer.cancelRemoteCopy(
+            current.sourceConnectionId,
+            current.targetConnectionId,
+            current.attemptId || id,
+          );
+        } else {
+          await api.transfer.cancel(
+            current.connectionId,
+            current.attemptId || id,
+            intent === 'paused' ? 'pause' : 'stop',
+          );
+        }
+      } catch (error) {
+        if (wasRunning) restoreRunning();
+        throw error;
       }
     }
   };
@@ -796,7 +870,7 @@ export function useTransferLifecycle(
   const stopTransfersForConnection = async (connectionId: string) => {
     markConnectionDead(connectionId);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stopping = Promise.all(
+    const stopping = Promise.allSettled(
       Object.values(getTransfersSnapshot())
         .filter(
           (transfer) =>
@@ -806,15 +880,18 @@ export function useTransferLifecycle(
         .map((transfer) => requestCancel(transfer.id, 'stopped')),
     );
     try {
-      return await Promise.race([
+      const results = await Promise.race([
         stopping,
-        new Promise<void[]>((_, reject) => {
+        new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('Disconnect cleanup deadline exceeded; results may remain')),
             5000,
           );
         }),
       ]);
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure?.status === 'rejected') throw failure.reason;
+      return results.map(() => undefined);
     } finally {
       clearTimeout(timer);
       setTransfersStore((previous) =>

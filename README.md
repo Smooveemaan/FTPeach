@@ -1,4 +1,4 @@
-# <img src="assets/images/icon.png" width="32" height="32" alt=""> FTPeach
+# <img src="src-tauri/icons/128x128.png" width="32" height="32" alt=""> FTPeach
 
 A desktop file transfer client for Windows, macOS, and Linux.
 
@@ -15,12 +15,12 @@ Browse local and remote folders side by side, copy files between servers, and ke
 > I’ve tested it carefully, but please back up files that matter to you.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/images/ftpeach-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/images/ftpeach-light.png">
-  <img alt="FTPeach showing local and remote file panes, connection tabs, and the transfer queue." src="assets/images/ftpeach-dark.png">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/ftpeach-light.png">
+  <img alt="FTPeach showing local and remote file panes, connection tabs, and the transfer queue." src="assets/screenshots/ftpeach-dark.png">
 </picture>
 
-Support FTPeach:&emsp;<a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/images/kofi-dark.png"><img src="assets/images/kofi-light.png" alt="Support FTPeach on Ko-fi" height="24" align="absmiddle"></picture></a>&emsp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/images/patreon-dark.png"><img src="assets/images/patreon-light.png" alt="Support FTPeach on Patreon" height="24" align="absmiddle"></picture></a>
+Support FTPeach:&emsp;<a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/kofi-dark.png"><img src="assets/badges/kofi-light.png" alt="Support FTPeach on Ko-fi" height="24" align="absmiddle"></picture></a>&emsp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/patreon-dark.png"><img src="assets/badges/patreon-light.png" alt="Support FTPeach on Patreon" height="24" align="absmiddle"></picture></a>
 
 ## Get started
 
@@ -78,9 +78,9 @@ On macOS, the application menus live in the system menu bar, with `⌘Q` to quit
 Make FTPeach your own with 20 color schemes, from warm Peach and leafy greens to cool blues and neutral grays. Every scheme supports light and dark mode; Peach is the default. Choose yours in **Settings > Interface**.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/images/ftpeach-palettes-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="assets/images/ftpeach-palettes-light.webp">
-  <img alt="FTPeach in Peach, Onyx, Sand, Grass, Lagoon, Bluebell and Ruby, shown in diagonal strips." src="assets/images/ftpeach-palettes-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-palettes-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/ftpeach-palettes-light.webp">
+  <img alt="FTPeach in Peach, Onyx, Sand, Grass, Lagoon, Bluebell and Ruby, shown in diagonal strips." src="assets/screenshots/ftpeach-palettes-light.webp">
 </picture>
 
 [Try the color schemes on the website](https://ftpeach.com/#themes).

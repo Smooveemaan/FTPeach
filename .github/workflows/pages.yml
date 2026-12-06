@@ -6,7 +6,9 @@ on:
     paths:
       - 'CHANGELOG.md'
       - 'site/**'
-      - 'assets/images/**'
+      - 'assets/screenshots/**'
+      - 'assets/platforms/**'
+      - 'src-tauri/icons/128x128.png'
       - 'public/favicon.ico'
       - 'scripts/site/**'
       - 'docs/guide/**'

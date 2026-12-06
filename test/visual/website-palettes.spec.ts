@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fillPage } from '../../scripts/site/build.ts';
+import { fillPage, resolveSiteSource } from '../../scripts/site/build.ts';
 import { COLOR_SCHEMES } from '../../src/shared/appearance.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -38,15 +38,7 @@ const html = fillPage(
 );
 
 function resolveSiteAsset(name: string): { file: string; type: string } {
-  const file =
-    name === 'palettes.js' ||
-    name === 'theme-init.js' ||
-    name === 'styles.css' ||
-    name.startsWith('fonts/')
-      ? 'site/' + name
-      : name === 'favicon.ico'
-        ? 'public/favicon.ico'
-        : 'assets/images/' + name;
+  const file = resolveSiteSource(name);
   const type = name.endsWith('.js')
     ? 'text/javascript'
     : name.endsWith('.css')

@@ -8,7 +8,7 @@ assert.equal(typeof version, 'string', 'package.json must declare a version');
 
 const changelog = await readFile('CHANGELOG.md', 'utf8');
 const headingPattern = new RegExp(
-  `^## \\[${version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\].*$`,
+  `^## \\[${version.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\].*$`,
   'm',
 );
 const headingMatch = changelog.match(headingPattern);
@@ -23,14 +23,16 @@ assert.ok(notes.length > 0, `CHANGELOG.md's "## [${version}]" section is empty`)
 
 const repository = process.env.GITHUB_REPOSITORY;
 assert.ok(repository, 'GITHUB_REPOSITORY must be set (this script runs as a GitHub Actions step)');
-const images = `https://raw.githubusercontent.com/${repository}/master/assets/images`;
+// Pin image links to this release commit (or tag) so later asset moves on master never break old releases.
+const ref = process.env.GITHUB_SHA || `v${version}`;
+const assets = `https://raw.githubusercontent.com/${repository}/${ref}/assets`;
 const download = (file: string) =>
   `https://github.com/${repository}/releases/download/v${version}/${file}`;
 // A logo for each theme: GitHub picks the one that matches the reader's.
 const logo = (href: string, name: string, alt: string, height: number) =>
-  `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${images}/${name}-dark.png"><img src="${images}/${name}-light.png" alt="${alt}" height="${height}" align="absmiddle"></picture></a>`;
+  `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${assets}/badges/${name}-dark.png"><img src="${assets}/badges/${name}-light.png" alt="${alt}" height="${height}" align="absmiddle"></picture></a>`;
 const platformIcon = (name: string, alt: string) =>
-  `<picture><source media="(prefers-color-scheme: dark)" srcset="${images}/platforms/${name}-dark.png"><img src="${images}/platforms/${name}-light.png" alt="${alt}" height="18" align="absmiddle"></picture>`;
+  `<picture><source media="(prefers-color-scheme: dark)" srcset="${assets}/platforms/${name}-dark.png"><img src="${assets}/platforms/${name}-light.png" alt="${alt}" height="18" align="absmiddle"></picture>`;
 
 const downloadRows = [
   `| ${platformIcon('windows', 'Windows')}&nbsp;&nbsp;**Windows** (64-bit) | [Installer (\`.exe\`)](${download(`FTPeach_${version}_x64-setup.exe`)})<br>[Portable (\`.zip\`)](${download(`FTPeach_${version}_x64-portable.zip`)}) | Standard installer.<br>Portable runs from a folder without installation. |`,

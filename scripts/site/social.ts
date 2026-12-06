@@ -1,9 +1,10 @@
 /* global document */
-// Draws the link previews: assets/images/og.jpg (1200x630), which the website
-// names as its Open Graph image, and github-social.jpg (1280x640), uploaded by
-// hand in the repository's Settings > Social preview. Both use the website's own
-// fonts and dark colours, using the site's shared stylesheet, and the app's own screenshot.
-// `npm run site:social` redraws them after the headline, fonts or icon change.
+// Draws the link previews: site/images/og.jpg (1200x630), which the website
+// names as its Open Graph image, and assets/github-social.jpg (1280x640),
+// uploaded by hand in the repository's Settings > Social preview. Both use the
+// website's own fonts and dark colours, using the site's shared stylesheet, and
+// the app's own screenshot. `npm run site:social` redraws them after the
+// headline, fonts or icon change.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -20,48 +21,76 @@ const icon = (await readFile(path.join(root, 'src-tauri/icons/128x128@2x.png')))
 const grain =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E";
 
-const shot = (await readFile(path.join(root, 'assets/images/ftpeach-dark.png'))).toString('base64');
+const shot = (await readFile(path.join(root, 'assets/screenshots/ftpeach-dark.png'))).toString(
+  'base64',
+);
 
-// The home page's dark theme and first screen: the headline at the left, the app running off the right edge.
+// The home page's dark theme and first screen: single-line headline above both file panes.
 const page = `<!doctype html><html><head><meta charset="utf-8"><style>
 ${fonts}
 * { margin: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; }
 body {
-  background: #12100e; color: #f2f0ed; font-family: 'Albert Sans', sans-serif;
+  background: #12100e; color: #f2efe9; font-family: 'Albert Sans', sans-serif;
   position: relative; overflow: hidden; -webkit-font-smoothing: antialiased;
+  padding: 38px 64px 0; display: flex; flex-direction: column;
 }
 body::after {
-  content: ''; position: absolute; inset: 0; opacity: 0.06; mix-blend-mode: screen;
-  background-image: url("${grain}");
+  content: ''; position: absolute; inset: 0; opacity: 0.055; mix-blend-mode: screen;
+  background-image: url("${grain}"); pointer-events: none;
 }
-.brand { position: absolute; top: 56px; left: 64px; display: flex; align-items: center; gap: 14px; font: 650 34px/1 'Albert Sans', sans-serif; letter-spacing: -0.01em; }
-.brand img { width: 52px; height: 52px; }
-h1 { position: absolute; left: 64px; top: 170px; width: 7.4em; font: 650 68px/0.98 'Albert Sans', sans-serif; letter-spacing: -0.05em; }
-p { position: absolute; left: 64px; bottom: 60px; font-size: 26px; line-height: 1.4; color: #aba6a0; }
-.app { position: absolute; left: 658px; top: 142px; width: 782px; border-radius: 7px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); }
+.top {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.brand {
+  display: flex; align-items: center; gap: 12px;
+  font: 650 28px/1 'Albert Sans', sans-serif; letter-spacing: -0.015em;
+}
+.brand img { width: 40px; height: 40px; }
+.meta {
+  font-size: 18px; color: #a8a29a; letter-spacing: -0.01em;
+}
+h1 {
+  margin-top: 22px; font: 650 78px/1 'Albert Sans', sans-serif;
+  letter-spacing: -0.048em; white-space: nowrap;
+}
+.sub {
+  margin-top: 12px; font-size: 22px; line-height: 1.35; color: #a8a29a;
+}
+.stage {
+  margin-top: 24px; flex: 1; min-height: 0; position: relative;
+  border-radius: 12px 12px 0 0; overflow: hidden; background: #1a1815;
+  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(242, 239, 233, 0.09);
+}
+.stage img {
+  display: block; width: 100%; height: auto;
+  transform: scale(1.003); transform-origin: top center;
+}
 </style></head><body>
-<div class="brand"><img src="data:image/png;base64,${icon}" alt="">FTPeach</div>
-<h1>Drag files to your server and back.</h1>
-<p>Free FTP, FTPS, SFTP and WebDAV<br>for Windows, macOS and Linux</p>
-<img class="app" src="data:image/png;base64,${shot}" alt="">
+<div class="top">
+  <div class="brand"><img src="data:image/png;base64,${icon}" alt="">FTPeach</div>
+  <div class="meta">Free &amp; open source · Apache-2.0</div>
+</div>
+<h1>A proper FTP client</h1>
+<p class="sub">FTP, FTPS, SFTP and WebDAV for Windows, macOS and Linux</p>
+<div class="stage"><img src="data:image/png;base64,${shot}" alt=""></div>
 </body></html>`;
 
 const browser = await chromium.launch();
 try {
-  for (const [name, width, height] of [
-    ['og.jpg', 1200, 630],
-    ['github-social.jpg', 1280, 640],
+  for (const [target, width, height] of [
+    ['site/images/og.jpg', 1200, 630],
+    ['assets/github-social.jpg', 1280, 640],
   ] as const) {
     const tab = await browser.newPage({ viewport: { width, height } });
     await tab.setContent(page);
     await tab.evaluate(() => document.fonts.ready);
     await tab.screenshot({
-      path: path.join(root, 'assets/images', name),
+      path: path.join(root, target),
       type: 'jpeg',
       quality: 88,
     });
-    console.log(`Wrote assets/images/${name}`);
+    console.log(`Wrote ${target}`);
   }
 } finally {
   await browser.close();

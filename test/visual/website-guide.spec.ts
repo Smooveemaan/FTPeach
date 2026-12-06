@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveSiteSource } from '../../scripts/site/build.ts';
 import { buildChangelog } from '../../scripts/site/changelog.ts';
 import { buildGuide, GUIDE_PAGES } from '../../scripts/site/guide.ts';
 
@@ -119,11 +120,7 @@ async function serveGuide(page: Page) {
     const file =
       name === 'changelog.html' || name.startsWith('guide/') || name.startsWith('images/guide/')
         ? path.join(output, name)
-        : name === 'icon.png'
-          ? path.join(root, 'assets/images/icon.png')
-          : name === 'favicon.ico'
-            ? path.join(root, 'public/favicon.ico')
-            : path.join(root, 'site', name);
+        : path.join(root, resolveSiteSource(name));
     const contentType = name.endsWith('.html')
       ? 'text/html'
       : name.endsWith('.css')

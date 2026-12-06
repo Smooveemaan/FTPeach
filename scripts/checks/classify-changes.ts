@@ -122,11 +122,12 @@ export function classifyChangeSet(
   for (const file of changedFiles) {
     if (includes.includes(file)) rust();
     if (
-      /^(?:site\/|scripts\/site\/|docs\/guide\/|assets\/images\/)/.test(file) ||
+      /^(?:site\/|scripts\/site\/|docs\/guide\/|assets\/(?:screenshots|platforms)\/)/.test(file) ||
       /^test\/unit\/tooling\/site.*\.test\.ts$/.test(file) ||
       /^test\/visual\/(?:website-.*\.spec\.ts|playwright\.site\.config\.ts)$/.test(file) ||
       [
         'CHANGELOG.md',
+        'src-tauri/icons/128x128.png',
         'public/favicon.ico',
         'playwright.config.ts',
         '.github/workflows/pages.yml',

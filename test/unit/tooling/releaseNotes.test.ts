@@ -6,33 +6,38 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-function runReleaseNotes(version: string, changelog: string) {
+function runReleaseNotes(version: string, changelog: string, sha?: string) {
   const directory = mkdtempSync(path.join(tmpdir(), 'release-notes-test-'));
   writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ version }));
   writeFileSync(path.join(directory, 'CHANGELOG.md'), changelog);
   const script = fileURLToPath(
     new URL('../../../scripts/release/build-release-notes.ts', import.meta.url),
   );
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    GITHUB_REPOSITORY: 'owner/app',
+    GITHUB_OUTPUT: path.join(directory, 'output.txt'),
+  };
+  if (sha === undefined) delete env.GITHUB_SHA;
+  else env.GITHUB_SHA = sha;
   const child = spawnSync(process.execPath, ['--experimental-strip-types', script], {
     cwd: directory,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      GITHUB_REPOSITORY: 'owner/app',
-      GITHUB_OUTPUT: path.join(directory, 'output.txt'),
-    },
+    env,
   });
   assert.equal(child.status, 0, child.stderr);
   return readFileSync(path.join(directory, 'release/release-notes.md'), 'utf8');
 }
 
-test('Windows-only release notes link images to master and include only Windows downloads', () => {
+test('Windows-only release notes pin images to GITHUB_SHA and include only Windows downloads', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
   const notes = runReleaseNotes(
     '0.6.1',
     '## [0.6.1]\n\nFixed a problem.\n\n## [0.6.0]\nOld notes.',
+    sha,
   );
-  assert.ok(notes.includes('owner/app/master/assets/images/kofi-dark.png'));
-  assert.ok(notes.includes('owner/app/master/assets/images/platforms/windows-dark.png'));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/badges/kofi-dark.png`));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/platforms/windows-dark.png`));
   assert.ok(
     notes.includes(
       '### Support\n\nFTPeach is free to use with no paid version.\nIf it saves you time, a donation helps keep it going.',
@@ -43,11 +48,11 @@ test('Windows-only release notes link images to master and include only Windows 
   assert.ok(!notes.includes('Old notes'));
 });
 
-test('multi-platform release notes include Windows, macOS and Linux download links and platform icons', () => {
+test('multi-platform release notes fall back to the release tag and include platform icons', () => {
   const notes = runReleaseNotes('0.7.1', '## [0.7.1]\n\nAdded something.\n');
   for (const platform of ['windows', 'macos', 'linux']) {
-    assert.ok(notes.includes(`owner/app/master/assets/images/platforms/${platform}-dark.png`));
-    assert.ok(notes.includes(`owner/app/master/assets/images/platforms/${platform}-light.png`));
+    assert.ok(notes.includes(`owner/app/v0.7.1/assets/platforms/${platform}-dark.png`));
+    assert.ok(notes.includes(`owner/app/v0.7.1/assets/platforms/${platform}-light.png`));
   }
   for (const asset of [
     'FTPeach_0.7.1_x64-setup.exe',

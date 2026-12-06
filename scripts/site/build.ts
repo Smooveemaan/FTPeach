@@ -10,7 +10,7 @@ import { buildChangelog } from './changelog.ts';
 import { buildGuide } from './guide.ts';
 
 const palettes: Array<{ id: string; name: string; color: string }> = JSON.parse(
-  await readFile(new URL('../../assets/images/palettes/index.json', import.meta.url), 'utf8'),
+  await readFile(new URL('../../site/images/palettes/index.json', import.meta.url), 'utf8'),
 );
 
 export interface Release {
@@ -34,6 +34,36 @@ const LINUX_APPIMAGE = '_amd64.AppImage';
 const DOWNLOAD_SUFFIXES = [SETUP, PORTABLE, MACOS, LINUX_DEB, LINUX_APPIMAGE];
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const SWATCH_LIGHT: Record<string, string> = { black: '#32302d', gray: '#827f7a' };
+
+const SITE_ASSETS = [
+  'ftpeach-dark.png',
+  'ftpeach-light.png',
+  'ftpeach-dark.mp4',
+  'ftpeach-dark-h264.mp4',
+  'ftpeach-dark-poster.webp',
+  'ftpeach-light.mp4',
+  'ftpeach-light-h264.mp4',
+  'ftpeach-light-poster.webp',
+  'icon.png',
+  'og.jpg',
+  'favicon.ico',
+] as const;
+
+/** Maps a published site path (relative to dist-site/) to its repository source path. */
+export function resolveSiteSource(name: string): string {
+  if (name === 'icon.png') return 'src-tauri/icons/128x128.png';
+  if (name === 'favicon.ico') return 'public/favicon.ico';
+  if (name === 'og.jpg') return 'site/images/og.jpg';
+  if (name === 'ftpeach-dark.png' || name === 'ftpeach-light.png') {
+    return `assets/screenshots/${name}`;
+  }
+  if (/^ftpeach-(?:dark|light)(?:-h264\.mp4|\.mp4|-poster\.webp)$/.test(name)) {
+    return `site/video/${name}`;
+  }
+  if (name.startsWith('palettes/')) return `site/images/${name}`;
+  if (name.startsWith('platforms/')) return `assets/${name}`;
+  return `site/${name}`;
+}
 
 function escapeAttr(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -141,25 +171,13 @@ async function main() {
   await writeFile(path.join(out, 'compare.html'), fillPage(compare, release, stats));
   await buildChangelog(root, out);
   await buildGuide(root, out);
-  for (const image of [
-    'ftpeach-dark.png',
-    'ftpeach-light.png',
-    'ftpeach-dark.mp4',
-    'ftpeach-dark-h264.mp4',
-    'ftpeach-dark-poster.webp',
-    'ftpeach-light.mp4',
-    'ftpeach-light-h264.mp4',
-    'ftpeach-light-poster.webp',
-    'icon.png',
-    'og.jpg',
-  ]) {
-    await copyFile(path.join(root, 'assets/images', image), path.join(out, image));
+  for (const name of SITE_ASSETS) {
+    await copyFile(path.join(root, resolveSiteSource(name)), path.join(out, name));
   }
-  await copyFile(path.join(root, 'public/favicon.ico'), path.join(out, 'favicon.ico'));
-  await cp(path.join(root, 'assets/images/palettes'), path.join(out, 'palettes'), {
+  await cp(path.join(root, 'site/images/palettes'), path.join(out, 'palettes'), {
     recursive: true,
   });
-  await cp(path.join(root, 'assets/images/platforms'), path.join(out, 'platforms'), {
+  await cp(path.join(root, 'assets/platforms'), path.join(out, 'platforms'), {
     recursive: true,
   });
   await cp(path.join(root, 'site/fonts'), path.join(out, 'fonts'), { recursive: true });

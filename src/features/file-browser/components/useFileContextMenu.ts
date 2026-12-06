@@ -1,5 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MenuItem } from '../../../components/MenuItems.tsx';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import { preloadOpenWithCandidates } from '../../open-with/index.ts';
@@ -39,7 +39,7 @@ export interface OpenContextMenu {
 }
 
 type StoredMenu =
-  | { kind: 'files'; x: number; y: number; items: MenuItem[] }
+  | { kind: 'files'; token: number; x: number; y: number; items: MenuItem[] }
   | { kind: 'columns'; x: number; y: number };
 
 export interface FileContextMenuModel {
@@ -62,41 +62,56 @@ export default function useFileContextMenu({
   t,
 }: FileContextMenuOptions): FileContextMenuModel {
   const [stored, setStored] = useState<StoredMenu | null>(null);
+  const menuTokenRef = useRef(0);
 
   const optionsRef = useRef({ getContextMenuItems, folderOrder, onRename, rename });
   optionsRef.current = { getContextMenuItems, folderOrder, onRename, rename };
+
+  useEffect(
+    () => () => {
+      menuTokenRef.current += 1;
+    },
+    [],
+  );
+
+  const close = useCallback(() => {
+    menuTokenRef.current += 1;
+    setStored(null);
+  }, []);
 
   const openFiles = useCallback((event: ReactMouseEvent<HTMLElement>, entry: FileEntry | null) => {
     const { getContextMenuItems, folderOrder, onRename, rename } = optionsRef.current;
     event.preventDefault();
     event.stopPropagation();
+    const permanent = event.shiftKey;
     // The application decides where Rename goes among its own items.
     const items = getContextMenuItems
       ? getContextMenuItems(entry, {
-          permanent: event.shiftKey,
+          permanent,
           folderOrder,
           rename: entry && onRename ? () => rename.start(entry) : undefined,
         })
       : [];
     if (items.length === 0) return;
-    setStored({ kind: 'files', x: event.clientX, y: event.clientY, items });
+    const token = ++menuTokenRef.current;
+    setStored({ kind: 'files', token, x: event.clientX, y: event.clientY, items });
 
     if (entry && !entry.isDirectory) {
       void preloadOpenWithCandidates(entry.name).then((candidates) => {
-        if (candidates.length > 0) {
-          const currentItems = optionsRef.current.getContextMenuItems?.(entry, {
-            permanent: event.shiftKey,
-            folderOrder: optionsRef.current.folderOrder,
-            rename: optionsRef.current.onRename
-              ? () => optionsRef.current.rename.start(entry)
-              : undefined,
-          });
-          if (currentItems) {
-            setStored((current) =>
-              current?.kind === 'files' ? { ...current, items: currentItems } : current,
-            );
-          }
-        }
+        if (menuTokenRef.current !== token || candidates.length === 0) return;
+        const currentItems = optionsRef.current.getContextMenuItems?.(entry, {
+          permanent,
+          folderOrder: optionsRef.current.folderOrder,
+          rename: optionsRef.current.onRename
+            ? () => optionsRef.current.rename.start(entry)
+            : undefined,
+        });
+        if (!currentItems || menuTokenRef.current !== token) return;
+        setStored((current) =>
+          current?.kind === 'files' && current.token === token
+            ? { ...current, items: currentItems }
+            : current,
+        );
       });
     }
   }, []);
@@ -105,6 +120,7 @@ export default function useFileContextMenu({
     if (availableColumns.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
+    menuTokenRef.current += 1;
     setStored({ kind: 'columns', x: event.clientX, y: event.clientY });
   };
 
@@ -129,5 +145,5 @@ export default function useFileContextMenu({
     };
   }, [availableColumns, columnLabels, resetColumnWidths, stored, t, toggleColumn, visibleColumns]);
 
-  return { menu, close: () => setStored(null), openFiles, openColumns };
+  return { menu, close, openFiles, openColumns };
 }

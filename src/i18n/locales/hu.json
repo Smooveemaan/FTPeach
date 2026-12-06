@@ -13,6 +13,8 @@
     "rootFolder": "Gyökérmappa",
     "close": "Bezárás",
     "copy": "Copy",
+    "previous": "Előző",
+    "next": "Következő",
     "reset": "Visszaállítás",
     "open": "Megnyitás",
     "upload": "Feltöltés",
@@ -215,7 +217,7 @@
     "unknownPath": "Ismeretlen szerverútvonal",
     "show": "Fájlok megjelenítése",
     "later": "Később",
-    "discard": "Törlés",
+    "discard": "Fájlok törlése",
     "confirmDiscard": "Törli ezeket a fájlokat? A bennük lévő módosítások elvesznek."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Mappa törlése",
+    "deleteBookmarkLabel": "Könyvjelző törlése",
+    "deleteLocalPathLabel": "Helyi útvonal törlése",
     "confirmDeleteFolder": "Törli a(z) „{{name}}” mappát? A benne található könyvjelzők egy szinttel feljebb kerülnek.",
     "searchPlaceholder": "Keresés…",
     "clearSearch": "Keresés törlése",

@@ -13,6 +13,8 @@
     "rootFolder": "रूट फ़ोल्डर",
     "close": "बंद करें",
     "copy": "Copy",
+    "previous": "पिछला",
+    "next": "अगला",
     "reset": "रीसेट करें",
     "open": "खोलें",
     "upload": "अपलोड करें",
@@ -215,7 +217,7 @@
     "unknownPath": "सर्वर पर पथ अज्ञात है",
     "show": "फ़ाइलें दिखाएँ",
     "later": "बाद में",
-    "discard": "हटाएँ",
+    "discard": "फ़ाइलें हटाएँ",
     "confirmDiscard": "इन फ़ाइलों को हटाएँ? इनमें किए गए बदलाव खो जाएँगे।"
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "फ़ोल्डर हटाएँ",
+    "deleteBookmarkLabel": "बुकमार्क हटाएँ",
+    "deleteLocalPathLabel": "स्थानीय पथ हटाएँ",
     "confirmDeleteFolder": "फ़ोल्डर \"{{name}}\" हटाएँ? इसके बुकमार्क एक स्तर ऊपर चले जाएँगे।",
     "searchPlaceholder": "खोजें…",
     "clearSearch": "खोज साफ़ करें",

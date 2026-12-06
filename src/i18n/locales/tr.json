@@ -13,6 +13,8 @@
     "rootFolder": "Kök klasör",
     "close": "Kapat",
     "copy": "Copy",
+    "previous": "Önceki",
+    "next": "Sonraki",
     "reset": "Sıfırla",
     "open": "Aç",
     "upload": "Yükle",
@@ -215,7 +217,7 @@
     "unknownPath": "Sunucudaki yol bilinmiyor",
     "show": "Dosyaları göster",
     "later": "Daha sonra",
-    "discard": "Sil",
+    "discard": "Dosyaları sil",
     "confirmDiscard": "Bu dosyalar silinsin mi? İçlerindeki değişiklikler kaybolacak."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Klasörü sil",
+    "deleteBookmarkLabel": "Yer imini sil",
+    "deleteLocalPathLabel": "Yerel yolu sil",
     "confirmDeleteFolder": "\"{{name}}\" klasörünü silmek istiyor musunuz? Bu klasördeki yer imleri bir üst düzeye taşınacaktır.",
     "searchPlaceholder": "Ara…",
     "clearSearch": "Aramayı temizle",

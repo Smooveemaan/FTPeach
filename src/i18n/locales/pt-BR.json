@@ -13,6 +13,8 @@
     "rootFolder": "Pasta raiz",
     "close": "Fechar",
     "copy": "Copy",
+    "previous": "Anterior",
+    "next": "Próximo",
     "reset": "Redefinir",
     "open": "Abrir",
     "upload": "Enviar",
@@ -218,7 +220,7 @@
     "unknownPath": "Caminho no servidor desconhecido",
     "show": "Mostrar arquivos",
     "later": "Mais tarde",
-    "discard": "Excluir",
+    "discard": "Excluir arquivos",
     "confirmDiscard": "Excluir estes arquivos? As alterações feitas neles serão perdidas."
   },
   "saveSite": {
@@ -907,6 +909,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Excluir pasta",
+    "deleteBookmarkLabel": "Excluir favorito",
+    "deleteLocalPathLabel": "Excluir caminho local",
     "confirmDeleteFolder": "Excluir a pasta “{{name}}”? Seus favoritos serão movidos para um nível acima.",
     "searchPlaceholder": "Pesquisar…",
     "clearSearch": "Limpar pesquisa",

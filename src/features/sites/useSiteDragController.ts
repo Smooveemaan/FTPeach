@@ -42,6 +42,8 @@ import {
 export interface SiteDragControllerOptions {
   entries: readonly ManagedSite[];
   onApplyLayout: (layout: SiteLayout) => Promise<SiteMutationResult | undefined>;
+  onCommitStart?: () => void;
+  onCommitSuccess?: () => void;
   onCommitError?: (message: string) => void;
 }
 
@@ -180,6 +182,8 @@ export interface SiteDragControllerModel {
 export function useSiteDragController({
   entries,
   onApplyLayout,
+  onCommitStart,
+  onCommitSuccess,
   onCommitError,
 }: SiteDragControllerOptions): SiteDragControllerModel {
   const [localEntries, setLocalEntries] = useState<ManagedSite[]>(() => [...entries]);
@@ -498,6 +502,7 @@ export function useSiteDragController({
     const seq = ++commitSeqRef.current;
     pendingCommitsRef.current += 1;
     requestedContainersRef.current = finalContainers;
+    onCommitStart?.();
     setLocalEntries(finalEntries);
 
     const send = async (): Promise<string | null> => {
@@ -526,6 +531,8 @@ export function useSiteDragController({
       setLocalEntries([...persisted]);
       if (!draggingRef.current) applyContainers(buildSiteContainers(persisted));
       onCommitError?.(errorMessage);
+    } else if (errorMessage === null && seq === commitSeqRef.current) {
+      onCommitSuccess?.();
     }
     syncStaleEntries();
     return errorMessage === null;

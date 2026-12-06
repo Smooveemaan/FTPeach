@@ -223,6 +223,7 @@ export function useSiteManagerMutations({
         } else {
           setLocalEntries((current) => current.filter((entry) => entry.id !== target.id));
         }
+        setError('');
       } catch (cause) {
         setError(causeMessage(cause) || saveFailedMessage);
       } finally {
@@ -245,9 +246,8 @@ export function useSiteManagerMutations({
     const target = pendingDelete;
     if (!target) return;
     setPendingDelete(null);
-    setError('');
     void deleteEntry(target);
-  }, [deleteEntry, pendingDelete, setError, setPendingDelete]);
+  }, [deleteEntry, pendingDelete, setPendingDelete]);
 
   const commitAddFolder = useCallback(async () => {
     if (saving) return;

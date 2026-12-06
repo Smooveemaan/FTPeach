@@ -1,31 +1,34 @@
 import { reportAsyncFailure } from '../shared/asyncFailure.ts';
-import { useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useId, useRef } from 'react';
 import Modal, { ModalFooterActions } from './Modal.tsx';
 import type { ReactNode } from 'react';
 
 interface ConfirmDialogProps {
-  title?: ReactNode;
+  title: ReactNode;
   message: ReactNode;
-  confirmLabel?: ReactNode | undefined;
+  confirmLabel: ReactNode;
   cancelLabel?: ReactNode | undefined;
   danger?: boolean | undefined;
+  role?: 'dialog' | 'alertdialog' | undefined;
+  showCloseButton?: boolean | undefined;
   onConfirm: () => unknown;
   onClose: () => void;
   onCancel?: (() => unknown) | undefined;
 }
 
 export default function ConfirmDialog({
-  title = 'FTPeach',
+  title,
   message,
   confirmLabel,
   cancelLabel,
   danger = true,
+  role = 'alertdialog',
+  showCloseButton = true,
   onConfirm,
   onClose,
   onCancel,
 }: ConfirmDialogProps) {
-  const { t } = useTranslation();
+  const descriptionId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const handleCancel = () => {
@@ -40,6 +43,9 @@ export default function ConfirmDialog({
   return (
     <Modal
       title={title}
+      role={role}
+      ariaDescribedBy={descriptionId}
+      showCloseButton={showCloseButton}
       onClose={handleCancel}
       dismissOnBackdrop={false}
       className="modal-confirm"
@@ -48,7 +54,7 @@ export default function ConfirmDialog({
         <ModalFooterActions
           onCancel={handleCancel}
           onConfirm={handleConfirm}
-          confirmLabel={confirmLabel ?? t('paneMenu.delete')}
+          confirmLabel={confirmLabel}
           cancelLabel={cancelLabel}
           danger={danger}
           cancelRef={cancelRef}
@@ -56,7 +62,7 @@ export default function ConfirmDialog({
         />
       }
     >
-      <p>{message}</p>
+      <p id={descriptionId}>{message}</p>
     </Modal>
   );
 }

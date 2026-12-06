@@ -13,6 +13,8 @@
     "rootFolder": "โฟลเดอร์ราก",
     "close": "ปิด",
     "copy": "Copy",
+    "previous": "ก่อนหน้า",
+    "next": "ถัดไป",
     "reset": "รีเซ็ต",
     "open": "เปิด",
     "upload": "อัปโหลด",
@@ -215,7 +217,7 @@
     "unknownPath": "ไม่ทราบเส้นทางบนเซิร์ฟเวอร์",
     "show": "แสดงไฟล์",
     "later": "ภายหลัง",
-    "discard": "ลบ",
+    "discard": "ลบไฟล์",
     "confirmDiscard": "ลบไฟล์เหล่านี้หรือไม่? การแก้ไขในไฟล์จะสูญหาย"
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "ลบโฟลเดอร์",
+    "deleteBookmarkLabel": "ลบบุ๊กมาร์ก",
+    "deleteLocalPathLabel": "ลบเส้นทางในเครื่อง",
     "confirmDeleteFolder": "จะลบโฟลเดอร์ \"{{name}}\" หรือไม่? บุ๊กมาร์กในโฟลเดอร์นั้นจะถูกย้ายขึ้นหนึ่งระดับ",
     "searchPlaceholder": "ค้นหา…",
     "clearSearch": "ล้างการค้นหา",

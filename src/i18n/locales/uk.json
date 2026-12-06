@@ -13,6 +13,8 @@
     "rootFolder": "Коренева папка",
     "close": "Закрити",
     "copy": "Копіювати",
+    "previous": "Попереднє",
+    "next": "Наступне",
     "reset": "Скинути",
     "open": "Відкрити",
     "upload": "Вивантажити",
@@ -221,7 +223,7 @@
     "unknownPath": "Шлях на сервері невідомий",
     "show": "Показати файли",
     "later": "Пізніше",
-    "discard": "Видалити",
+    "discard": "Видалити файли",
     "confirmDiscard": "Видалити ці файли? Зміни в них буде втрачено."
   },
   "saveSite": {
@@ -913,6 +915,9 @@
     "deleteFolderTitle": "Видалити папку",
     "deleteBookmarkTitle": "Видалити закладку",
     "deleteLocalPathTitle": "Видалити локальний шлях",
+    "deleteFolderLabel": "Видалити папку",
+    "deleteBookmarkLabel": "Видалити закладку",
+    "deleteLocalPathLabel": "Видалити локальний шлях",
     "confirmDeleteFolder": "Видалити папку «{{name}}»? Її закладки буде переміщено на один рівень вище.",
     "searchPlaceholder": "Пошук…",
     "clearSearch": "Очистити пошук",

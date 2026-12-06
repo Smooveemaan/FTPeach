@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { PhysicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage, matchSupportedLanguage } from '../i18n/index.ts';
 import { useTruncated } from '../hooks/useTruncated.ts';
@@ -98,6 +98,8 @@ const errorCodeOf = (error: unknown): string | undefined => {
 
 export default function SecurityConfirmation({ requestId }: SecurityConfirmationProps) {
   const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const descriptionId = useId();
   const [prompt, setPrompt] = useState<ConfirmationPrompt | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,7 +112,10 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
   const [attempt, setAttempt] = useState(0);
   const helloAskedRef = useRef(false);
   const contentRef = useRef<HTMLElement>(null);
+  const phraseInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const approveButtonRef = useRef<HTMLButtonElement>(null);
+  const focusedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     void invoke<ConfirmationPrompt>('plugin:sensitive|sensitive_confirmation_prompt', {
@@ -231,8 +236,6 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
     !prompt ||
     (!!prompt.confirmationPhrase && confirmation !== prompt.confirmationPhrase) ||
     (prompt.requiresReauthentication && !masterPassword && !useHello);
-  const hasInputField =
-    !!prompt?.confirmationPhrase || (!!prompt?.requiresReauthentication && !useHello);
 
   // A refusal reads the same whatever caused it; any other failure says what broke.
   const attemptFailure = (error: unknown) => {
@@ -313,21 +316,38 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The approve button mounts disabled while the prompt is loading, so
-  // autoFocus has no effect until the button becomes enabled.
+  // Single focus owner once the prompt is ready: inputs first, otherwise the primary action.
   useEffect(() => {
-    if (!prompt || busy || approvalBlocked || hasInputField || askHelloAtOnce) return;
-    approveButtonRef.current?.focus();
-  }, [approvalBlocked, askHelloAtOnce, busy, hasInputField, prompt]);
+    if (!prompt || busy || askHelloAtOnce) return;
+    const focusKey = `${requestId}:${useHello ? 1 : 0}:${attempt}`;
+    if (focusedKeyRef.current === focusKey) return;
+    focusedKeyRef.current = focusKey;
+    if (attempt > 0 && prompt.requiresReauthentication && !useHello) {
+      passwordInputRef.current?.focus();
+    } else if (prompt.confirmationPhrase) {
+      phraseInputRef.current?.focus();
+    } else if (prompt.requiresReauthentication && !useHello) {
+      passwordInputRef.current?.focus();
+    } else {
+      approveButtonRef.current?.focus();
+    }
+  }, [askHelloAtOnce, attempt, busy, prompt, requestId, useHello]);
 
   useTooltip();
 
   return (
     // The unlock dialog's markup, so the two look alike.
-    <main className="modal security-confirmation">
+    <main
+      className="modal security-confirmation"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={prompt ? descriptionId : undefined}
+    >
       <header className="modal-header" data-tauri-drag-region>
         <span
           ref={titleRef}
+          id={titleId}
           className={`modal-title${titleTruncated ? ' truncated' : ''}`}
           data-tauri-drag-region
         >
@@ -344,7 +364,7 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
         </button>
       </header>
       <section ref={contentRef} className="modal-body security-confirmation__content">
-        <p>
+        <p id={descriptionId}>
           {translationKey ? t(`${translationKey}.message`, { context: hostPlatform() }) : '…'}
           {prompt?.target && (
             <>
@@ -437,13 +457,13 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
               {t('securityConfirmation.typeToConfirm', { phrase: prompt.confirmationPhrase })}
             </span>
             <input
+              ref={phraseInputRef}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               autoComplete="off"
               spellCheck={false}
               autoCapitalize="off"
               placeholder={prompt.confirmationPhrase}
-              autoFocus
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && confirmation === prompt.confirmationPhrase) {
                   void respond(true);
@@ -471,12 +491,12 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
               <label className="settings-field">
                 <span>{t('settings.security.masterPassword')}</span>
                 <input
+                  ref={passwordInputRef}
                   type="password"
                   spellCheck={false}
                   autoCapitalize="off"
                   value={masterPassword}
                   autoComplete="current-password"
-                  autoFocus
                   aria-invalid={!!authenticationError}
                   onChange={(event) => {
                     setMasterPassword(event.target.value);
@@ -516,7 +536,6 @@ export default function SecurityConfirmation({ requestId }: SecurityConfirmation
           className="btn btn-primary"
           disabled={busy || approvalBlocked}
           onClick={() => void respond(true)}
-          autoFocus={!prompt?.confirmationPhrase}
         >
           {approveLabel}
         </button>

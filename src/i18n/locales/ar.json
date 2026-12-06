@@ -13,6 +13,8 @@
     "rootFolder": "المجلد الجذري",
     "close": "إغلاق",
     "copy": "Copy",
+    "previous": "السابق",
+    "next": "التالي",
     "reset": "إعادة تعيين",
     "open": "فتح",
     "upload": "رفع",
@@ -227,7 +229,7 @@
     "unknownPath": "المسار على الخادم غير معروف",
     "show": "عرض الملفات",
     "later": "لاحقًا",
-    "discard": "حذف",
+    "discard": "حذف الملفات",
     "confirmDiscard": "هل تريد حذف هذه الملفات؟ ستُفقد التغييرات التي تحتويها."
   },
   "saveSite": {
@@ -925,6 +927,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "حذف المجلد",
+    "deleteBookmarkLabel": "حذف الإشارة المرجعية",
+    "deleteLocalPathLabel": "حذف المسار المحلي",
     "confirmDeleteFolder": "هل تريد حذف المجلد «{{name}}»؟ ستنتقل إشاراته المرجعية إلى المستوى الأعلى.",
     "searchPlaceholder": "بحث…",
     "clearSearch": "مسح البحث",

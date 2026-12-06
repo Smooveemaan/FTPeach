@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,8 @@ import PaneToolbar from './components/PaneToolbar.tsx';
 import { otherPaneId } from './panes/paneModel.ts';
 import type { PaneId } from './panes/paneModel.ts';
 import { FILE_LIST_SCALE_DEFAULT } from '../../shared/contentZoom.ts';
+import { subscribeDevError } from '../../shared/devError.ts';
+import { dismissErrorItem } from '../../shared/errorStack.ts';
 import { isHiddenEntry, pruneInvisibleSelection } from '../../shared/paneContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { FileSearchHandle } from './components/useFileSearch.ts';
@@ -114,7 +116,16 @@ function FileBrowserPane({
     fileClipboard: clipboard,
   });
   const formatDate = useDateFormatter();
-  const { panes, activeTabId } = browser;
+  const { panes, activeTabId, updatePane } = browser;
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return subscribeDevError(id === 'a' ? 'pane-a' : 'pane-b', (message) =>
+      updatePane(id, {
+        errorMessage: message,
+        errorOrigin: message ? 'operation' : undefined,
+      }),
+    );
+  }, [id, updatePane]);
   const pane = panes[id];
   const otherId = otherPaneId(id);
   const otherPane = panes[otherId];
@@ -162,7 +173,19 @@ function FileBrowserPane({
       updatedAt={pane.refreshedAt}
       disconnected={disconnected}
       errorMessage={pane.errorMessage}
-      onDismissError={() => browser.updatePane(id, { errorMessage: '', errorOrigin: undefined })}
+      errorMessages={pane.errorMessages}
+      onDismissError={(errorId) =>
+        errorId === undefined
+          ? updatePane(id, { errorMessage: '', errorOrigin: undefined })
+          : updatePane(id, (current) => {
+              const next = dismissErrorItem(current.errorMessages, errorId);
+              return {
+                errorMessages: next,
+                errorMessage: next[0]?.text ?? '',
+                errorOrigin: next.length > 0 ? current.errorOrigin : undefined,
+              };
+            })
+      }
       onActivate={() => browser.activatePane(dockedFromOther ? otherId : id)}
       searchInputRef={searchInputRef}
       filterText={pane.filterText}

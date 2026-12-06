@@ -55,12 +55,14 @@ describe('dialog async failures', () => {
     const close = vi.fn();
     render(
       <ConfirmDialog
+        title="Delete item"
         message="Delete?"
+        confirmLabel="Delete item"
         onConfirm={vi.fn().mockRejectedValue(failure)}
         onClose={close}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'paneMenu.delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
     expect(close).toHaveBeenCalledOnce();
     await waitFor(() => expect(sink).toHaveBeenCalledWith(failure));
     expect(sink).toHaveBeenCalledTimes(1);

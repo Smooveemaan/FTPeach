@@ -3,8 +3,10 @@ import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
 import ConfirmDialog from '../../components/ConfirmDialog.tsx';
+import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 import UnsavedChangesDialog from '../../components/UnsavedChangesDialog.tsx';
 import { isolate } from '../../shared/bidi.ts';
+import { subscribeDevError } from '../../shared/devError.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { SettingsTransferDialog } from '../settings/ui.ts';
 import type { SettingsTransferModel } from '../settings/index.ts';
@@ -149,8 +151,10 @@ export default function SiteManagerDialog({
   const dialog = useSiteManagerDialogState(initialForm);
   const {
     addingFolder,
+    dismissError,
     editingId,
     error,
+    errors,
     form,
     newFolderName,
     pendingDelete,
@@ -170,6 +174,10 @@ export default function SiteManagerDialog({
     setRenameSiteName,
     setRenamingSiteId,
   } = dialog;
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return subscribeDevError('sites', setError);
+  }, [setError]);
   const editorBaselineRef = useRef(form);
   const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
 
@@ -211,6 +219,7 @@ export default function SiteManagerDialog({
   } = useSiteDragController({
     entries: displayEntries,
     onApplyLayout,
+    onCommitSuccess: () => setError(''),
     onCommitError: (message) => setError(message || t('siteManagerDialog.saveFailed')),
   });
 
@@ -291,10 +300,13 @@ export default function SiteManagerDialog({
     };
     try {
       const result = await onSave(normalizeSiteForm(copy, '__new__'));
-      if (!result?.ok && result?.errorCode !== 'cancelled')
+      if (result?.ok) {
+        setError('');
+      } else if (result?.errorCode !== 'cancelled') {
         setError(
           friendlyError(commandResultError(result ?? {})) || t('siteManagerDialog.saveFailed'),
         );
+      }
     } catch (cause) {
       setError(errorMessage(cause) || t('siteManagerDialog.saveFailed'));
     }
@@ -430,7 +442,6 @@ export default function SiteManagerDialog({
     setSearchQuery('');
     patch({
       addingFolder: true,
-      error: '',
       newFolderName: '',
       renamingFolderId: null,
       renamingSiteId: null,
@@ -440,7 +451,6 @@ export default function SiteManagerDialog({
   const startRenameFolder = (folder: ManagedSite) => {
     patch({
       addingFolder: false,
-      error: '',
       renameFolderName: folder.name,
       renamingFolderId: folder.id,
       renamingSiteId: null,
@@ -450,7 +460,6 @@ export default function SiteManagerDialog({
   const startRenameSite = (site: ManagedSite) => {
     patch({
       addingFolder: false,
-      error: '',
       renameSiteName: site.name,
       renamingFolderId: null,
       renamingSiteId: site.id,
@@ -458,14 +467,6 @@ export default function SiteManagerDialog({
   };
 
   const editing = editingId != null;
-
-  // A failure in the list reads in the footer, the way an import's result
-  // does; the editor shows its own.
-  useEffect(() => {
-    if (editing || !error) return;
-    showNotice({ text: error, short: error });
-    setError('');
-  }, [editing, error, setError, showNotice]);
 
   return (
     <>
@@ -668,7 +669,7 @@ export default function SiteManagerDialog({
             t={t}
           />
         ) : (
-          <>
+          <div className="site-manage-list-area">
             {isSearching ? (
               <SiteSearchResults
                 sites={filteredSites}
@@ -734,7 +735,14 @@ export default function SiteManagerDialog({
                 t={t}
               />
             )}
-          </>
+            {errors.length > 0 && (
+              <StatusStripMessage
+                className="site-manager-error"
+                items={errors}
+                onDismissItem={dismissError}
+              />
+            )}
+          </div>
         )}
       </Modal>
 
@@ -752,6 +760,13 @@ export default function SiteManagerDialog({
               ? 'siteManagerDialog.confirmDeleteFolder'
               : 'siteManager.confirmDeleteSite',
             { name: isolate(pendingDelete.name) },
+          )}
+          confirmLabel={t(
+            pendingDelete.kind === 'folder'
+              ? 'siteManagerDialog.deleteFolderLabel'
+              : isLocalPathManager
+                ? 'siteManagerDialog.deleteLocalPathLabel'
+                : 'siteManagerDialog.deleteBookmarkLabel',
           )}
           onConfirm={handleDelete}
           onClose={() => setPendingDelete(null)}

@@ -13,6 +13,8 @@
     "rootFolder": "Dossier racine",
     "close": "Fermer",
     "copy": "Copy",
+    "previous": "Précédent",
+    "next": "Suivant",
     "reset": "Réinitialiser",
     "open": "Ouvrir",
     "upload": "Téléverser",
@@ -218,7 +220,7 @@
     "unknownPath": "Chemin sur le serveur inconnu",
     "show": "Afficher les fichiers",
     "later": "Plus tard",
-    "discard": "Supprimer",
+    "discard": "Supprimer les fichiers",
     "confirmDiscard": "Supprimer ces fichiers ? Les modifications qu'ils contiennent seront perdues."
   },
   "saveSite": {
@@ -907,6 +909,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Supprimer le dossier",
+    "deleteBookmarkLabel": "Supprimer le signet",
+    "deleteLocalPathLabel": "Supprimer le chemin local",
     "confirmDeleteFolder": "Supprimer le dossier « {{name}} » ? Ses signets seront déplacés au niveau supérieur.",
     "searchPlaceholder": "Rechercher…",
     "clearSearch": "Effacer la recherche",

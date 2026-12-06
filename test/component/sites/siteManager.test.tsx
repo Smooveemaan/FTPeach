@@ -89,18 +89,6 @@ function renderManager(overrides: Partial<SiteManagerDialogProps> = {}) {
   return { ...render(<SiteManagerDialog {...props} />), props };
 }
 
-/** The footer's message once the counts it replaces have faded out. */
-async function footerNotice() {
-  const footer = requireHtml(document.querySelector('.site-manager-footer'));
-  await waitFor(() => expect(footer.className).toContain('is-leaving'));
-  // jsdom has no AnimationEvent, so React listens for the prefixed name there.
-  fireEvent(
-    within(footer).getByText('siteManagerDialog.footerFolders'),
-    new Event('webkitAnimationEnd', { bubbles: true }),
-  );
-  return within(footer).getByRole('status').textContent;
-}
-
 function requireHtml(element: Element | null | undefined): HTMLElement {
   if (!(element instanceof HTMLElement)) throw new Error('Expected an HTML element');
   return element;
@@ -601,8 +589,10 @@ describe('Site Manager workflows', () => {
 
     const siteRow = document.querySelector('.site-manage-content .site-manage-row.is-site');
     await user.click(within(requireHtml(siteRow)).getByRole('button', { name: 'paneMenu.delete' }));
-    const confirm = screen.getAllByRole('dialog').at(-1);
-    fireEvent.click(within(requireHtml(confirm)).getByRole('button', { name: 'paneMenu.delete' }));
+    const confirm = screen.getByRole('alertdialog');
+    fireEvent.click(
+      within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteBookmarkLabel' }),
+    );
 
     await waitFor(() => expect(onVaultUnlockRequired).toHaveBeenCalledOnce());
     // Until the vault is unlocked the bookmark stays, and the refusal is not shown as an error.
@@ -805,18 +795,18 @@ describe('Site Manager workflows', () => {
 
     const siteRow = document.querySelector('.site-manage-content .site-manage-row.is-site');
     await user.click(within(requireHtml(siteRow)).getByRole('button', { name: 'paneMenu.delete' }));
-    const siteConfirm = screen.getAllByRole('dialog').at(-1);
+    const siteConfirm = screen.getByRole('alertdialog');
     fireEvent.click(
-      within(requireHtml(siteConfirm)).getByRole('button', { name: 'paneMenu.delete' }),
+      within(siteConfirm).getByRole('button', { name: 'siteManagerDialog.deleteBookmarkLabel' }),
     );
     await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith('site-1'));
 
     await user.click(
       within(requireHtml(folderRow)).getByRole('button', { name: 'paneMenu.delete' }),
     );
-    const folderConfirm = screen.getAllByRole('dialog').at(-1);
+    const folderConfirm = screen.getByRole('alertdialog');
     await user.click(
-      within(requireHtml(folderConfirm)).getByRole('button', { name: 'paneMenu.delete' }),
+      within(folderConfirm).getByRole('button', { name: 'siteManagerDialog.deleteFolderLabel' }),
     );
     await waitFor(() => expect(props.onDeleteFolder).toHaveBeenCalledWith('folder-1'));
   });
@@ -1199,9 +1189,9 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     renderManager();
     const siteRow = screen.getByText('Production').closest('.site-manage-row');
     fireEvent.keyDown(requireHtml(siteRow), { key: 'Delete' });
-    // The Site Manager dialog itself is also role="dialog" — the confirm
-    // prompt is the second, nested one.
-    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    expect(
+      screen.getByRole('alertdialog', { name: 'siteManagerDialog.deleteBookmarkTitle' }),
+    ).toBeTruthy();
   });
 
   test('ArrowDown moves focus from a folder header to its own expanded child', () => {
@@ -1262,9 +1252,9 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     expect(vi.mocked(props.onSave).mock.calls[0]?.[0]).not.toHaveProperty('id');
   });
 
-  test('a failure in the list reads in the footer, not above the list', async () => {
+  test('a failure in the list shows a persistent dismissible alert instead of a transient footer notice', async () => {
     const user = userEvent.setup({ delay: null });
-    const { props } = renderManager();
+    const { container, props } = renderManager();
     vi.mocked(props.onSave).mockResolvedValueOnce({ ok: false, error: 'disk is full' });
 
     const row = screen.getByText('Production').closest('.site-manage-row');
@@ -1272,8 +1262,34 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
       within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.duplicate' }),
     );
 
-    expect(await footerNotice()).toBe('disk is fulldisk is full');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('disk is full');
+    const footer = requireHtml(container.querySelector('.site-manager-footer'));
+    expect(footer.className).not.toContain('is-leaving');
+    expect(within(footer).getByRole('status').textContent).toBe('');
+    expect(alert.className).toContain('status-strip-error');
+    expect(within(alert).getByRole('button', { name: 'common.copy' })).toBeTruthy();
     expect(document.querySelector('.form-error')).toBeNull();
+
+    await user.click(within(alert).getByRole('button', { name: 'common.close' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  test('local-path delete confirmation names the object and surfaces delete failures as an alert', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDelete = vi.fn().mockResolvedValueOnce({ ok: false, error: 'cannot delete' });
+    renderManager({ managerKind: 'localPaths', onDelete });
+
+    const row = requireHtml(screen.getByText('Workspace').closest('.site-manage-row'));
+    await user.click(within(row).getByRole('button', { name: 'paneMenu.delete' }));
+    const confirm = screen.getByRole('alertdialog', {
+      name: 'siteManagerDialog.deleteLocalPathTitle',
+    });
+    await user.click(
+      within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteLocalPathLabel' }),
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toContain('cannot delete');
   });
 
   test('"New Bookmark Here" from a folder saves the new bookmark into that folder', async () => {
@@ -1411,20 +1427,32 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
       { ...sourceSite, id: 'site-a', name: 'Alpha', parentId: null },
       { ...sourceSite, id: 'site-b', name: 'Beta', parentId: null },
     ];
-    const { props } = renderManager({
+    const onApplyLayout = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'Layout failed' })
+      .mockResolvedValueOnce({ ok: true });
+    renderManager({
       entries: rootEntries,
-      onApplyLayout: vi.fn(async () => ({ ok: false, error: 'Layout failed' })),
+      onApplyLayout,
     });
 
     const alpha = screen.getByRole('treeitem', { name: /^Alpha\b/ });
     fireEvent.keyDown(alpha, { key: 'ArrowDown', altKey: true });
 
-    expect(await footerNotice()).toContain('Layout failed');
-    expect(props.onApplyLayout).toHaveBeenCalledOnce();
+    expect((await screen.findByRole('alert')).textContent).toContain('Layout failed');
+    expect(onApplyLayout).toHaveBeenCalledOnce();
     expect(screen.getAllByRole('treeitem').map((row) => row.dataset.rowId)).toEqual([
       'site-a',
       'site-b',
     ]);
+
+    // A subsequent successful reorder clears the previous error banner.
+    fireEvent.keyDown(screen.getByRole('treeitem', { name: /^Alpha\b/ }), {
+      key: 'ArrowDown',
+      altKey: true,
+    });
+    await waitFor(() => expect(onApplyLayout).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

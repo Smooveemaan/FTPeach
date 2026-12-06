@@ -3,11 +3,12 @@ import { resetLayoutFromApi } from '../features/settings/index.ts';
 import { api } from '../platform/api/index.ts';
 import type { AppSettings } from '../platform/api/settings.ts';
 import { commandResultError } from '../shared/errorMessages.ts';
+import type { ConfirmRequestOptions } from './useAppDialogs.ts';
 
 interface ResetLayoutOptions {
   update: Pick<SettingsUpdaters, 'layout'>;
-  confirm: (message: string, action: () => Promise<void>, options: object) => void;
-  confirmTitle?: string;
+  confirm: (message: string, action: () => Promise<void>, options: ConfirmRequestOptions) => void;
+  confirmTitle: string;
   confirmMessage: string;
   confirmLabel: string;
   reportError: (error: unknown) => void;

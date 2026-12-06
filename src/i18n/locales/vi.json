@@ -13,6 +13,8 @@
     "rootFolder": "Thư mục gốc",
     "close": "Đóng",
     "copy": "Copy",
+    "previous": "Trước",
+    "next": "Tiếp theo",
     "reset": "Đặt lại",
     "open": "Mở",
     "upload": "Tải lên",
@@ -215,7 +217,7 @@
     "unknownPath": "Không rõ đường dẫn trên máy chủ",
     "show": "Hiển thị tệp",
     "later": "Để sau",
-    "discard": "Xóa",
+    "discard": "Xóa tệp",
     "confirmDiscard": "Xóa các tệp này? Những thay đổi trong đó sẽ bị mất."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Xóa thư mục",
+    "deleteBookmarkLabel": "Xóa dấu trang",
+    "deleteLocalPathLabel": "Xóa đường dẫn cục bộ",
     "confirmDeleteFolder": "Xóa thư mục “{{name}}”? Các dấu trang trong đó sẽ được chuyển lên một cấp.",
     "searchPlaceholder": "Tìm kiếm…",
     "clearSearch": "Xóa tìm kiếm",

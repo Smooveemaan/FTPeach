@@ -13,6 +13,8 @@
     "rootFolder": "Ριζικός φάκελος",
     "close": "Κλείσιμο",
     "copy": "Copy",
+    "previous": "Προηγούμενο",
+    "next": "Επόμενο",
     "reset": "Επαναφορά",
     "open": "Άνοιγμα",
     "upload": "Μεταφόρτωση",
@@ -215,7 +217,7 @@
     "unknownPath": "Άγνωστη διαδρομή στον διακομιστή",
     "show": "Εμφάνιση αρχείων",
     "later": "Αργότερα",
-    "discard": "Διαγραφή",
+    "discard": "Διαγραφή αρχείων",
     "confirmDiscard": "Να διαγραφούν αυτά τα αρχεία; Οι αλλαγές τους θα χαθούν."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Διαγραφή φακέλου",
+    "deleteBookmarkLabel": "Διαγραφή σελιδοδείκτη",
+    "deleteLocalPathLabel": "Διαγραφή τοπικής διαδρομής",
     "confirmDeleteFolder": "Να διαγραφεί ο φάκελος «{{name}}»; Οι σελιδοδείκτες του θα μετακινηθούν ένα επίπεδο πιο πάνω.",
     "searchPlaceholder": "Αναζήτηση…",
     "clearSearch": "Εκκαθάριση αναζήτησης",

@@ -13,6 +13,8 @@
     "rootFolder": "ルートフォルダー",
     "close": "閉じる",
     "copy": "Copy",
+    "previous": "前へ",
+    "next": "次へ",
     "reset": "リセット",
     "open": "開く",
     "upload": "アップロード",
@@ -215,7 +217,7 @@
     "unknownPath": "サーバー上のパスは不明です",
     "show": "ファイルを表示",
     "later": "後で",
-    "discard": "削除",
+    "discard": "ファイルを削除",
     "confirmDiscard": "これらのファイルを削除しますか？ファイル内の変更は失われます。"
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "フォルダーを削除",
+    "deleteBookmarkLabel": "ブックマークを削除",
+    "deleteLocalPathLabel": "ローカルパスを削除",
     "confirmDeleteFolder": "「{{name}}」フォルダーを削除しますか？そのフォルダー内のブックマークは、1 つ上の階層に移動します。",
     "searchPlaceholder": "検索…",
     "clearSearch": "検索をクリア",

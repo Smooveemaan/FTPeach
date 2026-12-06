@@ -13,6 +13,8 @@
     "rootFolder": "Stammverzeichnis",
     "close": "Schließen",
     "copy": "Copy",
+    "previous": "Vorherige",
+    "next": "Nächste",
     "reset": "Zurücksetzen",
     "open": "Öffnen",
     "upload": "Hochladen",
@@ -215,7 +217,7 @@
     "unknownPath": "Serverpfad unbekannt",
     "show": "Dateien anzeigen",
     "later": "Später",
-    "discard": "Löschen",
+    "discard": "Dateien löschen",
     "confirmDiscard": "Diese Dateien löschen? Die Änderungen darin gehen verloren."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Ordner löschen",
+    "deleteBookmarkLabel": "Lesezeichen löschen",
+    "deleteLocalPathLabel": "Lokalen Pfad löschen",
     "confirmDeleteFolder": "Den Ordner „{{name}}“ löschen? Die darin enthaltenen Lesezeichen werden eine Ebene höher verschoben.",
     "searchPlaceholder": "Suchen…",
     "clearSearch": "Suche leeren",

@@ -206,6 +206,8 @@ export function useSectionResize({
           setResizing(false);
           persistSetting({ splitRatio: latestSplitRatio.current });
           if (paneOrientation === 'vertical') {
+            bannerClampedRef.current = null;
+            extendOnBannerShrinkRef.current = false;
             persistSetting({
               transferQueueHeight: dragTransferHeightRef.current,
               logPanelHeight: dragLogHeightRef.current,
@@ -222,6 +224,17 @@ export function useSectionResize({
     SETTINGS_DEFAULTS.transferQueueHeight,
   );
   const [logPanelHeight, setLogPanelHeight] = useState(SETTINGS_DEFAULTS.logPanelHeight);
+  const transferHeightRef = useRef(transferQueueHeight);
+  transferHeightRef.current = transferQueueHeight;
+  const logHeightRef = useRef(logPanelHeight);
+  logHeightRef.current = logPanelHeight;
+  // Keeps LOG / TRANSFERS top edges steady across .app-banners height changes:
+  // `bannerClampedRef` restores heights temporarily compressed by an appearing
+  // banner; `extendOnBannerShrinkRef` lets a section resized while a banner was
+  // open extend down to the status bar when that banner closes.
+  const prevBannersHeightRef = useRef<number | null>(null);
+  const bannerClampedRef = useRef<{ transfer: number; log: number } | null>(null);
+  const extendOnBannerShrinkRef = useRef(false);
   const wasNarrowRef = useRef(false);
   const preNarrowTransferHeightRef = useRef<number | null>(null);
   const preNarrowLogHeightRef = useRef<number | null>(null);
@@ -233,6 +246,8 @@ export function useSectionResize({
   windowNarrowRef.current = windowNarrow;
   useEffect(() => {
     if (windowNarrow && !wasNarrowRef.current) {
+      bannerClampedRef.current = null;
+      extendOnBannerShrinkRef.current = false;
       preNarrowTransferHeightRef.current = transferQueueHeight;
       preNarrowLogHeightRef.current = logPanelHeight;
       narrowRowManuallyResizedRef.current = false;
@@ -261,6 +276,8 @@ export function useSectionResize({
       setTransferQueueHeight(nextTransfer);
       setLogPanelHeight(nextLog);
     } else if (!windowNarrow && wasNarrowRef.current) {
+      bannerClampedRef.current = null;
+      extendOnBannerShrinkRef.current = false;
       preWideTransferHeightRef.current = transferQueueHeight;
       preWideLogHeightRef.current = logPanelHeight;
       wideManuallyResizedRef.current = false;
@@ -310,6 +327,7 @@ export function useSectionResize({
 
   const startSectionResize = (section: ResizableSection) => (e: ReactMouseEvent) => {
     e.preventDefault();
+    bannerClampedRef.current = null;
     latestSectionHeight.current = section === 'transfers' ? transferQueueHeight : logPanelHeight;
     tradesWithTransfers.current = section === 'log' && showTransferQueue;
     if (tradesWithTransfers.current) {
@@ -350,6 +368,8 @@ export function useSectionResize({
   };
 
   const resetSectionHeight = (section: ResizableSection) => () => {
+    bannerClampedRef.current = null;
+    extendOnBannerShrinkRef.current = false;
     const height =
       section === 'transfers'
         ? SETTINGS_DEFAULTS.transferQueueHeight
@@ -385,76 +405,191 @@ export function useSectionResize({
     );
     return {
       panesTop,
+      bannersHeight,
       logBottom: shellBottom - bottomChrome,
       totalAvailable: shellBottom - panesTop - bottomChrome,
     };
   };
 
   useEffect(() => {
-    const reconcileToWindow = () => {
+    bannerClampedRef.current = null;
+    extendOnBannerShrinkRef.current = false;
+
+    const commitHeights = (nextTransfer: number, nextLog: number) => {
+      if (nextTransfer !== transferHeightRef.current) {
+        transferHeightRef.current = nextTransfer;
+        setTransferQueueHeight(nextTransfer);
+      }
+      if (nextLog !== logHeightRef.current) {
+        logHeightRef.current = nextLog;
+        setLogPanelHeight(nextLog);
+      }
+    };
+
+    const reconcile = (source: 'layout' | 'window' | 'banner') => {
       const metrics = getLayoutMetrics();
       if (!metrics) return;
+      const prevBanners = prevBannersHeightRef.current;
+      prevBannersHeightRef.current = metrics.bannersHeight;
+      const bannerDelta =
+        source === 'banner' && prevBanners !== null ? metrics.bannersHeight - prevBanners : 0;
+
+      const minTransfer = windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT;
+      const minLog = windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT;
+      const curTransfer = transferHeightRef.current;
+      const curLog = logHeightRef.current;
+
+      if (source === 'banner' && bannerDelta !== 0) {
+        if (extendOnBannerShrinkRef.current) {
+          const adjust = -bannerDelta;
+          if (windowNarrow && showTransferQueue && logEnabled) {
+            const minRow = Math.max(TRANSFER_HEADER_HEIGHT_NARROW, LOG_HEADER_HEIGHT_NARROW);
+            const maxRow = Math.max(
+              minRow,
+              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
+            );
+            const nextRow = Math.min(
+              maxRow,
+              Math.max(minRow, Math.max(curTransfer, curLog) + adjust),
+            );
+            commitHeights(nextRow, nextRow);
+          } else if (
+            logEnabled &&
+            (curLog > minLog || !showTransferQueue || curTransfer <= minTransfer)
+          ) {
+            const maxLog = showTransferQueue
+              ? Math.max(
+                  minLog,
+                  metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor - curTransfer,
+                )
+              : Math.max(minLog, metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor);
+            commitHeights(curTransfer, Math.min(maxLog, Math.max(minLog, curLog + adjust)));
+          } else if (showTransferQueue) {
+            const maxTransfer = logEnabled
+              ? Math.max(
+                  minTransfer,
+                  metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor - curLog,
+                )
+              : Math.max(minTransfer, metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor);
+            commitHeights(
+              Math.min(maxTransfer, Math.max(minTransfer, curTransfer + adjust)),
+              curLog,
+            );
+          }
+          if (metrics.bannersHeight === 0) extendOnBannerShrinkRef.current = false;
+        } else if (bannerDelta < 0 && bannerClampedRef.current !== null) {
+          const desired = bannerClampedRef.current;
+          if (windowNarrow && showTransferQueue && logEnabled) {
+            const maxRow = Math.max(
+              TRANSFER_HEADER_HEIGHT_NARROW,
+              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
+            );
+            commitHeights(Math.min(desired.transfer, maxRow), Math.min(desired.log, maxRow));
+          } else if (showTransferQueue && logEnabled) {
+            const desiredPool = desired.transfer + desired.log;
+            const maxPool = Math.max(
+              TRANSFER_HEADER_HEIGHT + LOG_HEADER_HEIGHT,
+              metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor,
+            );
+            if (desiredPool <= maxPool) {
+              commitHeights(desired.transfer, desired.log);
+            } else {
+              const nextTransfer = Math.max(
+                TRANSFER_HEADER_HEIGHT,
+                Math.round((desired.transfer * maxPool) / desiredPool),
+              );
+              const nextLog = Math.max(LOG_HEADER_HEIGHT, maxPool - nextTransfer);
+              commitHeights(nextTransfer, nextLog);
+            }
+          } else {
+            const availableForSingle = metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor;
+            const maxTransfer = Math.max(minTransfer, availableForSingle);
+            const maxLog = Math.max(minLog, availableForSingle);
+            commitHeights(
+              showTransferQueue ? Math.min(desired.transfer, maxTransfer) : curTransfer,
+              logEnabled ? Math.min(desired.log, maxLog) : curLog,
+            );
+          }
+          if (
+            metrics.bannersHeight === 0 ||
+            (transferHeightRef.current >= desired.transfer && logHeightRef.current >= desired.log)
+          ) {
+            bannerClampedRef.current = null;
+          }
+          return;
+        }
+      }
+
+      const activeTransfer = transferHeightRef.current;
+      const activeLog = logHeightRef.current;
+      const recordClamp = () => {
+        if (source === 'banner' && bannerDelta > 0) {
+          if (bannerClampedRef.current === null) {
+            bannerClampedRef.current = { transfer: activeTransfer, log: activeLog };
+          }
+        } else if (source === 'window') {
+          bannerClampedRef.current = null;
+        }
+      };
+
       if (windowNarrow && showTransferQueue && logEnabled) {
         const maxRow = Math.max(
           TRANSFER_HEADER_HEIGHT_NARROW,
           metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
         );
-        if (transferQueueHeight > maxRow) setTransferQueueHeight(maxRow);
-        if (logPanelHeight > maxRow) setLogPanelHeight(maxRow);
+        if (activeTransfer > maxRow || activeLog > maxRow) {
+          recordClamp();
+          commitHeights(Math.min(activeTransfer, maxRow), Math.min(activeLog, maxRow));
+        }
         return;
       }
       if (showTransferQueue && logEnabled) {
-        const pool = transferQueueHeight + logPanelHeight;
+        const pool = activeTransfer + activeLog;
         const maxPool = Math.max(
           TRANSFER_HEADER_HEIGHT + LOG_HEADER_HEIGHT,
           metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor,
         );
         if (pool > maxPool) {
+          recordClamp();
           // Shrink both proportionally so neither is singled out, each
           // floored at its own header-row minimum.
           const nextTransfer = Math.max(
             TRANSFER_HEADER_HEIGHT,
-            Math.round((transferQueueHeight * maxPool) / pool),
+            Math.round((activeTransfer * maxPool) / pool),
           );
           const nextLog = Math.max(LOG_HEADER_HEIGHT, maxPool - nextTransfer);
-          setTransferQueueHeight(nextTransfer);
-          setLogPanelHeight(nextLog);
+          commitHeights(nextTransfer, nextLog);
         }
         return;
       }
       const availableForSingle = metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor;
-      const maxTransfer = Math.max(
-        windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT,
-        availableForSingle,
-      );
-      const maxLog = Math.max(
-        windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT,
-        availableForSingle,
-      );
-      if (showTransferQueue && transferQueueHeight > maxTransfer)
-        setTransferQueueHeight(maxTransfer);
-      if (logEnabled && logPanelHeight > maxLog) setLogPanelHeight(maxLog);
+      const maxTransfer = Math.max(minTransfer, availableForSingle);
+      const maxLog = Math.max(minLog, availableForSingle);
+      if (showTransferQueue && activeTransfer > maxTransfer) {
+        recordClamp();
+        commitHeights(maxTransfer, activeLog);
+      }
+      if (logEnabled && activeLog > maxLog) {
+        recordClamp();
+        commitHeights(transferHeightRef.current, maxLog);
+      }
     };
-    reconcileToWindow();
-    window.addEventListener('resize', reconcileToWindow);
+
+    reconcile('layout');
+    const onWindowResize = () => reconcile('window');
+    const onBannersResize = () => reconcile('banner');
+    window.addEventListener('resize', onWindowResize);
     const bannersEl = document.querySelector<HTMLElement>('.app-banners');
     const bannersObserver =
       bannersEl && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(reconcileToWindow)
+        ? new ResizeObserver(onBannersResize)
         : null;
     if (bannersEl && bannersObserver) bannersObserver.observe(bannersEl);
     return () => {
-      window.removeEventListener('resize', reconcileToWindow);
+      window.removeEventListener('resize', onWindowResize);
       bannersObserver?.disconnect();
     };
-  }, [
-    panesFloor,
-    showTransferQueue,
-    logEnabled,
-    windowNarrow,
-    transferQueueHeight,
-    logPanelHeight,
-  ]);
+  }, [panesFloor, showTransferQueue, logEnabled, windowNarrow]);
 
   useDragSession({
     active: resizingSection !== null,
@@ -469,6 +604,7 @@ export function useSectionResize({
           if (!windowNarrow) wideManuallyResizedRef.current = true;
           const metrics = getLayoutMetrics() ?? {
             panesTop: 0,
+            bannersHeight: 0,
             logBottom: 480,
             totalAvailable: 480,
           };
@@ -553,6 +689,26 @@ export function useSectionResize({
         },
         onEnd: () => {
           dispatchSectionResize({ type: 'stop' });
+          bannerClampedRef.current = null;
+          const bannersHeight = getLayoutMetrics()?.bannersHeight ?? 0;
+          const minTransfer = windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT;
+          const minLog = windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT;
+          const finalTransfer =
+            resizingSection === 'transfers'
+              ? latestSectionHeight.current
+              : tradesWithTransfers.current
+                ? latestCascadedTransferHeight.current
+                : transferHeightRef.current;
+          const finalLog =
+            resizingSection === 'log'
+              ? latestSectionHeight.current
+              : logEnabled
+                ? latestCascadedLogHeight.current
+                : logHeightRef.current;
+          extendOnBannerShrinkRef.current =
+            bannersHeight > 0 &&
+            ((logEnabled && finalLog > minLog) ||
+              (showTransferQueue && finalTransfer > minTransfer));
           if (resizingSection === 'transfers' && windowNarrow && showTransferQueue && logEnabled) {
             narrowRowManuallyResizedRef.current = true;
           }
@@ -589,6 +745,8 @@ export function useSectionResize({
 
   // Persistence
   const hydrateFromSettings = (s: AppSettings) => {
+    bannerClampedRef.current = null;
+    extendOnBannerShrinkRef.current = false;
     const savedRatio =
       typeof s.splitRatio === 'number' ? s.splitRatio : SETTINGS_DEFAULTS.splitRatio;
     latestSplitRatio.current = savedRatio;

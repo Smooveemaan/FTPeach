@@ -75,6 +75,9 @@ test('loads the request, falls back to English, sizes the window and reports rea
   expect(mocks.language).toHaveBeenCalledWith('en');
   expect(mocks.setSize).toHaveBeenCalledTimes(2);
   expect(approve().disabled).toBe(false);
+  const dialog = screen.getByRole('alertdialog', { name: 'securityConfirmation.title' });
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
 });
 
 test('sizes the window in physical pixels at the page scale, no larger than the screen', async () => {
@@ -183,6 +186,7 @@ test('a missing prompt keeps approval disabled without authorizing or closing vi
 test('confirmation phrase must match exactly before a click or Enter can approve', async () => {
   await open({ confirmationPhrase: 'RESET' });
   const phrase = screen.getByPlaceholderText('RESET');
+  expect(document.activeElement).toBe(phrase);
   fireEvent.change(phrase, { target: { value: 'reset' } });
   fireEvent.keyDown(phrase, { key: 'Enter' });
   fireEvent.click(approve());
@@ -207,8 +211,15 @@ test.each(['password', 'phrase'])(
     await open({ confirmationPhrase: 'RESET', requiresReauthentication: true });
     const phrase = screen.getByPlaceholderText('RESET');
     const password = screen.getByLabelText('settings.security.masterPassword');
+    expect(document.activeElement).toBe(phrase);
     const filled = field === 'password' ? password : phrase;
+    if (field === 'password') {
+      password.focus();
+      expect(document.activeElement).toBe(password);
+    }
     fireEvent.change(filled, { target: { value: field === 'password' ? 'secret' : 'RESET' } });
+    // Typing in the password field must not yank focus back to the confirmation phrase.
+    if (field === 'password') expect(document.activeElement).toBe(password);
     expect(approve().disabled).toBe(true);
     fireEvent.keyDown(filled, { key: 'Enter' });
     expect(mocks.respond).not.toHaveBeenCalled();
@@ -259,6 +270,7 @@ test('with Windows Hello on, Hello is asked alone and the password is the fallba
 
   const password = screen.getByLabelText('settings.security.masterPassword');
   await waitFor(() => expect(approve().disabled).toBe(true));
+  expect(document.activeElement).toBe(password);
   fireEvent.change(password, { target: { value: 'secret' } });
   fireEvent.click(approve());
   await waitFor(() =>
@@ -310,13 +322,16 @@ test('a vault that cannot be read is not reported as a wrong password', async ()
 
 test('failed reauthentication clears the password and allows a corrected retry', async () => {
   mocks.respond.mockRejectedValueOnce(new Error('wrong password'));
-  await open({ requiresReauthentication: true });
+  await open({ confirmationPhrase: 'RESET', requiresReauthentication: true });
+  const phrase = screen.getByPlaceholderText('RESET');
   const password = screen.getByLabelText('settings.security.masterPassword') as HTMLInputElement;
+  fireEvent.change(phrase, { target: { value: 'RESET' } });
   fireEvent.change(password, { target: { value: 'wrong' } });
   fireEvent.keyDown(password, { key: 'Enter' });
   await screen.findByText('settings.security.unlockRefused');
   expect(password.value).toBe('');
   expect(password.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(password);
   expect(approve().disabled).toBe(true);
   expect(mocks.close).not.toHaveBeenCalled();
   fireEvent.change(password, { target: { value: 'correct' } });
@@ -361,10 +376,50 @@ test('Escape cancels the confirmation without sending a typed password', async (
   );
 });
 
-test('approve button receives focus when enabled without a text input', async () => {
-  await open({ kind: 'executeLocalFile', target: 'C:\\safe\\tool.exe' });
-  expect(document.activeElement).toBe(approve());
-});
+test.each([
+  ['executeLocalFile', { kind: 'executeLocalFile', target: 'C:\\safe\\tool.exe' }],
+  ['executeRemoteFile', { kind: 'executeRemoteFile', target: '/remote/script.sh' }],
+  ['weakenSecuritySettings', { kind: 'weakenSecuritySettings' }],
+  ['useSystemProtection', { kind: 'useSystemProtection' }],
+  ['transferSecret', { kind: 'transferSecret' }],
+  ['exportSecrets', { kind: 'exportSecrets' }],
+  ['vaultReset', { kind: 'vaultReset' }],
+  ['vaultStartOver', { kind: 'vaultStartOver' }],
+  [
+    'trustHostKey with changed fingerprint',
+    {
+      kind: 'trustHostKey',
+      target: 'sftp.example',
+      hostKey: { expected: 'SHA256:old', actual: 'SHA256:new' },
+    },
+  ],
+  [
+    'trustHostKey on first connection',
+    {
+      kind: 'trustHostKey',
+      target: 'sftp.example',
+      hostKey: { expected: null, actual: 'SHA256:new' },
+    },
+  ],
+  [
+    'openWithApplication with secretTransfer',
+    {
+      kind: 'openWithApplication',
+      target: 'remote.txt',
+      secretTransfer: { from: 'a', to: 'b', lessSecure: false },
+    },
+  ],
+  ['openWithApplication without secret transfer', { kind: 'openWithApplication', target: 'a.txt' }],
+  ['revealSiteSecret without reauth', { kind: 'revealSiteSecret' }],
+])(
+  'button-only prompt (%s) uniformly focuses Approve with primary styling',
+  async (_, overrides) => {
+    await open(overrides);
+    expect(document.activeElement).toBe(approve());
+    expect(approve().className).toContain('btn-primary');
+    expect(approve().className).not.toContain('btn-danger');
+  },
+);
 
 test('a failed response without reauthentication unlocks buttons without calling window.close', async () => {
   mocks.respond.mockRejectedValueOnce(new Error('expired'));

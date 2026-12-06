@@ -19,7 +19,7 @@ interface PaneFileOperationsOptions {
   requestConfirm: (
     message: string,
     onConfirm: () => unknown,
-    options?: { title?: string; confirmLabel?: string },
+    options: { title: string; confirmLabel: string },
   ) => unknown;
   reportError: (error: FriendlyErrorInput, id?: PaneId, tabId?: string) => unknown;
   clearOperationError?: (id: PaneId, tabId?: string) => unknown;
@@ -75,7 +75,7 @@ export function createPaneFileOperations({
       requestConfirm(
         t('confirm.noRecycleBin', { count: unrecyclable.length, context: hostPlatform() }),
         () => removeEntries(id, pane, tabId, unrecyclable, true),
-        { title: t('paneMenu.deletePermanently') },
+        { title: t('paneMenu.deletePermanently'), confirmLabel: t('paneMenu.delete') },
       );
     }
   };
@@ -109,6 +109,7 @@ export function createPaneFileOperations({
         title: t(
           pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
         ),
+        confirmLabel: t('paneMenu.delete'),
       },
     );
   };
@@ -137,6 +138,7 @@ export function createPaneFileOperations({
         title: t(
           pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
         ),
+        confirmLabel: t('paneMenu.delete'),
       },
     );
   };

@@ -28,15 +28,14 @@ export default function AppBanners({
 
   return (
     <>
-      {errorMessages.map((error) => (
+      {errorMessages.length > 0 && (
         <StatusStripMessage
-          key={error.id}
           className="app-error-bar"
           tone="error"
-          message={error.text}
-          onDismiss={() => onDismissError(error.id)}
+          items={errorMessages}
+          onDismissItem={onDismissError}
         />
-      ))}
+      )}
 
       {legacyPasswordNotice && (
         <StatusStripMessage

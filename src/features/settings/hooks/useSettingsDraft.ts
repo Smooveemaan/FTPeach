@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { SupportedLanguage } from '../../../i18n/index.ts';
 import { matchSupportedLanguage } from '../../../i18n/index.ts';
 import { api } from '../../../platform/api/index.ts';
@@ -9,7 +9,13 @@ import {
   MAX_TRANSFER_CONCURRENCY,
   MAX_TRANSFER_SPEED_LIMIT_KBPS,
 } from '../../../platform/ipcContracts.ts';
+import { subscribeDevError } from '../../../shared/devError.ts';
 import { friendlyError } from '../../../shared/errorMessages.ts';
+import {
+  dismissErrorItem,
+  pushErrorItem,
+  type ErrorStackItem,
+} from '../../../shared/errorStack.ts';
 import type { SettingsPatch, SettingsValues } from '../useSettings.ts';
 
 export type SettingsDraftValues = Pick<
@@ -308,7 +314,8 @@ type SettingsDraftSetters = {
 export interface SettingsDraftModel extends SettingsDraft, SettingsDraftSetters {
   extendedLoggingUntil: number | null;
   saving: boolean;
-  saveError: string | undefined;
+  saveErrors: readonly ErrorStackItem[];
+  dismissSaveError: (id?: number) => void;
   hasUnsavedChanges: boolean;
   confirmCloseArmed: boolean;
   setConfirmCloseArmed: Dispatch<SetStateAction<boolean>>;
@@ -345,7 +352,16 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
   const [draft, dispatch] = useReducer(draftReducer, baseline.draft);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const [saveError, setSaveError] = useState<string>();
+  const [saveErrors, setSaveErrors] = useState<ErrorStackItem[]>([]);
+  const dismissSaveError = useCallback((id?: number) => {
+    setSaveErrors((current) => (id === undefined ? [] : dismissErrorItem(current, id)));
+  }, []);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return subscribeDevError('settings', (message) =>
+      setSaveErrors((current) => (message ? pushErrorItem(current, message) : [])),
+    );
+  }, []);
   const [confirmCloseArmed, setConfirmCloseArmed] = useState(false);
   const [securityConfirmationPending, setSecurityConfirmationPending] = useState(false);
   const securityConfirmationPendingRef = useRef(false);
@@ -359,7 +375,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
   const setter =
     <Key extends keyof SettingsDraft>(field: Key): Dispatch<SetStateAction<SettingsDraft[Key]>> =>
     (value) => {
-      setSaveError(undefined);
+      setSaveErrors([]);
       dispatch({ field, value } as DraftAction);
     };
 
@@ -397,6 +413,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     if (securityConfirmationPendingRef.current) return;
     if (next) {
       api.settings.releaseSecurityChange(key);
+      setSaveErrors([]);
       dispatch({ field, value: true });
       return;
     }
@@ -404,7 +421,10 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setSecurityConfirmationPending(true);
     try {
       const confirmation = await api.settings.confirmSecurityChange({ [key]: false });
-      if (confirmation.ok) dispatch({ field, value: false });
+      if (confirmation.ok) {
+        setSaveErrors([]);
+        dispatch({ field, value: false });
+      }
     } finally {
       securityConfirmationPendingRef.current = false;
       setSecurityConfirmationPending(false);
@@ -461,7 +481,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         ...patch,
       } as SettingsDraftValues);
       previewedRef.current.clear();
-      setSaveError(undefined);
+      setSaveErrors([]);
       setBaseline({
         draft: savedDraft,
         patch,
@@ -479,7 +499,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         onVaultUnlockRequired(() => void handleSave(false, proxyPasswordPatch, saveOptions));
         return;
       }
-      setSaveError(friendlyError(error instanceof Error ? error : String(error)) || String(error));
+      const message =
+        friendlyError(error instanceof Error ? error : String(error)) || String(error);
+      setSaveErrors((current) => pushErrorItem(current, message));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -492,7 +514,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     previewedRef.current.clear();
     if (Object.keys(revertPatch).length > 0) onPreview(revertPatch);
     dispatch({ type: 'reset', draft: baseline.draft });
-    setSaveError(undefined);
+    setSaveErrors([]);
   };
   const discardAndClose = () => {
     if (savingRef.current) return;
@@ -554,7 +576,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         ? baseline.rawPatch.extendedLoggingUntil
         : null,
     saving,
-    saveError,
+    saveErrors,
+    dismissSaveError,
     hasUnsavedChanges,
     confirmCloseArmed,
     setConfirmCloseArmed,

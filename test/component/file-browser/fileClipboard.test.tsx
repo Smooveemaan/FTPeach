@@ -22,7 +22,11 @@ describe('useAppDialogs callback lifecycle', () => {
     const secondCancel = vi.fn();
 
     act(() => {
-      result.current.requestConfirm('First?', firstConfirm, { onCancel: firstCancel });
+      result.current.requestConfirm('First?', firstConfirm, {
+        title: 'First',
+        confirmLabel: 'Confirm first',
+        onCancel: firstCancel,
+      });
     });
     act(() => {
       result.current.setConfirmState(null);
@@ -31,13 +35,20 @@ describe('useAppDialogs callback lifecycle', () => {
     expect(firstConfirm).toHaveBeenCalledOnce();
 
     act(() => {
-      result.current.requestConfirm('Second?', vi.fn(), { onCancel: secondCancel });
+      result.current.requestConfirm('Second?', vi.fn(), {
+        title: 'Second',
+        confirmLabel: 'Confirm second',
+        onCancel: secondCancel,
+      });
     });
     expect(firstCancel).not.toHaveBeenCalled();
 
     // Replacing a still-open confirm prompt invokes its onCancel once.
     act(() => {
-      result.current.requestConfirm('Third?', vi.fn());
+      result.current.requestConfirm('Third?', vi.fn(), {
+        title: 'Third',
+        confirmLabel: 'Confirm third',
+      });
     });
     expect(secondCancel).toHaveBeenCalledOnce();
   });

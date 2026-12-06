@@ -4,7 +4,7 @@ import { api } from '../../../platform/api/index.ts';
 import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
 import { markConnectionDead, transferForAttempt } from '../../transfers/index.ts';
 import type { PaneState, TabState } from './paneModel.ts';
-import { isLostConnection, lostConnectionPane } from './paneModel.ts';
+import { applyPanePatch, isLostConnection, lostConnectionPane } from './paneModel.ts';
 
 type SetTabs = Dispatch<SetStateAction<TabState[]>>;
 
@@ -31,11 +31,11 @@ export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessa
             panes: {
               a:
                 tab.panes.a.connectionId === payload.connectionId && tab.panes.a.status !== 'idle'
-                  ? { ...tab.panes.a, ...lostConnectionPane(connectionResetMessage) }
+                  ? applyPanePatch(tab.panes.a, lostConnectionPane(connectionResetMessage))
                   : tab.panes.a,
               b:
                 tab.panes.b.connectionId === payload.connectionId && tab.panes.b.status !== 'idle'
-                  ? { ...tab.panes.b, ...lostConnectionPane(connectionResetMessage) }
+                  ? applyPanePatch(tab.panes.b, lostConnectionPane(connectionResetMessage))
                   : tab.panes.b,
             },
           })),

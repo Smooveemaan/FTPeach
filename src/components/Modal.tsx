@@ -108,11 +108,14 @@ export function ModalFooterActions({
 
 interface ModalProps {
   title?: ReactNode;
+  role?: 'dialog' | 'alertdialog';
+  ariaDescribedBy?: string | undefined;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
   headerActions?: ReactNode;
+  showCloseButton?: boolean;
   closeDisabled?: boolean;
   dismissOnBackdrop?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
@@ -120,11 +123,14 @@ interface ModalProps {
 
 export default function Modal({
   title,
+  role = 'dialog',
+  ariaDescribedBy,
   onClose,
   children,
   footer,
   className,
   headerActions,
+  showCloseButton = true,
   closeDisabled = false,
   dismissOnBackdrop = true,
   initialFocusRef,
@@ -254,9 +260,10 @@ export default function Modal({
     >
       <div
         ref={dialogRef}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
+        aria-describedby={ariaDescribedBy}
         tabIndex={-1}
         className={`modal ${className || ''}`}
       >
@@ -271,15 +278,17 @@ export default function Modal({
               {title}
             </span>
           </div>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={t('common.close')}
-            onClick={onClose}
-            disabled={closeDisabled}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
+          {showCloseButton && (
+            <button
+              type="button"
+              className="modal-close"
+              aria-label={t('common.close')}
+              onClick={onClose}
+              disabled={closeDisabled}
+            >
+              <Icon name="windowClose" size={12} />
+            </button>
+          )}
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}

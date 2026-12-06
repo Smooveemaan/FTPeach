@@ -42,6 +42,10 @@
   flex: none;
 }
 
+.site-manager-error .status-strip-error-inner {
+  padding-inline: var(--modal-inset);
+}
+
 /* Set like the app's status bar, whose messages it repeats. */
 .site-manager-footer {
   width: 100%;

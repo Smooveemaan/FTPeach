@@ -6,11 +6,11 @@ import type { SiteForm } from '../features/sites/index.ts';
 import type { NameConflictDecision } from '../shared/paneContracts.ts';
 
 interface ConfirmState {
-  title?: string | undefined;
+  title: string;
   message: string;
   onConfirm: () => unknown;
   onCancel?: (() => unknown) | undefined;
-  confirmLabel?: string | undefined;
+  confirmLabel: string;
   danger?: boolean | undefined;
 }
 interface NameConflictState {
@@ -100,8 +100,8 @@ export function dialogReducer(state: DialogState, action: DialogAction): DialogS
 }
 
 export interface ConfirmRequestOptions {
-  title?: string;
-  confirmLabel?: string;
+  title: string;
+  confirmLabel: string;
   danger?: boolean;
   onCancel?: () => unknown;
 }
@@ -110,7 +110,7 @@ export interface AppDialogs extends DialogState, DialogSetters {
   requestConfirm: (
     message: string,
     onConfirm: () => unknown,
-    options?: ConfirmRequestOptions,
+    options: ConfirmRequestOptions,
   ) => void;
   requestNameConflict: (
     name: string,
@@ -143,7 +143,7 @@ export function useAppDialogs(): AppDialogs {
     (
       message: string,
       onConfirm: () => unknown,
-      { title, confirmLabel, danger, onCancel }: ConfirmRequestOptions = {},
+      { title, confirmLabel, danger, onCancel }: ConfirmRequestOptions,
     ) => {
       const previousCancel = pendingCancel.current;
       pendingCancel.current = undefined;

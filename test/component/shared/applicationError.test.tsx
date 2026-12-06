@@ -72,33 +72,35 @@ test('automatic withdrawal removes only the operation that recovered', () => {
   }
 });
 
-test('one owner updates in place and the list keeps the newest three', () => {
+test('one owner updates in place and the stack keeps the newest ten', () => {
   const { result } = renderHook(() => useApplicationError());
   act(() => {
-    result.current.reportError('One', 'a');
-    result.current.reportError('Two', 'b');
-    result.current.reportError('One updated', 'a');
-    result.current.reportError('Three', 'c');
-    result.current.reportError('Four', 'd');
+    for (let i = 1; i <= 11; i += 1) {
+      result.current.reportError(`Err ${i}`, `owner-${i}`);
+    }
+    result.current.reportError('Err 5 updated', 'owner-5');
   });
+  assert.equal(result.current.errorMessages.length, 10);
   assert.deepEqual(
-    result.current.errorMessages.map((item) => item.text),
-    ['Four', 'Three', 'One updated'],
+    result.current.errorMessages.slice(0, 3).map((item) => item.text),
+    ['Err 5 updated', 'Err 11', 'Err 10'],
+  );
+  assert.equal(
+    result.current.errorMessages.some((item) => item.text === 'Err 1'),
+    false,
   );
   act(() => result.current.dismissError(result.current.errorMessages[1]!.id));
   assert.deepEqual(
-    result.current.errorMessages.map((item) => item.text),
-    ['Four', 'One updated'],
+    result.current.errorMessages.slice(0, 2).map((item) => item.text),
+    ['Err 5 updated', 'Err 10'],
   );
-  act(() => result.current.reportError('', 'a'));
-  assert.deepEqual(
-    result.current.errorMessages.map((item) => item.text),
-    ['Four'],
-  );
+  act(() => result.current.reportError('', 'owner-5'));
+  assert.equal(result.current.errorMessages[0]?.text, 'Err 10');
 });
 
-test('banners close independently of secret notices', () => {
+test('banners page through stacked errors and close independently of secret notices', () => {
   const dismiss: number[] = [];
+  let noticeDismissed = false;
   render(
     <AppBanners
       errorMessages={[
@@ -107,18 +109,29 @@ test('banners close independently of secret notices', () => {
       ]}
       onDismissError={(id) => dismiss.push(id)}
       legacyPasswordNotice
-      onDismissLegacyPasswordNotice={() => undefined}
+      onDismissLegacyPasswordNotice={() => {
+        noticeDismissed = true;
+      }}
       plaintextSecretNotice={false}
       onDismissPlaintextSecretNotice={() => undefined}
       secretNotPersistedNotice={false}
       onDismissSecretNotPersistedNotice={() => undefined}
     />,
   );
-  const closeButtons = screen.getAllByRole('button', { name: 'Close' });
-  fireEvent.click(closeButtons[1]!);
-  assert.deepEqual(dismiss, [2]);
   assert.ok(screen.getByText('First'));
+  assert.ok(screen.getByText('1/2'));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   assert.ok(screen.getByText('Second'));
+  assert.ok(screen.getByText('2/2'));
+
+  const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+  assert.equal(closeButtons.length, 2);
+  fireEvent.click(closeButtons[0]!);
+  assert.deepEqual(dismiss, [2]);
+  assert.equal(noticeDismissed, false);
+
+  fireEvent.click(closeButtons[1]!);
+  assert.equal(noticeDismissed, true);
 });
 
 test('secretNotPersistedNotice renders as an error alert with error text styling', () => {

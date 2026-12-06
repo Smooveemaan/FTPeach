@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
+import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 import UnsavedChangesDialog from '../../components/UnsavedChangesDialog.tsx';
 import { api } from '../../platform/api/index.ts';
 import type { UpdaterStatus } from '../../platform/ipcContracts.ts';
@@ -151,132 +152,136 @@ export default function SettingsDialog({
             remeasureKey={draft.languageValue}
           />
 
-          <div className="settings-panel" ref={panelRef} tabIndex={-1}>
-            {draft.saveError && (
-              <p className="settings-save-error" role="alert">
-                {draft.saveError}
-              </p>
-            )}
-            {category === 'connection' && (
-              <ConnectionSettings
-                timeoutValue={draft.timeoutValue}
-                setTimeoutValue={draft.setTimeoutValue}
-                saveSessionOnExitValue={draft.saveSessionOnExitValue}
-                setSaveSessionOnExitValue={draft.setSaveSessionOnExitValue}
-                autoReconnectTabsValue={draft.autoReconnectTabsValue}
-                setAutoReconnectTabsValue={draft.setAutoReconnectTabsValue}
-                ftpActiveModeValue={draft.ftpActiveModeValue}
-                setFtpActiveModeValue={draft.setFtpActiveModeValue}
-                proxyEnabledValue={draft.proxyEnabledValue}
-                setProxyEnabledValue={draft.setProxyEnabledValue}
-                proxyTypeValue={draft.proxyTypeValue}
-                setProxyTypeValue={draft.setProxyTypeValue}
-                proxyHostValue={draft.proxyHostValue}
-                setProxyHostValue={draft.setProxyHostValue}
-                proxyPortValue={draft.proxyPortValue}
-                setProxyPortValue={draft.setProxyPortValue}
-                proxyUsernameValue={draft.proxyUsernameValue}
-                setProxyUsernameValue={draft.setProxyUsernameValue}
-                proxyPasswordSet={proxyPasswordSet}
-                password={proxyPassword}
-              />
-            )}
+          <div className="settings-panel-area">
+            <div className="settings-panel" ref={panelRef} tabIndex={-1}>
+              {category === 'connection' && (
+                <ConnectionSettings
+                  timeoutValue={draft.timeoutValue}
+                  setTimeoutValue={draft.setTimeoutValue}
+                  saveSessionOnExitValue={draft.saveSessionOnExitValue}
+                  setSaveSessionOnExitValue={draft.setSaveSessionOnExitValue}
+                  autoReconnectTabsValue={draft.autoReconnectTabsValue}
+                  setAutoReconnectTabsValue={draft.setAutoReconnectTabsValue}
+                  ftpActiveModeValue={draft.ftpActiveModeValue}
+                  setFtpActiveModeValue={draft.setFtpActiveModeValue}
+                  proxyEnabledValue={draft.proxyEnabledValue}
+                  setProxyEnabledValue={draft.setProxyEnabledValue}
+                  proxyTypeValue={draft.proxyTypeValue}
+                  setProxyTypeValue={draft.setProxyTypeValue}
+                  proxyHostValue={draft.proxyHostValue}
+                  setProxyHostValue={draft.setProxyHostValue}
+                  proxyPortValue={draft.proxyPortValue}
+                  setProxyPortValue={draft.setProxyPortValue}
+                  proxyUsernameValue={draft.proxyUsernameValue}
+                  setProxyUsernameValue={draft.setProxyUsernameValue}
+                  proxyPasswordSet={proxyPasswordSet}
+                  password={proxyPassword}
+                />
+              )}
 
-            {category === 'transfers' && (
-              <TransfersSettings
-                concurrencyValue={draft.concurrencyValue}
-                setConcurrencyValue={draft.setConcurrencyValue}
-                speedLimitValue={draft.speedLimitValue}
-                setSpeedLimitValue={draft.setSpeedLimitValue}
-                notifyValue={draft.notifyValue}
-                setNotifyValue={draft.setNotifyValue}
-                overwriteActionValue={draft.overwriteActionValue}
-                setOverwriteActionValue={draft.setOverwriteActionValue}
-                preventSleepValue={draft.preventSleepValue}
-                setPreventSleepValue={draft.setPreventSleepValue}
-                openWithAssociationRows={draft.openWithAssociationRows}
-                setOpenWithAssociationRows={draft.setOpenWithAssociationRows}
-                selectApplication={() => api.fsLocal.selectApplication()}
-              />
-            )}
+              {category === 'transfers' && (
+                <TransfersSettings
+                  concurrencyValue={draft.concurrencyValue}
+                  setConcurrencyValue={draft.setConcurrencyValue}
+                  speedLimitValue={draft.speedLimitValue}
+                  setSpeedLimitValue={draft.setSpeedLimitValue}
+                  notifyValue={draft.notifyValue}
+                  setNotifyValue={draft.setNotifyValue}
+                  overwriteActionValue={draft.overwriteActionValue}
+                  setOverwriteActionValue={draft.setOverwriteActionValue}
+                  preventSleepValue={draft.preventSleepValue}
+                  setPreventSleepValue={draft.setPreventSleepValue}
+                  openWithAssociationRows={draft.openWithAssociationRows}
+                  setOpenWithAssociationRows={draft.setOpenWithAssociationRows}
+                  selectApplication={() => api.fsLocal.selectApplication()}
+                />
+              )}
 
-            {category === 'interface' && (
-              <InterfaceSettings
-                colorSchemeValue={draft.colorSchemeValue}
-                setColorSchemeValue={draft.setColorSchemeValue}
-                themeValue={draft.themeValue}
-                setThemeValue={draft.setThemeValue}
-                languageValue={draft.languageValue}
-                setLanguageValue={draft.setLanguageValue}
-                interfaceScaleValue={draft.interfaceScaleValue}
-                setInterfaceScaleValue={draft.setInterfaceScaleValue}
-                fileListScaleValue={draft.fileListScaleValue}
-                setFileListScaleValue={draft.setFileListScaleValue}
-                terminalFontSizeValue={draft.terminalFontSizeValue}
-                setTerminalFontSizeValue={draft.setTerminalFontSizeValue}
-                dateFormatValue={draft.dateFormatValue}
-                setDateFormatValue={draft.setDateFormatValue}
-                defaultLocalPathValue={draft.defaultLocalPathValue}
-                setDefaultLocalPathValue={draft.setDefaultLocalPathValue}
-                showHiddenFilesValue={draft.showHiddenFilesValue}
-                setShowHiddenFilesValue={draft.setShowHiddenFilesValue}
-                coloredTabsValue={draft.coloredTabsValue}
-                setColoredTabsValue={draft.setColoredTabsValue}
-                minimizeToTrayValue={draft.minimizeToTrayValue}
-                setMinimizeToTrayValue={draft.setMinimizeToTrayValue}
-                closeToTrayValue={draft.closeToTrayValue}
-                setCloseToTrayValue={draft.setCloseToTrayValue}
-                showMenuBarIconValue={draft.showMenuBarIconValue}
-                setShowMenuBarIconValue={draft.setShowMenuBarIconValue}
-                selectDirectory={() => api.fsLocal.selectDir()}
-              />
-            )}
+              {category === 'interface' && (
+                <InterfaceSettings
+                  colorSchemeValue={draft.colorSchemeValue}
+                  setColorSchemeValue={draft.setColorSchemeValue}
+                  themeValue={draft.themeValue}
+                  setThemeValue={draft.setThemeValue}
+                  languageValue={draft.languageValue}
+                  setLanguageValue={draft.setLanguageValue}
+                  interfaceScaleValue={draft.interfaceScaleValue}
+                  setInterfaceScaleValue={draft.setInterfaceScaleValue}
+                  fileListScaleValue={draft.fileListScaleValue}
+                  setFileListScaleValue={draft.setFileListScaleValue}
+                  terminalFontSizeValue={draft.terminalFontSizeValue}
+                  setTerminalFontSizeValue={draft.setTerminalFontSizeValue}
+                  dateFormatValue={draft.dateFormatValue}
+                  setDateFormatValue={draft.setDateFormatValue}
+                  defaultLocalPathValue={draft.defaultLocalPathValue}
+                  setDefaultLocalPathValue={draft.setDefaultLocalPathValue}
+                  showHiddenFilesValue={draft.showHiddenFilesValue}
+                  setShowHiddenFilesValue={draft.setShowHiddenFilesValue}
+                  coloredTabsValue={draft.coloredTabsValue}
+                  setColoredTabsValue={draft.setColoredTabsValue}
+                  minimizeToTrayValue={draft.minimizeToTrayValue}
+                  setMinimizeToTrayValue={draft.setMinimizeToTrayValue}
+                  closeToTrayValue={draft.closeToTrayValue}
+                  setCloseToTrayValue={draft.setCloseToTrayValue}
+                  showMenuBarIconValue={draft.showMenuBarIconValue}
+                  setShowMenuBarIconValue={draft.setShowMenuBarIconValue}
+                  selectDirectory={() => api.fsLocal.selectDir()}
+                />
+              )}
 
-            {category === 'shortcuts' && (
-              <ShortcutsSettings
-                shortcutOverridesValue={draft.shortcutOverridesValue}
-                setShortcutOverridesValue={draft.setShortcutOverridesValue}
-                paneOrientation={paneOrientation}
-              />
-            )}
+              {category === 'shortcuts' && (
+                <ShortcutsSettings
+                  shortcutOverridesValue={draft.shortcutOverridesValue}
+                  setShortcutOverridesValue={draft.setShortcutOverridesValue}
+                  paneOrientation={paneOrientation}
+                />
+              )}
 
-            {!hideUpdates && category === 'updates' && (
-              <UpdatesSettings
-                autoCheckUpdatesValue={draft.autoCheckUpdatesValue}
-                setAutoCheckUpdatesValue={draft.setAutoCheckUpdatesValue}
-                updateStatus={updateStatus}
-                checkForUpdates={checkForUpdates}
-              />
-            )}
+              {!hideUpdates && category === 'updates' && (
+                <UpdatesSettings
+                  autoCheckUpdatesValue={draft.autoCheckUpdatesValue}
+                  setAutoCheckUpdatesValue={draft.setAutoCheckUpdatesValue}
+                  updateStatus={updateStatus}
+                  checkForUpdates={checkForUpdates}
+                />
+              )}
 
-            {category === 'logging' && (
-              <LoggingSettings
-                logEnabledValue={draft.logEnabledValue}
-                setLogEnabledValue={draft.setLogEnabledValue}
-                logShowTimestampsValue={draft.logShowTimestampsValue}
-                setLogShowTimestampsValue={draft.setLogShowTimestampsValue}
-                logToFileValue={draft.logToFileValue}
-                setLogToFileValue={draft.setLogToFileValue}
-                extendedLoggingValue={draft.extendedLoggingValue}
-                setExtendedLoggingValue={draft.setExtendedLoggingValue}
-                extendedLoggingUntil={draft.extendedLoggingUntil}
-                logFolderValue={draft.logFolderValue}
-                setLogFolderValue={draft.setLogFolderValue}
-                selectDirectory={() => api.fsLocal.selectDir()}
-                onOpenLogFolder={() => api.log.openFolder(draft.logFolderValue)}
-                onExportDiagnostics={onExportDiagnostics}
-              />
-            )}
-            {category === 'security' && (
-              <SecuritySettings
-                vault={vault}
-                vaultAutoLockValue={draft.vaultAutoLockValue}
-                setVaultAutoLockValue={draft.setVaultAutoLockValue}
-                showSecurityConfirmationsValue={draft.showSecurityConfirmationsValue}
-                strictHostKeyCheckValue={draft.strictHostKeyCheckValue}
-                changeStrictHostKeyCheckValue={draft.changeStrictHostKeyCheckValue}
-                changeShowSecurityConfirmationsValue={draft.changeShowSecurityConfirmationsValue}
-                securityConfirmationPending={draft.securityConfirmationPending}
+              {category === 'logging' && (
+                <LoggingSettings
+                  logEnabledValue={draft.logEnabledValue}
+                  setLogEnabledValue={draft.setLogEnabledValue}
+                  logShowTimestampsValue={draft.logShowTimestampsValue}
+                  setLogShowTimestampsValue={draft.setLogShowTimestampsValue}
+                  logToFileValue={draft.logToFileValue}
+                  setLogToFileValue={draft.setLogToFileValue}
+                  extendedLoggingValue={draft.extendedLoggingValue}
+                  setExtendedLoggingValue={draft.setExtendedLoggingValue}
+                  extendedLoggingUntil={draft.extendedLoggingUntil}
+                  logFolderValue={draft.logFolderValue}
+                  setLogFolderValue={draft.setLogFolderValue}
+                  selectDirectory={() => api.fsLocal.selectDir()}
+                  onOpenLogFolder={() => api.log.openFolder(draft.logFolderValue)}
+                  onExportDiagnostics={onExportDiagnostics}
+                />
+              )}
+              {category === 'security' && (
+                <SecuritySettings
+                  vault={vault}
+                  vaultAutoLockValue={draft.vaultAutoLockValue}
+                  setVaultAutoLockValue={draft.setVaultAutoLockValue}
+                  showSecurityConfirmationsValue={draft.showSecurityConfirmationsValue}
+                  strictHostKeyCheckValue={draft.strictHostKeyCheckValue}
+                  changeStrictHostKeyCheckValue={draft.changeStrictHostKeyCheckValue}
+                  changeShowSecurityConfirmationsValue={draft.changeShowSecurityConfirmationsValue}
+                  securityConfirmationPending={draft.securityConfirmationPending}
+                />
+              )}
+            </div>
+            {draft.saveErrors.length > 0 && (
+              <StatusStripMessage
+                items={draft.saveErrors}
+                onDismiss={() => draft.dismissSaveError()}
+                onDismissItem={draft.dismissSaveError}
               />
             )}
           </div>

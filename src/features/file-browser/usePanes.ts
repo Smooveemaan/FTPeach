@@ -47,15 +47,15 @@ import { useRecentSites } from './panes/useRecentSites.ts';
 const LISTING_OWNER_PATTERN = /^listing:(.+):(a|b)$/;
 
 interface ConfirmOptions {
-  title?: string;
-  confirmLabel?: string;
+  title: string;
+  confirmLabel: string;
   danger?: boolean;
 }
 interface UsePanesOptions {
   reportError: (error: FriendlyErrorInput, owner?: string) => unknown;
   withdrawError?: (error: FriendlyErrorInput, owner: string) => unknown;
   setErrorMessage: Dispatch<SetStateAction<string>>;
-  requestConfirm: (message: string, onConfirm: () => unknown, options?: ConfirmOptions) => unknown;
+  requestConfirm: (message: string, onConfirm: () => unknown, options: ConfirmOptions) => unknown;
   connectTimeout: number;
   paneOrientation: 'horizontal' | 'vertical';
   ftpActiveMode: boolean;

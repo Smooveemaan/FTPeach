@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useMemo, useReducer } from 'react';
+import type { ErrorStackItem } from '../../shared/errorStack.ts';
+import { dismissErrorItem, pushErrorItem } from '../../shared/errorStack.ts';
 import type { SiteForm } from './siteForm.ts';
 import { createSiteForm } from './siteForm.ts';
 
@@ -13,6 +15,7 @@ export interface SiteManagerDialogState {
   editingId: string | null;
   form: SiteForm;
   error: string;
+  errors: ErrorStackItem[];
   saving: boolean;
   pendingDelete: SiteDeleteTarget | null;
   addingFolder: boolean;
@@ -25,10 +28,11 @@ export interface SiteManagerDialogState {
 
 type SiteManagerDialogAction =
   | { type: 'patch'; value: Partial<SiteManagerDialogState> }
-  | { type: 'set'; key: keyof SiteManagerDialogState; value: unknown };
+  | { type: 'set'; key: keyof SiteManagerDialogState; value: unknown }
+  | { type: 'dismissError'; id?: number | undefined };
 
 type SiteManagerSetters = {
-  [Key in keyof SiteManagerDialogState as `set${Capitalize<Key>}`]: Dispatch<
+  [Key in Exclude<keyof SiteManagerDialogState, 'errors'> as `set${Capitalize<Key>}`]: Dispatch<
     SetStateAction<SiteManagerDialogState[Key]>
   >;
 };
@@ -37,6 +41,7 @@ const initialState = (form?: SiteForm): SiteManagerDialogState => ({
   editingId: form ? '__new__' : null,
   form: form ? { ...form, password: '', keyPassphrase: '' } : createSiteForm(),
   error: '',
+  errors: [],
   saving: false,
   pendingDelete: null,
   addingFolder: false,
@@ -51,7 +56,17 @@ export function siteManagerDialogReducer(
   state: SiteManagerDialogState,
   action: SiteManagerDialogAction,
 ): SiteManagerDialogState {
-  if (action.type === 'patch') return { ...state, ...action.value };
+  if (action.type === 'dismissError') {
+    const errors = dismissErrorItem(state.errors, action.id);
+    return { ...state, errors, error: errors[0]?.text ?? '' };
+  }
+  if (action.type === 'patch') {
+    const next = { ...state, ...action.value };
+    if ('error' in action.value && !('errors' in action.value)) {
+      next.errors = pushErrorItem(state.errors, action.value.error ?? '');
+    }
+    return next;
+  }
   const value =
     typeof action.value === 'function'
       ? (
@@ -60,11 +75,17 @@ export function siteManagerDialogReducer(
           ) => unknown
         )(state[action.key])
       : action.value;
+  if (action.key === 'error') {
+    const text = typeof value === 'string' ? value : '';
+    const errors = pushErrorItem(state.errors, text);
+    return { ...state, error: text, errors };
+  }
   return { ...state, [action.key]: value };
 }
 
 export interface SiteManagerDialogModel extends SiteManagerDialogState, SiteManagerSetters {
   patch: (value: Partial<SiteManagerDialogState>) => void;
+  dismissError: (id?: number) => void;
 }
 
 export function useSiteManagerDialogState(initialForm?: SiteForm): SiteManagerDialogModel {
@@ -79,6 +100,7 @@ export function useSiteManagerDialogState(initialForm?: SiteForm): SiteManagerDi
     (value: Partial<SiteManagerDialogState>) => dispatch({ type: 'patch', value }),
     [],
   );
+  const dismissError = useCallback((id?: number) => dispatch({ type: 'dismissError', id }), []);
   const setters = useMemo(
     () => ({
       setAddingFolder: set('addingFolder'),
@@ -99,6 +121,7 @@ export function useSiteManagerDialogState(initialForm?: SiteForm): SiteManagerDi
   return {
     ...state,
     patch,
+    dismissError,
     ...setters,
   };
 }

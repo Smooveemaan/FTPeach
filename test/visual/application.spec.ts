@@ -208,6 +208,356 @@ test('site manager dialog @snapshot', async ({ page }) => {
   await expect(page).toHaveScreenshot('site-manager-dialog.png');
 });
 
+test('site manager list errors animate upward above the footer without resizing the dialog', async ({
+  page,
+}) => {
+  await openHarness(page, 'en');
+  await openBookmarks(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const footer = dialog.locator('.modal-footer');
+  const list = dialog.locator('.site-manage-list');
+  const beforeDialog = (await dialog.boundingBox())!;
+  const beforeFooter = (await footer.boundingBox())!;
+  const beforeList = (await list.boundingBox())!;
+
+  await page.evaluate(() => {
+    window.api.sites.saveFolder = async () => ({ ok: false, error: 'Folder save failed' });
+    const observed: { hasOpening: boolean; animNames: string[]; midHeight: number | null } = {
+      hasOpening: false,
+      animNames: [],
+      midHeight: null,
+    };
+    Reflect.set(window, '__stripObs', observed);
+    const mo = new MutationObserver(() => {
+      const el = document.querySelector<HTMLElement>('.site-manager-error');
+      if (!el) return;
+      if (el.classList.contains('is-opening')) {
+        observed.hasOpening = true;
+        const anims = el.getAnimations();
+        observed.animNames = anims.map((a) => (a as CSSAnimation).animationName ?? '');
+        const anim = anims[0];
+        if (anim) {
+          anim.currentTime = 40;
+          observed.midHeight = el.getBoundingClientRect().height;
+        }
+        mo.disconnect();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+
+  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  const input = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
+  await input.fill('Broken');
+  await input.press('Enter');
+
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toContainText('Folder save failed');
+  await expect(alert).not.toHaveClass(/is-opening/);
+
+  const obs = await page.evaluate(() => Reflect.get(window, '__stripObs'));
+  const withErrorDialog = (await dialog.boundingBox())!;
+  const withErrorFooter = (await footer.boundingBox())!;
+  const withErrorList = (await list.boundingBox())!;
+  const alertBox = (await alert.boundingBox())!;
+
+  expect(obs.hasOpening).toBe(true);
+  expect(obs.animNames).toContain('status-strip-in');
+  expect(obs.midHeight).toBeGreaterThan(0);
+  expect(obs.midHeight).toBeLessThan(alertBox.height);
+  expect(Math.abs(withErrorDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(withErrorFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(alertBox.y + alertBox.height - withErrorFooter.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(beforeList.height - withErrorList.height - alertBox.height)).toBeLessThanOrEqual(
+    2,
+  );
+
+  await alert.getByRole('button', { name: en.common.close }).click();
+  await expect(alert).toHaveCount(0);
+  const afterDialog = (await dialog.boundingBox())!;
+  const afterFooter = (await footer.boundingBox())!;
+  const afterList = (await list.boundingBox())!;
+  expect(Math.abs(afterDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterList.height - beforeList.height)).toBeLessThanOrEqual(1);
+});
+
+test('site manager error strip stacks errors, keeps scrollbar behind buttons, and supports drag resize', async ({
+  page,
+}) => {
+  await openHarness(page, 'en');
+  await openBookmarks(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const footer = dialog.locator('.modal-footer');
+  const beforeDialog = (await dialog.boundingBox())!;
+  const beforeFooter = (await footer.boundingBox())!;
+
+  await page.evaluate(() => {
+    let call = 0;
+    window.api.sites.saveFolder = async () => {
+      call += 1;
+      if (call === 1) {
+        return {
+          ok: false,
+          error: [
+            'SFTP 503: timeout reading /srv/data/01.dat',
+            'DAV 423: locked target /var/tmp/02.dat',
+            'EACCES: denied write to /opt/sync/03.cfg',
+            'FTP 421: peer reset on /home/box/04.log',
+            'TLS 408: broken pipe at /mnt/drop/05.bin',
+            'EIO: stale handle on /etc/conf/06.idx',
+            'EBUSY: quota hit in /srv/data/07.tmp',
+            'ENOENT: checksum fail /var/tmp/08.pak',
+          ].join('\n'),
+        };
+      }
+      return { ok: false, error: 'Second short failure' };
+    };
+  });
+
+  // Trigger 8-line error.
+  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  const input = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
+  await input.fill('First');
+  await input.press('Enter');
+
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toContainText('SFTP 503: timeout reading /srv/data/01.dat');
+  await expect(alert).not.toHaveClass(/is-opening/);
+
+  // Scrollbar belongs to the outer scroll container (to the right of buttons), not the text column.
+  const layout = await alert.evaluate((el) => {
+    const scrollEl = el.querySelector<HTMLElement>('.status-strip-error-scroll')!;
+    const textEl = el.querySelector<HTMLElement>('.status-strip-error-text')!;
+    const actionsEl = el.querySelector<HTMLElement>('.status-strip-error-actions')!;
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const actionsRect = actionsEl.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(scrollEl).lineHeight);
+    return {
+      scrollOverflow: getComputedStyle(scrollEl).overflowY,
+      textOverflow: getComputedStyle(textEl).overflowY,
+      scrollOverflows: scrollEl.scrollHeight > scrollEl.clientHeight,
+      scrollClientHeight: scrollEl.clientHeight,
+      lineHeight,
+      actionsInsideClientWidth: actionsRect.right <= scrollRect.left + scrollEl.clientWidth + 1,
+      actionsBottom: actionsRect.bottom,
+      initialHeight: el.getBoundingClientRect().height,
+    };
+  });
+  expect(layout.scrollOverflow).toBe('auto');
+  expect(layout.textOverflow).not.toBe('auto');
+  expect(layout.scrollOverflows).toBe(true);
+  expect(layout.actionsInsideClientWidth).toBe(true);
+  // Viewport holds exactly 4 lines so line 5 never peeks at the bottom.
+  expect(layout.scrollClientHeight).toBe(layout.lineHeight * 4);
+
+  // Drag top resizer upward to expand without resizing dialog or shifting footer.
+  const resizer = alert.locator('.status-strip-resizer');
+  await expect(resizer).toBeVisible();
+  const resizerBox = (await resizer.boundingBox())!;
+  const startX = resizerBox.x + resizerBox.width / 2;
+  const startY = resizerBox.y + resizerBox.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX, startY - 42, { steps: 6 });
+  await page.mouse.up();
+
+  const expanded = await alert.evaluate((el) => {
+    const scrollEl = el.querySelector<HTMLElement>('.status-strip-error-scroll')!;
+    return {
+      stripHeight: el.getBoundingClientRect().height,
+      scrollClientHeight: scrollEl.clientHeight,
+      lineHeight: parseFloat(getComputedStyle(scrollEl).lineHeight),
+    };
+  });
+  // Dragged height follows the pointer smoothly rather than jumping in 16px steps.
+  expect(Math.abs(expanded.stripHeight - (layout.initialHeight + 42))).toBeLessThanOrEqual(2);
+  expect(expanded.scrollClientHeight % expanded.lineHeight).not.toBe(0);
+  const expandedDialog = (await dialog.boundingBox())!;
+  const expandedFooter = (await footer.boundingBox())!;
+  expect(Math.abs(expandedDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(expandedFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
+
+  // Double-click resizer collapses back to the default 4-line height.
+  await resizer.dblclick();
+  await expect
+    .poll(async () => (await alert.boundingBox())!.height)
+    .toBeLessThanOrEqual(layout.initialHeight + 2);
+
+  // Trigger a second (1-line) error on top: shrinks smoothly while actions stay anchored at bottom.
+  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  const input2 = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
+  await input2.fill('Second');
+  await input2.press('Enter');
+
+  await expect(alert).toContainText('Second short failure');
+  await expect(alert.locator('.status-strip-error-count')).toHaveText('1/2');
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+
+  // Observe action-button vertical stability during BOTH growing (1 -> 4 lines) and shrinking (4 -> 1 line).
+  const observeButtonDrift = async (trigger: () => Promise<void>) => {
+    await alert.evaluate((el) => {
+      const samples: {
+        t: number;
+        stripHeight: number;
+        actionsBottom: number;
+        textOpacity: string;
+      }[] = [];
+      Reflect.set(window, '__heightAnimSamples', samples);
+      const mo = new MutationObserver(() => {
+        if (!el.hasAttribute('data-height-animating')) return;
+        const anim = el.getAnimations().find((a) => !(a instanceof CSSAnimation));
+        const actions = el.querySelector<HTMLElement>('.status-strip-error-actions')!;
+        const text = el.querySelector<HTMLElement>('.status-strip-error-text')!;
+        if (anim) {
+          for (const t of [0, 40, 80, 120, 160]) {
+            anim.currentTime = t;
+            samples.push({
+              t,
+              stripHeight: el.getBoundingClientRect().height,
+              actionsBottom: actions.getBoundingClientRect().bottom,
+              textOpacity: getComputedStyle(text).opacity,
+            });
+          }
+        }
+        mo.disconnect();
+      });
+      mo.observe(el, { attributes: true, attributeFilter: ['data-height-animating'] });
+    });
+    await trigger();
+    await expect(alert).not.toHaveAttribute('data-height-animating');
+    return page.evaluate(
+      () =>
+        Reflect.get(window, '__heightAnimSamples') as {
+          t: number;
+          stripHeight: number;
+          actionsBottom: number;
+          textOpacity: string;
+        }[],
+    );
+  };
+
+  // Grow via circular wrap: 1/2 (1 line) -> previous -> 2/2 (4 lines visible)
+  await expect(alert.getByRole('button', { name: en.common.previous })).toBeEnabled();
+  await expect(alert.getByRole('button', { name: en.common.next })).toBeEnabled();
+  const growSamples = await observeButtonDrift(() =>
+    alert.getByRole('button', { name: en.common.previous }).click(),
+  );
+  await expect(alert).toContainText('SFTP 503: timeout reading /srv/data/01.dat');
+  await expect(alert.locator('.status-strip-error-count')).toHaveText('2/2');
+  expect(growSamples.length).toBeGreaterThanOrEqual(3);
+  for (const sample of growSamples) {
+    expect(Math.abs(sample.actionsBottom - layout.actionsBottom)).toBeLessThanOrEqual(1.5);
+    expect(sample.textOpacity).toBe('1');
+  }
+
+  // Shrink via circular wrap: 2/2 (4 lines visible) -> next -> 1/2 (1 line)
+  await expect(alert.getByRole('button', { name: en.common.next })).toBeEnabled();
+  const shrinkSamples = await observeButtonDrift(() =>
+    alert.getByRole('button', { name: en.common.next }).click(),
+  );
+  await expect(alert).toContainText('Second short failure');
+  expect(shrinkSamples.length).toBeGreaterThanOrEqual(3);
+  for (const sample of shrinkSamples) {
+    expect(Math.abs(sample.actionsBottom - layout.actionsBottom)).toBeLessThanOrEqual(1.5);
+    expect(sample.textOpacity).toBe('1');
+  }
+
+  // Dismissing the taller 2/2 error smoothly shrinks to the 1-line error without shifting buttons.
+  await alert.getByRole('button', { name: en.common.next }).click();
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+  const dismissShrinkSamples = await observeButtonDrift(() =>
+    alert.getByRole('button', { name: en.common.close }).click(),
+  );
+  await expect(alert).toContainText('Second short failure');
+  await expect(alert.locator('.status-strip-error-count')).toHaveCount(0);
+  expect(dismissShrinkSamples.length).toBeGreaterThanOrEqual(3);
+  for (const sample of dismissShrinkSamples) {
+    expect(Math.abs(sample.actionsBottom - layout.actionsBottom)).toBeLessThanOrEqual(1.5);
+    expect(sample.textOpacity).toBe('1');
+  }
+});
+
+test('settings dialog docks stacked save errors above the footer without resizing or riding inside tabs', async ({
+  page,
+}) => {
+  await openHarness(page, 'en');
+  await page.evaluate(() => {
+    let call = 0;
+    window.api.settings.set = async () => {
+      call += 1;
+      if (call === 1) {
+        return {
+          ok: false,
+          error: 'settings.json',
+          errorCode: 'storeNotWritable',
+        };
+      }
+      return { ok: false, error: 'Disk full', errorCode: 'storageFull' };
+    };
+  });
+
+  await page.locator('.view-toolbar-settings').click();
+  const dialog = page.locator('.modal-settings');
+  await expect(dialog).toBeVisible();
+  const footer = dialog.locator('.modal-footer');
+  const layout = dialog.locator('.settings-layout');
+  const beforeDialog = (await dialog.boundingBox())!;
+  const beforeFooter = (await footer.boundingBox())!;
+  const beforeLayout = (await layout.boundingBox())!;
+
+  await dialog.getByRole('checkbox', { name: en.settings.saveSessionOnExit }).click();
+  await dialog.getByRole('button', { name: en.common.save }).click();
+
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toContainText('settings.json');
+  await expect(alert).not.toHaveClass(/is-opening/);
+
+  const placement = await alert.evaluate((el) => {
+    const dialogEl = el.closest('.modal-settings')!;
+    const navEl = dialogEl.querySelector('.settings-nav')!;
+    const panelEl = dialogEl.querySelector('.settings-panel')!;
+    const footerEl = dialogEl.querySelector('.modal-footer')!;
+    const alertRect = el.getBoundingClientRect();
+    const navRect = navEl.getBoundingClientRect();
+    const panelRect = panelEl.getBoundingClientRect();
+    const footerRect = footerEl.getBoundingClientRect();
+    return {
+      insideSettingsPanel: el.closest('.settings-panel') !== null,
+      matchesPanelColumn:
+        Math.abs(alertRect.left - panelRect.left) <= 1.5 &&
+        Math.abs(alertRect.width - panelRect.width) <= 1.5,
+      sitsAboveFooter: Math.abs(alertRect.bottom - footerRect.top) <= 1.5,
+      navReachesFooter: Math.abs(navRect.bottom - footerRect.top) <= 1.5,
+    };
+  });
+  expect(placement.insideSettingsPanel).toBe(false);
+  expect(placement.matchesPanelColumn).toBe(true);
+  expect(placement.sitsAboveFooter).toBe(true);
+  expect(placement.navReachesFooter).toBe(true);
+
+  const afterDialog = (await dialog.boundingBox())!;
+  const afterFooter = (await footer.boundingBox())!;
+  const afterLayout = (await layout.boundingBox())!;
+  expect(Math.abs(afterDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterLayout.height - beforeLayout.height)).toBeLessThanOrEqual(1);
+
+  // Switching categories keeps the strip stationary above the footer, never inside a tab.
+  const beforeSwitchRect = (await alert.boundingBox())!;
+  await dialog.locator('.settings-nav-item[data-category="interface"]').click();
+  const afterSwitchRect = (await alert.boundingBox())!;
+  expect(Math.abs(afterSwitchRect.y - beforeSwitchRect.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterSwitchRect.width - beforeSwitchRect.width)).toBeLessThanOrEqual(1);
+
+  // Retrying Save stacks the second error on top with pager controls.
+  await dialog.getByRole('button', { name: en.common.save }).click();
+  await expect(alert).toContainText(en.errors.diskFull);
+  await expect(alert.locator('.status-strip-error-count')).toHaveText('1/2');
+});
+
 test('Save connection opens the prefilled bookmark form and saves edits', async ({ page }) => {
   await openHarness(page, 'en');
   await page.evaluate(() => {
@@ -487,7 +837,7 @@ test('file operation errors show in the owning pane error strip', async ({ page 
     .filter({ hasText: 'release-notes.md' });
   await row.click();
   await firstPane.locator(`button[data-tooltip="${en.paneMenu.delete}"]`).click();
-  const confirmation = page.getByRole('dialog');
+  const confirmation = page.getByRole('alertdialog');
   await expect(confirmation).toBeVisible();
   await confirmation.locator('.modal-footer button').last().click();
   const error = firstPane.locator('.pane-error-bar[role="alert"]');
@@ -495,7 +845,7 @@ test('file operation errors show in the owning pane error strip', async ({ page 
   await expect(error).toContainText(en.errors.accessDenied);
   await expect(secondPane.locator('.pane-error-bar')).toHaveCount(0);
   await expect(page.locator('.app-error-bar')).toHaveCount(0);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/file-operation-error.png' });
   await error.getByRole('button', { name: en.common.close }).click();
   await expect(error).toHaveCount(0);

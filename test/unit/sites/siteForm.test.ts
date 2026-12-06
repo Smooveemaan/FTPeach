@@ -165,6 +165,7 @@ test('site manager dialog reducer supports atomic modal transitions and function
     editingId: null,
     form: createSiteForm(),
     error: 'old',
+    errors: [{ id: 1, text: 'old' }],
     saving: false,
     pendingDelete: null,
     addingFolder: false,
@@ -178,7 +179,7 @@ test('site manager dialog reducer supports atomic modal transitions and function
     type: 'patch',
     value: { editingId: 'site-1', error: '' },
   });
-  assert.deepEqual(editing, { ...initialState, editingId: 'site-1', error: '' });
+  assert.deepEqual(editing, { ...initialState, editingId: 'site-1', error: '', errors: [] });
   assert.equal(
     siteManagerDialogReducer(editing, {
       type: 'set',

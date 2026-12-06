@@ -87,13 +87,16 @@ closes. See [Transfers and files](transfers.md) for pausing and recovery.
 
 ## Read error messages
 
-FTPeach keeps up to three error messages visible, with the newest first. Another
-error from the same operation updates its message; when the list is full, a new
-message replaces the oldest. Close each message separately with its **Close**
-button. Password and secret warnings remain separate from these errors.
+FTPeach keeps up to ten recent error messages in a single strip, with the newest
+first. When more than one error is open, use **Previous** and **Next** to page
+through them without losing earlier messages; another error from the same
+operation updates its entry, and when the stack is full a new message drops the
+oldest. Long messages can be scrolled or expanded by dragging the strip's top
+edge (double-click to toggle full height). **Close** dismisses the current
+message. Password and secret warnings remain separate from these errors.
 
-<!-- verified-by: pr test/component/shared/applicationError.test.tsx::one owner updates in place and the list keeps the newest three -->
-<!-- verified-by: pr test/component/shared/applicationError.test.tsx::banners close independently of secret notices -->
+<!-- verified-by: pr test/component/shared/applicationError.test.tsx::one owner updates in place and the stack keeps the newest ten -->
+<!-- verified-by: pr test/component/shared/applicationError.test.tsx::banners page through stacked errors and close independently of secret notices -->
 
 A successful transfer retry clears that transfer's error without hiding another
 operation's message, even when the two messages have the same text.

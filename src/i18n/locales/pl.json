@@ -13,6 +13,8 @@
     "rootFolder": "Folder główny",
     "close": "Zamknij",
     "copy": "Copy",
+    "previous": "Poprzedni",
+    "next": "Następny",
     "reset": "Resetuj",
     "open": "Otwórz",
     "upload": "Prześlij",
@@ -221,7 +223,7 @@
     "unknownPath": "Nieznana ścieżka na serwerze",
     "show": "Pokaż pliki",
     "later": "Później",
-    "discard": "Usuń",
+    "discard": "Usuń pliki",
     "confirmDiscard": "Usunąć te pliki? Zawarte w nich zmiany zostaną utracone."
   },
   "saveSite": {
@@ -913,6 +915,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Usuń folder",
+    "deleteBookmarkLabel": "Usuń zakładkę",
+    "deleteLocalPathLabel": "Usuń ścieżkę lokalną",
     "confirmDeleteFolder": "Usunąć folder „{{name}}”? Jego zakładki zostaną przeniesione o jeden poziom wyżej.",
     "searchPlaceholder": "Wyszukaj…",
     "clearSearch": "Wyczyść wyszukiwanie",

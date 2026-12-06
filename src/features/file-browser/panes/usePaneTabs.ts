@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useState } from 'react';
 import type { PaneId, PaneState, TabState } from './paneModel.ts';
-import { makeTab } from './paneModel.ts';
+import { applyPanePatch, makeTab } from './paneModel.ts';
 
 type PanePatch = Partial<PaneState> | ((pane: PaneState) => Partial<PaneState>);
 type TabPatch = Partial<TabState> | ((tab: TabState) => Partial<TabState>);
@@ -54,10 +54,10 @@ export function usePaneTabs(): PaneTabsModel {
               ...tab,
               panes: {
                 ...tab.panes,
-                [id]: {
-                  ...tab.panes[id],
-                  ...(typeof patch === 'function' ? patch(tab.panes[id]) : patch),
-                },
+                [id]: applyPanePatch(
+                  tab.panes[id],
+                  typeof patch === 'function' ? patch(tab.panes[id]) : patch,
+                ),
               },
             },
       ),

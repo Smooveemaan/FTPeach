@@ -36,6 +36,7 @@ import useFilePaneKeyboard from './components/useFilePaneKeyboard.ts';
 import useFilePaneSorting from './components/useFilePaneSorting.ts';
 import type { ShortcutOverrides } from '../../shortcuts/resolve.ts';
 import { FILE_LIST_SCALE_DEFAULT, fileListIconMetrics } from '../../shared/contentZoom.ts';
+import type { ErrorStackItem } from '../../shared/errorStack.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { PaneId, PaneKind } from './panes/paneModel.ts';
 import { getDoubleClickMs } from './doubleClick.ts';
@@ -58,7 +59,8 @@ export interface FilePaneProps {
   titleSlot?: ReactElement<{ ref?: Ref<HTMLElement>; searchButton?: ReactNode }> | null | undefined;
   updatedAt?: string | number | Date | null | undefined;
   errorMessage?: string | undefined;
-  onDismissError?: (() => unknown) | undefined;
+  errorMessages?: readonly ErrorStackItem[] | undefined;
+  onDismissError?: ((id?: number) => unknown) | undefined;
   onActivate?: (() => unknown) | undefined;
   crumbs: readonly PathCrumb[];
   entries: readonly FileEntry[];
@@ -134,6 +136,7 @@ function FilePane({
   titleSlot,
   updatedAt,
   errorMessage,
+  errorMessages,
   onDismissError,
   onActivate,
   crumbs,
@@ -739,11 +742,23 @@ function FilePane({
               </div>
             </div>
 
-            {errorMessage && onDismissError && (
+            {((errorMessages && errorMessages.length > 0) || errorMessage) && onDismissError && (
               <StatusStripMessage
                 className="pane-error-bar"
                 tone="error"
                 message={errorMessage}
+                items={errorMessages}
+                onDismissItem={(errorId) => {
+                  const remaining = (errorMessages?.length ?? 1) - 1;
+                  const active = document.activeElement;
+                  const restorePaneFocus =
+                    remaining <= 0 &&
+                    active instanceof Element &&
+                    paneRef.current?.contains(active) &&
+                    active.closest('.pane-error-bar') !== null;
+                  onDismissError(errorId);
+                  if (restorePaneFocus) paneRef.current?.focus({ preventScroll: true });
+                }}
                 onDismiss={() => {
                   const active = document.activeElement;
                   const restorePaneFocus =

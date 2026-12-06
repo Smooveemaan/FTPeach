@@ -6,6 +6,7 @@ import ConfirmDialog from '../../../src/components/ConfirmDialog.tsx';
 import Modal from '../../../src/components/Modal.tsx';
 import PromptDialog from '../../../src/components/PromptDialog.tsx';
 import SelectMenu from '../../../src/components/SelectMenu.tsx';
+import UnsavedChangesDialog from '../../../src/components/UnsavedChangesDialog.tsx';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -263,18 +264,21 @@ describe('critical dialog accessibility', () => {
     view.unmount();
   });
 
-  test('ConfirmDialog focuses Cancel for destructive prompts, confirms for safe ones, and shows custom titles', () => {
+  test('ConfirmDialog uses alertdialog, focuses Cancel for destructive prompts, confirms for safe ones, and supports hiding close', () => {
     const dangerView = render(
       <ConfirmDialog
         title="Delete bookmark"
         message="Remove bookmark?"
-        confirmLabel="Delete"
+        confirmLabel="Delete bookmark"
         danger
         onConfirm={vi.fn()}
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByRole('dialog', { name: 'Delete bookmark' })).toBeTruthy();
+    const dangerDialog = screen.getByRole('alertdialog', { name: 'Delete bookmark' });
+    expect(dangerDialog).toBeTruthy();
+    expect(dangerDialog.getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'common.close' })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.cancel' }));
     dangerView.unmount();
 
@@ -284,13 +288,40 @@ describe('critical dialog accessibility', () => {
         message="Restore default panels?"
         confirmLabel="Reset"
         danger={false}
+        showCloseButton={false}
         onConfirm={vi.fn()}
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByRole('dialog', { name: 'Reset layout' })).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Reset layout' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'common.close' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reset' }));
     safeView.unmount();
+  });
+
+  test('UnsavedChangesDialog focuses Save when enabled and falls back to Cancel when save is disabled', () => {
+    const enabledView = render(
+      <UnsavedChangesDialog
+        message="Save changes?"
+        onCancel={vi.fn()}
+        onDiscard={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.save' }));
+    enabledView.unmount();
+
+    const disabledView = render(
+      <UnsavedChangesDialog
+        message="Save changes?"
+        saveDisabled
+        onCancel={vi.fn()}
+        onDiscard={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'common.cancel' }));
+    disabledView.unmount();
   });
 
   test('Escape dismisses an open SelectMenu inside a Modal before closing the Modal', () => {

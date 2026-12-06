@@ -1021,4 +1021,41 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(saveButtons.every((button) => button.disabled)).toBe(true);
     expect(props.onSave).not.toHaveBeenCalled();
   });
+
+  test('stacks dialog save errors outside the category panel and lets users page or dismiss them', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSave = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'First store failure' })
+      .mockResolvedValueOnce({ ok: false, error: 'Second store failure' });
+    const { container } = renderDialog({ onSave });
+
+    await toggleNotifyOnComplete(user);
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('First store failure');
+    expect(alert.closest('.settings-panel')).toBeNull();
+    expect(alert.closest('.modal-body')).toBe(container.querySelector('.modal-body'));
+
+    // Switching categories keeps the dialog-level strip outside the tab panel.
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    expect(screen.getByRole('alert')).toBe(alert);
+    expect(alert.closest('.settings-panel')).toBeNull();
+
+    // A second save failure stacks on top with pager controls and individual dismissal.
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(alert.textContent).toContain('Second store failure'));
+    expect(alert.textContent).toContain('1/2');
+
+    await user.click(within(alert).getByRole('button', { name: 'common.next' }));
+    expect(alert.textContent).toContain('First store failure');
+    expect(alert.textContent).toContain('2/2');
+
+    await user.click(within(alert).getByRole('button', { name: 'common.close' }));
+    expect(alert.textContent).toContain('Second store failure');
+    expect(within(alert).queryByRole('button', { name: 'common.next' })).toBeNull();
+
+    await user.click(within(alert).getByRole('button', { name: 'common.close' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

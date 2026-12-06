@@ -156,8 +156,15 @@
   -webkit-mask-image: var(--truncate-fade);
 }
 
-.site-manage-list {
+.site-manage-list-area {
   flex: 0 1 calc(536px - var(--site-manager-footer-height));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.site-manage-list {
+  flex: 1 1 0;
   min-height: 0;
   padding: 10px var(--modal-inset) 14px;
   overflow-y: auto;

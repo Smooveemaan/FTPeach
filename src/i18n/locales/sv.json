@@ -13,6 +13,8 @@
     "rootFolder": "Rotmappen",
     "close": "Stäng",
     "copy": "Copy",
+    "previous": "Föregående",
+    "next": "Nästa",
     "reset": "Återställ",
     "open": "Öppna",
     "upload": "Ladda upp",
@@ -215,7 +217,7 @@
     "unknownPath": "Okänd sökväg på servern",
     "show": "Visa filer",
     "later": "Senare",
-    "discard": "Ta bort",
+    "discard": "Ta bort filer",
     "confirmDiscard": "Vill du ta bort filerna? Ändringarna i dem går förlorade."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Ta bort mapp",
+    "deleteBookmarkLabel": "Ta bort bokmärke",
+    "deleteLocalPathLabel": "Ta bort lokal sökväg",
     "confirmDeleteFolder": "Ska mappen ”{{name}}” tas bort? Bokmärkena i mappen flyttas då upp en nivå.",
     "searchPlaceholder": "Sök…",
     "clearSearch": "Rensa sökningen",

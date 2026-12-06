@@ -13,6 +13,8 @@
     "rootFolder": "Hoofdmap",
     "close": "Sluiten",
     "copy": "Copy",
+    "previous": "Vorige",
+    "next": "Volgende",
     "reset": "Opnieuw instellen",
     "open": "Openen",
     "upload": "Uploaden",
@@ -215,7 +217,7 @@
     "unknownPath": "Serverpad onbekend",
     "show": "Bestanden weergeven",
     "later": "Later",
-    "discard": "Verwijderen",
+    "discard": "Bestanden verwijderen",
     "confirmDiscard": "Deze bestanden verwijderen? De wijzigingen erin gaan verloren."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Map verwijderen",
+    "deleteBookmarkLabel": "Bladwijzer verwijderen",
+    "deleteLocalPathLabel": "Lokaal pad verwijderen",
     "confirmDeleteFolder": "De map \"{{name}}\" verwijderen? De bladwijzers daarin worden dan één niveau hoger geplaatst.",
     "searchPlaceholder": "Zoeken…",
     "clearSearch": "Zoekopdracht wissen",

@@ -2,7 +2,9 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeUnknown } from '../platform/ipcContracts.ts';
 import { setAsyncFailureSink } from '../shared/asyncFailure.ts';
+import { subscribeDevError } from '../shared/devError.ts';
 import { friendlyError } from '../shared/errorMessages.ts';
+import { MAX_ERROR_STACK } from '../shared/errorStack.ts';
 
 export interface ApplicationErrorMessage {
   id: number;
@@ -31,7 +33,6 @@ function bannerText(raw: unknown): string {
   return friendlyError(supported) ?? '';
 }
 
-const MAX_ERROR_MESSAGES = 3;
 const MANUAL_ERROR_OWNER = 'manual';
 
 export function useApplicationError(): ApplicationErrorModel {
@@ -49,7 +50,7 @@ export function useApplicationError(): ApplicationErrorModel {
         const message = { id: existing?.id ?? nextId(), text, raw, owner };
         return [message, ...current.filter((item) => item.id !== message.id)].slice(
           0,
-          MAX_ERROR_MESSAGES,
+          MAX_ERROR_STACK,
         );
       });
     },
@@ -80,7 +81,7 @@ export function useApplicationError(): ApplicationErrorModel {
         };
         return [message, ...current.filter((item) => item.id !== message.id)].slice(
           0,
-          MAX_ERROR_MESSAGES,
+          MAX_ERROR_STACK,
         );
       });
     },
@@ -88,6 +89,13 @@ export function useApplicationError(): ApplicationErrorModel {
   );
 
   useEffect(() => setAsyncFailureSink(reportError, withdrawError), [reportError, withdrawError]);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return subscribeDevError('app', (message) => {
+      if (message) reportError(message);
+      else dismissError();
+    });
+  }, [dismissError, reportError]);
 
   return {
     errorMessage: errorMessages[0]?.text ?? '',

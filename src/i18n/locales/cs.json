@@ -13,6 +13,8 @@
     "rootFolder": "Kořenová složka",
     "close": "Zavřít",
     "copy": "Copy",
+    "previous": "Předchozí",
+    "next": "Další",
     "reset": "Resetovat",
     "open": "Otevřít",
     "upload": "Nahrát",
@@ -221,7 +223,7 @@
     "unknownPath": "Cesta na serveru není známa",
     "show": "Zobrazit soubory",
     "later": "Později",
-    "discard": "Odstranit",
+    "discard": "Odstranit soubory",
     "confirmDiscard": "Odstranit tyto soubory? Změny v nich budou ztraceny."
   },
   "saveSite": {
@@ -913,6 +915,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Odstranit složku",
+    "deleteBookmarkLabel": "Odstranit záložku",
+    "deleteLocalPathLabel": "Odstranit místní cestu",
     "confirmDeleteFolder": "Odstranit složku „{{name}}“? Její záložky se přesunou o úroveň výš.",
     "searchPlaceholder": "Hledat…",
     "clearSearch": "Vymazat hledání",

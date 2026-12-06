@@ -1,123 +1,601 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon.tsx';
 import { flashTooltip } from '../hooks/useTooltip.ts';
 import { clipboard } from '../platform/clipboard.ts';
+import { getInterfaceScale } from '../platform/interfaceScale.ts';
+import type { ErrorStackItem } from '../shared/errorStack.ts';
 
-interface StatusStripMessageProps {
-  message: string;
+export interface StatusStripMessageProps {
+  message?: string | undefined;
+  items?: readonly ErrorStackItem[] | undefined;
   tone?: 'error' | 'notice';
   className?: string;
-  onDismiss: () => unknown;
+  onDismiss?: (() => unknown) | undefined;
+  onDismissItem?: ((id: number) => unknown) | undefined;
+}
+
+const DEFAULT_VISIBLE_LINES = 4;
+const FALLBACK_LINE_HEIGHT_PX = 16;
+/** Cap expanded strip height so the workspace/list above stays usable. */
+const MAX_CONTAINER_HEIGHT_RATIO = 0.55;
+const HEIGHT_ANIM_MS = 160;
+const EASE_OUT_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const HOST_CONTAINER_SELECTOR =
+  '.site-manage-list-area, .settings-panel-area, .pane-body, .app-shell';
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function getLineHeight(scrollEl: HTMLElement): number {
+  const parsed = parseFloat(getComputedStyle(scrollEl).lineHeight);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_LINE_HEIGHT_PX;
+}
+
+function getMaxAllowedScrollHeight(stripEl: HTMLElement, defaultMax: number): number {
+  const host = stripEl.closest(HOST_CONTAINER_SELECTOR);
+  let containerHeight = host instanceof HTMLElement ? host.clientHeight : 0;
+  // In the main window, cap against the workspace between panes and status bar
+  // rather than the entire window (which includes titlebar, menu, tabs, toolbar).
+  if (host instanceof HTMLElement && host.classList.contains('app-shell')) {
+    const panesEl = host.querySelector<HTMLElement>('.panes');
+    const statusEl = host.querySelector<HTMLElement>('.status-bar');
+    if (panesEl && statusEl) {
+      const workspaceHeight =
+        statusEl.getBoundingClientRect().top - panesEl.getBoundingClientRect().top;
+      if (workspaceHeight > 0) containerHeight = workspaceHeight;
+    }
+  }
+  if (containerHeight <= 0) {
+    let parent = stripEl.parentElement;
+    while (parent && parent.clientHeight <= stripEl.offsetHeight + 40) {
+      parent = parent.parentElement;
+    }
+    containerHeight = parent?.clientHeight || window.innerHeight || 0;
+  }
+  return Math.max(defaultMax, Math.floor(containerHeight * MAX_CONTAINER_HEIGHT_RATIO));
+}
+
+function getMaxExpandedLines(stripEl: HTMLElement, scrollEl: HTMLElement): number {
+  const lineHeight = getLineHeight(scrollEl);
+  const defaultMax = lineHeight * DEFAULT_VISIBLE_LINES;
+  const maxAllowed = getMaxAllowedScrollHeight(stripEl, defaultMax);
+  const contentLines = Math.ceil((scrollEl.scrollHeight - 0.5) / lineHeight);
+  const allowedLines = Math.max(DEFAULT_VISIBLE_LINES, Math.floor(maxAllowed / lineHeight));
+  return Math.max(DEFAULT_VISIBLE_LINES, Math.min(contentLines, allowedLines));
+}
+
+function getExpandedOverlap(scrollEl: HTMLElement, expandedHeight: number | null): number {
+  if (expandedHeight === null) return 0;
+  const lineHeight = getLineHeight(scrollEl);
+  const defaultMax = lineHeight * DEFAULT_VISIBLE_LINES;
+  const visibleHeight = Math.min(expandedHeight, scrollEl.scrollHeight);
+  return Math.max(0, Math.round(visibleHeight - defaultMax));
 }
 
 export default function StatusStripMessage({
   message,
+  items,
   tone = 'error',
   className,
   onDismiss,
+  onDismissItem,
 }: StatusStripMessageProps) {
   const { t } = useTranslation();
   const isError = tone === 'error';
+  const resolvedItems = useMemo<readonly ErrorStackItem[]>(() => {
+    if (items && items.length > 0) return items;
+    if (message) return [{ id: 0, text: message }];
+    return [];
+  }, [items, message]);
+
   const stripRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
+  const onDismissItemRef = useRef(onDismissItem);
+  onDismissItemRef.current = onDismissItem;
+
   const [opening, setOpening] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [lastMessage, setLastMessage] = useState(message);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [overflowsDefault, setOverflowsDefault] = useState(false);
+  // Remember expanded height per error item so paging away and back restores it.
+  const [expandedHeightsById, setExpandedHeightsById] = useState<Record<number, number>>({});
+  const [resizing, setResizing] = useState(false);
 
-  if (message !== lastMessage) {
-    setLastMessage(message);
+  const headItem = resolvedItems[0];
+  const [lastHead, setLastHead] = useState<{ id: number; text: string } | null>(() =>
+    headItem ? { id: headItem.id, text: headItem.text } : null,
+  );
+
+  // When a new error arrives on top of the stack (or single-message text changes),
+  // jump cleanly to index 0 without flashing the strip.
+  if (headItem && (headItem.id !== lastHead?.id || headItem.text !== lastHead.text)) {
+    const replacedInPlace = headItem.id === lastHead?.id && headItem.text !== lastHead.text;
+    setLastHead({ id: headItem.id, text: headItem.text });
+    setActiveIndex(0);
     if (closing) setClosing(false);
+    if (replacedInPlace && headItem.id in expandedHeightsById) {
+      setExpandedHeightsById((prev) => {
+        if (!(headItem.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[headItem.id];
+        return next;
+      });
+    }
   }
 
-  useLayoutEffect(() => {
-    const element = stripRef.current;
-    if (!element) return;
-    const height = element.getBoundingClientRect().height || element.scrollHeight;
-    if (height > 0) {
-      element.style.setProperty('--strip-height', `${height}px`);
-      setOpening(true);
+  // Prune saved heights for dismissed items so closed errors do not retain state.
+  const hasStaleSavedHeights = Object.keys(expandedHeightsById).some(
+    (key) => !resolvedItems.some((item) => item.id === Number(key)),
+  );
+  if (hasStaleSavedHeights) {
+    const liveIds = new Set(resolvedItems.map((item) => item.id));
+    setExpandedHeightsById((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => liveIds.has(Number(key)))),
+    );
+  }
+
+  const clampedIndex = Math.min(activeIndex, Math.max(0, resolvedItems.length - 1));
+  if (clampedIndex !== activeIndex) {
+    setActiveIndex(clampedIndex);
+  }
+
+  const activeItem = resolvedItems[clampedIndex];
+  const activeItemId = activeItem?.id ?? 0;
+  const activeText = activeItem?.text ?? '';
+  const activeItemKey = `${activeItemId}:${activeText}`;
+  const hasActiveItem = Boolean(activeItem);
+  const expandedHeight = expandedHeightsById[activeItemId] ?? null;
+
+  const activeItemIdRef = useRef(activeItemId);
+  activeItemIdRef.current = activeItemId;
+  const expandedHeightRef = useRef<number | null>(null);
+  expandedHeightRef.current = expandedHeight;
+
+  const setActiveExpandedHeight = useCallback((nextHeight: number | null) => {
+    const id = activeItemIdRef.current;
+    setExpandedHeightsById((prev) => {
+      if (nextHeight === null) {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      if (prev[id] === nextHeight) return prev;
+      return { ...prev, [id]: nextHeight };
+    });
+  }, []);
+
+  const mountedRef = useRef(false);
+  const prevHeightRef = useRef(0);
+  const prevOverlapRef = useRef(0);
+  const prevItemKeyRef = useRef(activeItemKey);
+  const heightAnimRef = useRef<Animation | null>(null);
+  const skipNextHeightAnimRef = useRef(false);
+  const closingIdRef = useRef<number | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  const cancelHeightAnimation = useCallback((element: HTMLElement | null) => {
+    const anim = heightAnimRef.current;
+    if (anim) {
+      heightAnimRef.current = null;
+      anim.onfinish = null;
+      anim.oncancel = null;
+      anim.cancel();
+    }
+    element?.removeAttribute('data-height-animating');
+  }, []);
+
+  const applyOverlap = useCallback((element: HTMLElement, overlap: number) => {
+    if (overlap > 0) {
+      element.style.setProperty('--strip-overlap', `${-overlap}px`);
+      element.setAttribute('data-expanded', 'true');
+    } else {
+      element.style.removeProperty('--strip-overlap');
+      element.removeAttribute('data-expanded');
     }
   }, []);
 
+  const measureOverflow = useCallback(() => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl) return;
+    const defaultMax = getLineHeight(scrollEl) * DEFAULT_VISIBLE_LINES;
+    setOverflowsDefault(scrollEl.scrollHeight > defaultMax + 1);
+  }, []);
+
+  // Initial slide-up entrance animation when the strip mounts with content.
+  useLayoutEffect(() => {
+    const element = stripRef.current;
+    if (!hasActiveItem || !element) {
+      mountedRef.current = false;
+      return;
+    }
+    const height = element.getBoundingClientRect().height || element.scrollHeight;
+    prevHeightRef.current = height;
+    prevOverlapRef.current = 0;
+    mountedRef.current = true;
+    measureOverflow();
+    if (height > 0 && !prefersReducedMotion()) {
+      element.style.setProperty('--strip-height', `${height}px`);
+      setOpening(true);
+    }
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+      cancelHeightAnimation(element);
+    };
+  }, [cancelHeightAnimation, hasActiveItem, measureOverflow]);
+
+  // Smoothly animate height (and upward overlap when expanded beyond 4 lines)
+  // when switching errors, stacking a new error, closing one of multiple errors,
+  // or expanding/collapsing. Keeping height + margin-top equal to the docked
+  // 4-line footprint prevents expanded errors from crushing LOG / TRANSFERS.
+  useLayoutEffect(() => {
+    if (!mountedRef.current) return;
+    const element = stripRef.current;
+    const scrollEl = scrollRef.current;
+    if (!element || !scrollEl) return;
+
+    const itemChanged = prevItemKeyRef.current !== activeItemKey;
+    prevItemKeyRef.current = activeItemKey;
+    if (itemChanged) scrollEl.scrollTop = 0;
+
+    // If the viewport shrank while viewing another error, clamp the restored
+    // height before measuring/animating so it never exceeds the current cap.
+    if (expandedHeight !== null && !resizing) {
+      const lineHeight = getLineHeight(scrollEl);
+      const maxLines = getMaxExpandedLines(element, scrollEl);
+      const maxHeight = Math.round(maxLines * lineHeight);
+      if (expandedHeight > maxHeight) {
+        setActiveExpandedHeight(maxLines <= DEFAULT_VISIBLE_LINES ? null : maxHeight);
+        return;
+      }
+    }
+
+    let fromHeight = prevHeightRef.current;
+    let fromOverlap = prevOverlapRef.current;
+    if (heightAnimRef.current) {
+      fromHeight = element.getBoundingClientRect().height;
+      const liveMarginTop = parseFloat(getComputedStyle(element).marginTop);
+      fromOverlap = Number.isFinite(liveMarginTop) ? Math.max(0, -liveMarginTop) : fromOverlap;
+      cancelHeightAnimation(element);
+    } else if (opening) {
+      // A second error arrived before the entrance animation finished: take over
+      // seamlessly from the current in-flight height.
+      fromHeight = element.getBoundingClientRect().height;
+      fromOverlap = 0;
+      element.classList.remove('is-opening');
+      setOpening(false);
+    }
+
+    measureOverflow();
+
+    const toOverlap = getExpandedOverlap(scrollEl, expandedHeight);
+    applyOverlap(element, toOverlap);
+
+    const toHeight = element.getBoundingClientRect().height;
+    prevHeightRef.current = toHeight;
+    prevOverlapRef.current = toOverlap;
+
+    const shouldSkip = skipNextHeightAnimRef.current || closing || resizing;
+    skipNextHeightAnimRef.current = false;
+
+    if (
+      shouldSkip ||
+      fromHeight <= 0 ||
+      (Math.abs(toHeight - fromHeight) <= 1 && Math.abs(toOverlap - fromOverlap) <= 1) ||
+      prefersReducedMotion() ||
+      typeof element.animate !== 'function'
+    ) {
+      return;
+    }
+
+    // Keep elevated z-index while gliding back down from an expanded state.
+    if (fromOverlap > 0 && toOverlap === 0) {
+      element.setAttribute('data-expanded', 'true');
+    }
+    // Use a data attribute rather than classList so React className updates
+    // (e.g. clearing is-opening) never strip the flag mid-animation.
+    element.setAttribute('data-height-animating', 'true');
+    const anim = element.animate(
+      [
+        { height: `${fromHeight}px`, marginTop: `${-fromOverlap}px` },
+        { height: `${toHeight}px`, marginTop: `${-toOverlap}px` },
+      ],
+      {
+        duration: HEIGHT_ANIM_MS,
+        easing: EASE_OUT_EXPO,
+      },
+    );
+    heightAnimRef.current = anim;
+    const cleanup = () => {
+      if (heightAnimRef.current !== anim) return;
+      heightAnimRef.current = null;
+      element.removeAttribute('data-height-animating');
+      if (toOverlap === 0) element.removeAttribute('data-expanded');
+    };
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+    // `opening` / `closing` / `resizing` are read as current guards, not triggers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeItemKey,
+    applyOverlap,
+    cancelHeightAnimation,
+    expandedHeight,
+    measureOverflow,
+    setActiveExpandedHeight,
+  ]);
+
+  // Keep overflow state, cached height, and expanded cap accurate when the viewport resizes.
+  useEffect(() => {
+    if (!hasActiveItem) return;
+    const scrollEl = scrollRef.current;
+    const stripEl = stripRef.current;
+    if (!scrollEl || !stripEl || typeof ResizeObserver !== 'function') return;
+    const hostEl = stripEl.closest(HOST_CONTAINER_SELECTOR);
+    const syncLayout = () => {
+      measureOverflow();
+      if (!heightAnimRef.current && !opening && !closing) {
+        prevHeightRef.current = stripEl.getBoundingClientRect().height;
+        const nextOverlap = getExpandedOverlap(scrollEl, expandedHeightRef.current);
+        prevOverlapRef.current = nextOverlap;
+        applyOverlap(stripEl, nextOverlap);
+      }
+      if (expandedHeightRef.current !== null && !resizing) {
+        const lineHeight = getLineHeight(scrollEl);
+        const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+        const maxHeight = Math.round(maxLines * lineHeight);
+        if (expandedHeightRef.current > maxHeight) {
+          setActiveExpandedHeight(maxLines <= DEFAULT_VISIBLE_LINES ? null : maxHeight);
+        }
+      }
+    };
+    const observer = new ResizeObserver(syncLayout);
+    observer.observe(scrollEl);
+    if (hostEl instanceof HTMLElement) observer.observe(hostEl);
+    return () => observer.disconnect();
+  }, [
+    applyOverlap,
+    closing,
+    hasActiveItem,
+    measureOverflow,
+    opening,
+    resizing,
+    setActiveExpandedHeight,
+  ]);
+
+  // Collapse-out animation when dismissing the last remaining error.
   useEffect(() => {
     if (!closing) return;
+    const finishDismiss = () => {
+      const id = closingIdRef.current;
+      if (onDismissItemRef.current && id !== null) {
+        onDismissItemRef.current(id);
+      } else {
+        onDismissRef.current?.();
+      }
+    };
     const element = stripRef.current;
     if (!element || typeof element.getAnimations !== 'function') {
-      onDismissRef.current();
+      finishDismiss();
       return;
     }
     const animations = element.getAnimations();
     if (animations.length === 0) {
-      onDismissRef.current();
+      finishDismiss();
       return;
     }
     let cancelled = false;
     void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-      if (!cancelled) onDismissRef.current();
+      if (!cancelled) finishDismiss();
     });
     return () => {
       cancelled = true;
     };
   }, [closing]);
 
+  const startResize = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || closing) return;
+    const stripEl = stripRef.current;
+    const scrollEl = scrollRef.current;
+    if (!stripEl || !scrollEl) return;
+    event.preventDefault();
+
+    resizeCleanupRef.current?.();
+    cancelHeightAnimation(stripEl);
+
+    const scale = getInterfaceScale();
+    const startY = event.clientY / scale;
+    const startHeight = scrollEl.getBoundingClientRect().height;
+    const lineHeight = getLineHeight(scrollEl);
+    const defaultMax = lineHeight * DEFAULT_VISIBLE_LINES;
+    const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+    const maxHeight = Math.round(maxLines * lineHeight);
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    setResizing(true);
+
+    const onMove = (moveEvent: MouseEvent) => {
+      const deltaY = startY - moveEvent.clientY / getInterfaceScale();
+      const targetHeight = Math.round(startHeight + deltaY);
+      const nextHeight = targetHeight <= defaultMax ? null : Math.min(maxHeight, targetHeight);
+      if (nextHeight !== expandedHeightRef.current) {
+        skipNextHeightAnimRef.current = true;
+        setActiveExpandedHeight(nextHeight);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('blur', onUp);
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      resizeCleanupRef.current = null;
+    };
+
+    const onUp = () => {
+      cleanup();
+      setResizing(false);
+    };
+
+    resizeCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('blur', onUp);
+  };
+
+  const toggleExpanded = () => {
+    const stripEl = stripRef.current;
+    const scrollEl = scrollRef.current;
+    if (!stripEl || !scrollEl || closing) return;
+    if (expandedHeight !== null) {
+      setActiveExpandedHeight(null);
+      return;
+    }
+    const lineHeight = getLineHeight(scrollEl);
+    const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+    if (maxLines > DEFAULT_VISIBLE_LINES) {
+      setActiveExpandedHeight(Math.round(maxLines * lineHeight));
+    }
+  };
+
+  const stepActive = (delta: -1 | 1) => {
+    if (closing || resolvedItems.length <= 1) return;
+    setActiveIndex((clampedIndex + delta + resolvedItems.length) % resolvedItems.length);
+  };
+
   const requestDismiss = () => {
-    if (closing) return;
+    if (closing || !activeItem) return;
+    if (resolvedItems.length > 1 && onDismissItemRef.current) {
+      onDismissItemRef.current(activeItem.id);
+      return;
+    }
     const element = stripRef.current;
+    const scrollEl = scrollRef.current;
     if (element) {
+      cancelHeightAnimation(element);
       const height = element.getBoundingClientRect().height || element.scrollHeight;
       if (height > 0) element.style.setProperty('--strip-height', `${height}px`);
+      const overlap = scrollEl ? getExpandedOverlap(scrollEl, expandedHeightRef.current) : 0;
+      element.style.setProperty('--strip-overlap', `${-overlap}px`);
     }
+    closingIdRef.current = activeItem.id;
     setOpening(false);
     setClosing(true);
   };
 
+  if (!activeItem) return null;
+
+  const total = resolvedItems.length;
+  const showPager = total > 1;
+  const canResize = overflowsDefault;
+  const scrollStyle = expandedHeight !== null ? { maxHeight: `${expandedHeight}px` } : undefined;
+
   return (
     <div
       ref={stripRef}
-      className={`status-strip-error is-${tone}${opening ? ' is-opening' : ''}${closing ? ' is-closing' : ''}${className ? ` ${className}` : ''}`}
+      className={`status-strip-error is-${tone}${opening ? ' is-opening' : ''}${closing ? ' is-closing' : ''}${resizing ? ' is-resizing' : ''}${className ? ` ${className}` : ''}`}
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
       onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && opening) setOpening(false);
+        if (event.target === event.currentTarget && opening) {
+          setOpening(false);
+          if (stripRef.current) {
+            prevHeightRef.current = stripRef.current.getBoundingClientRect().height;
+          }
+        }
       }}
     >
-      <div className="status-strip-error-inner">
-        <span className={`status-strip-error-text${isError ? ' conn-error' : ''}`}>{message}</span>
-        <span className="status-strip-error-actions">
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon status-strip-error-btn"
-            aria-label={t('common.copy')}
-            aria-disabled={closing || undefined}
-            data-tooltip={t('common.copy')}
-            onClick={(event) => {
-              if (closing) return;
-              const anchor = event.currentTarget;
-              void clipboard.writeText(message).then(
-                () => {
-                  if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
-                },
-                () => {
-                  if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
-                },
-              );
-            }}
-          >
-            <Icon name="copy" size={12} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon status-strip-error-btn is-close"
-            aria-label={t('common.close')}
-            aria-disabled={closing || undefined}
-            data-tooltip={t('common.close')}
-            onClick={requestDismiss}
-          >
-            <Icon name="windowClose" size={12} />
-          </button>
-        </span>
+      {canResize && (
+        <div
+          className={`status-strip-resizer${resizing ? ' dragging' : ''}`}
+          onMouseDown={startResize}
+          onDoubleClick={toggleExpanded}
+          data-tooltip={t('resize.height')}
+        />
+      )}
+      <div className="status-strip-error-body">
+        <div ref={scrollRef} className="status-strip-error-scroll" style={scrollStyle}>
+          <div className="status-strip-error-inner">
+            <div className="status-strip-error-text-slot">
+              <span className={`status-strip-error-text${isError ? ' conn-error' : ''}`}>
+                {activeText}
+              </span>
+            </div>
+            <span className="status-strip-error-actions">
+              {showPager && (
+                <span className="status-strip-error-pager">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon status-strip-error-btn"
+                    aria-label={t('common.previous')}
+                    data-tooltip={t('common.previous')}
+                    disabled={closing}
+                    onClick={() => stepActive(-1)}
+                  >
+                    <Icon name="chevronLeft" size={12} />
+                  </button>
+                  <span className="status-strip-error-count">
+                    {clampedIndex + 1}/{total}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon status-strip-error-btn"
+                    aria-label={t('common.next')}
+                    data-tooltip={t('common.next')}
+                    disabled={closing}
+                    onClick={() => stepActive(1)}
+                  >
+                    <Icon name="chevronRight" size={12} />
+                  </button>
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon status-strip-error-btn"
+                aria-label={t('common.copy')}
+                aria-disabled={closing || undefined}
+                data-tooltip={t('common.copy')}
+                onClick={(event) => {
+                  if (closing) return;
+                  const anchor = event.currentTarget;
+                  void clipboard.writeText(activeText).then(
+                    () => {
+                      if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
+                    },
+                    () => {
+                      if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
+                    },
+                  );
+                }}
+              >
+                <Icon name="copy" size={12} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon status-strip-error-btn is-close"
+                aria-label={t('common.close')}
+                aria-disabled={closing || undefined}
+                data-tooltip={t('common.close')}
+                onClick={requestDismiss}
+              >
+                <Icon name="windowClose" size={12} />
+              </button>
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

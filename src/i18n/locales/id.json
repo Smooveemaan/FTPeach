@@ -13,6 +13,8 @@
     "rootFolder": "Folder akar",
     "close": "Tutup",
     "copy": "Copy",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
     "reset": "Atur ulang",
     "open": "Buka",
     "upload": "Unggah",
@@ -215,7 +217,7 @@
     "unknownPath": "Jalur server tidak diketahui",
     "show": "Tampilkan file",
     "later": "Nanti",
-    "discard": "Hapus",
+    "discard": "Hapus file",
     "confirmDiscard": "Hapus file ini? Perubahan di dalamnya akan hilang."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Hapus folder",
+    "deleteBookmarkLabel": "Hapus bookmark",
+    "deleteLocalPathLabel": "Hapus jalur lokal",
     "confirmDeleteFolder": "Hapus folder \"{{name}}\"? Bookmark di dalamnya akan dipindahkan ke tingkat di atasnya.",
     "searchPlaceholder": "Cari…",
     "clearSearch": "Hapus pencarian",

@@ -1,6 +1,8 @@
 import { DEFAULT_PORTS, lastProtocol } from '../../../shared/siteContracts.ts';
 import type { ConnectionForm, ManagedSite, SiteProtocol } from '../../../shared/siteContracts.ts';
 import type { PaneKind, PaneStatus, FileEntry, PaneId } from '../../../shared/paneContracts.ts';
+import type { ErrorStackItem } from '../../../shared/errorStack.ts';
+import { pushErrorItem } from '../../../shared/errorStack.ts';
 
 export type { ConnectionForm } from '../../../shared/siteContracts.ts';
 export type { PaneId, PaneKind, PaneStatus } from '../../../shared/paneContracts.ts';
@@ -18,6 +20,7 @@ export interface PaneState {
   form: ConnectionForm;
   status: PaneStatus;
   errorMessage: string;
+  errorMessages: ErrorStackItem[];
   errorOrigin?: PaneErrorOrigin | undefined;
   path: string;
   entries: FileEntry[];
@@ -103,6 +106,15 @@ export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => 
   refreshedAt: null,
 });
 
+/** Applies a pane patch while keeping `errorMessages` stacked in sync with `errorMessage`. */
+export function applyPanePatch(pane: PaneState, patch: Partial<PaneState>): PaneState {
+  const next: PaneState = { ...pane, ...patch };
+  if ('errorMessage' in patch && !('errorMessages' in patch)) {
+    next.errorMessages = pushErrorItem(pane.errorMessages, patch.errorMessage ?? '');
+  }
+  return next;
+}
+
 export function makePane(id: PaneId, kind: PaneKind): PaneState {
   return {
     id,
@@ -114,6 +126,7 @@ export function makePane(id: PaneId, kind: PaneKind): PaneState {
     form: { ...initialForm, protocol: kind === 'remote' ? lastProtocol() : initialForm.protocol },
     status: 'idle',
     errorMessage: '',
+    errorMessages: [],
     path: kind === 'remote' ? '/' : '',
     entries: [],
     loading: false,

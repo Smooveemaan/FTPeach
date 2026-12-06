@@ -13,6 +13,8 @@
     "rootFolder": "Rodmappe",
     "close": "Luk",
     "copy": "Copy",
+    "previous": "Forrige",
+    "next": "Næste",
     "reset": "Nulstil",
     "open": "Åbn",
     "upload": "Upload",
@@ -215,7 +217,7 @@
     "unknownPath": "Stien på serveren er ukendt",
     "show": "Vis filer",
     "later": "Senere",
-    "discard": "Slet",
+    "discard": "Slet filer",
     "confirmDiscard": "Vil du slette disse filer? Ændringerne i dem går tabt."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Slet mappe",
+    "deleteBookmarkLabel": "Slet bogmærke",
+    "deleteLocalPathLabel": "Slet lokal sti",
     "confirmDeleteFolder": "Skal mappen »{{name}}« slettes? Dens bogmærker flyttes da et niveau op.",
     "searchPlaceholder": "Søg…",
     "clearSearch": "Ryd søgning",

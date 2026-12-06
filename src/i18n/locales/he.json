@@ -13,6 +13,8 @@
     "rootFolder": "תיקיית השורש",
     "close": "סגור",
     "copy": "Copy",
+    "previous": "הקודם",
+    "next": "הבא",
     "reset": "איפוס",
     "open": "פתח",
     "upload": "העלה",
@@ -218,7 +220,7 @@
     "unknownPath": "הנתיב בשרת אינו ידוע",
     "show": "הצג קבצים",
     "later": "מאוחר יותר",
-    "discard": "מחק",
+    "discard": "מחק קבצים",
     "confirmDiscard": "למחוק את הקבצים האלה? השינויים שבהם יאבדו."
   },
   "saveSite": {
@@ -907,6 +909,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "מחק תיקייה",
+    "deleteBookmarkLabel": "מחק סימנייה",
+    "deleteLocalPathLabel": "מחק נתיב מקומי",
     "confirmDeleteFolder": "למחוק את התיקייה \"{{name}}\"? הסימניות שבה יועברו רמה אחת למעלה.",
     "searchPlaceholder": "חיפוש…",
     "clearSearch": "נקה חיפוש",

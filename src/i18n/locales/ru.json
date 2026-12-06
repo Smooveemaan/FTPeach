@@ -13,6 +13,8 @@
     "rootFolder": "Корневая папка",
     "close": "Закрыть",
     "copy": "Копировать",
+    "previous": "Предыдущее",
+    "next": "Следующее",
     "reset": "Сбросить",
     "open": "Открыть",
     "upload": "Загрузить",
@@ -221,7 +223,7 @@
     "unknownPath": "Путь на сервере неизвестен",
     "show": "Показать файлы",
     "later": "Позже",
-    "discard": "Удалить",
+    "discard": "Удалить файлы",
     "confirmDiscard": "Удалить эти файлы? Изменения в них будут потеряны."
   },
   "saveSite": {
@@ -913,6 +915,9 @@
     "deleteFolderTitle": "Удалить папку",
     "deleteBookmarkTitle": "Удалить закладку",
     "deleteLocalPathTitle": "Удалить локальный путь",
+    "deleteFolderLabel": "Удалить папку",
+    "deleteBookmarkLabel": "Удалить закладку",
+    "deleteLocalPathLabel": "Удалить локальный путь",
     "confirmDeleteFolder": "Удалить папку «{{name}}»? Её закладки будут перемещены на один уровень выше.",
     "searchPlaceholder": "Поиск…",
     "clearSearch": "Очистить поиск",

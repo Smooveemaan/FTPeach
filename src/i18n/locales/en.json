@@ -13,6 +13,8 @@
     "rootFolder": "Root folder",
     "close": "Close",
     "copy": "Copy",
+    "previous": "Previous",
+    "next": "Next",
     "reset": "Reset",
     "open": "Open",
     "upload": "Upload",
@@ -215,7 +217,7 @@
     "unknownPath": "Server path unknown",
     "show": "Show files",
     "later": "Later",
-    "discard": "Delete",
+    "discard": "Delete files",
     "confirmDiscard": "Delete these files? The changes in them will be lost."
   },
   "saveSite": {
@@ -901,6 +903,9 @@
     "deleteFolderTitle": "Delete Folder",
     "deleteBookmarkTitle": "Delete Bookmark",
     "deleteLocalPathTitle": "Delete Local Path",
+    "deleteFolderLabel": "Delete folder",
+    "deleteBookmarkLabel": "Delete bookmark",
+    "deleteLocalPathLabel": "Delete local path",
     "confirmDeleteFolder": "Delete folder \"{{name}}\"? Its bookmarks will move up one level.",
     "searchPlaceholder": "Search…",
     "clearSearch": "Clear search",

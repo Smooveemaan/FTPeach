@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "SSH-terminal openen",
+    "connectAndOpen": "Verbinden en SSH-terminal openen",
     "close": "Terminal sluiten",
     "sftpOnlyTooltip": "SSH-terminal is alleen beschikbaar voor SFTP-verbindingen",
     "collapse": "Terminal samenvouwen",

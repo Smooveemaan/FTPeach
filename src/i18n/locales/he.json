@@ -1122,6 +1122,7 @@
   "terminal": {
     "title": "מסוף",
     "open": "פתח מסוף SSH",
+    "connectAndOpen": "התחבר ופתח מסוף SSH",
     "close": "סגור מסוף",
     "sftpOnlyTooltip": "מסוף SSH זמין רק עבור חיבורי SFTP",
     "collapse": "כווץ מסוף",

@@ -136,11 +136,12 @@ export default function ConnectionBar({
   );
 
   const isSftp = form.protocol === 'sftp';
-  const terminalTooltip = !isSftp
-    ? t('terminal.sftpOnlyTooltip')
+  const terminalActionLabel = !isConnected
+    ? t('terminal.connectAndOpen')
     : terminalActive
       ? t('terminal.close')
       : t('terminal.open');
+  const terminalTooltip = !isSftp ? t('terminal.sftpOnlyTooltip') : terminalActionLabel;
   const terminalButton = onOpenTerminal ? (
     <button
       key="toggle-terminal"
@@ -447,7 +448,7 @@ export default function ConnectionBar({
         ...(onOpenTerminal
           ? [
               {
-                label: terminalActive ? t('terminal.close') : t('terminal.open'),
+                label: terminalActionLabel,
                 disabled: !isSftp || isBusy || (!isConnected && !form.host),
                 onClick: onOpenTerminal,
               },

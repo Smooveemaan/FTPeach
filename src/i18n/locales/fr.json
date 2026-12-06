@@ -1122,6 +1122,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Ouvrir le terminal SSH",
+    "connectAndOpen": "Se connecter et ouvrir le terminal SSH",
     "close": "Fermer le terminal",
     "sftpOnlyTooltip": "Le terminal SSH est uniquement disponible pour les connexions SFTP",
     "collapse": "Réduire le terminal",

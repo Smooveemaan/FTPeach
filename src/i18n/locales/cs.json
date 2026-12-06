@@ -1129,6 +1129,7 @@
   "terminal": {
     "title": "Terminál",
     "open": "Otevřít terminál SSH",
+    "connectAndOpen": "Připojit se a otevřít terminál SSH",
     "close": "Zavřít terminál",
     "sftpOnlyTooltip": "Terminál SSH je dostupný pouze pro připojení SFTP",
     "collapse": "Sbalit terminál",

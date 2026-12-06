@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Åbn SSH-terminal",
+    "connectAndOpen": "Opret forbindelse og åbn SSH-terminal",
     "close": "Luk terminal",
     "sftpOnlyTooltip": "SSH-terminal er kun tilgængelig for SFTP-forbindelser",
     "collapse": "Fold terminal sammen",

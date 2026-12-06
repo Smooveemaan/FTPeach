@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminál",
     "open": "SSH-terminál megnyitása",
+    "connectAndOpen": "Csatlakozás és SSH-terminál megnyitása",
     "close": "Terminál bezárása",
     "sftpOnlyTooltip": "Az SSH-terminál csak SFTP-kapcsolatokhoz érhető el",
     "collapse": "Terminál összecsukása",

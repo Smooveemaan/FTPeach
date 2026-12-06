@@ -238,3 +238,28 @@ test('plain FTP carries the unencrypted warning, and an encrypted protocol drops
     expect(warning()).toBeNull();
   }
 });
+test('terminal button announces connect-and-open before connecting and open/close once connected', () => {
+  const onOpenTerminal = vi.fn();
+  const baseProps = {
+    form: { ...initialForm, protocol: 'sftp' as const, host: 'example', port: '22' },
+    onChange: vi.fn(),
+    onConnect: vi.fn(),
+    onDisconnect: vi.fn(),
+    onCancelConnect: vi.fn(),
+    onSaveSite: vi.fn(),
+    onOpenTerminal,
+    onOpenSiteManager: vi.fn(),
+    connectionVisualState: 'idle' as const,
+  };
+  const { rerender } = render(<ConnectionBar {...baseProps} status="idle" />);
+  const idleButton = screen.getByRole('button', { name: 'terminal.connectAndOpen' });
+  expect(idleButton.getAttribute('data-tooltip')).toBe('terminal.connectAndOpen');
+  fireEvent.click(idleButton);
+  expect(onOpenTerminal).toHaveBeenCalledOnce();
+
+  rerender(<ConnectionBar {...baseProps} status="connected" terminalActive={false} />);
+  expect(screen.getByRole('button', { name: 'terminal.open' })).toBeTruthy();
+
+  rerender(<ConnectionBar {...baseProps} status="connected" terminalActive={true} />);
+  expect(screen.getByRole('button', { name: 'terminal.close' })).toBeTruthy();
+});

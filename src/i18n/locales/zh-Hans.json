@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "终端",
     "open": "打开 SSH 终端",
+    "connectAndOpen": "连接并打开 SSH 终端",
     "close": "关闭终端",
     "sftpOnlyTooltip": "SSH 终端仅适用于 SFTP 连接",
     "collapse": "折叠终端",

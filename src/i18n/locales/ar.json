@@ -1143,6 +1143,7 @@
   "terminal": {
     "title": "الطرفية",
     "open": "فتح طرفية SSH",
+    "connectAndOpen": "اتصال وفتح طرفية SSH",
     "close": "إغلاق الطرفية",
     "sftpOnlyTooltip": "طرفية SSH متاحة فقط لاتصالات SFTP",
     "collapse": "طيّ الطرفية",

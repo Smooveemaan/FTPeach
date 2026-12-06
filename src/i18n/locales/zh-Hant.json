@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "終端機",
     "open": "開啟 SSH 終端機",
+    "connectAndOpen": "連線並開啟 SSH 終端機",
     "close": "關閉終端機",
     "sftpOnlyTooltip": "SSH 終端機僅適用於 SFTP 連線",
     "collapse": "摺疊終端機",

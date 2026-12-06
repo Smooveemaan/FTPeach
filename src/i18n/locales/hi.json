@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "टर्मिनल",
     "open": "SSH टर्मिनल खोलें",
+    "connectAndOpen": "कनेक्ट करें और SSH टर्मिनल खोलें",
     "close": "टर्मिनल बंद करें",
     "sftpOnlyTooltip": "SSH टर्मिनल केवल SFTP कनेक्शन के लिए उपलब्ध है",
     "collapse": "टर्मिनल समेटें",

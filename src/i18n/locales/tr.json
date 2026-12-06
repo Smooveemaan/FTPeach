@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "SSH terminalini aç",
+    "connectAndOpen": "Bağlan ve SSH terminalini aç",
     "close": "Terminali kapat",
     "sftpOnlyTooltip": "SSH terminali yalnızca SFTP bağlantıları için kullanılabilir",
     "collapse": "Terminali daralt",

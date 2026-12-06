@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Buka terminal SSH",
+    "connectAndOpen": "Hubungkan dan buka terminal SSH",
     "close": "Tutup terminal",
     "sftpOnlyTooltip": "Terminal SSH hanya tersedia untuk koneksi SFTP",
     "collapse": "Ciutkan terminal",

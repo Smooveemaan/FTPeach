@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Open SSH terminal",
+    "connectAndOpen": "Connect and open SSH terminal",
     "close": "Close terminal",
     "sftpOnlyTooltip": "SSH terminal is available only for SFTP connections",
     "collapse": "Collapse terminal",

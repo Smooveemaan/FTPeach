@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "터미널",
     "open": "SSH 터미널 열기",
+    "connectAndOpen": "연결하고 SSH 터미널 열기",
     "close": "터미널 닫기",
     "sftpOnlyTooltip": "SSH 터미널은 SFTP 연결에서만 사용할 수 있습니다",
     "collapse": "터미널 접기",

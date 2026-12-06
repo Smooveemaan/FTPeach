@@ -1122,6 +1122,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Deschide terminalul SSH",
+    "connectAndOpen": "Conectează și deschide terminalul SSH",
     "close": "Închide terminalul",
     "sftpOnlyTooltip": "Terminalul SSH este disponibil doar pentru conexiuni SFTP",
     "collapse": "Restrânge terminalul",

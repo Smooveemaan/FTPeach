@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "Terminal",
     "open": "Mở terminal SSH",
+    "connectAndOpen": "Kết nối và mở terminal SSH",
     "close": "Đóng terminal",
     "sftpOnlyTooltip": "Terminal SSH chỉ khả dụng cho kết nối SFTP",
     "collapse": "Thu gọn terminal",

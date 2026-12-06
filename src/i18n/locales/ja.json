@@ -1115,6 +1115,7 @@
   "terminal": {
     "title": "ターミナル",
     "open": "SSH ターミナルを開く",
+    "connectAndOpen": "接続して SSH ターミナルを開く",
     "close": "ターミナルを閉じる",
     "sftpOnlyTooltip": "SSH ターミナルは SFTP 接続でのみ利用できます",
     "collapse": "ターミナルを折りたたむ",

@@ -361,6 +361,10 @@ test('replacing a connected bookmark asks before disconnecting; local bookmarks 
   await act(async () => result.current.connectSavedSite({ id: 'one', name: 'One', host: 'one' }));
   act(() => result.current.connectSavedSite({ id: 'two', name: 'Two', host: 'two' }));
   expect(client.session.connect).toHaveBeenCalledOnce();
+  expect(options.requestConfirm.mock.calls[0]![2]).toMatchObject({
+    danger: true,
+    defaultFocus: 'confirm',
+  });
   await act(async () => options.requestConfirm.mock.calls[0]![1]());
   expect(result.current.panes.b.siteId).toBe('two');
   await act(async () =>
@@ -577,4 +581,93 @@ test('reopenClosedTab opens the integrated terminal for SFTP bookmarks with open
   } finally {
     openSpy.mockRestore();
   }
+});
+test('confirming closeTab preserves parallel tab updates and tears down connections opened meanwhile', async () => {
+  const { result, options } = await open();
+  const firstTabId = result.current.activeTabId;
+  await act(async () => result.current.openNewTab());
+  const secondTabId = result.current.activeTabId;
+  await act(async () => result.current.connectPane('b', { ...initialForm, host: 'server-b' })());
+  const connB = result.current.panes.b.connectionId!;
+  setTransfersStore({
+    upload: {
+      id: 'upload',
+      name: 'a.txt',
+      status: 'progress',
+      bytes: 0,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId: connB,
+      localFile: 'C:\\a.txt',
+      remoteTarget: '/a.txt',
+    },
+  });
+
+  act(() => result.current.closeTab(secondTabId));
+  expect(options.requestConfirm).toHaveBeenCalledOnce();
+
+  // Parallel changes while the confirmation dialog is open:
+  // 1) update pane in tab 1, 2) connect pane A in tab 2, 3) open & focus tab 3.
+  await act(async () => result.current.navigatePane('a', 'C:\\updated', undefined, firstTabId));
+  await act(async () =>
+    result.current.connectPane('a', { ...initialForm, host: 'server-a' }, undefined, secondTabId)(),
+  );
+  const connA = result.current.tabs.find((tab) => tab.id === secondTabId)!.panes.a.connectionId!;
+  await act(async () => result.current.openNewTab());
+  const thirdTabId = result.current.activeTabId;
+
+  await act(async () => {
+    options.requestConfirm.mock.calls[0]![1]();
+    // Repeated invocation of the same confirmation callback is a no-op.
+    options.requestConfirm.mock.calls[0]![1]();
+  });
+
+  expect(result.current.tabs.map((tab) => tab.id)).toEqual([firstTabId, thirdTabId]);
+  expect(result.current.activeTabId).toBe(thirdTabId);
+  expect(result.current.tabs.find((tab) => tab.id === firstTabId)?.panes.a.path).toBe(
+    'C:\\updated',
+  );
+  expect(options.stopTransfersForConnection).toHaveBeenCalledTimes(2);
+  expect(options.stopTransfersForConnection).toHaveBeenCalledWith(connA);
+  expect(options.stopTransfersForConnection).toHaveBeenCalledWith(connB);
+  expect(client.session.disconnect).toHaveBeenCalledTimes(2);
+  expect(client.session.disconnect).toHaveBeenCalledWith(connA);
+  expect(client.session.disconnect).toHaveBeenCalledWith(connB);
+});
+
+test('confirming closeTab does not close the last remaining tab when other tabs closed meanwhile', async () => {
+  const { result, options } = await open();
+  const firstTabId = result.current.activeTabId;
+  await act(async () => result.current.openNewTab());
+  const secondTabId = result.current.activeTabId;
+  await act(async () => result.current.connectPane('b', { ...initialForm, host: 'server' })());
+  const connectionId = result.current.panes.b.connectionId!;
+  setTransfersStore({
+    upload: {
+      id: 'upload',
+      name: 'a.txt',
+      status: 'progress',
+      bytes: 0,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId,
+      localFile: 'C:\\a.txt',
+      remoteTarget: '/a.txt',
+    },
+  });
+
+  act(() => result.current.closeTab(secondTabId));
+  expect(options.requestConfirm).toHaveBeenCalledOnce();
+
+  // First tab closes before the dialog is confirmed, leaving secondTabId as the only tab.
+  act(() => result.current.closeTab(firstTabId));
+  expect(result.current.tabs.map((tab) => tab.id)).toEqual([secondTabId]);
+
+  await act(async () => options.requestConfirm.mock.calls[0]![1]());
+
+  expect(result.current.tabs.map((tab) => tab.id)).toEqual([secondTabId]);
+  expect(options.stopTransfersForConnection).not.toHaveBeenCalled();
+  expect(client.session.disconnect).not.toHaveBeenCalled();
 });

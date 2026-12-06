@@ -50,6 +50,7 @@ interface ConfirmOptions {
   title: string;
   confirmLabel: string;
   danger?: boolean;
+  defaultFocus?: 'confirm' | 'cancel' | undefined;
 }
 interface UsePanesOptions {
   reportError: (error: FriendlyErrorInput, owner?: string) => unknown;
@@ -190,6 +191,8 @@ export function usePanes({
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
+  const activeTabIdRef = useRef(activeTabId);
+  activeTabIdRef.current = activeTabId;
   const syncAnchorsRef = useRef<Record<string, Record<PaneId, string>>>({});
   const pendingDescendRef = useRef<Record<string, string[]>>({});
 
@@ -336,25 +339,37 @@ export function usePanes({
   };
 
   const closeTab = (tabId: string) => {
-    if (tabs.length === 1) return;
-    const tab = tabs.find((t) => t.id === tabId);
-    if (!tab) return;
-    const connectionIds = PANE_IDS.map((id) => tab.panes[id].connectionId).filter(
+    const initialTabs = tabsRef.current;
+    if (initialTabs.length <= 1) return;
+    const initialTab = initialTabs.find((t) => t.id === tabId);
+    if (!initialTab) return;
+    const initialConnectionIds = PANE_IDS.map((id) => initialTab.panes[id].connectionId).filter(
       (id): id is string => Boolean(id),
     );
     const hasActive = Object.values(getTransfersSnapshot()).some(
       (t) =>
-        connectionIds.some((cid) => transferTouchesConnection(t, cid)) &&
+        initialConnectionIds.some((cid) => transferTouchesConnection(t, cid)) &&
         (t.status === 'progress' || t.status === 'queued' || t.status === 'paused'),
     );
     const proceed = () => {
-      const idx = tabs.findIndex((t) => t.id === tabId);
-      const next = tabs.filter((t) => t.id !== tabId);
-      setTabs(next);
-      setClosedTabs((previous) => pushClosedTab(previous, snapshotClosedTab(tab, idx)));
-      if (activeTabId === tabId) {
+      const currentTabs = tabsRef.current;
+      if (currentTabs.length <= 1) return;
+      const idx = currentTabs.findIndex((t) => t.id === tabId);
+      if (idx === -1) return;
+      const currentTab = currentTabs[idx]!;
+      const next = currentTabs.filter((t) => t.id !== tabId);
+      tabsRef.current = next;
+      setTabs((previous) => {
+        if (previous.length <= 1 || !previous.some((t) => t.id === tabId)) return previous;
+        return previous.filter((t) => t.id !== tabId);
+      });
+      setClosedTabs((previous) => pushClosedTab(previous, snapshotClosedTab(currentTab, idx)));
+      if (activeTabIdRef.current === tabId) {
         const nextActive = next[idx - 1] ?? next[0];
-        if (nextActive) setActiveTabId(nextActive.id);
+        if (nextActive) {
+          activeTabIdRef.current = nextActive.id;
+          setActiveTabId(nextActive.id);
+        }
       }
       const closingIds = requestIdsRef.current[tabId];
       if (closingIds) {
@@ -367,7 +382,10 @@ export function usePanes({
       // disconnect does before tearing the sessions down: cancelled on purpose
       // rather than racing the teardown into a spurious connection-lost error,
       // and with the connection marked gone so nothing offers a dead Retry.
-      connectionIds.forEach((cid) => {
+      const currentConnectionIds = PANE_IDS.map((id) => currentTab.panes[id].connectionId).filter(
+        (id): id is string => Boolean(id),
+      );
+      currentConnectionIds.forEach((cid) => {
         terminalStore.close(cid);
         reportRejection(stopTransfersForConnection(cid).then(() => api.session.disconnect(cid)));
       });
@@ -454,6 +472,7 @@ export function usePanes({
           title: t('confirm.replaceConnectionTitle'),
           confirmLabel: t('confirm.replaceConnectionLabel'),
           danger: true,
+          defaultFocus: 'confirm',
         },
       );
       return;

@@ -1,10 +1,11 @@
 /* global document */
 // Draws the link previews: site/images/og.jpg (1200x630), which the website
-// names as its Open Graph image, and assets/github-social.jpg (1280x640),
-// uploaded by hand in the repository's Settings > Social preview. Both use the
-// website's own fonts and dark colours, using the site's shared stylesheet, and
-// the app's own screenshot. `npm run site:social` redraws them after the
-// headline, fonts or icon change.
+// names as its Open Graph image, assets/github-social.jpg (1280x640), uploaded
+// by hand in the repository's Settings > Social preview, and
+// site/images/search-thumb.jpg (1200x1200), the square search-result thumbnail.
+// All use the website's own fonts and dark colours and the app's own dark
+// screenshot. `npm run site:social` redraws them after the headline, fonts or
+// icon change.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -76,19 +77,60 @@ h1 {
 <div class="stage"><img src="data:image/png;base64,${shot}" alt=""></div>
 </body></html>`;
 
+// Square search-result thumbnail: edge-to-edge dimmed dark UI with the peach centred over it so it stays legible at 92x92.
+const searchThumb = `<!doctype html><html><head><meta charset="utf-8"><style>
+* { margin: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+body {
+  position: relative; background: #12100e; display: grid; place-items: center;
+}
+.ui-bg {
+  position: absolute; top: -102px; left: -4px; width: 176%; height: auto;
+  filter: brightness(0.70) contrast(1.08) saturate(0.96);
+}
+.vignette {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(18, 16, 14, 0.54) 0%, rgba(18, 16, 14, 0.22) 42%, rgba(12, 10, 9, 0.52) 100%),
+    radial-gradient(circle at 50% 48%, rgba(255, 150, 102, 0.24) 0%, rgba(255, 150, 102, 0.06) 36%, transparent 62%);
+}
+.frame {
+  position: absolute; inset: 0;
+  box-shadow: inset 0 0 0 12px rgba(242, 239, 233, 0.05);
+}
+.grain {
+  position: absolute; inset: 0; opacity: 0.05; mix-blend-mode: screen;
+  background-image: url("${grain}");
+}
+.peach {
+  position: relative; z-index: 2; width: 670px; height: 670px; object-fit: contain;
+  transform: translateY(-6px);
+  filter:
+    drop-shadow(0 28px 46px rgba(0, 0, 0, 0.78))
+    drop-shadow(0 0 42px rgba(255, 150, 102, 0.24));
+}
+</style></head><body>
+<img class="ui-bg" src="data:image/png;base64,${shot}" alt="">
+<div class="vignette"></div>
+<div class="frame"></div>
+<div class="grain"></div>
+<img class="peach" src="data:image/png;base64,${icon}" alt="">
+</body></html>`;
+
 const browser = await chromium.launch();
 try {
-  for (const [target, width, height] of [
-    ['site/images/og.jpg', 1200, 630],
-    ['assets/github-social.jpg', 1280, 640],
+  for (const [target, width, height, html, quality] of [
+    ['site/images/og.jpg', 1200, 630, page, 88],
+    ['assets/github-social.jpg', 1280, 640, page, 88],
+    ['site/images/search-thumb.jpg', 1200, 1200, searchThumb, 90],
   ] as const) {
     const tab = await browser.newPage({ viewport: { width, height } });
-    await tab.setContent(page);
+    await tab.setContent(html);
     await tab.evaluate(() => document.fonts.ready);
     await tab.screenshot({
       path: path.join(root, target),
       type: 'jpeg',
-      quality: 88,
+      quality,
     });
     console.log(`Wrote ${target}`);
   }

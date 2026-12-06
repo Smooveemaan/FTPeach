@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
 
+User-agent: Googlebot-Image
+Disallow: /ftpeach-light-poster.webp
+Disallow: /ftpeach-light.png
+
 Sitemap: https://ftpeach.com/sitemap.xml

@@ -46,6 +46,7 @@ const SITE_ASSETS = [
   'ftpeach-light-poster.webp',
   'icon.png',
   'og.jpg',
+  'search-thumb.jpg',
   'favicon.ico',
 ] as const;
 
@@ -53,7 +54,7 @@ const SITE_ASSETS = [
 export function resolveSiteSource(name: string): string {
   if (name === 'icon.png') return 'src-tauri/icons/128x128.png';
   if (name === 'favicon.ico') return 'public/favicon.ico';
-  if (name === 'og.jpg') return 'site/images/og.jpg';
+  if (name === 'og.jpg' || name === 'search-thumb.jpg') return `site/images/${name}`;
   if (name === 'ftpeach-dark.png' || name === 'ftpeach-light.png') {
     return `assets/screenshots/${name}`;
   }

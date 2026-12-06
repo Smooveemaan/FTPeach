@@ -7,6 +7,7 @@ import {
   countDownloads,
   DOWNLOADS_SHOWN_FROM,
   fillPage,
+  resolveSiteSource,
   type Release,
 } from '../../../scripts/site/build.ts';
 
@@ -104,6 +105,7 @@ test('a Windows-only release keeps coming notes for missing packages', () => {
 });
 
 test('search metadata describes the released app and the FTPeach project', () => {
+  assert.equal(resolveSiteSource('search-thumb.jpg'), 'site/images/search-thumb.jpg');
   for (const tag of ['v1.2.3', '1.2.3']) {
     const page = fillPage(
       html,
@@ -113,12 +115,20 @@ test('search metadata describes the released app and the FTPeach project', () =>
     const script = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(page);
     assert.ok(script?.[1]);
     const data = JSON.parse(script[1]) as Record<string, unknown>[];
+    const webPage = data.find((entry) => entry['@type'] === 'WebPage');
+    assert.ok(webPage);
+    assert.deepEqual(webPage.primaryImageOfPage, {
+      '@type': 'ImageObject',
+      url: 'https://ftpeach.com/search-thumb.jpg',
+      width: 1200,
+      height: 1200,
+    });
     const app = data.find((entry) => entry['@type'] === 'SoftwareApplication');
     assert.ok(app);
     assert.equal(app.softwareVersion, '1.2.3');
     assert.equal(app.operatingSystem, 'Windows 10, Windows 11, macOS 13.3+, Linux');
     assert.equal(app.screenshot, 'https://ftpeach.com/ftpeach-dark.png');
-    assert.equal(app.image, 'https://ftpeach.com/icon.png');
+    assert.equal(app.image, 'https://ftpeach.com/search-thumb.jpg');
     const project = data.find((entry) => entry['@type'] === 'Organization');
     assert.ok(project);
     assert.equal(project.name, 'FTPeach');

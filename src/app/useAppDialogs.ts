@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react';
+import type { ConfirmDefaultFocus } from '../components/ConfirmDialog.tsx';
 import type { MenuItem } from '../components/MenuItems.tsx';
 import type { FileEntry, PaneId } from '../shared/paneContracts.ts';
 import type { SettingsCategoryId } from '../features/settings/index.ts';
@@ -12,6 +13,7 @@ interface ConfirmState {
   onCancel?: (() => unknown) | undefined;
   confirmLabel: string;
   danger?: boolean | undefined;
+  defaultFocus?: ConfirmDefaultFocus | undefined;
 }
 interface NameConflictState {
   name: string;
@@ -102,8 +104,9 @@ export function dialogReducer(state: DialogState, action: DialogAction): DialogS
 export interface ConfirmRequestOptions {
   title: string;
   confirmLabel: string;
-  danger?: boolean;
-  onCancel?: () => unknown;
+  danger?: boolean | undefined;
+  defaultFocus?: ConfirmDefaultFocus | undefined;
+  onCancel?: (() => unknown) | undefined;
 }
 
 export interface AppDialogs extends DialogState, DialogSetters {
@@ -143,7 +146,7 @@ export function useAppDialogs(): AppDialogs {
     (
       message: string,
       onConfirm: () => unknown,
-      { title, confirmLabel, danger, onCancel }: ConfirmRequestOptions,
+      { title, confirmLabel, danger, defaultFocus, onCancel }: ConfirmRequestOptions,
     ) => {
       const previousCancel = pendingCancel.current;
       pendingCancel.current = undefined;
@@ -165,7 +168,15 @@ export function useAppDialogs(): AppDialogs {
       dispatch({
         type: 'set',
         name: 'confirmState',
-        value: { title, message, onConfirm: confirm, onCancel: cancel, confirmLabel, danger },
+        value: {
+          title,
+          message,
+          onConfirm: confirm,
+          onCancel: cancel,
+          confirmLabel,
+          danger,
+          defaultFocus,
+        },
       });
     },
     [],

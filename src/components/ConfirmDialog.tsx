@@ -3,12 +3,15 @@ import { useId, useRef } from 'react';
 import Modal, { ModalFooterActions } from './Modal.tsx';
 import type { ReactNode } from 'react';
 
+export type ConfirmDefaultFocus = 'confirm' | 'cancel';
+
 interface ConfirmDialogProps {
   title: ReactNode;
   message: ReactNode;
   confirmLabel: ReactNode;
   cancelLabel?: ReactNode | undefined;
   danger?: boolean | undefined;
+  defaultFocus?: ConfirmDefaultFocus | undefined;
   role?: 'dialog' | 'alertdialog' | undefined;
   showCloseButton?: boolean | undefined;
   onConfirm: () => unknown;
@@ -22,6 +25,7 @@ export default function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   danger = true,
+  defaultFocus,
   role = 'alertdialog',
   showCloseButton = true,
   onConfirm,
@@ -31,6 +35,7 @@ export default function ConfirmDialog({
   const descriptionId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const focusTarget = defaultFocus ?? (danger ? 'cancel' : 'confirm');
   const handleCancel = () => {
     onCancel?.();
     onClose();
@@ -49,7 +54,7 @@ export default function ConfirmDialog({
       onClose={handleCancel}
       dismissOnBackdrop={false}
       className="modal-confirm"
-      initialFocusRef={danger ? cancelRef : confirmRef}
+      initialFocusRef={focusTarget === 'cancel' ? cancelRef : confirmRef}
       footer={
         <ModalFooterActions
           onCancel={handleCancel}

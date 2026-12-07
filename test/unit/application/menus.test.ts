@@ -314,3 +314,22 @@ test('Help omits Check for Updates when updates are managed by the store', () =>
   h.ctx.checkForUpdates = undefined;
   assert.equal(help(), undefined);
 });
+
+test('New Connection on a connected pane asks to replace with confirm focused', () => {
+  const h = harness();
+  h.ctx.browser.panes.b.status = 'connected';
+  h.item(
+    i18n.t('paneSide.labelWithSide', {
+      base: i18n.t('menu.file.newConnection'),
+      side: i18n.t('paneSide.right'),
+    }),
+  ).onClick!();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0]![0], 'confirm');
+  assert.deepEqual(h.calls[0]![3], {
+    title: i18n.t('confirm.replaceConnectionTitle'),
+    confirmLabel: i18n.t('confirm.replaceConnectionLabel'),
+    danger: true,
+    defaultFocus: 'confirm',
+  });
+});

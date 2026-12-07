@@ -147,6 +147,7 @@ function applicationCommands({
           title: i18n.t('confirm.replaceConnectionTitle'),
           confirmLabel: i18n.t('confirm.replaceConnectionLabel'),
           danger: true,
+          defaultFocus: 'confirm',
         },
       );
     },

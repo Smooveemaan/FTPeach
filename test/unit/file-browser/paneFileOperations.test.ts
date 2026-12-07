@@ -12,7 +12,15 @@ function harness(reply?: Parameters<typeof paneClient>[0], t: Translate = (key) 
   panes.a.path = 'C:\\root';
   panes.b.path = '/root';
   panes.b.connectionId = 'session';
-  const confirmations: { key: string; run: () => unknown }[] = [];
+  const confirmations: {
+    key: string;
+    run: () => unknown;
+    options: {
+      title: string;
+      confirmLabel: string;
+      defaultFocus?: 'confirm' | 'cancel' | undefined;
+    };
+  }[] = [];
   const errors: unknown[] = [];
   const refreshes: unknown[][] = [];
   const navigations: unknown[][] = [];
@@ -20,8 +28,8 @@ function harness(reply?: Parameters<typeof paneClient>[0], t: Translate = (key) 
     client: h.client,
     panes,
     activeTabId: 'tab',
-    requestConfirm: (key, run) => {
-      confirmations.push({ key, run });
+    requestConfirm: (key, run, options) => {
+      confirmations.push({ key, run, options });
     },
     reportError: (error) => {
       errors.push(error);
@@ -46,6 +54,7 @@ test('deletion waits for confirmation, ignores stale selections and refreshes th
   h.operations.deletePaneSelected('a', 'origin', true);
   assert.equal(h.calls.length, 0);
   assert.equal(h.confirmations[0]!.key, 'confirm.deletePermanentSelected');
+  assert.equal(h.confirmations[0]!.options.defaultFocus, undefined);
   await h.confirmations[0]!.run();
   assert.equal(h.calls.length, 1);
   assert.equal(h.calls[0]!.args!.permanent, true);
@@ -68,13 +77,16 @@ test('recycling confirmations use the host bin name, including the permanent-del
       h.operations.deletePaneEntry('a', entry);
       assert.ok(h.confirmations[0]!.key.includes(`to the ${bin}?`));
       assert.ok(h.confirmations[0]!.key.includes('notes.txt'));
+      assert.equal(h.confirmations[0]!.options.defaultFocus, 'confirm');
       h.operations.deletePaneSelected('a');
       assert.equal(h.confirmations[1]!.key, `Move the selected items (1) to the ${bin}?`);
+      assert.equal(h.confirmations[1]!.options.defaultFocus, 'confirm');
       await h.confirmations[1]!.run();
       assert.equal(
         h.confirmations[2]!.key,
         `This location has no ${bin}. Permanently delete the items (1)? This action cannot be undone.`,
       );
+      assert.equal(h.confirmations[2]!.options.defaultFocus, undefined);
       assert.equal(h.calls.length, 1);
       assert.equal(h.calls[0]!.args!.permanent, false);
     }
@@ -207,6 +219,7 @@ test('remote deletion serializes case-only siblings without hiding real failures
   ];
   h.panes.b.selected = new Set(['test.txt', 'Test.txt']);
   h.operations.deletePaneSelected('b');
+  assert.equal(h.confirmations[0]!.options.defaultFocus, undefined);
   const deleting = h.confirmations[0]!.run();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(h.calls.length, 1);

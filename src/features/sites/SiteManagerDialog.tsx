@@ -768,6 +768,9 @@ export default function SiteManagerDialog({
                 ? 'siteManagerDialog.deleteLocalPathLabel'
                 : 'siteManagerDialog.deleteBookmarkLabel',
           )}
+          defaultFocus={
+            pendingDelete.kind === 'folder' || isLocalPathManager ? 'confirm' : 'cancel'
+          }
           onConfirm={handleDelete}
           onClose={() => setPendingDelete(null)}
         />

@@ -297,6 +297,22 @@ describe('critical dialog accessibility', () => {
     expect(screen.queryByRole('button', { name: 'common.close' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reset' }));
     safeView.unmount();
+
+    const confirmFirstView = render(
+      <ConfirmDialog
+        title="Delete folder"
+        message="Remove folder?"
+        confirmLabel="Delete folder"
+        danger
+        defaultFocus="confirm"
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const confirmBtn = screen.getByRole('button', { name: 'Delete folder' });
+    expect(confirmBtn.className).toContain('btn-danger');
+    expect(document.activeElement).toBe(confirmBtn);
+    confirmFirstView.unmount();
   });
 
   test('UnsavedChangesDialog focuses Save when enabled and falls back to Cancel when save is disabled', () => {

@@ -2,6 +2,7 @@ import { mapWithConcurrency } from '../../../shared/lang.ts';
 import { isolate } from '../../../shared/bidi.ts';
 import { commandResultError } from '../../../shared/errorMessages.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
+import type { ConfirmDefaultFocus } from '../../../components/ConfirmDialog.tsx';
 import type { Translate } from '../components/fileListModel.ts';
 import type { NavigateOptions } from './createPaneNavigation.ts';
 import { backendFor, paneJoin } from './paneBackend.ts';
@@ -19,7 +20,11 @@ interface PaneFileOperationsOptions {
   requestConfirm: (
     message: string,
     onConfirm: () => unknown,
-    options: { title: string; confirmLabel: string },
+    options: {
+      title: string;
+      confirmLabel: string;
+      defaultFocus?: ConfirmDefaultFocus | undefined;
+    },
   ) => unknown;
   reportError: (error: FriendlyErrorInput, id?: PaneId, tabId?: string) => unknown;
   clearOperationError?: (id: PaneId, tabId?: string) => unknown;
@@ -85,6 +90,7 @@ export function createPaneFileOperations({
   const deletePaneSelected = (id: PaneId, tabId = activeTabId, permanent = false) => {
     const pane = panes[id];
     if (pane.selected.size === 0) return;
+    const recyclable = pane.kind === 'local' && !permanent;
     requestConfirm(
       t(
         pane.kind === 'local'
@@ -106,10 +112,9 @@ export function createPaneFileOperations({
           permanent,
         ),
       {
-        title: t(
-          pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
-        ),
+        title: t(recyclable ? 'paneMenu.delete' : 'paneMenu.deletePermanently'),
         confirmLabel: t('paneMenu.delete'),
+        ...(recyclable ? { defaultFocus: 'confirm' as const } : {}),
       },
     );
   };
@@ -121,6 +126,7 @@ export function createPaneFileOperations({
     permanent = false,
   ) => {
     const pane = panes[id];
+    const recyclable = pane.kind === 'local' && !permanent;
     requestConfirm(
       t(
         pane.kind === 'local'
@@ -135,10 +141,9 @@ export function createPaneFileOperations({
       ),
       () => removeEntries(id, pane, tabId, [entry], permanent),
       {
-        title: t(
-          pane.kind === 'local' && !permanent ? 'paneMenu.delete' : 'paneMenu.deletePermanently',
-        ),
+        title: t(recyclable ? 'paneMenu.delete' : 'paneMenu.deletePermanently'),
         confirmLabel: t('paneMenu.delete'),
+        ...(recyclable ? { defaultFocus: 'confirm' as const } : {}),
       },
     );
   };

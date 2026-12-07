@@ -496,6 +496,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
           onConfirm={dialogs.confirmState.onConfirm}
           confirmLabel={dialogs.confirmState.confirmLabel}
           danger={dialogs.confirmState.danger}
+          defaultFocus={dialogs.confirmState.defaultFocus}
           onCancel={dialogs.confirmState.onCancel}
           onClose={() => {
             const current = dialogs.confirmState;

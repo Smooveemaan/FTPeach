@@ -796,6 +796,9 @@ describe('Site Manager workflows', () => {
     const siteRow = document.querySelector('.site-manage-content .site-manage-row.is-site');
     await user.click(within(requireHtml(siteRow)).getByRole('button', { name: 'paneMenu.delete' }));
     const siteConfirm = screen.getByRole('alertdialog');
+    expect(document.activeElement).toBe(
+      within(siteConfirm).getByRole('button', { name: 'common.cancel' }),
+    );
     fireEvent.click(
       within(siteConfirm).getByRole('button', { name: 'siteManagerDialog.deleteBookmarkLabel' }),
     );
@@ -805,9 +808,10 @@ describe('Site Manager workflows', () => {
       within(requireHtml(folderRow)).getByRole('button', { name: 'paneMenu.delete' }),
     );
     const folderConfirm = screen.getByRole('alertdialog');
-    await user.click(
+    expect(document.activeElement).toBe(
       within(folderConfirm).getByRole('button', { name: 'siteManagerDialog.deleteFolderLabel' }),
     );
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(props.onDeleteFolder).toHaveBeenCalledWith('folder-1'));
   });
 
@@ -1285,9 +1289,10 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     const confirm = screen.getByRole('alertdialog', {
       name: 'siteManagerDialog.deleteLocalPathTitle',
     });
-    await user.click(
+    expect(document.activeElement).toBe(
       within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteLocalPathLabel' }),
     );
+    await user.keyboard('{Enter}');
 
     expect((await screen.findByRole('alert')).textContent).toContain('cannot delete');
   });

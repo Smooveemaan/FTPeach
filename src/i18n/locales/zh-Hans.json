@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "搜索（{{shortcut}}）",
     "searchPlaceholder": "搜索…（{{shortcut}}）",
+    "pathAriaLabel": "路径",
+    "hiddenFoldersAriaLabel": "显示隐藏的文件夹",
     "editPathAriaLabel": "编辑路径",
     "changeDriveTooltip": "切换驱动器",
     "chooseColumnsTooltip": "右键单击以选择列",

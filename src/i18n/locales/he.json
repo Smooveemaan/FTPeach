@@ -165,6 +165,8 @@
     "search": "Search",
     "searchTooltip": "חיפוש ({{shortcut}})",
     "searchPlaceholder": "חיפוש… ({{shortcut}})",
+    "pathAriaLabel": "נתיב",
+    "hiddenFoldersAriaLabel": "הצג תיקיות מוסתרות",
     "editPathAriaLabel": "ערוך נתיב",
     "changeDriveTooltip": "החלף כונן",
     "chooseColumnsTooltip": "לחץ לחיצה ימנית כדי לבחור עמודות",

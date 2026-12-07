@@ -42,6 +42,7 @@ test('the ellipsis of a path that does not fit lists the folders it hides, neare
 
   const shown = [...document.querySelectorAll('.pane-path:not(.pane-path-measure) > .crumb')];
   expect(shown.map((crumb) => crumb.textContent)).toEqual(['/', '…', 'd']);
+  expect(shown[1]!.getAttribute('aria-label')).toBe('filePane.hiddenFoldersAriaLabel');
   fireEvent.click(shown[1]!);
   const items = screen.getAllByRole('menuitem');
   expect(items.map((item) => item.textContent)).toEqual(['c', 'b', 'a']);
@@ -89,8 +90,9 @@ test('the path field hands the keys to the list on Enter and back to the bar on 
   const bar = screen.getByRole('button', { name: 'filePane.editPathAriaLabel' });
 
   fireEvent.keyDown(bar, { key: 'Enter' });
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: '/a/b' } });
-  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+  const input = screen.getByRole('textbox', { name: 'filePane.editPathAriaLabel' });
+  fireEvent.change(input, { target: { value: '/a/b' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
   expect(onPathSubmit).toHaveBeenCalledExactlyOnceWith('/a/b');
   expect(document.activeElement).toBe(document.querySelector('.pane'));
 
@@ -104,7 +106,7 @@ test('the path field hands the keys to the list on Enter and back to the bar on 
 test('clicking the drive crumb navigates to root, while clicking chevron opens drive menu', () => {
   const onCrumbClick = vi.fn();
   const onDriveMenuOpen = vi.fn();
-  render(
+  const { container } = render(
     <PathBar
       kind="local"
       crumbs={[
@@ -117,10 +119,21 @@ test('clicking the drive crumb navigates to root, while clicking chevron opens d
     />,
   );
 
+  expect(screen.getByRole('navigation', { name: 'filePane.pathAriaLabel' })).toBeTruthy();
+  // Never nest interactive buttons inside another button (WCAG / HTML validity).
+  expect(container.querySelector('button button, [role="button"] button')).toBeNull();
+
   const driveCrumb = document.querySelector('.pane-path:not(.pane-path-measure) .crumb-drive')!;
-  const chevron = driveCrumb.querySelector('.crumb-drive-chev')!;
+  const driveLabel = screen.getByRole('button', { name: 'Macintosh HD' });
+  const chevron = screen.getByRole('button', { name: 'filePane.changeDriveTooltip' });
 
   fireEvent.click(driveCrumb);
+  expect(onCrumbClick).toHaveBeenCalledExactlyOnceWith('/');
+  expect(onDriveMenuOpen).not.toHaveBeenCalled();
+
+  onCrumbClick.mockClear();
+
+  fireEvent.click(driveLabel);
   expect(onCrumbClick).toHaveBeenCalledExactlyOnceWith('/');
   expect(onDriveMenuOpen).not.toHaveBeenCalled();
 

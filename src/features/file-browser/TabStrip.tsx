@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { localPathParts } from '../../shared/paths.ts';
 import type {
   CSSProperties,
@@ -234,6 +235,7 @@ export default function TabStrip({
   const [panning, setPanning] = useState(false);
   const [editing, setEditing] = useState<EditingTab | null>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
+  const pendingCloseFocusRef = useRef<{ closedId: string; nextId: string } | null>(null);
   const panStartXRef = useRef(0);
   const panStartScrollLeftRef = useRef(0);
   const draggedRef = useRef(false);
@@ -366,6 +368,17 @@ export default function TabStrip({
   }, [activeTabId, tabs.length]);
 
   useEffect(() => {
+    const pending = pendingCloseFocusRef.current;
+    if (!pending) return;
+    if (tabs.some((tab) => tab.id === pending.closedId)) return;
+    pendingCloseFocusRef.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && !scrollRef.current?.contains(active)) return;
+    const nextIndex = tabs.findIndex((tab) => tab.id === pending.nextId);
+    if (nextIndex >= 0) tabRefs.current[nextIndex]?.focus();
+  }, [tabs]);
+
+  useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const handleWheel = (e: WheelEvent) => {
@@ -412,7 +425,15 @@ export default function TabStrip({
     };
   }, [panning]);
 
+  const focusAndSelectTab = (nextIndex: number) => {
+    const nextTab = tabs[nextIndex];
+    if (!nextTab) return;
+    onSelect(nextTab.id);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   const handleTabKeyDown = (index: number) => (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (disabled || editing || e.target !== e.currentTarget) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const rtl = document.documentElement.dir === 'rtl';
@@ -420,14 +441,26 @@ export default function TabStrip({
         (e.key === 'ArrowRight') !== rtl
           ? (index + 1) % tabs.length
           : (index - 1 + tabs.length) % tabs.length;
-      const nextTab = tabs[next];
-      if (!nextTab) return;
-      onSelect(nextTab.id);
-      tabRefs.current[next]?.focus();
+      focusAndSelectTab(next);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusAndSelectTab(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      focusAndSelectTab(tabs.length - 1);
+    } else if (e.key === 'F2' && onRename) {
+      const item = described[index];
+      if (!item) return;
+      e.preventDefault();
+      setEditing({ id: item.tab.id, value: item.tab.name || item.label });
     } else if (e.key === 'Delete' && tabs.length > 1) {
       const tab = tabs[index];
       if (!tab) return;
       e.preventDefault();
+      const fallbackTab = tabs[index - 1] ?? tabs[index + 1];
+      if (fallbackTab) {
+        pendingCloseFocusRef.current = { closedId: tab.id, nextId: fallbackTab.id };
+      }
       onClose(tab.id);
     }
   };
@@ -443,7 +476,13 @@ export default function TabStrip({
         className={`tab-strip-scroll ${panning ? 'panning' : ''} ${overflow ? 'overflow' : ''}`}
         role="tablist"
         ref={scrollRef}
-        onMouseDown={handleMouseDown}
+        onFocus={() => {
+          pendingCloseFocusRef.current = null;
+        }}
+        onMouseDown={(event) => {
+          pendingCloseFocusRef.current = null;
+          handleMouseDown(event);
+        }}
       >
         <DndContext
           sensors={sensors}
@@ -523,10 +562,12 @@ export default function TabStrip({
                           event.stopPropagation();
                           if (event.key === 'Enter') {
                             event.preventDefault();
-                            finishRename(true);
+                            flushSync(() => finishRename(true));
+                            tabRefs.current[index]?.focus();
                           } else if (event.key === 'Escape') {
                             event.preventDefault();
-                            finishRename(false);
+                            flushSync(() => finishRename(false));
+                            tabRefs.current[index]?.focus();
                           }
                         }}
                       />
@@ -543,10 +584,12 @@ export default function TabStrip({
                     )}
                   </span>
                   {/* Once the tabs are shrunk the × floats over the label's
-                  faded end instead of keeping empty room for itself. */}
+                  faded end instead of keeping empty room for itself. Keyboard
+                  users close the focused tab with Delete (no nested button in role="tab"). */}
                   {tabs.length > 1 && (
                     <span
                       className={`tab-strip-close ${tabWidth ? 'floating' : ''}`}
+                      aria-hidden="true"
                       data-tooltip={t('menu.file.closeTab')}
                       onClick={(e) => {
                         e.stopPropagation();

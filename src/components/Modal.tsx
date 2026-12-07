@@ -245,7 +245,9 @@ export default function Modal({
         // action) strands the user outside their list's own keyboard
         // navigation and leaves an isolated focus ring behind. Prefer the
         // row itself, which already participates in roving-tabindex nav.
-        const row = previouslyFocused.closest<HTMLElement>('[role="treeitem"]');
+        const row = previouslyFocused.closest<HTMLElement>(
+          '[role="treeitem"], [role="listitem"][tabindex]',
+        );
         (row || previouslyFocused).focus();
       } else if (overlays.size > 0) {
         const nextTop = openModals.at(-1);

@@ -463,3 +463,22 @@ describe('critical dialog accessibility', () => {
     view.unmount();
   });
 });
+
+test('closing a dialog opened from an inner row button restores focus to a focusable listitem row', () => {
+  const row = document.createElement('div');
+  row.setAttribute('role', 'listitem');
+  row.tabIndex = 0;
+  const deleteBtn = document.createElement('button');
+  row.append(deleteBtn);
+  document.body.append(row);
+  deleteBtn.focus();
+
+  const view = render(
+    <Modal title="Delete bookmark" onClose={() => {}}>
+      <button>Cancel</button>
+    </Modal>,
+  );
+  view.unmount();
+  expect(document.activeElement).toBe(row);
+  row.remove();
+});

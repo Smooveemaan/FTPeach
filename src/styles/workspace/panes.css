@@ -355,8 +355,14 @@
   cursor: text;
 }
 .pane-path .crumb {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
   cursor: pointer;
-  padding: 1px 3px;
+  height: 20px;
+  padding: 0 3px;
   border-radius: 3px;
   /* inline-flex so the root crumb's icon (FilePane.jsx, crumb.icon) lines up
      on the same baseline as every plain-text crumb next to it, instead of
@@ -364,13 +370,26 @@
   display: inline-flex;
   align-items: center;
 }
-.pane-path .crumb:hover { color: var(--text-primary); background: var(--bg-raised); }
-.pane-path .crumb-ellipsis {
+.pane-path .crumb:not(.crumb-drive):not(.drag-target):hover {
+  color: var(--text-primary);
+  background: var(--bg-raised);
+}
+.pane-path-edit-trigger {
+  flex: 1 0 0px;
+  min-width: 0;
+  align-self: stretch;
+  margin-inline-start: -4px;
+  padding: 0;
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: inherit;
+  cursor: text;
+}
+.pane-path:has(> .pane-path-edit-trigger:focus-visible:where(html[data-keyboard-navigation] *)) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+.pane-path-edit-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: none;
 }
 .pane-path .crumb-ellipsis.open {
   background: var(--accent-primary-dim);
@@ -378,35 +397,69 @@
 }
 .pane-path .sep { color: var(--text-faint); }
 
-
-.crumb-drive {
+.pane-path .crumb-drive {
   position: relative;
+  padding: 0;
+  border: 1px solid transparent;
+  cursor: default;
+  transition: border-color 0.15s ease;
+}
+.pane-path .crumb-drive:not(.drag-target):hover {
+  border-color: var(--btn-border);
+}
+.pane-path .crumb-drive:has(.crumb-drive-chev.open) {
+  border-color: var(--control-border-active);
+}
+.pane-path .crumb-drive-label {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  height: 100%;
+  padding: 0 4px;
+  border-start-start-radius: 2px;
+  border-end-start-radius: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.pane-path .crumb-drive:not(.drag-target) .crumb-drive-label:hover {
+  color: var(--text-primary);
+  background: var(--bg-raised);
 }
 .crumb-drive-chev {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: 100%;
   border: none;
+  border-inline-start: 1px solid transparent;
   background: transparent;
   color: inherit;
-  margin-inline-start: 2px;
-  padding: 2px;
-  border-radius: 3px;
+  padding: 0 3px;
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
   opacity: 0.65;
   cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 .crumb-drive-chev svg {
   transition: transform 0.15s ease;
 }
-.crumb-drive:hover .crumb-drive-chev { opacity: 0.85; }
-.crumb-drive-chev:hover {
+.crumb-drive:not(.drag-target):hover .crumb-drive-chev:not(.open) {
+  border-inline-start-color: var(--btn-border);
+  opacity: 0.85;
+}
+.crumb-drive:not(.drag-target) .crumb-drive-chev:not(.open):hover {
   opacity: 1;
-  background: var(--bg-panel);
+  background: var(--bg-raised);
   color: var(--text-primary);
 }
 .crumb-drive-chev.open {
   opacity: 1;
+  border-inline-start-color: var(--control-border-active);
   background: var(--accent-primary-dim);
   color: var(--accent-primary);
 }

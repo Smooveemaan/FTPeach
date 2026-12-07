@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { DndContextProps, Modifier } from '@dnd-kit/core';
@@ -276,4 +276,73 @@ test('colored tabs tint the tab label and bookmark icon when enabled', () => {
   expect(items[0]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe('');
   expect(items[0]?.querySelector<SVGSVGElement>('.tab-strip-content svg')?.style.color).toBe('');
   expect(items[1]?.querySelector<HTMLElement>('.tab-strip-label')?.style.color).toBe('');
+});
+
+test('keyboard supports Home/End, F2 rename focus return, and Delete closing to the adjacent tab', () => {
+  const initialTabs = [
+    { ...makeTab('tab-1'), name: 'One' },
+    { ...makeTab('tab-2'), name: 'Two' },
+    { ...makeTab('tab-3'), name: 'Three' },
+  ];
+  const onRename = vi.fn();
+
+  function Harness() {
+    const [tabs, setTabs] = React.useState(initialTabs);
+    const [activeTabId, setActiveTabId] = React.useState('tab-1');
+    return (
+      <TabStrip
+        tabs={tabs}
+        activeTabId={activeTabId}
+        onSelect={setActiveTabId}
+        onClose={(id) => {
+          setTabs((current) => {
+            const idx = current.findIndex((tab) => tab.id === id);
+            const next = current.filter((tab) => tab.id !== id);
+            setActiveTabId((active) =>
+              active === id ? (next[idx - 1]?.id ?? next[0]?.id ?? active) : active,
+            );
+            return next;
+          });
+        }}
+        onNew={vi.fn()}
+        onRename={onRename}
+      />
+    );
+  }
+
+  const { container } = render(<Harness />);
+  // Close icon inside role="tab" must not be an interactive nested button.
+  expect(container.querySelector('[role="tab"] button')).toBeNull();
+  expect(container.querySelector('.tab-strip-close')?.getAttribute('aria-hidden')).toBe('true');
+
+  const tabs = () => screen.getAllByRole('tab');
+  tabs()[0]!.focus();
+  fireEvent.keyDown(tabs()[0]!, { key: 'End' });
+  expect(document.activeElement).toBe(tabs()[2]);
+  fireEvent.keyDown(tabs()[2]!, { key: 'Home' });
+  expect(document.activeElement).toBe(tabs()[0]);
+
+  fireEvent.keyDown(tabs()[0]!, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(tabs()[1]);
+
+  // F2 starts rename; Escape restores focus back to the tab.
+  fireEvent.keyDown(tabs()[1]!, { key: 'F2' });
+  const input = screen.getByRole('textbox', { name: 'tabStrip.rename' });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(document.activeElement).toBe(tabs()[1]);
+
+  // F2 + Enter commits rename and restores focus back to the tab.
+  fireEvent.keyDown(tabs()[1]!, { key: 'F2' });
+  const input2 = screen.getByRole('textbox', { name: 'tabStrip.rename' });
+  fireEvent.change(input2, { target: { value: 'Two Renamed' } });
+  fireEvent.keyDown(input2, { key: 'Enter' });
+  expect(onRename).toHaveBeenCalledWith('tab-2', 'Two Renamed');
+  expect(document.activeElement).toBe(tabs()[1]);
+
+  // Delete closes the focused tab and moves focus to the surviving left neighbor (matching usePanes).
+  fireEvent.keyDown(tabs()[1]!, { key: 'Delete' });
+  expect(tabs()).toHaveLength(2);
+  expect(document.activeElement).toBe(tabs()[0]);
+  expect(document.activeElement?.textContent).toContain('One');
 });

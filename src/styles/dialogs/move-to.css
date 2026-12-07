@@ -37,7 +37,10 @@
    arrow keys move on from there: the focused row is lit however it got there. */
 .move-to-row:focus {
   background: var(--accent-primary-dim);
-  outline: none;
+}
+.move-to-row:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 .move-to-icon {
   display: flex;

@@ -167,6 +167,8 @@
     "search": "Поиск",
     "searchTooltip": "Поиск ({{shortcut}})",
     "searchPlaceholder": "Поиск… ({{shortcut}})",
+    "pathAriaLabel": "Путь",
+    "hiddenFoldersAriaLabel": "Показать скрытые папки",
     "editPathAriaLabel": "Изменить путь",
     "changeDriveTooltip": "Сменить диск",
     "chooseColumnsTooltip": "Щёлкните правой кнопкой мыши, чтобы выбрать столбцы",

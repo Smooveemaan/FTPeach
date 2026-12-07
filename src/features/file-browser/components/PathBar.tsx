@@ -40,7 +40,8 @@ export default function PathBar({
   const [hiddenMenu, setHiddenMenu] = useState<{ x: number; y: number; aboveY: number } | null>(
     null,
   );
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const fullPath = crumbs.at(-1)?.path ?? '';
   const pathKey = useMemo(() => crumbs.map((crumb) => crumb.path).join(' '), [crumbs]);
@@ -101,7 +102,7 @@ export default function PathBar({
   }, [crumbs, editing, pathKey]);
 
   const startEditing = () => {
-    if (!onPathSubmit) return;
+    if (!onPathSubmit || editing) return;
     setValue(fullPath);
     setEditing(true);
   };
@@ -117,78 +118,112 @@ export default function PathBar({
     if (nextValue) onPathSubmit?.(nextValue);
   };
   const cancel = () => {
-    // Back to the bar the field came from, which is a button again by then.
+    // Return focus to the edit-path trigger once the field unmounts.
     flushSync(() => setEditing(false));
-    containerRef.current?.focus();
+    editTriggerRef.current?.focus();
   };
   const renderCrumb = (crumb: PathCrumb, index: number, measured = false) => {
     const isDriveCrumb = index === 0 && kind === 'local' && Boolean(onDriveMenuOpen);
+    const isCurrent = index === crumbs.length - 1;
+    const iconLabel = crumb.icon && typeof crumb.label === 'string' ? crumb.label : undefined;
+    const content = crumb.icon ? <Icon name={crumb.icon} size={13} /> : <bdi>{crumb.label}</bdi>;
+    const dragClass = !measured && dragOverPath === crumb.path ? 'drag-target' : '';
     return (
       <React.Fragment key={crumb.path}>
-        {index > 0 && <span className="sep">/</span>}
-        <span
-          className={`crumb ${isDriveCrumb ? 'crumb-drive' : ''} ${!measured && dragOverPath === crumb.path ? 'drag-target' : ''}`}
-          data-drop-path={measured ? undefined : crumb.path}
-          data-tooltip={!measured && crumb.icon ? crumb.label : undefined}
-          onClick={
-            measured
-              ? undefined
-              : (event) => {
-                  event.stopPropagation();
-                  onCrumbClick(crumb.path);
-                }
-          }
-        >
-          {crumb.icon ? <Icon name={crumb.icon} size={13} /> : <bdi>{crumb.label}</bdi>}
-          {isDriveCrumb &&
-            (measured ? (
-              <span className="crumb-drive-chev" aria-hidden="true">
-                <Icon name="chevronDown" size={11} />
-              </span>
+        {index > 0 && (
+          <span className="sep" aria-hidden="true">
+            /
+          </span>
+        )}
+        {measured ? (
+          <span className={`crumb ${isDriveCrumb ? 'crumb-drive' : ''}`}>
+            {isDriveCrumb ? (
+              <>
+                <span className="crumb-drive-label">{content}</span>
+                <span className="crumb-drive-chev" aria-hidden="true">
+                  <Icon name="chevronDown" size={11} />
+                </span>
+              </>
             ) : (
-              <button
-                type="button"
-                className={`crumb-drive-chev ${driveMenuOpen ? 'open' : ''}`}
-                aria-haspopup="menu"
-                aria-expanded={driveMenuOpen}
-                aria-label={t('filePane.changeDriveTooltip')}
-                data-tooltip={t('filePane.changeDriveTooltip')}
-                onMouseDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDriveMenuOpen!(event);
-                }}
-              >
-                <Icon name="chevronDown" size={11} />
-              </button>
-            ))}
-        </span>
+              content
+            )}
+          </span>
+        ) : isDriveCrumb ? (
+          <span
+            className={`crumb crumb-drive ${dragClass}`}
+            data-drop-path={crumb.path}
+            onClick={(event) => {
+              event.stopPropagation();
+              onCrumbClick(crumb.path);
+            }}
+          >
+            <button
+              type="button"
+              className="crumb-drive-label"
+              aria-label={iconLabel}
+              aria-current={isCurrent ? 'location' : undefined}
+              data-tooltip={crumb.icon ? crumb.label : undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCrumbClick(crumb.path);
+              }}
+            >
+              {content}
+            </button>
+            <button
+              type="button"
+              className={`crumb-drive-chev ${driveMenuOpen ? 'open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={driveMenuOpen}
+              aria-label={t('filePane.changeDriveTooltip')}
+              data-tooltip={t('filePane.changeDriveTooltip')}
+              onMouseDown={(event) => {
+                if (driveMenuOpen) event.stopPropagation();
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDriveMenuOpen!(event);
+              }}
+            >
+              <Icon name="chevronDown" size={11} />
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`crumb ${dragClass}`}
+            data-drop-path={crumb.path}
+            aria-label={iconLabel}
+            aria-current={isCurrent ? 'location' : undefined}
+            data-tooltip={crumb.icon ? crumb.label : undefined}
+            onClick={(event) => {
+              event.stopPropagation();
+              onCrumbClick(crumb.path);
+            }}
+          >
+            {content}
+          </button>
+        )}
       </React.Fragment>
     );
   };
 
   return (
     <>
-      <div
+      <nav
         className="pane-path"
         ref={containerRef}
+        aria-label={t('filePane.pathAriaLabel')}
         onClick={startEditing}
-        role={editing ? undefined : 'button'}
-        tabIndex={editing ? undefined : 0}
-        aria-label={editing ? undefined : t('filePane.editPathAriaLabel')}
-        onKeyDown={(event) => {
-          if (editing || (event.key !== 'Enter' && event.key !== ' ')) return;
-          if (event.target !== event.currentTarget) return;
-          event.preventDefault();
-          startEditing();
-        }}
       >
         {editing ? (
           <input
             className="path-input"
             autoFocus
+            autoComplete="off"
             spellCheck={false}
             autoCapitalize="off"
+            aria-label={t('filePane.editPathAriaLabel')}
             value={value}
             onClick={(event) => event.stopPropagation()}
             onFocus={(event) => event.target.select()}
@@ -201,46 +236,75 @@ export default function PathBar({
             onBlur={() => setEditing(false)}
           />
         ) : (
-          crumbs.map((crumb, index) => {
-            if (index > 0 && index < tailStart) return null;
-            return (
-              <React.Fragment key={crumb.path}>
-                {index === tailStart && tailStart > 1 && (
-                  <>
-                    <span className="sep">/</span>
-                    <button
-                      type="button"
-                      className={`crumb crumb-ellipsis ${hiddenMenu ? 'open' : ''}`}
-                      aria-haspopup="menu"
-                      aria-expanded={hiddenMenu !== null}
-                      onMouseDown={(event) => {
-                        if (hiddenMenu) event.stopPropagation();
-                      }}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        const rtl = document.documentElement.dir === 'rtl';
-                        setHiddenMenu((open) =>
-                          open
-                            ? null
-                            : { x: rtl ? rect.right : rect.left, y: rect.bottom, aboveY: rect.top },
-                        );
-                      }}
-                    >
-                      …
-                    </button>
-                  </>
-                )}
-                {renderCrumb(crumb, index)}
-              </React.Fragment>
-            );
-          })
+          <>
+            {crumbs.map((crumb, index) => {
+              if (index > 0 && index < tailStart) return null;
+              return (
+                <React.Fragment key={crumb.path}>
+                  {index === tailStart && tailStart > 1 && (
+                    <>
+                      <span className="sep" aria-hidden="true">
+                        /
+                      </span>
+                      <button
+                        type="button"
+                        className={`crumb crumb-ellipsis ${hiddenMenu ? 'open' : ''}`}
+                        aria-haspopup="menu"
+                        aria-expanded={hiddenMenu !== null}
+                        aria-label={t('filePane.hiddenFoldersAriaLabel')}
+                        data-tooltip={t('filePane.hiddenFoldersAriaLabel')}
+                        onMouseDown={(event) => {
+                          if (hiddenMenu) event.stopPropagation();
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          const rtl = document.documentElement.dir === 'rtl';
+                          setHiddenMenu((open) =>
+                            open
+                              ? null
+                              : {
+                                  x: rtl ? rect.right : rect.left,
+                                  y: rect.bottom,
+                                  aboveY: rect.top,
+                                },
+                          );
+                        }}
+                      >
+                        …
+                      </button>
+                    </>
+                  )}
+                  {renderCrumb(crumb, index)}
+                </React.Fragment>
+              );
+            })}
+          </>
+        )}
+        {onPathSubmit && (
+          <button
+            ref={editTriggerRef}
+            type="button"
+            className="pane-path-edit-trigger"
+            hidden={editing}
+            aria-label={t('filePane.editPathAriaLabel')}
+            onClick={(event) => {
+              event.stopPropagation();
+              startEditing();
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              event.stopPropagation();
+              startEditing();
+            }}
+          />
         )}
         <div className="pane-path pane-path-measure" ref={measureRef} aria-hidden="true">
           {crumbs.map((crumb, index) => renderCrumb(crumb, index, true))}
           <span className="crumb crumb-ellipsis">…</span>
         </div>
-      </div>
+      </nav>
       {/* Outside the bar, whose click and Enter would turn it into the path field. */}
       {hiddenMenu && (
         <ContextMenu

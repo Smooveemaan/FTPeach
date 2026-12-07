@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Αναζήτηση ({{shortcut}})",
     "searchPlaceholder": "Αναζήτηση… ({{shortcut}})",
+    "pathAriaLabel": "Διαδρομή",
+    "hiddenFoldersAriaLabel": "Εμφάνιση κρυφών φακέλων",
     "editPathAriaLabel": "Επεξεργασία διαδρομής",
     "changeDriveTooltip": "Αλλαγή μονάδας δίσκου",
     "chooseColumnsTooltip": "Κάντε δεξί κλικ για να επιλέξετε στήλες",

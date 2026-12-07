@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "검색 ({{shortcut}})",
     "searchPlaceholder": "검색… ({{shortcut}})",
+    "pathAriaLabel": "경로",
+    "hiddenFoldersAriaLabel": "숨겨진 폴더 표시",
     "editPathAriaLabel": "경로 편집",
     "changeDriveTooltip": "드라이브 변경",
     "chooseColumnsTooltip": "마우스 오른쪽 버튼을 클릭하여 표시할 열 선택",

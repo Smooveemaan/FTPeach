@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "検索（{{shortcut}}）",
     "searchPlaceholder": "検索…（{{shortcut}}）",
+    "pathAriaLabel": "パス",
+    "hiddenFoldersAriaLabel": "非表示のフォルダーを表示",
     "editPathAriaLabel": "パスの編集",
     "changeDriveTooltip": "ドライブを変更",
     "chooseColumnsTooltip": "右クリックで表示する列を選択",

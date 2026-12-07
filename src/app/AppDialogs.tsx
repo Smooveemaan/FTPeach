@@ -173,20 +173,26 @@ interface AppDialogsProps {
 }
 
 export default function AppDialogs({ model }: AppDialogsProps) {
+  const showSettings = Boolean(model.dialogs.showSettings);
   const [activeSettingsDialog, setActiveSettingsDialog] = useState(() => loadedSettingsDialog);
 
   useEffect(() => {
+    if (showSettings) return;
     if (loadedSettingsDialog) {
       setActiveSettingsDialog(() => loadedSettingsDialog);
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
       void preloadSettingsDialog().then(({ default: Component }) => {
-        setActiveSettingsDialog(() => Component);
+        if (!cancelled) setActiveSettingsDialog(() => Component);
       });
     }, 50);
-    return () => clearTimeout(timer);
-  }, []);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [showSettings]);
 
   const { t } = useTranslation();
   const {

@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "ค้นหา ({{shortcut}})",
     "searchPlaceholder": "ค้นหา… ({{shortcut}})",
+    "pathAriaLabel": "เส้นทาง",
+    "hiddenFoldersAriaLabel": "แสดงโฟลเดอร์ที่ซ่อนอยู่",
     "editPathAriaLabel": "แก้ไขเส้นทาง",
     "changeDriveTooltip": "เปลี่ยนไดรฟ์",
     "chooseColumnsTooltip": "คลิกขวาเพื่อเลือกคอลัมน์",

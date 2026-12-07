@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Keresés ({{shortcut}})",
     "searchPlaceholder": "Keresés… ({{shortcut}})",
+    "pathAriaLabel": "Útvonal",
+    "hiddenFoldersAriaLabel": "Rejtett mappák megjelenítése",
     "editPathAriaLabel": "Útvonal szerkesztése",
     "changeDriveTooltip": "Meghajtó váltása",
     "chooseColumnsTooltip": "Kattintson a jobb gombbal az oszlopok kiválasztásához",

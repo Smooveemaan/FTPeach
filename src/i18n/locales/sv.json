@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Sök ({{shortcut}})",
     "searchPlaceholder": "Sök… ({{shortcut}})",
+    "pathAriaLabel": "Sökväg",
+    "hiddenFoldersAriaLabel": "Visa dolda mappar",
     "editPathAriaLabel": "Redigera sökväg",
     "changeDriveTooltip": "Byt enhet",
     "chooseColumnsTooltip": "Högerklicka för att välja kolumner",

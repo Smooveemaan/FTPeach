@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Søg ({{shortcut}})",
     "searchPlaceholder": "Søg… ({{shortcut}})",
+    "pathAriaLabel": "Sti",
+    "hiddenFoldersAriaLabel": "Vis skjulte mapper",
     "editPathAriaLabel": "Rediger sti",
     "changeDriveTooltip": "Skift drev",
     "chooseColumnsTooltip": "Højreklik for at vælge kolonner",

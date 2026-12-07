@@ -356,7 +356,8 @@ function TransferQueue({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(height ?? 300);
   const rowHeight = narrow ? 32 : 38;
-  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ index: number; token: number } | null>(null);
+  const lastFocusedTokenRef = useRef(0);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
@@ -376,9 +377,17 @@ function TransferQueue({
     ? Math.min(items.length, start + Math.ceil(viewportHeight / rowHeight) + 10)
     : items.length;
   useLayoutEffect(() => {
-    if (focusIndex !== null)
-      listRef.current?.querySelector<HTMLElement>(`[data-transfer-index="${focusIndex}"]`)?.focus();
-  }, [focusIndex]);
+    if (focusRequest === null || lastFocusedTokenRef.current === focusRequest.token) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-transfer-index="${focusRequest.index}"]`,
+    );
+    if (!row) return;
+    lastFocusedTokenRef.current = focusRequest.token;
+    row.focus({ preventScroll: true });
+    if (!virtual && typeof row.scrollIntoView === 'function') {
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  }, [focusRequest, virtual]);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (
@@ -748,41 +757,63 @@ function TransferQueue({
         className="transfer-list"
         ref={listRef}
         onScroll={handleListScroll}
-        tabIndex={0}
+        tabIndex={isCollapsed ? -1 : 0}
         aria-label={t('transferQueue.title')}
         onKeyDown={(event) => {
           if (
-            !virtual ||
+            isCollapsed ||
+            items.length === 0 ||
             !['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'].includes(event.key)
           )
             return;
+          const list = listRef.current;
+          const target = event.target as HTMLElement;
+          if (target !== list && !target.hasAttribute('data-transfer-index')) return;
           event.preventDefault();
-          const current = Number(
-            (event.target as HTMLElement).closest<HTMLElement>('[data-transfer-index]')?.dataset
-              .transferIndex ?? start,
-          );
+          const viewTop = list?.scrollTop ?? 0;
+          const focusedAttr = target.dataset.transferIndex;
+          const hasFocusedRow = focusedAttr !== undefined;
+          const current = hasFocusedRow ? Number(focusedAttr) : 0;
           const page = Math.max(1, Math.floor(viewportHeight / rowHeight));
-          const next = Math.max(
-            0,
-            Math.min(
-              items.length - 1,
-              event.key === 'Home'
-                ? 0
-                : event.key === 'End'
-                  ? items.length - 1
-                  : current +
-                    (event.key === 'ArrowDown'
-                      ? 1
-                      : event.key === 'ArrowUp'
-                        ? -1
-                        : event.key === 'PageDown'
-                          ? page
-                          : -page),
-            ),
-          );
-          if (listRef.current) listRef.current.scrollTop = next * rowHeight;
-          setScrollTop(next * rowHeight);
-          setFocusIndex(next);
+          let rawNext: number;
+          if (event.key === 'Home') {
+            rawNext = 0;
+          } else if (event.key === 'End') {
+            rawNext = items.length - 1;
+          } else if (!hasFocusedRow && event.key === 'ArrowDown') {
+            rawNext = virtual ? Math.floor(viewTop / rowHeight) : 0;
+          } else if (!hasFocusedRow && event.key === 'ArrowUp') {
+            rawNext = virtual
+              ? Math.floor((viewTop + viewportHeight) / rowHeight) - 1
+              : items.length - 1;
+          } else {
+            rawNext =
+              current +
+              (event.key === 'ArrowDown'
+                ? 1
+                : event.key === 'ArrowUp'
+                  ? -1
+                  : event.key === 'PageDown'
+                    ? page
+                    : -page);
+          }
+          const next = Math.max(0, Math.min(items.length - 1, rawNext));
+          if (virtual && list) {
+            const rowTop = next * rowHeight;
+            const rowBottom = rowTop + rowHeight;
+            const viewBottom = viewTop + viewportHeight;
+            let nextScrollTop = viewTop;
+            if (rowTop < viewTop) {
+              nextScrollTop = rowTop;
+            } else if (rowBottom > viewBottom) {
+              nextScrollTop = Math.max(0, rowBottom - viewportHeight);
+            }
+            if (nextScrollTop !== viewTop) {
+              list.scrollTop = nextScrollTop;
+              setScrollTop(nextScrollTop);
+            }
+          }
+          setFocusRequest((previous) => ({ index: next, token: (previous?.token ?? 0) + 1 }));
         }}
       >
         {!isCollapsed && items.length === 0 && (

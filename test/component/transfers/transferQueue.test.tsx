@@ -556,3 +556,98 @@ test('byte-only progress ticks skip TransferQueue sorting, useTransferSummary re
     resetTransfersStoreForTests();
   }
 });
+
+test('keyboard navigation works for small non-virtualized queues and avoids top scroll jumps in virtualized queues', () => {
+  resetTransfersStoreForTests();
+  const scrollIntoView = vi
+    .spyOn(HTMLElement.prototype, 'scrollIntoView')
+    .mockImplementation(() => {});
+  try {
+    setTransfersStore(
+      Object.fromEntries(
+        Array.from({ length: 5 }, (_, i) => {
+          const id = `small-${i}`;
+          return [id, queueRow(id, 5 - i, 'queued')];
+        }),
+      ),
+    );
+    const small = render(<TransferQueue {...queueProps} height={240} />);
+    const smallList = small.container.querySelector<HTMLElement>('.transfer-list')!;
+    fireEvent.keyDown(smallList, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('0');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('1');
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('4');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('3');
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('0');
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+
+    // Inner row action buttons must not be hijacked by list arrow keys.
+    const innerButton = small.container.querySelector<HTMLElement>('.transfer-item button');
+    if (innerButton) {
+      innerButton.focus();
+      fireEvent.keyDown(innerButton, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(innerButton);
+    }
+
+    // Crossing the 200-item virtualization threshold after focus leaves must not steal focus back.
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    act(() => {
+      setTransfersStore(
+        Object.fromEntries(
+          Array.from({ length: 210 }, (_, i) => {
+            const id = `grow-${i}`;
+            return [id, queueRow(id, 210 - i, 'queued')];
+          }),
+        ),
+      );
+    });
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+
+    // Collapsed transfer queue disables keyboard list navigation.
+    small.rerender(<TransferQueue {...queueProps} height={24} />);
+    expect(smallList.tabIndex).toBe(-1);
+    small.unmount();
+
+    // Virtualized (> 200 rows): stepping within the visible viewport must not jump scrollTop.
+    setTransfersStore(
+      Object.fromEntries(
+        Array.from({ length: 250 }, (_, i) => {
+          const id = `big-${i}`;
+          return [id, queueRow(id, 250 - i, 'queued')];
+        }),
+      ),
+    );
+    const big = render(<TransferQueue {...queueProps} height={240} />);
+    const bigList = big.container.querySelector<HTMLElement>('.transfer-list')!;
+    Object.defineProperty(bigList, 'clientHeight', { configurable: true, value: 240 });
+    bigList.scrollTop = 0;
+
+    fireEvent.keyDown(bigList, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('0');
+    expect(bigList.scrollTop).toBe(0);
+
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('1');
+    expect(bigList.scrollTop).toBe(0);
+
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('2');
+    expect(bigList.scrollTop).toBe(0);
+
+    // Moving past the bottom edge scrolls just enough to reveal the target row.
+    fireEvent.keyDown(document.activeElement!, { key: 'PageDown' });
+    expect(Number(document.activeElement?.getAttribute('data-transfer-index'))).toBeGreaterThan(2);
+    expect(bigList.scrollTop).toBeGreaterThan(0);
+    big.unmount();
+  } finally {
+    scrollIntoView.mockRestore();
+    resetTransfersStoreForTests();
+  }
+});

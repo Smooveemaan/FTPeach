@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import SiteSearchResults from '../../../src/features/sites/SiteSearchResults.tsx';
 import { useSiteSearch } from '../../../src/features/sites/useSiteSearch.ts';
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 
@@ -45,4 +46,63 @@ test('typing reuses search text and replacing site data invalidates the index', 
   expect(result.current.searchOpen).toBe(false);
   expect(result.current.searchQuery).toBe('');
   expect(result.current.isSearching).toBe(false);
+});
+
+test('SiteSearchResults supports keyboard navigation and actions without hijacking inner controls', () => {
+  const sites: ManagedSite[] = [
+    { id: 's1', name: 'Alpha', protocol: 'sftp', host: 'alpha.test' },
+    { id: 's2', name: 'Beta', protocol: 'sftp', host: 'beta.test' },
+    { id: 's3', name: 'Gamma', protocol: 'sftp', host: 'gamma.test' },
+  ];
+  const entriesById = new Map(sites.map((site) => [site.id, site]));
+  const onConnect = vi.fn();
+  const onEdit = vi.fn();
+  const onRequestDelete = vi.fn();
+
+  render(
+    <SiteSearchResults
+      sites={sites}
+      entriesById={entriesById}
+      onConnect={onConnect}
+      onEdit={onEdit}
+      onDuplicate={vi.fn()}
+      onRequestDelete={onRequestDelete}
+      renamingSiteId={null}
+      renameSiteName=""
+      onRenameSiteNameChange={vi.fn()}
+      onCommitRenameSite={vi.fn()}
+      onCancelRenameSite={vi.fn()}
+      onStartRenameSite={vi.fn()}
+      t={(key: string) => key}
+    />,
+  );
+
+  expect(screen.getByRole('list')).toBeTruthy();
+  const rows = screen.getAllByRole('listitem');
+  expect(rows).toHaveLength(3);
+
+  rows[0]!.focus();
+  fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(rows[1]);
+  fireEvent.keyDown(rows[1]!, { key: 'End' });
+  expect(document.activeElement).toBe(rows[2]);
+  fireEvent.keyDown(rows[2]!, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(rows[1]);
+  fireEvent.keyDown(rows[1]!, { key: 'Home' });
+  expect(document.activeElement).toBe(rows[0]);
+
+  fireEvent.keyDown(rows[0]!, { key: 'Enter' });
+  expect(onConnect).toHaveBeenCalledWith(sites[0]);
+  fireEvent.keyDown(rows[1]!, { key: ' ' });
+  expect(onConnect).toHaveBeenCalledWith(sites[1]);
+  fireEvent.keyDown(rows[1]!, { key: 'F2' });
+  expect(onEdit).toHaveBeenCalledWith(sites[1]);
+  fireEvent.keyDown(rows[2]!, { key: 'Delete' });
+  expect(onRequestDelete).toHaveBeenCalledWith({ kind: 'site', id: 's3', name: 'Gamma' });
+
+  // Keys pressed on inner action buttons must not trigger row shortcuts.
+  onConnect.mockClear();
+  const innerButton = rows[0]!.querySelector('button')!;
+  fireEvent.keyDown(innerButton, { key: 'Enter' });
+  expect(onConnect).not.toHaveBeenCalled();
 });

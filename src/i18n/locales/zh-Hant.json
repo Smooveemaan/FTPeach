@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "搜尋（{{shortcut}}）",
     "searchPlaceholder": "搜尋…（{{shortcut}}）",
+    "pathAriaLabel": "路徑",
+    "hiddenFoldersAriaLabel": "顯示隱藏資料夾",
     "editPathAriaLabel": "編輯路徑",
     "changeDriveTooltip": "變更磁碟機",
     "chooseColumnsTooltip": "按一下右鍵以選擇欄位",

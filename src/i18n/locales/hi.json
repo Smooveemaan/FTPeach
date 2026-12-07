@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "खोजें ({{shortcut}})",
     "searchPlaceholder": "खोजें… ({{shortcut}})",
+    "pathAriaLabel": "पथ",
+    "hiddenFoldersAriaLabel": "छिपे हुए फ़ोल्डर दिखाएँ",
     "editPathAriaLabel": "पथ संपादित करें",
     "changeDriveTooltip": "ड्राइव बदलें",
     "chooseColumnsTooltip": "कॉलम चुनने के लिए राइट-क्लिक करें",

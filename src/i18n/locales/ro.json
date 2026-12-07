@@ -165,6 +165,8 @@
     "search": "Search",
     "searchTooltip": "Caută ({{shortcut}})",
     "searchPlaceholder": "Căutare… ({{shortcut}})",
+    "pathAriaLabel": "Cale",
+    "hiddenFoldersAriaLabel": "Afișează folderele ascunse",
     "editPathAriaLabel": "Editează calea",
     "changeDriveTooltip": "Schimbă unitatea",
     "chooseColumnsTooltip": "Faceți clic dreapta pentru a selecta coloanele",

@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Arama ({{shortcut}})",
     "searchPlaceholder": "Ara… ({{shortcut}})",
+    "pathAriaLabel": "Yol",
+    "hiddenFoldersAriaLabel": "Gizli klasörleri göster",
     "editPathAriaLabel": "Yolu düzenle",
     "changeDriveTooltip": "Sürücüyü değiştir",
     "chooseColumnsTooltip": "Sütunları seçmek için sağ tıklayın",

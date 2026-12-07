@@ -64,14 +64,25 @@ test('download ignores other jobs, clamps progress and registers a completed edi
   const h = open();
   h.emit({ id: 'other', connectionId: 'original-session', bytes: 100, total: 100 });
   expect(screen.getByText('openWithDialog.connecting')).toBeTruthy();
+  const progressbar = screen.getByRole('progressbar');
+  expect(progressbar.getAttribute('aria-valuemin')).toBe('0');
+  expect(progressbar.getAttribute('aria-valuemax')).toBe('100');
+  expect(progressbar.getAttribute('aria-valuenow')).toBeNull();
+  expect(progressbar.getAttribute('aria-valuetext')).toBe('openWithDialog.connecting');
+
   h.emit({ id: h.id, connectionId: 'original-session', bytes: 40, total: 100 });
   expect(h.container.querySelector<HTMLElement>('.openwith-progress-fill')!.style.width).toBe(
     '40%',
   );
+  expect(progressbar.getAttribute('aria-valuenow')).toBe('40');
+  expect(progressbar.getAttribute('aria-valuetext')).toBe('openWithDialog.progress');
+
   h.emit({ id: h.id, connectionId: 'original-session', bytes: 150, total: 100 });
   expect(h.container.querySelector<HTMLElement>('.openwith-progress-fill')!.style.width).toBe(
     '100%',
   );
+  expect(progressbar.getAttribute('aria-valuenow')).toBe('100');
+
   await act(async () => h.finish({ ok: true, id: h.id, localPath: 'C:\\temp\\file.txt' }));
   expect(h.props.onOpened).toHaveBeenCalledExactlyOnceWith({
     id: h.id,
@@ -127,7 +138,7 @@ test.each([
   async (response, message) => {
     const h = open();
     await act(async () => h.finish(response));
-    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(message);
     expect(h.props.onOpened).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole('button', { name: 'common.close' }).at(-1)!);
     expect(h.props.onClose).toHaveBeenCalledOnce();

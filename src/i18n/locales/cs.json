@@ -167,6 +167,8 @@
     "search": "Search",
     "searchTooltip": "Hledat ({{shortcut}})",
     "searchPlaceholder": "Hledat… ({{shortcut}})",
+    "pathAriaLabel": "Cesta",
+    "hiddenFoldersAriaLabel": "Zobrazit skryté složky",
     "editPathAriaLabel": "Upravit cestu",
     "changeDriveTooltip": "Změnit disk",
     "chooseColumnsTooltip": "Kliknutím pravým tlačítkem vyberete sloupce",

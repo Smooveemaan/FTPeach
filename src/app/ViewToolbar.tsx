@@ -170,6 +170,7 @@ export default function ViewToolbar({
             className={`btn btn-icon ${showLocalPane ? 'active' : ''}`}
             data-tooltip={t('viewToolbar.toggleLeftPane')}
             aria-label={t('viewToolbar.toggleLeftPane')}
+            aria-pressed={showLocalPane}
             onClick={toggleLocalPane}
             disabled={showLocalPane && !showRemotePane}
           >
@@ -182,6 +183,7 @@ export default function ViewToolbar({
             className={`btn btn-icon ${showRemotePane ? 'active' : ''}`}
             data-tooltip={t('viewToolbar.toggleRightPane')}
             aria-label={t('viewToolbar.toggleRightPane')}
+            aria-pressed={showRemotePane}
             onClick={toggleRemotePane}
             disabled={showRemotePane && !showLocalPane}
           >
@@ -194,6 +196,7 @@ export default function ViewToolbar({
             className={`btn btn-icon ${showTransferQueue ? 'active' : ''}`}
             data-tooltip={t('viewToolbar.toggleTransferQueue')}
             aria-label={t('viewToolbar.toggleTransferQueue')}
+            aria-pressed={showTransferQueue}
             onClick={toggleTransferQueue}
           >
             <Icon name="arrowDownUp" />
@@ -205,6 +208,7 @@ export default function ViewToolbar({
             className={`btn btn-icon ${logEnabled ? 'active' : ''}`}
             data-tooltip={t('viewToolbar.toggleLog')}
             aria-label={t('viewToolbar.toggleLog')}
+            aria-pressed={logEnabled}
             onClick={toggleLog}
           >
             <Icon name="scrollText" />
@@ -221,13 +225,8 @@ export default function ViewToolbar({
                   ? t('viewToolbar.orientationToRow')
                   : t('viewToolbar.orientationToStacked')
             }
-            aria-label={
-              windowNarrow
-                ? t('viewToolbar.orientationNarrow')
-                : paneOrientation === 'vertical'
-                  ? t('viewToolbar.orientationToRow')
-                  : t('viewToolbar.orientationToStacked')
-            }
+            aria-label={t('menu.view.stackedPanes')}
+            aria-pressed={effectivePaneOrientation === 'vertical'}
             onClick={togglePaneOrientation}
             disabled={windowNarrow}
           >
@@ -323,10 +322,7 @@ export default function ViewToolbar({
           aria-haspopup="dialog"
           onPointerEnter={preloadSettings}
           onFocus={preloadSettings}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            openSettings();
-          }}
+          onClick={openSettings}
         >
           <Icon name="settings" />
         </button>

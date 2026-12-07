@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Zoeken ({{shortcut}})",
     "searchPlaceholder": "Zoeken… ({{shortcut}})",
+    "pathAriaLabel": "Pad",
+    "hiddenFoldersAriaLabel": "Verborgen mappen weergeven",
     "editPathAriaLabel": "Pad bewerken",
     "changeDriveTooltip": "Schijf wijzigen",
     "chooseColumnsTooltip": "Klik met de rechtermuisknop om kolommen te selecteren",

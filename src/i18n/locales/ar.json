@@ -171,6 +171,8 @@
     "search": "Search",
     "searchTooltip": "بحث ({{shortcut}})",
     "searchPlaceholder": "بحث… ({{shortcut}})",
+    "pathAriaLabel": "المسار",
+    "hiddenFoldersAriaLabel": "إظهار المجلدات المخفية",
     "editPathAriaLabel": "تحرير المسار",
     "changeDriveTooltip": "تغيير محرك الأقراص",
     "chooseColumnsTooltip": "انقر بزر الماوس الأيمن لاختيار الأعمدة",

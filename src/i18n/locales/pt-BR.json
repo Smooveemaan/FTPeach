@@ -165,6 +165,8 @@
     "search": "Search",
     "searchTooltip": "Pesquisar ({{shortcut}})",
     "searchPlaceholder": "Pesquisar… ({{shortcut}})",
+    "pathAriaLabel": "Caminho",
+    "hiddenFoldersAriaLabel": "Mostrar pastas ocultas",
     "editPathAriaLabel": "Editar caminho",
     "changeDriveTooltip": "Alterar unidade",
     "chooseColumnsTooltip": "Clique com o botão direito do mouse para selecionar as colunas",

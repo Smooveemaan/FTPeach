@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Cari ({{shortcut}})",
     "searchPlaceholder": "Cari… ({{shortcut}})",
+    "pathAriaLabel": "Jalur",
+    "hiddenFoldersAriaLabel": "Tampilkan folder tersembunyi",
     "editPathAriaLabel": "Edit jalur",
     "changeDriveTooltip": "Ganti drive",
     "chooseColumnsTooltip": "Klik kanan untuk memilih kolom",

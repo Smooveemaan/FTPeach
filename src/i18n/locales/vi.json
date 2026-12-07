@@ -163,6 +163,8 @@
     "search": "Search",
     "searchTooltip": "Tìm kiếm ({{shortcut}})",
     "searchPlaceholder": "Tìm kiếm… ({{shortcut}})",
+    "pathAriaLabel": "Đường dẫn",
+    "hiddenFoldersAriaLabel": "Hiển thị các thư mục ẩn",
     "editPathAriaLabel": "Chỉnh sửa đường dẫn",
     "changeDriveTooltip": "Đổi ổ đĩa",
     "chooseColumnsTooltip": "Nhấp chuột phải để chọn các cột",

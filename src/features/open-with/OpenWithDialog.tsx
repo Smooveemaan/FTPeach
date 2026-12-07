@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../components/Modal.tsx';
 import { formatBytes } from '../../shared/format.ts';
@@ -32,6 +32,7 @@ export default function OpenWithDialog({
   onClose,
 }: OpenWithDialogProps) {
   const { t } = useTranslation();
+  const messageId = useId();
   const fileName = remotePath.split('/').filter(Boolean).pop() || remotePath;
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [error, setError] = useState('');
@@ -91,6 +92,14 @@ export default function OpenWithDialog({
   const total = progress?.total || size || 0;
   const percent =
     progress && total > 0 ? Math.min(100, Math.round((progress.bytes / total) * 100)) : null;
+  const progressLabel =
+    percent !== null
+      ? t('openWithDialog.progress', {
+          loaded: formatBytes(progress?.bytes),
+          total: formatBytes(total),
+          percent,
+        })
+      : t('openWithDialog.connecting');
 
   return (
     <Modal
@@ -104,22 +113,26 @@ export default function OpenWithDialog({
       }
     >
       {error ? (
-        <p className="preview-error openwith-message">{error}</p>
+        <p className="preview-error openwith-message" role="alert">
+          {error}
+        </p>
       ) : (
         <div className="openwith-progress">
-          <p className="openwith-message">{t('openWithDialog.downloading', { fileName })}</p>
-          <div className="openwith-progress-track">
+          <p className="openwith-message" id={messageId}>
+            {t('openWithDialog.downloading', { fileName })}
+          </p>
+          <div
+            className="openwith-progress-track"
+            role="progressbar"
+            aria-labelledby={messageId}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent ?? undefined}
+            aria-valuetext={progressLabel}
+          >
             <div className="openwith-progress-fill" style={{ width: `${percent ?? 0}%` }} />
           </div>
-          <span className="openwith-progress-label">
-            {percent !== null
-              ? t('openWithDialog.progress', {
-                  loaded: formatBytes(progress?.bytes),
-                  total: formatBytes(total),
-                  percent,
-                })
-              : t('openWithDialog.connecting')}
-          </span>
+          <span className="openwith-progress-label">{progressLabel}</span>
         </div>
       )}
     </Modal>

@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
 ### Added
 
 - Press `Ctrl+1` or `Ctrl+2` (`Cmd+1` or `Cmd+2` on macOS) to focus the left or right pane,

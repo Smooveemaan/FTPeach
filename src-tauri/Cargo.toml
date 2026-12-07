@@ -1,6 +1,6 @@
 [package]
 name = "FTPeach"
-version = "0.8.0"
+version = "0.8.1"
 description = "A lightweight FTP, FTPS, SFTP and WebDAV client for Windows, macOS, and Linux"
 authors = ["Smooveemaan"]
 license = "Apache-2.0"

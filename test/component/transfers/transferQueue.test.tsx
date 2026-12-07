@@ -1,6 +1,7 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import TransferQueue from '../../../src/features/transfers/TransferQueue.tsx';
+import { useTransferSummary } from '../../../src/features/transfers/useTransferSummary.ts';
 import {
   rememberConnectionLabels,
   resetTransfersStoreForTests,
@@ -478,6 +479,80 @@ test('resized columns expand the last column to actions with no filler and alter
     expect(rows.map((r) => r.classList.contains('is-alt'))).toEqual([false, true, false]);
   } finally {
     view.unmount();
+    resetTransfersStoreForTests();
+  }
+});
+
+test('byte-only progress ticks skip TransferQueue sorting, useTransferSummary rerenders, and unchanged cell truncation measurements', () => {
+  resetTransfersStoreForTests();
+  vi.useFakeTimers();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const largeRow: TransferRow = {
+    ...queueRow('active', 1, 'progress'),
+    bytes: 10 * 1024 * 1024,
+    total: 100 * 1024 * 1024,
+  };
+  setTransfersStore({ active: largeRow, sibling: queueRow('sibling', 2, 'done') });
+  let summaryRenders = 0;
+  const summaryHook = renderHook(() => {
+    summaryRenders += 1;
+    return useTransferSummary();
+  });
+  const { container, unmount } = render(<TransferQueue {...queueProps} />);
+  const sortSpy = vi.spyOn(Array.prototype, 'sort');
+  const rangeMeasure = vi.spyOn(Range.prototype, 'getBoundingClientRect');
+  try {
+    summaryRenders = 0;
+    sortSpy.mockClear();
+    rangeMeasure.mockClear();
+
+    // Small byte increments keep formatted MB strings identical and must not trigger
+    // queue re-sorting, summary rerenders, or truncation range re-measurements.
+    clock.mockReturnValue(1050);
+    act(() => {
+      updateTransferRow('active', (row) => ({ ...row, bytes: row.bytes + 512 }));
+      updateTransferRow('active', (row) => ({ ...row, bytes: row.bytes + 512 }));
+    });
+    expect(summaryRenders).toBe(0);
+    expect(sortSpy).not.toHaveBeenCalled();
+    expect(rangeMeasure).not.toHaveBeenCalled();
+
+    // Speed updates on a visible row still appear in static queue sort and drop to 0 on stall
+    // without re-sorting TransferQueue.
+    clock.mockReturnValue(1250);
+    act(() => {
+      updateTransferRow('active', (row) => ({ ...row, bytes: row.bytes + 200_000 }));
+    });
+    clock.mockReturnValue(1500);
+    act(() => {
+      updateTransferRow('active', (row) => ({ ...row, bytes: row.bytes + 500_000 }));
+    });
+    expect(container.querySelector('.t-speed')?.textContent).not.toBe('—');
+    expect(summaryRenders).toBe(0);
+    expect(sortSpy).not.toHaveBeenCalled();
+
+    clock.mockReturnValue(4000);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(container.querySelector('.t-speed')?.textContent).toBe('0 B/s');
+    expect(sortSpy).not.toHaveBeenCalled();
+
+    // Switching to a dynamic sort subscribes the queue to byte progress ticks again.
+    fireEvent.click(container.querySelector('[data-column-key="transferred"]')!);
+    sortSpy.mockClear();
+    clock.mockReturnValue(4250);
+    act(() => {
+      updateTransferRow('active', (row) => ({ ...row, bytes: row.bytes + 1_000_000 }));
+    });
+    expect(sortSpy).toHaveBeenCalled();
+  } finally {
+    summaryHook.unmount();
+    unmount();
+    sortSpy.mockRestore();
+    rangeMeasure.mockRestore();
+    clock.mockRestore();
+    vi.useRealTimers();
     resetTransfersStoreForTests();
   }
 });

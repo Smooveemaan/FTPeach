@@ -80,7 +80,7 @@ function FileRow({
 }: FileRowProps) {
   const rtl = document.documentElement.dir === 'rtl';
   const [nameRef, nameTruncated] = useTruncated<HTMLSpanElement>([
-    rename,
+    Boolean(rename),
     entry.name,
     fileListScale,
   ]);

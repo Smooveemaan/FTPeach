@@ -5,7 +5,7 @@ import { hostPlatform } from '../platform/os.ts';
 import MenuBar from '../components/MenuBar.tsx';
 import ViewToolbar from './ViewToolbar.tsx';
 import { rememberConnectionLabels, useTransfers } from '../features/transfers/index.ts';
-import { useLogLines, useRememberedConnectionLabels } from '../features/logs/index.ts';
+import { useRememberedConnectionLabels } from '../features/logs/index.ts';
 import { useTranslation } from 'react-i18next';
 import { useTooltip } from '../hooks/useTooltip.ts';
 import {
@@ -97,7 +97,6 @@ export default function Application() {
     refreshProxyPasswordSet,
   } = useSettings();
   const { layout, logging } = settings;
-  const { lines: logLines, clear: clearLogLines } = useLogLines(logging.logEnabled);
   const formatLogTime = useLogTimeFormatter();
 
   const searchInputARef = useRef<FileSearchHandle | null>(null);
@@ -486,9 +485,6 @@ export default function Application() {
       onHiddenColumnsChange: changeTransferHiddenColumns,
     },
     log: {
-      empty: logLines.length === 0,
-      lines: logLines,
-      onClear: clearLogLines,
       activeConnectionIds: browser.openConnectionIds,
       connectionLabels: logConnectionLabels,
       showTimestamps: logging.logShowTimestamps,

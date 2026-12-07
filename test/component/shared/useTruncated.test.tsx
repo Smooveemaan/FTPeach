@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { useTruncated } from '../../../src/hooks/useTruncated.ts';
 
@@ -91,4 +91,112 @@ test('resize bursts defer text measurements and unmount cancels pending work', (
     vi.advanceTimersByTime(100);
   });
   expect(measure).not.toHaveBeenCalled();
+});
+
+test('multiple hooks share one singleton ResizeObserver and dispatch resize entries per target', () => {
+  vi.useFakeTimers();
+  let instances = 0;
+  let notify!: (_entries: ResizeObserverEntry[]) => void;
+  const observe = vi.fn();
+  const unobserve = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: (_entries: ResizeObserverEntry[]) => void) {
+        instances += 1;
+        notify = callback;
+      }
+      observe = observe;
+      unobserve = unobserve;
+      disconnect = disconnect;
+    },
+  );
+  const elA = document.createElement('div');
+  const elB = document.createElement('div');
+  elA.textContent = 'a';
+  elB.textContent = 'b';
+  const rectA = vi.spyOn(elA, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16));
+  const rectB = vi.spyOn(elB, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16));
+  const hookA = renderHook(({ tick }) => useTruncated([tick]), { initialProps: { tick: 0 } });
+  const hookB = renderHook(({ tick }) => useTruncated([tick]), { initialProps: { tick: 0 } });
+  hookA.result.current[0].current = elA;
+  hookB.result.current[0].current = elB;
+  hookA.rerender({ tick: 1 });
+  hookB.rerender({ tick: 1 });
+
+  expect(instances).toBe(1);
+  expect(observe).toHaveBeenCalledTimes(2);
+  expect(unobserve).not.toHaveBeenCalled();
+
+  // Changing deps on the same element must not unobserve/re-observe it.
+  hookA.rerender({ tick: 2 });
+  hookA.rerender({ tick: 3 });
+  expect(observe).toHaveBeenCalledTimes(2);
+  expect(unobserve).not.toHaveBeenCalled();
+
+  // ResizeObserver entries dispatch only to the resized target, leaving siblings untouched.
+  rectA.mockClear();
+  rectB.mockClear();
+  act(() => {
+    notify([{ target: elA } as unknown as ResizeObserverEntry]);
+    vi.advanceTimersByTime(100);
+  });
+  expect(rectA).toHaveBeenCalledTimes(1);
+  expect(rectB).not.toHaveBeenCalled();
+
+  hookA.unmount();
+  expect(unobserve).toHaveBeenCalledWith(elA);
+  hookB.unmount();
+  expect(unobserve).toHaveBeenCalledWith(elB);
+});
+
+test('dynamically toggling a ref node without changing deps syncs observation and resets truncation', () => {
+  const observe = vi.fn();
+  const unobserve = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = observe;
+      unobserve = unobserve;
+      disconnect() {}
+    },
+  );
+  const measure = vi
+    .spyOn(Range.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 120, 16));
+
+  function ToggleCell({ visible }: { visible: boolean }) {
+    const [ref, truncated] = useTruncated<HTMLDivElement>(['constant']);
+    return (
+      <div data-truncated={String(truncated)}>
+        {visible ? <div ref={ref}>overflowing-text</div> : null}
+      </div>
+    );
+  }
+
+  vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 100, 16),
+  );
+  const view = render(<ToggleCell visible />);
+  try {
+    const firstEl = observe.mock.calls[0]?.[0] as HTMLDivElement;
+    expect(firstEl).toBeInstanceOf(HTMLDivElement);
+    expect(view.container.firstElementChild?.getAttribute('data-truncated')).toBe('true');
+
+    // Hiding the element unobserves the detached node and clears stale truncation state.
+    view.rerender(<ToggleCell visible={false} />);
+    expect(unobserve).toHaveBeenCalledWith(firstEl);
+    expect(view.container.firstElementChild?.getAttribute('data-truncated')).toBe('false');
+
+    // Showing it again with unchanged deps observes the new node and re-measures it.
+    view.rerender(<ToggleCell visible />);
+    const secondEl = observe.mock.calls[1]?.[0] as HTMLDivElement;
+    expect(secondEl).toBeInstanceOf(HTMLDivElement);
+    expect(secondEl).not.toBe(firstEl);
+    expect(view.container.firstElementChild?.getAttribute('data-truncated')).toBe('true');
+  } finally {
+    view.unmount();
+    measure.mockRestore();
+  }
 });

@@ -1,9 +1,12 @@
 import { StrictMode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import StatusBar from '../../../src/app/StatusBar.tsx';
 import UpdateStatus from '../../../src/app/UpdateStatus.tsx';
+import { useLogLines } from '../../../src/features/logs/useLogLines.ts';
+import { readyUnsubscribe } from '../../../src/platform/ipcContracts.ts';
+import type { LogEntry } from '../../../src/shared/logEntry.ts';
 
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -54,7 +57,6 @@ function barElement(
   extra: {
     extendedLogging?: boolean;
     onOpenLoggingSettings?: () => void;
-    lastLogSeq?: number;
   } = {},
 ) {
   return (
@@ -69,7 +71,6 @@ function barElement(
       extendedLogging={extra.extendedLogging ?? false}
       onOpenLoggingSettings={extra.onOpenLoggingSettings}
       connectionVisualState="idle"
-      lastLogSeq={extra.lastLogSeq ?? 0}
       hasActiveTransfers={false}
       activeTransfersCount={0}
       hasPausedTransfers={false}
@@ -133,7 +134,6 @@ test('quitPending separates its status label from the Cancel button with a bulle
       rightSelectedCount={0}
       syncBrowsing={false}
       connectionVisualState="idle"
-      lastLogSeq={0}
       hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
@@ -183,7 +183,6 @@ test('extended diagnostic log bullet hides when no right-side counts or sync ind
       syncBrowsing={false}
       extendedLogging={true}
       connectionVisualState="transferring"
-      lastLogSeq={0}
       hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
@@ -194,29 +193,51 @@ test('extended diagnostic log bullet hides when no right-side counts or sync ind
   expect(container.querySelector('.status-debug-sep')).toBeNull();
 });
 
-test('log activity pulse stays quiet on non-empty mount and on clear, and fires when lastLogSeq advances', () => {
-  const view = render(<StrictMode>{barElement(false, '', { lastLogSeq: 1000 })}</StrictMode>);
+test('StatusBar log activity pulse stays quiet on initial history and clear, and fires on every live advancing batch', async () => {
+  let send!: (_batch: LogEntry[]) => void;
+  const logApi = {
+    recent: vi.fn(async (): Promise<LogEntry[]> => [
+      { seq: 1000, line: 'old', kind: 'status', ts: 1, connectionId: 'c1' },
+    ]),
+    onMessage: vi.fn((callback: (_batch: LogEntry[]) => void) => {
+      send = callback;
+      return readyUnsubscribe(() => {});
+    }),
+  };
+  const view = render(<StrictMode>{barElement(false, '')}</StrictMode>);
   const pulse = () => view.container.querySelector('.line-pulse') as SVGSVGElement;
-
   const mountedSvg = pulse();
   expect(mountedSvg.classList.contains('lit')).toBe(false);
 
-  // Clearing logs (1000 -> 0) must not trigger a pulse.
-  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 0 })}</StrictMode>);
-  expect(pulse()).toBe(mountedSvg);
-  expect(pulse().classList.contains('lit')).toBe(false);
+  const logs = renderHook(() => useLogLines(true, logApi));
+  try {
+    await waitFor(() => expect(logs.result.current.lines).toHaveLength(1));
+    expect(pulse()).toBe(mountedSvg);
+    expect(pulse().classList.contains('lit')).toBe(false);
 
-  // A new log entry triggers a pulse.
-  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 1001 })}</StrictMode>);
-  const afterFirstAdvance = pulse();
-  expect(afterFirstAdvance).not.toBe(mountedSvg);
-  expect(afterFirstAdvance.classList.contains('lit')).toBe(true);
+    // Clearing logs must not trigger a pulse.
+    act(() => logs.result.current.clear());
+    expect(pulse()).toBe(mountedSvg);
+    expect(pulse().classList.contains('lit')).toBe(false);
 
-  // Subsequent log entries keep pulsing even when the log ring buffer is full.
-  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 1002 })}</StrictMode>);
-  const afterSecondAdvance = pulse();
-  expect(afterSecondAdvance).not.toBe(afterFirstAdvance);
-  expect(afterSecondAdvance.classList.contains('lit')).toBe(true);
+    // Duplicate seq stays quiet.
+    act(() => send([{ seq: 1000, line: 'dup', kind: 'status', ts: 1, connectionId: 'c1' }]));
+    expect(pulse()).toBe(mountedSvg);
+    expect(pulse().classList.contains('lit')).toBe(false);
+
+    // Live advancing entries trigger pulses even when the log ring buffer is full.
+    act(() => send([{ seq: 1001, line: 'live 1', kind: 'status', ts: 2, connectionId: 'c1' }]));
+    const afterFirstAdvance = pulse();
+    expect(afterFirstAdvance).not.toBe(mountedSvg);
+    expect(afterFirstAdvance.classList.contains('lit')).toBe(true);
+
+    act(() => send([{ seq: 1002, line: 'live 2', kind: 'status', ts: 3, connectionId: 'c1' }]));
+    const afterSecondAdvance = pulse();
+    expect(afterSecondAdvance).not.toBe(afterFirstAdvance);
+    expect(afterSecondAdvance.classList.contains('lit')).toBe(true);
+  } finally {
+    logs.unmount();
+  }
 });
 
 test('under prefers-reduced-motion, status notices swap immediately without waiting for animationend', () => {

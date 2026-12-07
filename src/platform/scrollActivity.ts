@@ -93,8 +93,10 @@ export function installScrollActivity() {
   let hoverY = false;
   let hoverX = false;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  let rafId: number | null = null;
+  let mutationSyncRafId: number | null = null;
   let resizeObserver: ResizeObserver | null = null;
+  let domObserver: MutationObserver | null = null;
+  let watchingDom = false;
 
   let drag: {
     axis: 'vertical' | 'horizontal';
@@ -110,35 +112,59 @@ export function installScrollActivity() {
     target instanceof Node &&
     (vertical.track.contains(target) || horizontal.track.contains(target));
 
-  const stopSyncLoop = () => {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
+  const cancelMutationSync = () => {
+    if (mutationSyncRafId !== null) {
+      cancelAnimationFrame(mutationSyncRafId);
+      mutationSyncRafId = null;
     }
   };
 
+  const scheduleMutationSync = () => {
+    if (mutationSyncRafId !== null || typeof requestAnimationFrame !== 'function') return;
+    mutationSyncRafId = requestAnimationFrame(() => {
+      mutationSyncRafId = null;
+      render();
+    });
+  };
+
+  const stopDomObserver = () => {
+    cancelMutationSync();
+    if (!watchingDom) return;
+    domObserver?.disconnect();
+    watchingDom = false;
+  };
+
+  const watchDom = () => {
+    if (watchingDom || typeof MutationObserver === 'undefined') return;
+    domObserver ??= new MutationObserver(() => {
+      if (!activeEl) return;
+      if (!activeEl.isConnected) {
+        render();
+      } else {
+        // Content or sibling banner mutations can shift position or scrollHeight
+        // without changing activeEl's border-box size; coalesce a single re-sync.
+        scheduleMutationSync();
+      }
+    });
+    domObserver.observe(document.body, { childList: true, subtree: true });
+    watchingDom = true;
+  };
+
   const hideTracks = () => {
-    stopSyncLoop();
+    stopDomObserver();
     vertical.track.classList.remove('is-visible', 'is-dragging');
     horizontal.track.classList.remove('is-visible', 'is-dragging');
   };
 
-  const scheduleSyncLoop = () => {
-    if (rafId !== null || typeof requestAnimationFrame !== 'function') return;
-    const tick = () => {
-      rafId = null;
-      render();
-    };
-    rafId = requestAnimationFrame(tick);
-  };
-
   const render = () => {
     if (!activeEl || !activeEl.isConnected) {
+      resizeObserver?.disconnect();
       activeEl = null;
       activeMetrics = null;
       scrolling = false;
       hoverY = false;
       hoverX = false;
+      drag = null;
       hideTracks();
       return;
     }
@@ -218,7 +244,7 @@ export function installScrollActivity() {
       horizontal.track.classList.remove('is-visible');
     }
 
-    scheduleSyncLoop();
+    watchDom();
   };
 
   const setActive = (element: Element | null, metrics: ScrollMetrics | null) => {
@@ -465,7 +491,7 @@ export function installScrollActivity() {
     unbindV();
     unbindH();
     resizeObserver?.disconnect();
-    stopSyncLoop();
+    stopDomObserver();
     if (hideTimer !== null) clearTimeout(hideTimer);
     vertical.track.remove();
     horizontal.track.remove();

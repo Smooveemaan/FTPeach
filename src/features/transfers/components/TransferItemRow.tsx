@@ -8,7 +8,6 @@ import { friendlyError } from '../../../shared/errorMessages.ts';
 import { fileIconName } from '../../../shared/fileIcons.ts';
 import Icon from '../../../components/Icon.tsx';
 import { useTruncated } from '../../../hooks/useTruncated.ts';
-import { updateSpeedSample } from '../transferSpeed.ts';
 import type { SpeedSamples } from '../transferSpeed.ts';
 import {
   canPauseTransfer,
@@ -30,6 +29,7 @@ import {
   transferRoutePlaces,
   transferRouteTooltip,
 } from '../transferPresentation.ts';
+
 interface TransferItemRowProps {
   item: TransferRow;
   rowHeight?: number | undefined;
@@ -39,11 +39,19 @@ interface TransferItemRowProps {
   columnOrder: readonly ReorderableColumnKey[];
   gridTemplateColumns: string;
   minWidth?: number | undefined;
-  speedSamples: SpeedSamples;
-  measuredSpeed?: number | null;
+  speedSamples?: SpeedSamples | undefined;
+  measuredSpeed?: number | null | undefined;
   onRetry: (id: string) => void;
   onPause: (id: string) => void;
   onStop: (id: string) => void;
+}
+
+interface LiveTransferItemRowProps extends Omit<
+  TransferItemRowProps,
+  'speedSamples' | 'measuredSpeed'
+> {
+  subscribeSpeed: (id: string, listener: () => void) => () => void;
+  getSpeed: (id: string) => number | null;
 }
 
 function RouteEndpoint({ name }: { name: string }) {
@@ -92,7 +100,9 @@ function TransferItemRow({
   const speed =
     measuredSpeed !== undefined
       ? measuredSpeed
-      : updateSpeedSample(speedSamples, item.id, item.bytes, item.status);
+      : item.status === 'progress'
+        ? (speedSamples?.[item.id]?.speed ?? null)
+        : null;
   const remaining =
     item.status === 'progress' && hasTotal && speed && speed > 0
       ? (total - item.bytes) / speed
@@ -117,12 +127,17 @@ function TransferItemRow({
   const [from, to] = transferRoutePlaces(item, connectionLabel, t);
   const routeText = t('transferQueue.route', { from: isolate(from), to: isolate(to) });
 
-  const [nameRef, nameTruncated] = useTruncated<HTMLSpanElement>([item.name]);
+  const sizeText = formatBytes(hasTotal ? total : item.bytes);
+  const transferredText = formatBytes(item.bytes);
+  const speedText = item.status === 'progress' ? formatSpeed(speed) : null;
+  const remainText = item.status === 'progress' ? formatDuration(remaining) : null;
+
+  const [nameRef, nameTruncated] = useTruncated<HTMLSpanElement>([displayName]);
   const [subRef, subTruncated] = useTruncated<HTMLSpanElement>([subText]);
-  const [sizeRef, sizeTruncated] = useTruncated<HTMLSpanElement>([total, item.bytes]);
-  const [transferredRef, transferredTruncated] = useTruncated<HTMLSpanElement>([item.bytes]);
-  const [speedRef, speedTruncated] = useTruncated<HTMLDivElement>([speed, item.status]);
-  const [remainRef, remainTruncated] = useTruncated<HTMLDivElement>([remaining, item.status]);
+  const [sizeRef, sizeTruncated] = useTruncated<HTMLSpanElement>([sizeText]);
+  const [transferredRef, transferredTruncated] = useTruncated<HTMLSpanElement>([transferredText]);
+  const [speedRef, speedTruncated] = useTruncated<HTMLDivElement>([speedText]);
+  const [remainRef, remainTruncated] = useTruncated<HTMLDivElement>([remainText]);
 
   const renderCell = (key: ReorderableColumnKey): ReactNode => {
     switch (key) {
@@ -176,7 +191,7 @@ function TransferItemRow({
         return (
           <div key={key} data-column-cell={key} className="t-size">
             <span ref={sizeRef} className={sizeTruncated ? 'truncated' : ''}>
-              <bdi>{formatBytes(hasTotal ? total : item.bytes)}</bdi>
+              <bdi>{sizeText}</bdi>
             </span>
           </div>
         );
@@ -184,7 +199,7 @@ function TransferItemRow({
         return (
           <div key={key} data-column-cell={key} className="t-transferred">
             <span ref={transferredRef} className={transferredTruncated ? 'truncated' : ''}>
-              <bdi>{formatBytes(item.bytes)}</bdi>
+              <bdi>{transferredText}</bdi>
             </span>
           </div>
         );
@@ -221,11 +236,7 @@ function TransferItemRow({
             ref={speedRef}
             className={`t-speed${speedTruncated ? ' truncated' : ''}`}
           >
-            {item.status === 'progress' ? (
-              <bdi>{formatSpeed(speed)}</bdi>
-            ) : (
-              <span className="dash">—</span>
-            )}
+            {speedText !== null ? <bdi>{speedText}</bdi> : <span className="dash">—</span>}
           </div>
         );
       case 'remaining':
@@ -236,11 +247,7 @@ function TransferItemRow({
             data-column-cell={key}
             className={`t-remain${remainTruncated ? ' truncated' : ''}`}
           >
-            {item.status === 'progress' ? (
-              <bdi>{formatDuration(remaining)}</bdi>
-            ) : (
-              <span className="dash">—</span>
-            )}
+            {remainText !== null ? <bdi>{remainText}</bdi> : <span className="dash">—</span>}
           </div>
         );
       case 'status':
@@ -342,10 +349,20 @@ function TransferItemRow({
 export default memo(TransferItemRow);
 
 /** Only mounted rows subscribe, and an unrelated row keeps the same snapshot. */
-export const LiveTransferItemRow = memo(function LiveTransferItemRow(props: TransferItemRowProps) {
+export const LiveTransferItemRow = memo(function LiveTransferItemRow({
+  subscribeSpeed,
+  getSpeed,
+  ...props
+}: LiveTransferItemRowProps) {
   const id = props.item.id;
   const subscribe = useCallback((listener: () => void) => subscribeTransferRow(id, listener), [id]);
   const getSnapshot = useCallback(() => getTransferRow(id), [id]);
   const row = useSyncExternalStore(subscribe, getSnapshot);
-  return <TransferItemRow {...props} item={row ?? props.item} />;
+  const subscribeRowSpeed = useCallback(
+    (listener: () => void) => subscribeSpeed(id, listener),
+    [id, subscribeSpeed],
+  );
+  const getRowSpeed = useCallback(() => getSpeed(id), [id, getSpeed]);
+  const measuredSpeed = useSyncExternalStore(subscribeRowSpeed, getRowSpeed);
+  return <TransferItemRow {...props} item={row ?? props.item} measuredSpeed={measuredSpeed} />;
 });

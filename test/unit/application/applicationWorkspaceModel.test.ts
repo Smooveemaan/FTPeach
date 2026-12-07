@@ -10,9 +10,7 @@ function buildModel(
   options: { showHiddenFiles?: boolean } = {},
 ) {
   const noop = () => undefined;
-  const logLines = [{ seq: 42, kind: 'info', ts: 1, connectionId: 'remote', line: 'connected' }];
   return {
-    logLines,
     model: buildApplicationWorkspaceModel({
       effectivePaneOrientation: 'horizontal',
       showLocalPane: true,
@@ -61,9 +59,6 @@ function buildModel(
         onColumnOrderChange: noop,
       },
       log: {
-        empty: false,
-        lines: logLines,
-        onClear: noop,
         activeConnectionIds: new Set(['remote']),
         connectionLabels: new Map([['remote', 'Server']]),
         showTimestamps: true,
@@ -95,11 +90,10 @@ test('workspace model derives status counters and section emptiness from domain 
   const right = makePane('b', 'remote');
   right.entries = [{ name: 'docs', isDirectory: true }];
 
-  const { model, logLines } = buildModel({ a: left, b: right });
+  const { model } = buildModel({ a: left, b: right });
 
   assert.equal(model.transferLogSection.transfersEmpty, true);
-  assert.equal(model.transferLogSection.logEmpty, false);
-  assert.equal(model.transferLogSection.log.lines, logLines);
+  assert.equal(model.transferLogSection.log.showTimestamps, true);
   assert.deepEqual(model.statusBar, {
     status: 'connected',
     paneOrientation: 'horizontal',
@@ -112,7 +106,6 @@ test('workspace model derives status counters and section emptiness from domain 
     rightCount: 1,
     leftSelectedCount: 1,
     rightSelectedCount: 0,
-    lastLogSeq: 42,
   });
 });
 

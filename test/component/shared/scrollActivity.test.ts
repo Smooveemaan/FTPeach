@@ -57,17 +57,49 @@ describe('installScrollActivity', () => {
     }
   });
 
-  test('hides immediately on next frame when the active scrollable unmounts', () => {
+  test('hides immediately when the active scrollable unmounts without polling via rAF', async () => {
     vi.useFakeTimers();
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
     const dispose = installScrollActivity();
     const { container } = makeScrollable();
     try {
       container.dispatchEvent(new Event('scroll'));
       const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
       expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(rafSpy).not.toHaveBeenCalled();
       container.remove();
-      vi.advanceTimersByTime(20);
+      await Promise.resolve();
       expect(vertical.classList.contains('is-visible')).toBe(false);
+      expect(rafSpy).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
+  test('coalesces DOM content shrink into a single rAF re-sync and hides when no longer scrollable', async () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const dispose = installScrollActivity();
+    const { container, child } = makeScrollable();
+    try {
+      container.dispatchEvent(new Event('scroll'));
+      const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(rafSpy).not.toHaveBeenCalled();
+
+      // Clearing content shrinks scrollHeight and removes children while connected.
+      Object.defineProperty(container, 'scrollHeight', { value: 100, configurable: true });
+      child.remove();
+      await Promise.resolve();
+      expect(rafSpy).toHaveBeenCalledTimes(1);
+
+      rafCallbacks.shift()!(16);
+      expect(vertical.classList.contains('is-visible')).toBe(false);
+      expect(rafSpy).toHaveBeenCalledTimes(1);
     } finally {
       dispose();
     }

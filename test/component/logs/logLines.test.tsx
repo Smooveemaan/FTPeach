@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { useLogLines } from '../../../src/features/logs/useLogLines.ts';
+import { subscribeLogActivity, useLogLines } from '../../../src/features/logs/useLogLines.ts';
 import { readyUnsubscribe } from '../../../src/platform/ipcContracts.ts';
 import type { LogEntry } from '../../../src/shared/logEntry.ts';
 import { MAX_LOG_BYTES } from '../../../src/features/logs/logBuffer.ts';
@@ -160,4 +160,40 @@ test('a rejected history read still flushes buffered live records and keeps rece
 
   act(() => log.send([entry(6)]));
   expect(seqs(result.current.lines)).toEqual([5, 6]);
+});
+
+test('subscribeLogActivity fires on live new batches and gap recovery, but stays quiet on history load, duplicates and clear', async () => {
+  let history = [entry(1), entry(2)];
+  const log = fakeLogApi(() => history);
+  const onActivity = vi.fn();
+  const unsubscribe = subscribeLogActivity(onActivity);
+  try {
+    const { result, unmount } = renderHook(() => useLogLines(true, log.api));
+    await waitFor(() => expect(seqs(result.current.lines)).toEqual([1, 2]));
+    expect(onActivity).not.toHaveBeenCalled();
+
+    act(() => result.current.clear());
+    expect(onActivity).not.toHaveBeenCalled();
+
+    // Duplicate seq stays quiet.
+    act(() => log.send([entry(2)]));
+    expect(onActivity).not.toHaveBeenCalled();
+
+    // Advancing seq fires once per batch.
+    act(() => log.send([entry(3)]));
+    expect(onActivity).toHaveBeenCalledTimes(1);
+
+    act(() => log.send([entry(4), entry(5)]));
+    expect(onActivity).toHaveBeenCalledTimes(2);
+
+    // Gap recovery reloads missed records and still emits activity when seq advances.
+    history = [entry(1), entry(2), entry(3), entry(4), entry(5), entry(6), entry(7)];
+    act(() => log.send([entry(7)]));
+    await waitFor(() => expect(seqs(result.current.lines)).toContain(7));
+    expect(onActivity).toHaveBeenCalledTimes(3);
+
+    unmount();
+  } finally {
+    unsubscribe();
+  }
 });

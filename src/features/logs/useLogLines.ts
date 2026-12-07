@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../platform/api/index.ts';
 import type { LogEntry } from '../../shared/logEntry.ts';
 import type { Unsubscribe } from '../../platform/ipcContracts.ts';
@@ -14,6 +14,20 @@ interface LogApi {
 export interface LogLinesModel {
   lines: readonly LogEntry[];
   clear: () => void;
+}
+
+const logActivityListeners = new Set<() => void>();
+
+/** Notifies subscribers when new live log lines arrive (never on initial history load or clear). */
+export function subscribeLogActivity(listener: () => void): () => void {
+  logActivityListeners.add(listener);
+  return () => {
+    logActivityListeners.delete(listener);
+  };
+}
+
+function notifyLogActivity(): void {
+  logActivityListeners.forEach((listener) => listener());
 }
 
 /**
@@ -36,8 +50,10 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
 
     const apply = (batch: LogEntry[]) => {
       const afterSeq = lastSeqRef.current;
-      lastSeqRef.current = Math.max(afterSeq, batch.at(-1)?.seq ?? afterSeq);
+      const nextSeq = Math.max(afterSeq, batch.at(-1)?.seq ?? afterSeq);
+      lastSeqRef.current = nextSeq;
       setLines((previous) => mergeLogBatch(previous, batch, afterSeq));
+      if (nextSeq > afterSeq) notifyLogActivity();
     };
 
     const flushPending = () => {
@@ -47,14 +63,17 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
       apply([...queued]);
     };
 
-    const load = () => {
+    const load = (notifyOnAdvance: boolean) => {
       void logApi
         .recent()
         .then((history) => {
           if (disposed) return;
+          const prevSeq = lastSeqRef.current;
           const clearedThrough = clearedThroughRef.current;
-          lastSeqRef.current = Math.max(history.at(-1)?.seq ?? 0, clearedThrough);
+          const nextSeq = Math.max(history.at(-1)?.seq ?? 0, clearedThrough);
+          lastSeqRef.current = nextSeq;
           setLines(mergeLogBatch([], history, clearedThrough));
+          if (notifyOnAdvance && nextSeq > prevSeq) notifyLogActivity();
           flushPending();
         })
         .catch(() => {
@@ -69,7 +88,7 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
         pending = mergeLogBatch(pending, batch, pending.at(-1)?.seq ?? 0);
       } else if (hasLogGap(lastSeqRef.current, batch)) {
         pending = mergeLogBatch([], batch, 0);
-        load();
+        load(true);
       } else {
         apply(batch);
       }
@@ -78,7 +97,7 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
     // in between; read after, every later record reaches the listener. A
     // listener that could not be set up has been reported; the history
     // still shows what there is.
-    void unsubscribe.ready.then(load);
+    void unsubscribe.ready.then(() => load(false));
 
     return () => {
       disposed = true;
@@ -87,11 +106,10 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
     };
   }, [enabled, logApi]);
 
-  return {
-    lines,
-    clear: () => {
-      clearedThroughRef.current = lastSeqRef.current;
-      setLines([]);
-    },
-  };
+  const clear = useCallback(() => {
+    clearedThroughRef.current = lastSeqRef.current;
+    setLines([]);
+  }, []);
+
+  return { lines, clear };
 }

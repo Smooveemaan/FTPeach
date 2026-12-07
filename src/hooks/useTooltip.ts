@@ -138,10 +138,25 @@ function isSuppressed(anchor: HTMLElement): boolean {
   );
 }
 
-// Disabled controls do not dispatch mouseover in Chromium/WebView2; hit-test
-// under the pointer so explanatory tooltips ("Not supported for WebDAV", etc.)
-// still appear.
+// Disabled controls do not dispatch mouseover/mousemove in Chromium/WebView2:
+// pointer events fall through to their parent container instead. Only hit-test
+// when the event target is such a container (or `document` in synthetic tests),
+// so moving across ordinary content never forces `elementFromPoint`.
+function mayCoverDisabledTooltip(target: EventTarget | null): boolean {
+  if (target === document) return true;
+  if (!(target instanceof Element)) return false;
+  for (let child = target.firstElementChild; child; child = child.nextElementSibling) {
+    if (child.hasAttribute('data-tooltip') && child.matches(':disabled')) return true;
+  }
+  return false;
+}
+
 function findDisabledAnchor(event: MouseEvent): HTMLElement | null {
+  if (event.target instanceof Element) {
+    const direct = event.target.closest<HTMLElement>(':disabled[data-tooltip]');
+    if (direct) return direct;
+  }
+  if (!mayCoverDisabledTooltip(event.target)) return null;
   if (typeof document.elementFromPoint !== 'function') return null;
   const hit = document.elementFromPoint(event.clientX, event.clientY);
   return hit?.closest<HTMLElement>(':disabled[data-tooltip]') ?? null;
@@ -203,7 +218,10 @@ export function useTooltip(): void {
         (event instanceof MouseEvent && event.type === 'mouseover'
           ? findDisabledAnchor(event)
           : null);
-      if (!anchor || isSuppressed(anchor)) return;
+      if (!anchor || isSuppressed(anchor)) {
+        if (event.type === 'mouseover' && current?.matches(':disabled')) hide();
+        return;
+      }
       if (event.type === 'focusin' && anchor === blurredAnchor) {
         blurredAnchor = null;
         current = anchor;

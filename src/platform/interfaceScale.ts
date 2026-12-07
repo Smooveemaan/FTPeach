@@ -25,10 +25,12 @@ export async function applyInterfaceScale(percent: number): Promise<void> {
 /**
  * The scale layout maths must divide by, defaulting to 1 whenever the property
  * is missing or unusable -- an unstyled test root, or a value CSS accepted but
- * `parseFloat` cannot use.
+ * `parseFloat` cannot use. Native WebView zoom keeps layout coordinates in CSS
+ * pixels, so reading the inline property avoids forcing a style recalculation.
  */
 export function getInterfaceScale(): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--interface-scale');
+  const raw = document.documentElement.style.getPropertyValue('--interface-scale').trim();
+  if (!raw || raw === '1') return 1;
   const parsed = parseFloat(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }

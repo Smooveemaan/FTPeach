@@ -25,8 +25,14 @@ describe('getInterfaceScale', () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error('scale failed'));
     await expect(applyInterfaceScale(100)).rejects.toThrow('scale failed');
   });
-  test('defaults to 1 when --interface-scale is unset', () => {
-    expect(getInterfaceScale()).toBe(1);
+  test('defaults to 1 when --interface-scale is unset without forcing getComputedStyle', () => {
+    const computedSpy = vi.spyOn(window, 'getComputedStyle');
+    try {
+      expect(getInterfaceScale()).toBe(1);
+      expect(computedSpy).not.toHaveBeenCalled();
+    } finally {
+      computedSpy.mockRestore();
+    }
   });
 
   test.each([80, 90, 100, 110, 125, 150])(

@@ -13,17 +13,14 @@ interface ApplicationWorkspaceModelOptions extends Omit<
   WorkspaceProps,
   'transferLogSection' | 'statusBar'
 > {
-  transferLogLayout: Omit<
-    TransferLogSectionProps,
-    'transfersEmpty' | 'logEmpty' | 'transfer' | 'log'
-  >;
+  transferLogLayout: Omit<TransferLogSectionProps, 'transfersEmpty' | 'transfer' | 'log'>;
   transfer: TransferLogSectionProps['transfer'] & { empty: boolean };
-  log: TransferLogSectionProps['log'] & { empty: boolean };
+  log: TransferLogSectionProps['log'];
   panes: Record<PaneId, PaneState>;
   showHiddenFiles: boolean;
   status: Omit<
     StatusBarProps,
-    'leftCount' | 'rightCount' | 'leftSelectedCount' | 'rightSelectedCount' | 'lastLogSeq'
+    'leftCount' | 'rightCount' | 'leftSelectedCount' | 'rightSelectedCount'
   >;
 }
 
@@ -66,7 +63,6 @@ export function buildApplicationWorkspaceModel({
   ...workspace
 }: ApplicationWorkspaceModelOptions): WorkspaceProps {
   const { empty: transfersEmpty, ...transferModel } = transfer;
-  const { empty: logEmpty, ...logModel } = log;
   const left = paneCounts(panes.a, showHiddenFiles);
   const right = paneCounts(panes.b, showHiddenFiles);
 
@@ -75,9 +71,8 @@ export function buildApplicationWorkspaceModel({
     transferLogSection: {
       ...transferLogLayout,
       transfersEmpty,
-      logEmpty,
       transfer: transferModel,
-      log: logModel,
+      log,
     },
     statusBar: {
       ...status,
@@ -85,7 +80,6 @@ export function buildApplicationWorkspaceModel({
       rightCount: right.total,
       leftSelectedCount: left.selected,
       rightSelectedCount: right.selected,
-      lastLogSeq: logModel.lines.at(-1)?.seq ?? 0,
     },
   };
 }

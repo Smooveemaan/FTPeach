@@ -351,6 +351,72 @@ test('disabled buttons show tooltips via hit-testing and hide when pointer moves
   }
 });
 
+test('mousemove over ordinary elements never calls elementFromPoint and still handles disabled controls and their children', () => {
+  function MixedHarness() {
+    useTooltip();
+    return (
+      <div>
+        <div className="toolbar">
+          <button disabled data-tooltip="Not supported">
+            <span>disabled-action</span>
+          </button>
+        </div>
+        <div className="file-list">
+          <div className="row">
+            <span>report.pdf</span>
+          </div>
+          <button data-tooltip="Help">enabled-action</button>
+        </div>
+      </div>
+    );
+  }
+  render(<MixedHarness />);
+  const disabledLabel = screen.getByText('disabled-action');
+  const disabledBtn = screen.getByRole('button', { name: 'disabled-action' });
+  const toolbar = disabledBtn.parentElement!;
+  const rowText = screen.getByText('report.pdf');
+  const fileList = rowText.closest('.file-list')!;
+  const enabledBtn = screen.getByRole('button', { name: 'enabled-action' });
+  const original = document.elementFromPoint;
+  const hitSpy = vi.fn().mockReturnValue(disabledBtn);
+  document.elementFromPoint = hitSpy;
+  try {
+    fireEvent.mouseMove(rowText, { clientX: 50, clientY: 50 });
+    fireEvent.mouseMove(fileList, { clientX: 60, clientY: 60 });
+    fireEvent.mouseMove(enabledBtn, { clientX: 70, clientY: 70 });
+    expect(hitSpy).not.toHaveBeenCalled();
+
+    // Moving directly onto a descendant inside a disabled button resolves via closest() without hit-testing.
+    fireEvent.mouseMove(disabledLabel, { clientX: 120, clientY: 110 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(visible()).toBe(true);
+    expect(bubble().textContent).toBe('Not supported');
+    expect(hitSpy).not.toHaveBeenCalled();
+
+    // Moving off hides it cleanly, then hovering the disabled button's direct parent resolves via hit-testing.
+    fireEvent.mouseMove(rowText, { clientX: 50, clientY: 50 });
+    expect(visible()).toBe(false);
+    expect(hitSpy).not.toHaveBeenCalled();
+
+    fireEvent.mouseMove(toolbar, { clientX: 120, clientY: 110 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(visible()).toBe(true);
+    expect(hitSpy).toHaveBeenCalledTimes(1);
+
+    // Moving onto ordinary content hides the disabled tooltip without hit-testing.
+    hitSpy.mockClear();
+    fireEvent.mouseMove(rowText, { clientX: 50, clientY: 50 });
+    expect(visible()).toBe(false);
+    expect(hitSpy).not.toHaveBeenCalled();
+  } finally {
+    document.elementFromPoint = original;
+  }
+});
+
 test.each([false, true])(
   'position flips away from the viewport edge (prefer below: %s)',
   (below) => {

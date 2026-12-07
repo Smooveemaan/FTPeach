@@ -15,6 +15,7 @@ import {
 } from './transferColumns.ts';
 import type { TransferColumnKey, ResizableColumnKey, ColumnWidths } from './transferColumns.ts';
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -41,6 +42,7 @@ import {
   getTransferSummarySnapshot,
   rememberedConnectionLabel,
   subscribeTransfers,
+  subscribeTransferStructure,
 } from './transferStore.ts';
 import type { SpeedSamples } from './transferSpeed.ts';
 import {
@@ -64,6 +66,57 @@ interface TransferQueueProps {
   hiddenColumns?: string[] | undefined;
   onHiddenColumnsChange?: ((columns: string[]) => void) | undefined;
   onColumnOrderChange?: ((order: string[]) => void) | undefined;
+}
+
+interface TransferSpeedTracker {
+  getSpeed: (id: string) => number | null;
+  subscribe: (id: string, listener: () => void) => () => void;
+  sampleAll: () => boolean;
+  snapshot: () => Map<string, number | null>;
+}
+
+function createSpeedTracker(): TransferSpeedTracker {
+  const samples: SpeedSamples = {};
+  const listeners = new Map<string, Set<() => void>>();
+
+  const notify = (id: string) => {
+    listeners.get(id)?.forEach((listener) => listener());
+  };
+
+  return {
+    getSpeed: (id) => samples[id]?.speed ?? null,
+    subscribe: (id, listener) => {
+      let group = listeners.get(id);
+      if (!group) listeners.set(id, (group = new Set()));
+      group.add(listener);
+      return () => {
+        group.delete(listener);
+        if (!group.size) listeners.delete(id);
+      };
+    },
+    sampleAll: () => {
+      let changed = false;
+      for (const id of Object.keys(samples)) {
+        if (getTransferRow(id)?.status !== 'progress') {
+          delete samples[id];
+          notify(id);
+          changed = true;
+        }
+      }
+      for (const id of getProgressTransferIds()) {
+        const row = getTransferRow(id);
+        if (!row) continue;
+        const previousSpeed = samples[id]?.speed ?? null;
+        const nextSpeed = updateSpeedSample(samples, row.id, row.bytes, row.status);
+        if (nextSpeed !== previousSpeed) {
+          notify(id);
+          changed = true;
+        }
+      }
+      return changed;
+    },
+    snapshot: () => new Map(Object.entries(samples).map(([id, sample]) => [id, sample.speed])),
+  };
 }
 
 // The canvas is kept, not its context: getContext returns the same 2D context
@@ -175,7 +228,7 @@ function HeaderCell({
   );
 }
 
-export default function TransferQueue({
+function TransferQueue({
   onRetry,
   onPause,
   onStop,
@@ -193,44 +246,51 @@ export default function TransferQueue({
 }: TransferQueueProps) {
   const { t } = useTranslation();
   const [speedTick, tickStalledSpeeds] = useReducer((n: number) => n + 1, 0);
-  const revision = useSyncExternalStore(subscribeTransfers, getTransferRevision);
-  const structureRevision = getTransferStructureRevision();
   const [sort, setSort] = useState<{ key: ResizableColumnKey | 'queue'; dir: 'asc' | 'desc' }>({
     key: 'queue',
     dir: 'asc',
   });
+  const dynamicSort = ['size', 'transferred', 'progress', 'speed', 'remaining'].includes(sort.key);
+  // Static sorts (queue, file, route, status) only change order on structural updates;
+  // individual visible rows still update at 60fps via LiveTransferItemRow.
+  const sortRevision = useSyncExternalStore(
+    dynamicSort ? subscribeTransfers : subscribeTransferStructure,
+    dynamicSort ? getTransferRevision : getTransferStructureRevision,
+  );
   const [localHidden, setLocalHidden] = useState<string[]>([]);
   const hidden = hiddenColumns ?? localHidden;
   const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
-  const active = [...getProgressTransferIds()].map((id) => getTransferRow(id)!);
-  const hasProgress = active.some((item) => item.status === 'progress');
+  const hasProgress = getProgressTransferIds().size > 0;
+  const hasCompleted = getTransferSummarySnapshot().hasCompletedTransfers;
+  const [speedTracker] = useState(createSpeedTracker);
+  const sortKeyRef = useRef(sort.key);
+  useLayoutEffect(() => {
+    sortKeyRef.current = sort.key;
+  }, [sort.key]);
+  useLayoutEffect(() => {
+    speedTracker.sampleAll();
+    return subscribeTransfers(() => {
+      speedTracker.sampleAll();
+    });
+  }, [speedTracker]);
   useEffect(() => {
     if (!hasProgress) return;
-    const timer = window.setInterval(tickStalledSpeeds, 1000);
+    const timer = window.setInterval(() => {
+      if (speedTracker.sampleAll() && ['speed', 'remaining'].includes(sortKeyRef.current)) {
+        tickStalledSpeeds();
+      }
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, [hasProgress]);
-  const hasCompleted = getTransferSummarySnapshot().hasCompletedTransfers;
+  }, [hasProgress, speedTracker]);
   const connectionLabel = useCallback(
     (connectionId: string): string =>
       connectionLabels?.get(connectionId) ?? rememberedConnectionLabel(connectionId) ?? '?',
     [connectionLabels],
   );
-  const speedSamples = useRef<SpeedSamples>({}).current;
-  for (const id of Object.keys(speedSamples)) {
-    if (getTransferRow(id)?.status !== 'progress') delete speedSamples[id];
-  }
-  const speeds = new Map(
-    active.map((item) => [
-      item.id,
-      updateSpeedSample(speedSamples, item.id, item.bytes, item.status),
-    ]),
-  );
   const collator = useMemo(
     () => new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }),
     [],
   );
-  const dynamicSort = ['size', 'transferred', 'progress', 'speed', 'remaining'].includes(sort.key);
-  const sortRevision = dynamicSort ? revision : structureRevision;
   const sortSpeedTick = ['speed', 'remaining'].includes(sort.key) ? speedTick : 0;
   const items = useMemo(() => {
     const rows = getTransferIds().map((id) => getTransferRow(id)!);
@@ -244,7 +304,7 @@ export default function TransferQueue({
       done: 6,
     };
     const value = (item: (typeof rows)[number]): string | number | null => {
-      const speed = speeds.get(item.id) ?? null;
+      const speed = speedTracker.getSpeed(item.id);
       switch (sort.key) {
         case 'file':
           return transferDisplayName(item);
@@ -290,7 +350,7 @@ export default function TransferQueue({
     return rows;
     // Speeds change on published progress or the stall timer; static ordering ignores both.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortRevision, sortSpeedTick, sort, connectionLabel, t, collator]);
+  }, [sortRevision, sortSpeedTick, sort, connectionLabel, t, collator, speedTracker]);
   const colHeaderRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -588,7 +648,7 @@ export default function TransferQueue({
           list,
           connectionLabel,
           t,
-          speeds,
+          speedTracker.snapshot(),
           cancelled,
         ).then((dataWidth) => {
           if (!cancelled() && dataWidth > width)
@@ -744,8 +804,8 @@ export default function TransferQueue({
                 columnOrder={visibleReorderableKeys}
                 gridTemplateColumns={gridTemplateColumns}
                 minWidth={minRowWidth}
-                speedSamples={speedSamples}
-                measuredSpeed={speeds.get(item.id) ?? null}
+                subscribeSpeed={speedTracker.subscribe}
+                getSpeed={speedTracker.getSpeed}
                 onRetry={onRetry}
                 onPause={onPause}
                 onStop={onStop}
@@ -781,3 +841,5 @@ export default function TransferQueue({
     </div>
   );
 }
+
+export default memo(TransferQueue);

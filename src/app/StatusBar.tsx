@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.tsx';
 import LineStylePulse from '../components/LineStylePulse.tsx';
 import NoticeText from '../components/NoticeText.tsx';
 import { useFitLevel } from '../hooks/useFitLevel.ts';
+import { subscribeLogActivity } from '../features/logs/index.ts';
 import { subscribeTransfers } from '../features/transfers/index.ts';
 import type { PaneStatus } from '../shared/paneContracts.ts';
 import type { connectionVisualState } from './applicationWorkspaceModel.ts';
@@ -23,7 +24,6 @@ interface StatusBarProps {
   extendedLogging?: boolean;
   onOpenLoggingSettings?: (() => void) | undefined;
   connectionVisualState: ConnectionVisualState;
-  lastLogSeq: number;
   hasActiveTransfers: boolean;
   activeTransfersCount: number;
   hasPausedTransfers: boolean;
@@ -36,6 +36,21 @@ interface StatusBarProps {
   notice?: StatusNotice | undefined;
 }
 
+function ActivityPulse({ state }: { state: ConnectionVisualState }) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const pulse = () => setTick((t) => t + 1);
+    const unsubTransfers = subscribeTransfers(pulse);
+    const unsubLogs = subscribeLogActivity(pulse);
+    return () => {
+      unsubTransfers();
+      unsubLogs();
+    };
+  }, []);
+
+  return <LineStylePulse state={state} tick={tick} size={12} />;
+}
+
 export default function StatusBar({
   paneOrientation,
   leftCount,
@@ -46,7 +61,6 @@ export default function StatusBar({
   extendedLogging = false,
   onOpenLoggingSettings,
   connectionVisualState,
-  lastLogSeq,
   hasActiveTransfers,
   activeTransfersCount,
   update,
@@ -55,14 +69,6 @@ export default function StatusBar({
   notice,
 }: StatusBarProps) {
   const { t } = useTranslation();
-  const [tick, setTick] = useState(0);
-  useEffect(() => subscribeTransfers(() => setTick((t) => t + 1)), []);
-  const prevLastLogSeq = useRef(lastLogSeq);
-  useEffect(() => {
-    const prev = prevLastLogSeq.current;
-    prevLastLogSeq.current = lastLogSeq;
-    if (lastLogSeq > 0 && lastLogSeq !== prev) setTick((t) => t + 1);
-  }, [lastLogSeq]);
 
   const [firstCountKey, secondCountKey] =
     paneOrientation === 'vertical'
@@ -101,7 +107,7 @@ export default function StatusBar({
       <span className="status-left fit-shrink">
         {!showingNotice && (
           <>
-            <LineStylePulse state={connectionVisualState} tick={tick} size={12} />
+            <ActivityPulse state={connectionVisualState} />
             <span
               className={`status-text state-${connectionVisualState} notice-replaced fit-shrink`}
               onAnimationEnd={onReplacedAnimationEnd}

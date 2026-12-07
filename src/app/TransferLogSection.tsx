@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import ErrorBoundary from '../components/ErrorBoundary.tsx';
 import { TransferQueue } from '../features/transfers/ui.ts';
-import { LogPanel } from '../features/logs/index.ts';
+import { LogPanel, useLogLines } from '../features/logs/index.ts';
 import {
   TRANSFER_HEADER_HEIGHT,
   TRANSFER_HEADER_HEIGHT_NARROW,
@@ -31,7 +31,6 @@ interface TransferLogSectionProps {
   startTransferLogResize: SectionResize['startTransferLogResize'];
   resetTransferLogSplitRatio: SectionResize['resetTransferLogSplitRatio'];
   transfersEmpty: boolean;
-  logEmpty: boolean;
   transfer: {
     onRetry: (id: string) => unknown;
     onPause: TransferQueueProps['onPause'];
@@ -47,8 +46,6 @@ interface TransferLogSectionProps {
     onColumnOrderChange: TransferQueueProps['onColumnOrderChange'];
   };
   log: {
-    lines: LogPanelProps['lines'];
-    onClear: LogPanelProps['onClear'];
     activeConnectionIds: LogPanelProps['activeConnectionIds'];
     connectionLabels: LogPanelProps['connectionLabels'];
     showTimestamps: boolean;
@@ -73,11 +70,12 @@ export default function TransferLogSection({
   startTransferLogResize,
   resetTransferLogSplitRatio,
   transfersEmpty,
-  logEmpty,
   transfer,
   log,
 }: TransferLogSectionProps) {
   const { t } = useTranslation();
+  const { lines: logLines, clear: clearLogLines } = useLogLines(logEnabled);
+  const logEmpty = logLines.length === 0;
 
   if (windowNarrow && showTransferQueue && logEnabled) {
     const narrowRowHeight = Math.max(
@@ -131,8 +129,8 @@ export default function TransferLogSection({
           />
           <ErrorBoundary local style={{ flex: `${1 - transferLogSplitRatio} 1 0%` }}>
             <LogPanel
-              lines={log.lines}
-              onClear={log.onClear}
+              lines={logLines}
+              onClear={clearLogLines}
               height={narrowRowHeight}
               narrow
               widthRatio={1 - transferLogSplitRatio}
@@ -199,8 +197,8 @@ export default function TransferLogSection({
             }}
           >
             <LogPanel
-              lines={log.lines}
-              onClear={log.onClear}
+              lines={logLines}
+              onClear={clearLogLines}
               height={logPanelHeight}
               narrow={windowNarrow}
               activeConnectionIds={log.activeConnectionIds}

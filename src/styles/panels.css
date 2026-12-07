@@ -5,6 +5,7 @@
 }
 /* Unified SVG clear cross inside every search input (pane filter, Site Manager, Log). */
 .filter-clear {
+  position: relative;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -19,6 +20,11 @@
   cursor: pointer;
   border-radius: 3px;
   transition: color 0.15s ease, background 0.15s ease;
+}
+.filter-clear::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
 }
 .filter-clear:hover {
   color: var(--text-primary);
@@ -62,6 +68,9 @@
 /* ---------- Status bar sync indicator ---------- */
 
 .sync-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--accent-primary);
 }
 
@@ -442,7 +451,7 @@
 }
 .log-panel.narrow .log-panel-body {
   padding: 0 var(--chrome-inset) 4px;
-  font-size: 9.5px;
+  font-size: 10.5px;
 }
 .log-panel.narrow .log-panel-body::before {
   height: 4px;

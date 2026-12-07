@@ -17,6 +17,7 @@
 }
 .openwith-progress-label {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 

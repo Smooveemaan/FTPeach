@@ -67,6 +67,7 @@
 .site-manager-counts {
   display: inline-flex;
   gap: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .site-manager-footer.truncated {
   mask-image: var(--truncate-fade);

@@ -209,6 +209,11 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   pointer-events: none;
   transition: opacity 120ms ease;
 }
+.tab-strip-close::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
 .tab-strip-item:hover .tab-strip-close {
   opacity: 1;
   pointer-events: auto;
@@ -475,11 +480,17 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 
 .btn.btn-icon.status-strip-error-btn {
+  position: relative;
   width: 20px;
   min-width: 20px;
   height: 20px;
   padding: 0;
   color: var(--text-faint);
+}
+.btn.btn-icon.status-strip-error-btn::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
 }
 .btn.btn-icon.status-strip-error-btn.is-close:hover:not(:disabled) {
   color: var(--status-error);

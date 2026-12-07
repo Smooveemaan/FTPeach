@@ -455,13 +455,13 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 }
 .transfer-queue.narrow .t-size,
 .transfer-queue.narrow .t-transferred {
-  font-size: 9.5px;
+  font-size: 10px;
 }
 .transfer-queue.narrow .p-pct {
-  font-size: 9px;
+  font-size: 10px;
 }
 .transfer-queue.narrow .status-tag {
-  font-size: 9px;
+  font-size: 10px;
   padding: 1px 5px;
 }
 .transfer-queue.narrow .retry-btn,

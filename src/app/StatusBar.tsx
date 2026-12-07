@@ -189,7 +189,8 @@ export default function StatusBar({
               ? { role: 'img', 'aria-label': syncLabel, 'data-tooltip': syncLabel }
               : {})}
           >
-            {fitLevel >= FIT.syncIcon ? '⇄' : `⇄ ${syncLabel}`}
+            <Icon name="arrowLeftRight" size={12} />
+            {fitLevel < FIT.syncIcon && <span>{syncLabel}</span>}
           </span>
         )}
         {showCounts && !showingNotice && (

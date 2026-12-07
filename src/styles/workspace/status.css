@@ -9,6 +9,7 @@
   justify-content: space-between;
   padding: 0 var(--chrome-inset);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   background: var(--bg-base);
 

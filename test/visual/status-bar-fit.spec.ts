@@ -150,14 +150,16 @@ test('status bar gets its full texts back when the window widens again', async (
   await crowd(page, 'en');
   const sync = page.locator('.sync-indicator');
   const quit = page.locator('.status-quit');
-  await expect(sync).toHaveText('⇄ Sync Pane Browsing');
+  await expect(sync).toHaveText('Sync Pane Browsing');
+  await expect(sync.locator('svg')).toBeVisible();
   await expect(quit).toContainText('Quitting after transfers finish');
   for (let width = 1400; width >= 480; width -= 20)
     await page.setViewportSize({ width, height: 600 });
-  await expect(sync).toHaveText('⇄');
+  await expect(sync).toHaveText('');
+  await expect(sync.locator('svg')).toBeVisible();
   await expect(quit).toHaveText('Cancel quit');
   for (let width = 480; width <= 1400; width += 20)
     await page.setViewportSize({ width, height: 600 });
-  await expect(sync).toHaveText('⇄ Sync Pane Browsing');
+  await expect(sync).toHaveText('Sync Pane Browsing');
   await expect(quit).toContainText('Quitting after transfers finish');
 });

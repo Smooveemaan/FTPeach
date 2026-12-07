@@ -132,6 +132,11 @@ body:has(.modal-overlay) .title-bar::after {
 .line-pulse.lit {
   animation: lamp-flash 0.8s ease;
 }
+@media (prefers-reduced-motion: reduce) {
+  .line-pulse.lit {
+    animation: none;
+  }
+}
 
 @keyframes lamp-flash {
   0% {

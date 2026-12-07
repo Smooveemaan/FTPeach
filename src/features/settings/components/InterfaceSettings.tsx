@@ -177,7 +177,7 @@ export default function InterfaceSettings({
           options={TERMINAL_FONT_SIZE_OPTIONS}
           defaultValue={TERMINAL_FONT_SIZE_DEFAULT}
           label={t('settings.terminalFontSizeLabel')}
-          formatValue={(value) => `${value} px`}
+          formatValue={(value) => `${value}px`}
           onChange={setTerminalFontSizeValue}
         />
       </div>

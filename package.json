@@ -9,6 +9,7 @@
     "tauri": "tauri",
     "dev:renderer": "vite",
     "dev": "npm run tauri -- dev --config src-tauri/tauri.dev.conf.json",
+    "dev:motion": "node --experimental-strip-types scripts/cargo.ts dev-motion",
     "dev:tauri": "npm run tauri -- dev --config src-tauri/tauri.dev.conf.json",
     "dev:error": "node --experimental-strip-types scripts/dev-error.ts",
     "dev:simulate-dpapi-failure": "node --experimental-strip-types scripts/cargo.ts dev-simulate-dpapi-failure",

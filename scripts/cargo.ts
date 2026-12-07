@@ -3,6 +3,7 @@
 // The plain ones (rust:test, rust:clippy, dev...) are in package.json.
 //
 //   build              release installers, on Windows into an ASCII target directory
+//   dev-motion         `npm run dev` with prefers-reduced-motion rules ignored
 //   dev-simulate-dpapi-failure  `npm run dev` with DPAPI failing on purpose
 //   smoke-build        the packaged smoke target, into .tools/smoke-target
 //   test-installers    the installer tests' installers, into .tools/installer-target
@@ -51,6 +52,14 @@ function main(): number {
           : {};
       return run('npm', ['run', 'build:tauri:raw'], env);
     }
+    case 'dev-motion':
+      return run(
+        'npm',
+        ['run', 'tauri', '--', 'dev', '--config', 'src-tauri/tauri.dev.conf.json', ...rest],
+        {
+          FTPEACH_FORCE_MOTION: '1',
+        },
+      );
     case 'dev-simulate-dpapi-failure':
       return run(
         'npm',

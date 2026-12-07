@@ -4,6 +4,46 @@ import react from '@vitejs/plugin-react';
 
 const DEV_ERROR_ENDPOINT = '/__dev/error';
 const MAX_DEV_ERROR_BODY_BYTES = 16 * 1024;
+const REDUCED_MOTION_FEATURE = /\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/gi;
+
+export function isForceMotionEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const value = env.FTPEACH_FORCE_MOTION?.trim().toLowerCase();
+  return value === '1' || value === 'true';
+}
+
+export function disableReducedMotionCss(code: string): string {
+  return code.replace(REDUCED_MOTION_FEATURE, '(max-width: 0px) and (min-width: 1px)');
+}
+
+export function devForceMotionPlugin(enabled = isForceMotionEnabled()): Plugin {
+  return {
+    name: 'ftpeach-dev-force-motion',
+    apply: 'serve',
+    config() {
+      return {
+        define: {
+          'import.meta.env.VITE_FTPEACH_FORCE_MOTION': JSON.stringify(enabled ? '1' : ''),
+        },
+      };
+    },
+    configureServer(server) {
+      if (enabled) {
+        server.config.logger.info(
+          'FTPeach dev: ignoring prefers-reduced-motion (FTPEACH_FORCE_MOTION)',
+        );
+      }
+    },
+    transform(code, id) {
+      if (!enabled) return null;
+      const cleanId = id.split('?', 1)[0] ?? id;
+      if (!cleanId.endsWith('.css')) return null;
+      const transformed = disableReducedMotionCss(code);
+      return transformed === code ? null : { code: transformed, map: null };
+    },
+  };
+}
 
 function devErrorPlugin(): Plugin {
   return {
@@ -65,7 +105,7 @@ function devErrorPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devErrorPlugin()],
+  plugins: [react(), devErrorPlugin(), devForceMotionPlugin()],
   base: './',
   optimizeDeps: {
     // Only scan the app entry; otherwise Vite crawls HTML under site/, dist-site/,

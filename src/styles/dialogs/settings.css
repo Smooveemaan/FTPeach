@@ -351,6 +351,16 @@
   border-color: var(--control-border-active);
 }
 
+.settings-openwith-application-input[aria-invalid='true'],
+.settings-openwith-extension-input:has(input[aria-invalid='true']) {
+  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-panel));
+}
+
+.settings-openwith-application-input[aria-invalid='true']:focus,
+.settings-openwith-extension-input:has(input[aria-invalid='true']):focus-within {
+  border-color: color-mix(in srgb, var(--status-error) 68%, var(--bg-panel));
+}
+
 .settings-openwith-extension-input > span {
   padding-inline-start: 8px;
   font-family: var(--font-mono);

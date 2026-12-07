@@ -416,7 +416,10 @@
       "applicationPlaceholder": "アプリケーションのパス",
       "browse": "アプリケーションを選択",
       "remove": "関連付けを削除",
-      "add": "関連付けを追加"
+      "add": "関連付けを追加",
+      "incomplete": "各関連付けに拡張子とアプリケーションの両方を入力してください。",
+      "invalidExtension": "拡張子は英字または数字で始まり、A-Z、0-9、ハイフン、アンダースコアのみを使用してください。",
+      "duplicateExtension": "同じ拡張子は 1 回しか登録できません。"
     },
     "minimizeToTray": "システムトレイに最小化",
     "closeToTray": "閉じるときにシステムトレイに格納",

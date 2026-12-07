@@ -419,7 +419,10 @@
       "applicationPlaceholder": "Calea aplicației",
       "browse": "Alege aplicația",
       "remove": "Elimină asocierea",
-      "add": "Adaugă asociere"
+      "add": "Adaugă asociere",
+      "incomplete": "Introduceți atât extensia, cât și aplicația pentru fiecare asociere.",
+      "invalidExtension": "Extensiile trebuie să înceapă cu o literă sau o cifră și să conțină doar A-Z, 0-9, cratime sau linii de subliniere.",
+      "duplicateExtension": "Fiecare extensie poate apărea o singură dată."
     },
     "minimizeToTray": "Minimizează în bara de sistem",
     "closeToTray": "Minimizează în bara de sistem la închidere",

@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Jalur aplikasi",
       "browse": "Pilih aplikasi",
       "remove": "Hapus asosiasi",
-      "add": "Tambahkan asosiasi"
+      "add": "Tambahkan asosiasi",
+      "incomplete": "Masukkan ekstensi dan aplikasi untuk setiap asosiasi.",
+      "invalidExtension": "Ekstensi harus diawali huruf atau angka dan hanya boleh berisi A-Z, 0-9, tanda hubung, atau garis bawah.",
+      "duplicateExtension": "Setiap ekstensi hanya boleh tercantum satu kali."
     },
     "minimizeToTray": "Minimalkan ke baki sistem",
     "closeToTray": "Minimalkan ke baki sistem saat ditutup",

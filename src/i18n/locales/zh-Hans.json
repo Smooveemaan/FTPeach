@@ -416,7 +416,10 @@
       "applicationPlaceholder": "应用程序路径",
       "browse": "选择应用程序",
       "remove": "删除关联",
-      "add": "添加关联"
+      "add": "添加关联",
+      "incomplete": "请为每条关联同时填写扩展名和应用程序。",
+      "invalidExtension": "扩展名必须以字母或数字开头，且只能包含 A-Z、0-9、连字符或下划线。",
+      "duplicateExtension": "每个扩展名只能出现一次。"
     },
     "minimizeToTray": "最小化到系统托盘",
     "closeToTray": "关闭时最小化到系统托盘",

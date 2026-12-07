@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Uygulama yolu",
       "browse": "Uygulama seç",
       "remove": "İlişkilendirmeyi kaldır",
-      "add": "İlişkilendirme ekle"
+      "add": "İlişkilendirme ekle",
+      "incomplete": "Her ilişkilendirme için hem uzantı hem de uygulama girin.",
+      "invalidExtension": "Uzantılar bir harf veya rakamla başlamalı ve yalnızca A-Z, 0-9, tire veya alt çizgi içermelidir.",
+      "duplicateExtension": "Her uzantı yalnızca bir kez eklenebilir."
     },
     "minimizeToTray": "Sistem tepsisine küçült",
     "closeToTray": "Kapatınca sistem tepsisine küçült",

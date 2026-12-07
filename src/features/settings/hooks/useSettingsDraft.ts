@@ -66,6 +66,23 @@ export interface ProxyPasswordPatch {
   removeProxyPassword?: true;
 }
 
+export type OpenWithExtensionError = 'required' | 'invalid' | 'duplicate';
+
+export interface OpenWithRowError {
+  extension?: OpenWithExtensionError;
+  application?: 'required';
+}
+
+export interface SettingsValidationErrors {
+  timeout: boolean;
+  openWith: Record<number, OpenWithRowError>;
+}
+
+const EMPTY_VALIDATION_ERRORS: SettingsValidationErrors = {
+  timeout: false,
+  openWith: {},
+};
+
 export type SettingsSaveResult = void | { ok: boolean; error?: string };
 export type SaveSettings = (
   patch: SettingsPatch,
@@ -74,6 +91,7 @@ export type SaveSettings = (
 export interface SaveDraftOptions {
   closeAfter?: boolean;
   onSaved?: () => void;
+  onValidationError?: (errors: SettingsValidationErrors) => void;
 }
 
 interface UseSettingsDraftOptions extends SettingsDraftValues {
@@ -140,6 +158,8 @@ type DraftAction =
     }[keyof SettingsDraft];
 
 export const EXTENDED_LOGGING_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_PROXY_PORT = 1080;
+const OPEN_WITH_EXTENSION_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 
 function nextExtendedLoggingUntil(
   changedExtendedLogging: unknown,
@@ -153,8 +173,43 @@ function nextExtendedLoggingUntil(
   }
   return undefined;
 }
-const MIN_TIMEOUT_SEC = 5;
+export const MIN_TIMEOUT_SEC = 5;
 export const MAX_TIMEOUT_SEC = 120;
+
+function isTimeoutBelowMin(timeoutValue: string): boolean {
+  const trimmed = timeoutValue.trim();
+  if (!trimmed) return false;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 && parsed < MIN_TIMEOUT_SEC;
+}
+
+function validateOpenWithRows(rows: readonly AssociationRow[]): Record<number, OpenWithRowError> {
+  const errors: Record<number, OpenWithRowError> = {};
+  const seen = new Set<string>();
+  rows.forEach(({ extension, application }, index) => {
+    const trimmedExtension = extension.trim();
+    const trimmedApplication = application.trim();
+    if (!trimmedExtension && !trimmedApplication) return;
+    const rowError: OpenWithRowError = {};
+    const normalized = trimmedExtension.replace(/^\.+/, '').toLowerCase();
+    if (!trimmedExtension) {
+      rowError.extension = 'required';
+    } else if (!OPEN_WITH_EXTENSION_RE.test(normalized)) {
+      rowError.extension = 'invalid';
+    } else if (seen.has(normalized)) {
+      rowError.extension = 'duplicate';
+    } else {
+      seen.add(normalized);
+    }
+    if (!trimmedApplication) {
+      rowError.application = 'required';
+    }
+    if (rowError.extension || rowError.application) {
+      errors[index] = rowError;
+    }
+  });
+  return errors;
+}
 
 function createDraft(settings: SettingsDraftValues): SettingsDraft {
   return {
@@ -166,7 +221,7 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     proxyEnabledValue: !!settings.proxyEnabled,
     proxyTypeValue: settings.proxyType || 'socks5',
     proxyHostValue: settings.proxyHost || '',
-    proxyPortValue: settings.proxyPort ? String(settings.proxyPort) : '1080',
+    proxyPortValue: settings.proxyPort ? String(settings.proxyPort) : String(DEFAULT_PROXY_PORT),
     proxyUsernameValue: settings.proxyUsername || '',
     preventSleepValue: settings.preventSleepDuringTransfers !== false,
     speedLimitValue: settings.transferSpeedLimitKBps ? String(settings.transferSpeedLimitKBps) : '',
@@ -219,6 +274,8 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
   const rawTimeoutSec = Math.round(Number(draft.timeoutValue) || 0);
   const timeoutSec =
     rawTimeoutSec <= 0 ? 0 : Math.min(MAX_TIMEOUT_SEC, Math.max(MIN_TIMEOUT_SEC, rawTimeoutSec));
+  const rawProxyPort = Math.round(Number(draft.proxyPortValue) || 0);
+  const proxyPort = rawProxyPort > 0 ? Math.min(65535, rawProxyPort) : DEFAULT_PROXY_PORT;
   const speedLimit = Math.min(
     MAX_TRANSFER_SPEED_LIMIT_KBPS,
     Math.max(0, Math.round(Number(draft.speedLimitValue) || 0)),
@@ -233,9 +290,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
         extension.trim().replace(/^\.+/, '').toLowerCase(),
         application.trim(),
       ])
-      .filter(
-        ([extension, application]) => /^[a-z0-9][a-z0-9_-]*$/i.test(extension) && application,
-      ),
+      .filter(([extension, application]) => OPEN_WITH_EXTENSION_RE.test(extension) && application),
   );
   return {
     concurrency,
@@ -246,7 +301,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     proxyEnabled: draft.proxyEnabledValue,
     proxyType: draft.proxyTypeValue,
     proxyHost: draft.proxyHostValue.trim(),
-    proxyPort: Math.min(65535, Math.max(1, Math.round(Number(draft.proxyPortValue) || 0))) || 1080,
+    proxyPort,
     proxyUsername: draft.proxyUsernameValue,
     preventSleepDuringTransfers: draft.preventSleepValue,
     transferSpeedLimitKBps: speedLimit,
@@ -315,6 +370,7 @@ export interface SettingsDraftModel extends SettingsDraft, SettingsDraftSetters 
   extendedLoggingUntil: number | null;
   saving: boolean;
   saveErrors: readonly ErrorStackItem[];
+  validationErrors: SettingsValidationErrors;
   dismissSaveError: (id?: number) => void;
   hasUnsavedChanges: boolean;
   confirmCloseArmed: boolean;
@@ -353,6 +409,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [saveErrors, setSaveErrors] = useState<ErrorStackItem[]>([]);
+  const [validationErrors, setValidationErrors] =
+    useState<SettingsValidationErrors>(EMPTY_VALIDATION_ERRORS);
   const dismissSaveError = useCallback((id?: number) => {
     setSaveErrors((current) => (id === undefined ? [] : dismissErrorItem(current, id)));
   }, []);
@@ -376,6 +434,15 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     <Key extends keyof SettingsDraft>(field: Key): Dispatch<SetStateAction<SettingsDraft[Key]>> =>
     (value) => {
       setSaveErrors([]);
+      if (field === 'timeoutValue') {
+        setValidationErrors((current) =>
+          current.timeout ? { ...current, timeout: false } : current,
+        );
+      } else if (field === 'openWithAssociationRows') {
+        setValidationErrors((current) =>
+          Object.keys(current.openWith).length > 0 ? { ...current, openWith: {} } : current,
+        );
+      }
       dispatch({ field, value } as DraftAction);
     };
 
@@ -441,6 +508,16 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     saveOptions: SaveDraftOptions = {},
   ) => {
     if (vaultBusy || savingRef.current) return;
+    const validation: SettingsValidationErrors = {
+      timeout: isTimeoutBelowMin(draft.timeoutValue),
+      openWith: validateOpenWithRows(draft.openWithAssociationRows),
+    };
+    if (validation.timeout || Object.keys(validation.openWith).length > 0) {
+      setValidationErrors(validation);
+      saveOptions.onValidationError?.(validation);
+      return;
+    }
+    setValidationErrors(EMPTY_VALIDATION_ERRORS);
     savingRef.current = true;
     setSaving(true);
     try {
@@ -515,6 +592,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     if (Object.keys(revertPatch).length > 0) onPreview(revertPatch);
     dispatch({ type: 'reset', draft: baseline.draft });
     setSaveErrors([]);
+    setValidationErrors(EMPTY_VALIDATION_ERRORS);
   };
   const discardAndClose = () => {
     if (savingRef.current) return;
@@ -577,6 +655,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         : null,
     saving,
     saveErrors,
+    validationErrors,
     dismissSaveError,
     hasUnsavedChanges,
     confirmCloseArmed,

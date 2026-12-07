@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Sti til program",
       "browse": "Vælg program",
       "remove": "Fjern tilknytning",
-      "add": "Tilføj tilknytning"
+      "add": "Tilføj tilknytning",
+      "incomplete": "Angiv både filtype og program for hver tilknytning.",
+      "invalidExtension": "Filtypen skal begynde med et bogstav eller tal og må kun indeholde A-Z, 0-9, bindestreger eller understregninger.",
+      "duplicateExtension": "Hver filtype må kun optræde én gang."
     },
     "minimizeToTray": "Minimer til systemfeltet",
     "closeToTray": "Minimer til systemfeltet ved lukning",

@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Anwendungspfad",
       "browse": "Anwendung auswählen",
       "remove": "Zuordnung aufheben",
-      "add": "Zuordnung hinzufügen"
+      "add": "Zuordnung hinzufügen",
+      "incomplete": "Geben Sie für jede Zuordnung sowohl eine Dateiendung als auch eine Anwendung ein.",
+      "invalidExtension": "Dateiendungen müssen mit einem Buchstaben oder einer Ziffer beginnen und dürfen nur A-Z, 0-9, Bindestriche oder Unterstriche enthalten.",
+      "duplicateExtension": "Jede Dateiendung darf nur einmal vorkommen."
     },
     "minimizeToTray": "In den Infobereich minimieren",
     "closeToTray": "Beim Schließen in den Infobereich minimieren",

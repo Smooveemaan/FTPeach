@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Pad naar toepassing",
       "browse": "Toepassing kiezen",
       "remove": "Koppeling verwijderen",
-      "add": "Koppeling toevoegen"
+      "add": "Koppeling toevoegen",
+      "incomplete": "Vul voor elke koppeling zowel een extensie als een toepassing in.",
+      "invalidExtension": "Extensies moeten beginnen met een letter of cijfer en mogen alleen A-Z, 0-9, koppeltekens of onderstrepingstekens bevatten.",
+      "duplicateExtension": "Elke extensie mag maar één keer voorkomen."
     },
     "minimizeToTray": "Naar systeemvak minimaliseren",
     "closeToTray": "Bij sluiten naar systeemvak minimaliseren",

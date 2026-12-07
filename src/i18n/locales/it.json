@@ -419,7 +419,10 @@
       "applicationPlaceholder": "Percorso dell'applicazione",
       "browse": "Scegli l'applicazione",
       "remove": "Rimuovi associazione",
-      "add": "Aggiungi associazione"
+      "add": "Aggiungi associazione",
+      "incomplete": "Inserisci sia l'estensione sia l'applicazione per ogni associazione.",
+      "invalidExtension": "Le estensioni devono iniziare con una lettera o una cifra e usare solo A-Z, 0-9, trattini o trattini bassi.",
+      "duplicateExtension": "Ogni estensione può comparire una sola volta."
     },
     "minimizeToTray": "Riduci a icona nell'area di notifica",
     "closeToTray": "Riduci nell'area di notifica alla chiusura",

@@ -416,7 +416,10 @@
       "applicationPlaceholder": "應用程式路徑",
       "browse": "選擇應用程式",
       "remove": "移除關聯",
-      "add": "新增關聯"
+      "add": "新增關聯",
+      "incomplete": "請為每筆關聯同時輸入副檔名與應用程式。",
+      "invalidExtension": "副檔名必須以字母或數字開頭，且僅能包含 A-Z、0-9、連字號或底線。",
+      "duplicateExtension": "每個副檔名僅能出現一次。"
     },
     "minimizeToTray": "最小化到系統匣",
     "closeToTray": "關閉時最小化到系統匣",

@@ -419,7 +419,10 @@
       "applicationPlaceholder": "Chemin d'accès à l'application",
       "browse": "Choisir une application",
       "remove": "Supprimer l'association",
-      "add": "Ajouter une association"
+      "add": "Ajouter une association",
+      "incomplete": "Saisissez une extension et une application pour chaque association.",
+      "invalidExtension": "Les extensions doivent commencer par une lettre ou un chiffre et n'utiliser que A-Z, 0-9, des tirets ou des traits de soulignement.",
+      "duplicateExtension": "Chaque extension ne peut apparaître qu'une seule fois."
     },
     "minimizeToTray": "Réduire dans la zone de notification",
     "closeToTray": "Réduire dans la zone de notification à la fermeture",

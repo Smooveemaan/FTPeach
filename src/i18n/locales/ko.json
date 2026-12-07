@@ -416,7 +416,10 @@
       "applicationPlaceholder": "애플리케이션 경로",
       "browse": "애플리케이션 선택",
       "remove": "연결 프로그램 삭제",
-      "add": "연결 프로그램 추가"
+      "add": "연결 프로그램 추가",
+      "incomplete": "각 연결 프로그램에 확장자와 애플리케이션을 모두 입력하세요.",
+      "invalidExtension": "확장자는 영문자나 숫자로 시작해야 하며 A-Z, 0-9, 하이픈, 밑줄만 사용할 수 있습니다.",
+      "duplicateExtension": "각 확장자는 한 번만 등록할 수 있습니다."
     },
     "minimizeToTray": "트레이로 최소화",
     "closeToTray": "닫을 때 트레이로 최소화",

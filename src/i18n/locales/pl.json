@@ -422,7 +422,10 @@
       "applicationPlaceholder": "Ścieżka aplikacji",
       "browse": "Wybierz aplikację",
       "remove": "Usuń powiązanie",
-      "add": "Dodaj powiązanie"
+      "add": "Dodaj powiązanie",
+      "incomplete": "Dla każdego powiązania podaj rozszerzenie i aplikację.",
+      "invalidExtension": "Rozszerzenie musi zaczynać się od litery lub cyfry i zawierać tylko A-Z, 0-9, łączniki lub podkreślenia.",
+      "duplicateExtension": "Każde rozszerzenie może wystąpić tylko raz."
     },
     "minimizeToTray": "Minimalizuj do obszaru powiadomień",
     "closeToTray": "Minimalizuj do obszaru powiadomień przy zamykaniu",

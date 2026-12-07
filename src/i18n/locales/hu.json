@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Az alkalmazás útvonala",
       "browse": "Alkalmazás kiválasztása",
       "remove": "Társítás eltávolítása",
-      "add": "Társítás hozzáadása"
+      "add": "Társítás hozzáadása",
+      "incomplete": "Minden társításhoz adja meg a kiterjesztést és az alkalmazást is.",
+      "invalidExtension": "A kiterjesztésnek betűvel vagy számmal kell kezdődnie, és csak A-Z, 0-9, kötőjel vagy aláhúzás karaktereket tartalmazhat.",
+      "duplicateExtension": "Minden kiterjesztés csak egyszer szerepelhet."
     },
     "minimizeToTray": "Kis méret az értesítési területre",
     "closeToTray": "Bezáráskor az értesítési területre",

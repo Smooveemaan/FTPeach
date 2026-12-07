@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Đường dẫn ứng dụng",
       "browse": "Chọn ứng dụng",
       "remove": "Xóa liên kết",
-      "add": "Thêm liên kết"
+      "add": "Thêm liên kết",
+      "incomplete": "Nhập cả phần mở rộng và ứng dụng cho mỗi liên kết.",
+      "invalidExtension": "Phần mở rộng phải bắt đầu bằng chữ cái hoặc chữ số và chỉ dùng A-Z, 0-9, dấu gạch nối hoặc dấu gạch dưới.",
+      "duplicateExtension": "Mỗi phần mở rộng chỉ có thể xuất hiện một lần."
     },
     "minimizeToTray": "Thu nhỏ xuống khay hệ thống",
     "closeToTray": "Thu nhỏ xuống khay hệ thống khi đóng",

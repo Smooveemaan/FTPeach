@@ -419,7 +419,10 @@
       "applicationPlaceholder": "Caminho do aplicativo",
       "browse": "Escolher aplicativo",
       "remove": "Remover associação",
-      "add": "Adicionar associação"
+      "add": "Adicionar associação",
+      "incomplete": "Informe a extensão e o aplicativo para cada associação.",
+      "invalidExtension": "As extensões devem começar com uma letra ou um número e usar apenas A-Z, 0-9, hifens ou sublinhados.",
+      "duplicateExtension": "Cada extensão só pode aparecer uma vez."
     },
     "minimizeToTray": "Minimizar para a bandeja",
     "closeToTray": "Minimizar para a bandeja ao fechar",

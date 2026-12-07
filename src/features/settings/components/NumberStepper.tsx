@@ -6,8 +6,11 @@ interface NumberStepperProps {
   onChange: (value: string) => unknown;
   min?: number;
   max?: number;
+  /** First allowed positive value when 0 is valid but small positive values are not. */
+  minPositive?: number;
   step?: number;
   placeholder?: string;
+  invalid?: boolean;
 }
 
 export default function NumberStepper({
@@ -15,13 +18,18 @@ export default function NumberStepper({
   onChange,
   min,
   max,
+  minPositive,
   step = 1,
   placeholder,
+  invalid,
 }: NumberStepperProps) {
   const { t } = useTranslation();
   const compact = max !== undefined && max <= 9999;
   const bump = (delta: number) => {
-    const next = (Number(value) || 0) + delta;
+    let next = (Number(value) || 0) + delta;
+    if (minPositive !== undefined && next > 0 && next < minPositive) {
+      next = delta > 0 ? minPositive : (min ?? 0);
+    }
     const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
     onChange(String(clamped));
   };
@@ -33,7 +41,21 @@ export default function NumberStepper({
         max={max}
         placeholder={placeholder}
         value={value}
+        aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={
+          minPositive !== undefined
+            ? (e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  bump(step);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  bump(-step);
+                }
+              }
+            : undefined
+        }
       />
       <span className="number-stepper-btns">
         <button

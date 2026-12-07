@@ -1058,4 +1058,166 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(within(alert).getByRole('button', { name: 'common.close' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  test('empty or zero proxy port saves as default 1080 instead of port 1', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog({
+      proxyEnabled: true,
+      proxyHost: '203.0.113.5',
+      proxyPort: 8080,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const portInput = screen.getAllByLabelText<HTMLInputElement>('settings.proxy.portLabel')[0]!;
+
+    await user.clear(portInput);
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ proxyPort: 1080 }));
+    await waitFor(() => expect(portInput.value).toBe('1080'));
+
+    await user.clear(portInput);
+    await user.type(portInput, '3128');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ proxyPort: 3128 }));
+
+    await user.clear(portInput);
+    await user.type(portInput, '0');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ proxyPort: 1080 }));
+    await waitFor(() => expect(portInput.value).toBe('1080'));
+  });
+
+  test('connection timeout stepper steps between 0 and 5 without landing on 1–4', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog({ connectTimeout: 0 });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const timeoutInput = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: 'settings.connectTimeoutLabel',
+    });
+    const stepper = timeoutInput.closest('.number-stepper') as HTMLElement;
+    const increase = within(stepper).getByRole('button', { name: 'common.increase' });
+    const decrease = within(stepper).getByRole('button', { name: 'common.decrease' });
+
+    await user.click(increase);
+    expect(timeoutInput.value).toBe('5');
+    await user.click(increase);
+    expect(timeoutInput.value).toBe('6');
+    await user.click(decrease);
+    expect(timeoutInput.value).toBe('5');
+    await user.click(decrease);
+    expect(timeoutInput.value).toBe('0');
+
+    fireEvent.keyDown(timeoutInput, { key: 'ArrowUp' });
+    expect(timeoutInput.value).toBe('5');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith({ connectTimeout: 5000 });
+
+    fireEvent.keyDown(timeoutInput, { key: 'ArrowDown' });
+    expect(timeoutInput.value).toBe('0');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith({ connectTimeout: 0 });
+  });
+
+  test('typing a timeout of 1–4 blocks save inline instead of silently clamping to 5', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog({ connectTimeout: 0 });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const timeoutInput = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: 'settings.connectTimeoutLabel',
+    });
+    await user.type(timeoutInput, '3');
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).not.toHaveBeenCalled();
+    const focusedInput = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: 'settings.connectTimeoutLabel',
+    });
+    expect(focusedInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(focusedInput);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('settings.connectTimeoutHint');
+    expect(alert.closest('.settings-panel')).not.toBeNull();
+
+    // Closing and confirming Save in UnsavedChangesDialog also keeps Settings open.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    const confirmDialog = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+    await user.click(within(confirmDialog).getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    await user.clear(focusedInput);
+    await user.type(focusedInput, '5');
+    expect(focusedInput.getAttribute('aria-invalid')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ connectTimeout: 5000 });
+  });
+
+  test('invalid or duplicate Open With associations block save inline instead of disappearing', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props } = renderDialog({ openWithAssociations: {} });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.transfers' }));
+    await user.click(screen.getByRole('button', { name: 'settings.openWithAssociations.add' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'settings.openWithAssociations.extension' }),
+      'bad/ext',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).not.toHaveBeenCalled();
+    const extInput = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'settings.openWithAssociations.extension',
+    });
+    const appInput = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'settings.openWithAssociations.application',
+    });
+    expect(extInput.value).toBe('bad/ext');
+    expect(extInput.getAttribute('aria-invalid')).toBe('true');
+    expect(appInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(extInput);
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts.map((node) => node.textContent)).toEqual([
+      'settings.openWithAssociations.incomplete',
+      'settings.openWithAssociations.invalidExtension',
+    ]);
+    expect(alerts.every((node) => node.closest('.settings-panel') !== null)).toBe(true);
+
+    // Fix row 0 and add a duplicate row 1 to verify duplicate detection.
+    await user.clear(extInput);
+    await user.type(extInput, '.MD');
+    await user.type(appInput, 'code.exe');
+    await user.click(screen.getByRole('button', { name: 'settings.openWithAssociations.add' }));
+    const extInputs = screen.getAllByRole<HTMLInputElement>('textbox', {
+      name: 'settings.openWithAssociations.extension',
+    });
+    const appInputs = screen.getAllByRole<HTMLInputElement>('textbox', {
+      name: 'settings.openWithAssociations.application',
+    });
+    await user.type(extInputs[1]!, 'md');
+    await user.type(appInputs[1]!, 'notepad.exe');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(extInputs[1]!.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'settings.openWithAssociations.duplicateExtension',
+    );
+
+    // Remove the duplicate row and leave an untouched blank row; Save should succeed.
+    const removeButtons = screen.getAllByRole('button', {
+      name: 'settings.openWithAssociations.remove',
+    });
+    await user.click(removeButtons[1]!);
+    await user.click(screen.getByRole('button', { name: 'settings.openWithAssociations.add' }));
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).toHaveBeenCalledWith({
+      openWithAssociations: { md: 'code.exe' },
+    });
+  });
 });

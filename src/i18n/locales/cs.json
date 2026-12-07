@@ -422,7 +422,10 @@
       "applicationPlaceholder": "Cesta k aplikaci",
       "browse": "Vybrat aplikaci",
       "remove": "Odstranit přiřazení",
-      "add": "Přidat přiřazení"
+      "add": "Přidat přiřazení",
+      "incomplete": "U každého přiřazení zadejte příponu i aplikaci.",
+      "invalidExtension": "Přípona musí začínat písmenem nebo číslicí a smí obsahovat jen A-Z, 0-9, pomlčky nebo podtržítka.",
+      "duplicateExtension": "Každá přípona může být uvedena jen jednou."
     },
     "minimizeToTray": "Minimalizovat do oznamovací oblasti",
     "closeToTray": "Při zavření skrýt do oznamovací oblasti",

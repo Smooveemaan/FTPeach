@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Sökväg till programmet",
       "browse": "Välj program",
       "remove": "Ta bort kopplingen",
-      "add": "Lägg till koppling"
+      "add": "Lägg till koppling",
+      "incomplete": "Ange både filändelse och program för varje koppling.",
+      "invalidExtension": "Filändelser måste börja med en bokstav eller siffra och får bara innehålla A-Z, 0-9, bindestreck eller understreck.",
+      "duplicateExtension": "Varje filändelse kan bara anges en gång."
     },
     "minimizeToTray": "Minimera till systemfältet",
     "closeToTray": "Minimera till systemfältet vid stängning",

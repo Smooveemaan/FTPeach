@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MAX_TIMEOUT_SEC } from '../hooks/useSettingsDraft.ts';
+import { MAX_TIMEOUT_SEC, MIN_TIMEOUT_SEC } from '../hooks/useSettingsDraft.ts';
 import NumberStepper from './NumberStepper.tsx';
 import ProxySettings, { type ProxyMotion, type ProxySettingsProps } from './ProxySettings.tsx';
 
 interface ConnectionSettingsProps extends Omit<ProxySettingsProps, 'motion' | 'onFolded'> {
   timeoutValue: string;
   setTimeoutValue: (value: string) => void;
+  timeoutInvalid?: boolean;
   saveSessionOnExitValue: boolean;
   setSaveSessionOnExitValue: (value: boolean) => void;
   autoReconnectTabsValue: boolean;
@@ -20,6 +21,7 @@ interface ConnectionSettingsProps extends Omit<ProxySettingsProps, 'motion' | 'o
 export default function ConnectionSettings({
   timeoutValue,
   setTimeoutValue,
+  timeoutInvalid = false,
   saveSessionOnExitValue,
   setSaveSessionOnExitValue,
   autoReconnectTabsValue,
@@ -42,13 +44,20 @@ export default function ConnectionSettings({
           <span>{t('settings.connectTimeoutLabel')}</span>
           <NumberStepper
             min={0}
+            minPositive={MIN_TIMEOUT_SEC}
             max={MAX_TIMEOUT_SEC}
             placeholder="0"
             value={timeoutValue}
+            invalid={timeoutInvalid}
             onChange={setTimeoutValue}
           />
         </label>
-        <p className="settings-hint">{t('settings.connectTimeoutHint')}</p>
+        <p
+          className={`settings-hint${timeoutInvalid ? ' settings-warning' : ''}`}
+          role={timeoutInvalid ? 'alert' : undefined}
+        >
+          {t('settings.connectTimeoutHint')}
+        </p>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

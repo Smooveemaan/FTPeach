@@ -416,7 +416,10 @@
       "applicationPlaceholder": "Application path",
       "browse": "Choose application",
       "remove": "Remove association",
-      "add": "Add association"
+      "add": "Add association",
+      "incomplete": "Enter both an extension and an application for each association.",
+      "invalidExtension": "Extensions must start with a letter or number and use only A-Z, 0-9, hyphens, or underscores.",
+      "duplicateExtension": "Each extension can only appear once."
     },
     "minimizeToTray": "Minimize to tray",
     "closeToTray": "Close to tray",

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
@@ -7,7 +7,11 @@ import { api } from '../../platform/api/index.ts';
 import type { UpdaterStatus } from '../../platform/ipcContracts.ts';
 import type { PaneOrientation, SettingsPatch } from './useSettings.ts';
 import { useSettingsDraft } from './hooks/useSettingsDraft.ts';
-import type { SaveSettings, SettingsDraftValues } from './hooks/useSettingsDraft.ts';
+import type {
+  SaveSettings,
+  SettingsDraftValues,
+  SettingsValidationErrors,
+} from './hooks/useSettingsDraft.ts';
 import { useVaultSettings } from './hooks/useVaultSettings.ts';
 import { useProxyPasswordTest } from './hooks/useProxyPasswordTest.ts';
 import SettingsNav, {
@@ -66,6 +70,7 @@ export default function SettingsDialog({
       ? initialCategory
       : CATEGORIES[0]!.key,
   );
+  const [validationFocusTick, setValidationFocusTick] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const focusPanel = () => {
     const panel = panelRef.current;
@@ -82,6 +87,11 @@ export default function SettingsDialog({
     );
     (first ?? panel).focus();
   };
+
+  useEffect(() => {
+    if (validationFocusTick === 0) return;
+    panelRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [validationFocusTick]);
 
   const draft = useSettingsDraft({
     ...draftValues,
@@ -108,10 +118,25 @@ export default function SettingsDialog({
     draft.discardChanges();
     proxyPassword.resetProxyPassword();
   };
+  const focusInvalidCategory = (errors: SettingsValidationErrors) => {
+    const hasOpenWithErrors = Object.keys(errors.openWith).length > 0;
+    if (category === 'connection' && errors.timeout) {
+      setValidationFocusTick((tick) => tick + 1);
+      return;
+    }
+    if (category === 'transfers' && hasOpenWithErrors) {
+      setValidationFocusTick((tick) => tick + 1);
+      return;
+    }
+    if (errors.timeout) setCategory('connection');
+    else if (hasOpenWithErrors) setCategory('transfers');
+    setValidationFocusTick((tick) => tick + 1);
+  };
   const handleSave = (closeAfter = false) => {
     void draft.handleSave(vault.vaultBusy, proxyPassword.buildPasswordPatch(), {
       closeAfter,
       onSaved: proxyPassword.resetProxyPassword,
+      onValidationError: focusInvalidCategory,
     });
   };
 
@@ -158,6 +183,7 @@ export default function SettingsDialog({
                 <ConnectionSettings
                   timeoutValue={draft.timeoutValue}
                   setTimeoutValue={draft.setTimeoutValue}
+                  timeoutInvalid={draft.validationErrors.timeout}
                   saveSessionOnExitValue={draft.saveSessionOnExitValue}
                   setSaveSessionOnExitValue={draft.setSaveSessionOnExitValue}
                   autoReconnectTabsValue={draft.autoReconnectTabsValue}
@@ -192,6 +218,7 @@ export default function SettingsDialog({
                   preventSleepValue={draft.preventSleepValue}
                   setPreventSleepValue={draft.setPreventSleepValue}
                   openWithAssociationRows={draft.openWithAssociationRows}
+                  openWithRowErrors={draft.validationErrors.openWith}
                   setOpenWithAssociationRows={draft.setOpenWithAssociationRows}
                   selectApplication={() => api.fsLocal.selectApplication()}
                 />

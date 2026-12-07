@@ -376,6 +376,9 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   border-radius: 3px;
   white-space: nowrap;
 }
+:is(.transfer-col-header, .transfer-item .status-tag):is(:dir(rtl), :lang(ar)) {
+  letter-spacing: normal;
+}
 
 .status-tag.queued { color: var(--status-neutral); background: var(--status-neutral-dim); }
 .status-tag.progress { color: var(--status-active); background: var(--status-active-dim); }

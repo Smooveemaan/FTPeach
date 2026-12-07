@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '../shared/reducedMotion.ts';
 
 /** The whole fade sequence of a message; see `.notice-text` in foundation.css. */
 const NOTICE_MS = 8000;
@@ -42,16 +43,23 @@ export interface NoticeSwap {
  * A message stands in for what a status line normally shows: that fades out
  * ('leaving'), the message fades in ('notice'), and when it clears the usual
  * content fades back in ('returning'). Content that merely changes, or shows at
- * start, appears at once.
+ * start, appears at once. Under reduced motion, swap immediately without waiting
+ * on `animationend`.
  *
  * Put `phaseClass` (is-leaving, is-notice, is-returning) on the status line and `notice-replaced` on what the message
  * replaces; `onReplacedAnimationEnd` goes on one of those elements.
  */
 export function useNoticeSwap(notice: StatusNotice | undefined): NoticeSwap {
+  const reducedMotion = prefersReducedMotion();
   const [phase, setPhase] = useState<NoticePhase>(notice ? 'notice' : 'status');
-  if (notice && (phase === 'status' || phase === 'returning')) setPhase('leaving');
-  if (!notice && (phase === 'leaving' || phase === 'notice'))
-    setPhase(phase === 'notice' ? 'returning' : 'status');
+  if (reducedMotion) {
+    const target: NoticePhase = notice ? 'notice' : 'status';
+    if (phase !== target) setPhase(target);
+  } else {
+    if (notice && (phase === 'status' || phase === 'returning')) setPhase('leaving');
+    if (!notice && (phase === 'leaving' || phase === 'notice'))
+      setPhase(phase === 'notice' ? 'returning' : 'status');
+  }
   return {
     showingNotice: phase === 'notice',
     phaseClass: phase === 'status' ? '' : ` is-${phase}`,

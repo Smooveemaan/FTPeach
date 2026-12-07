@@ -219,8 +219,11 @@ export default function PathBar({
                       onClick={(event) => {
                         event.stopPropagation();
                         const rect = event.currentTarget.getBoundingClientRect();
+                        const rtl = document.documentElement.dir === 'rtl';
                         setHiddenMenu((open) =>
-                          open ? null : { x: rect.left, y: rect.bottom, aboveY: rect.top },
+                          open
+                            ? null
+                            : { x: rtl ? rect.right : rect.left, y: rect.bottom, aboveY: rect.top },
                         );
                       }}
                     >

@@ -225,6 +225,13 @@ input[type='number']::-webkit-inner-spin-button {
     fade-in 0.3s ease,
     fade-out 0.3s ease 7.4s forwards;
 }
+@media (prefers-reduced-motion: reduce) {
+  .is-leaving .notice-replaced,
+  .is-returning .notice-replaced,
+  .notice-text {
+    animation: none;
+  }
+}
 
 /* Read by screen readers, not shown. */
 .visually-hidden {

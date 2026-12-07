@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import MenuItems from './MenuItems.tsx';
 import type { MenuItem } from './MenuItems.tsx';
 import { getInterfaceScale } from '../platform/interfaceScale.ts';
@@ -87,9 +88,22 @@ export default function ContextMenu({
     maxWidth: localWidth,
   };
 
-  return (
-    <div className={`context-menu ${className}`.trim()} style={style} ref={ref}>
+  return createPortal(
+    <div
+      className={`context-menu ${className}`.trim()}
+      style={style}
+      ref={ref}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        onCloseRef.current();
+        const restoreTarget = previouslyFocusedRef.current;
+        if (restoreTarget instanceof HTMLElement && document.contains(restoreTarget)) {
+          restoreTarget.focus();
+        }
+      }}
+    >
       {children ?? <MenuItems items={items} onAction={onClose} />}
-    </div>
+    </div>,
+    document.body,
   );
 }

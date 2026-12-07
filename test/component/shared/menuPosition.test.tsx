@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ToolbarOverflowMenu from '../../../src/components/ToolbarOverflowMenu.tsx';
 import MenuBar from '../../../src/components/MenuBar.tsx';
 import MenuItems from '../../../src/components/MenuItems.tsx';
+import Modal from '../../../src/components/Modal.tsx';
+import SelectMenu from '../../../src/components/SelectMenu.tsx';
 import { placeBelowAnchor, useMenuPosition } from '../../../src/hooks/useMenuPosition.ts';
 
 vi.mock('../../../src/platform/interfaceScale.ts', () => ({ getInterfaceScale: () => scale }));
@@ -231,5 +233,222 @@ describe('MenuItems submenu keyboard navigation and viewport clamping', () => {
     expect(submenu).toBeTruthy();
     expect(parseFloat(submenu!.style.top)).toBeLessThanOrEqual(200 - (4 * 28 + 12));
     expect(parseFloat(submenu!.style.top)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('SelectMenu portal positioning and keyboard interaction', () => {
+  const OPTIONS = [
+    { value: 'one', label: 'One' },
+    { value: 'two', label: 'Two' },
+  ];
+
+  const renderSelect = (onChange = vi.fn()) =>
+    render(
+      <div className="clipped-host" style={{ overflow: 'hidden' }}>
+        <SelectMenu
+          value="one"
+          options={OPTIONS}
+          onChange={onChange}
+          label="Pick one"
+          rootClassName="language-select"
+          triggerClassName="language-select-trigger"
+          dropdownClassName="language-select-dropdown"
+          caretClassName="language-select-caret"
+        />
+      </div>,
+    );
+
+  test('portals dropdown into document.body and selects an option without premature outside-dismiss', () => {
+    const onChange = vi.fn();
+    const { container } = renderSelect(onChange);
+    const trigger = screen.getByRole('button', { name: 'Pick one' });
+    fireEvent.click(trigger);
+    const dropdown = document.body.querySelector<HTMLElement>('.select-menu-portal');
+    expect(dropdown).not.toBeNull();
+    expect(dropdown!.parentElement).toBe(document.body);
+    expect(container.querySelector('.select-menu-portal')).toBeNull();
+
+    const optionTwo = screen.getByRole('option', { name: 'Two' });
+    fireEvent.mouseDown(optionTwo);
+    // Clicking inside the portal must not close before onClick fires.
+    expect(document.body.querySelector('.select-menu-portal')).not.toBeNull();
+    fireEvent.click(optionTwo);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('two');
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test('Escape inside a Modal closes only the portaled SelectMenu and restores trigger focus', () => {
+    const onCloseModal = vi.fn();
+    render(
+      <Modal title="Settings" onClose={onCloseModal}>
+        <SelectMenu
+          value="one"
+          options={OPTIONS}
+          onChange={vi.fn()}
+          label="Pick one"
+          rootClassName="language-select"
+          triggerClassName="language-select-trigger"
+          dropdownClassName="language-select-dropdown"
+          caretClassName="language-select-caret"
+        />
+      </Modal>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Pick one' });
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('.select-menu-portal')).not.toBeNull();
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+    expect(onCloseModal).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test('Tab closes the portaled SelectMenu and returns focus to its trigger', () => {
+    renderSelect();
+    const trigger = screen.getByRole('button', { name: 'Pick one' });
+    fireEvent.click(trigger);
+    const optionOne = screen.getByRole('option', { name: 'One' });
+    fireEvent.keyDown(optionOne, { key: 'Tab' });
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test('positions in RTL, flips above near bottom, and closes when scrolled out of view', () => {
+    document.documentElement.dir = 'rtl';
+    vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('innerHeight', 300);
+    const { container } = renderSelect();
+    const scrollHost = container.querySelector<HTMLElement>('.clipped-host')!;
+    const trigger = screen.getByRole('button', { name: 'Pick one' });
+    let triggerRect = { left: 500, right: 640, top: 250, bottom: 276, width: 140, height: 26 };
+    vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => triggerRect as DOMRect);
+    vi.spyOn(scrollHost, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 300,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 300,
+    } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 180,
+      height: 120,
+    } as DOMRect);
+
+    fireEvent.click(trigger);
+    const dropdown = document.body.querySelector<HTMLElement>('.select-menu-portal')!;
+    expect(dropdown.classList.contains('open-above')).toBe(true);
+    expect(dropdown.style.bottom).toBe('52px');
+    // RTL insetInlineStart = viewportWidth - trigger.right = 800 - 640 = 160px.
+    expect(dropdown.style.insetInlineStart).toBe('160px');
+
+    // Scrolling the trigger past the container top closes the detached dropdown.
+    triggerRect = { left: 500, right: 640, top: -30, bottom: -4, width: 140, height: 26 };
+    fireEvent.scroll(scrollHost);
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+  });
+
+  test('stays closed when disabled toggles true -> false while open and dismisses if a new Modal opens', () => {
+    const { rerender } = render(
+      <SelectMenu
+        value="one"
+        options={OPTIONS}
+        onChange={vi.fn()}
+        label="Pick one"
+        disabled={false}
+        rootClassName="language-select"
+        triggerClassName="language-select-trigger"
+        dropdownClassName="language-select-dropdown"
+        caretClassName="language-select-caret"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pick one' }));
+    expect(document.body.querySelector('.select-menu-portal')).not.toBeNull();
+
+    rerender(
+      <SelectMenu
+        value="one"
+        options={OPTIONS}
+        onChange={vi.fn()}
+        label="Pick one"
+        disabled={true}
+        rootClassName="language-select"
+        triggerClassName="language-select-trigger"
+        dropdownClassName="language-select-dropdown"
+        caretClassName="language-select-caret"
+      />,
+    );
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+
+    rerender(
+      <SelectMenu
+        value="one"
+        options={OPTIONS}
+        onChange={vi.fn()}
+        label="Pick one"
+        disabled={false}
+        rootClassName="language-select"
+        triggerClassName="language-select-trigger"
+        dropdownClassName="language-select-dropdown"
+        caretClassName="language-select-caret"
+      />,
+    );
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+
+    // Opening a Modal while a portaled SelectMenu is open dismisses the menu.
+    fireEvent.click(screen.getByRole('button', { name: 'Pick one' }));
+    expect(document.body.querySelector('.select-menu-portal')).not.toBeNull();
+    rerender(
+      <>
+        <SelectMenu
+          value="one"
+          options={OPTIONS}
+          onChange={vi.fn()}
+          label="Pick one"
+          disabled={false}
+          rootClassName="language-select"
+          triggerClassName="language-select-trigger"
+          dropdownClassName="language-select-dropdown"
+          caretClassName="language-select-caret"
+        />
+        <Modal title="Interrupt" onClose={vi.fn()}>
+          <button type="button">OK</button>
+        </Modal>
+      </>,
+    );
+    expect(document.body.querySelector('.select-menu-portal')).toBeNull();
+  });
+
+  test('re-measures unconstrained height on resize after being clamped by maxHeight', () => {
+    vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('innerHeight', 200);
+    renderSelect();
+    const trigger = screen.getByRole('button', { name: 'Pick one' });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      left: 40,
+      right: 180,
+      top: 40,
+      bottom: 66,
+      width: 140,
+      height: 26,
+    } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => {
+      const portal = document.body.querySelector<HTMLElement>('.select-menu-portal');
+      const clamped = portal?.style.maxHeight ? parseFloat(portal.style.maxHeight) : 240;
+      return { width: 180, height: Math.min(240, clamped) } as DOMRect;
+    });
+
+    fireEvent.click(trigger);
+    const dropdown = document.body.querySelector<HTMLElement>('.select-menu-portal')!;
+    // spaceBelow = 200 - 66 - 2 - 8 = 124px -> clamped to 124px.
+    expect(dropdown.style.maxHeight).toBe('124px');
+
+    // Growing the window to 260px leaves 184px below (still < 240px) — must stay clamped to 184px.
+    vi.stubGlobal('innerHeight', 260);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(dropdown.style.maxHeight).toBe('184px');
   });
 });

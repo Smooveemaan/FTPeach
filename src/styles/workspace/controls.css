@@ -129,7 +129,7 @@
 }
 
 
-.protocol-select .protocol-select-dropdown {
+.protocol-select-dropdown {
   min-width: 0;
   width: max-content;
   padding: 4px;

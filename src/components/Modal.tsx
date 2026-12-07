@@ -1,6 +1,7 @@
 import { useLayoutEffect, useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MODAL_OPEN_EVENT } from '../hooks/useDismissableOverlay.ts';
 import { useTruncated } from '../hooks/useTruncated.ts';
 import { holdDialogScrim } from '../platform/windowFrame.ts';
 import Icon from './Icon.tsx';
@@ -41,7 +42,14 @@ function syncInertBackground() {
   const held: Element[] = [];
   for (let node = overlay ?? null; node && node !== document.body; node = node.parentElement) {
     for (const sibling of Array.from(node.parentElement?.children ?? [])) {
-      if (sibling === node || sibling.classList.contains('title-bar')) continue;
+      if (
+        sibling === node ||
+        sibling.classList.contains('title-bar') ||
+        sibling.classList.contains('select-menu-portal') ||
+        sibling.classList.contains('context-menu')
+      ) {
+        continue;
+      }
       if (sibling.hasAttribute('inert')) continue;
       sibling.setAttribute('inert', '');
       held.push(sibling);
@@ -174,6 +182,7 @@ export default function Modal({
             isFocusableNow,
           )
         : [];
+    document.dispatchEvent(new Event(MODAL_OPEN_EVENT));
     openModals.push(stackToken);
     const overlay = dialogRef.current?.parentElement;
     if (overlay) overlays.set(stackToken, overlay);

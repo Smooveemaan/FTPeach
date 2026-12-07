@@ -155,21 +155,29 @@
 
 .vault-unlock-group .settings-hint.vault-unlock-error {
   margin-top: 6px;
-  overflow: hidden;
-  interpolate-size: allow-keywords;
   animation: vault-unlock-error-unfold 0.25s ease;
 }
 
 @keyframes vault-unlock-error-unfold {
   from {
-    height: 0;
+    max-height: 0;
     margin-top: -4px;
     opacity: 0;
+    overflow: hidden;
   }
   to {
-    height: auto;
+    max-height: 6em;
     margin-top: 6px;
     opacity: 1;
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-hint.vault-unlock-error,
+  .settings-hint.settings-proxy-test-result,
+  .vault-unlock-group .settings-hint.vault-unlock-error {
+    animation: none;
   }
 }
 
@@ -308,7 +316,8 @@
 }
 .language-select-trigger {
   justify-content: space-between;
-  width: 134px;
+  min-width: 134px;
+  max-width: 100%;
   font: inherit;
 }
 
@@ -323,14 +332,14 @@
 }
 
 
-.language-select .language-select-dropdown {
+.language-select-dropdown {
   max-height: 240px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 4px 0;
 }
-.language-select .language-select-dropdown.select-menu-sizer {
+.language-select-dropdown.select-menu-sizer {
   padding-block: 0;
 }
 
@@ -492,11 +501,6 @@
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-}
-.date-format-select .date-format-dropdown {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  max-height: 240px;
 }
 .date-format-dropdown .menu-item,
 .date-format-dropdown .menu-item-label {

@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import StatusBar from '../../../src/app/StatusBar.tsx';
 import UpdateStatus from '../../../src/app/UpdateStatus.tsx';
@@ -9,6 +9,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+afterEach(() => vi.restoreAllMocks());
 
 function renderBar(narrow: boolean, notice: string) {
   return render(barElement(narrow, notice));
@@ -215,4 +217,30 @@ test('log activity pulse stays quiet on non-empty mount and on clear, and fires 
   const afterSecondAdvance = pulse();
   expect(afterSecondAdvance).not.toBe(afterFirstAdvance);
   expect(afterSecondAdvance.classList.contains('lit')).toBe(true);
+});
+
+test('under prefers-reduced-motion, status notices swap immediately without waiting for animationend', () => {
+  const originalMatchMedia = window.matchMedia;
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+    })),
+  );
+  try {
+    const view = renderBar(false, '');
+    const bar = () => view.container.querySelector('.status-bar')!;
+    expect(bar().className).toBe('status-bar');
+
+    view.rerender(barElement(false, 'Imported'));
+    expect(bar().className).toBe('status-bar is-notice');
+    expect(screen.getByRole('status').textContent).toBe('ImportedImported');
+
+    view.rerender(barElement(false, ''));
+    expect(bar().className).toBe('status-bar');
+    expect(screen.getByText('statusBar.status.disconnected')).not.toBeNull();
+  } finally {
+    vi.stubGlobal('matchMedia', originalMatchMedia);
+  }
 });

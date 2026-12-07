@@ -6,6 +6,7 @@ import { flashTooltip } from '../hooks/useTooltip.ts';
 import { clipboard } from '../platform/clipboard.ts';
 import { getInterfaceScale } from '../platform/interfaceScale.ts';
 import type { ErrorStackItem } from '../shared/errorStack.ts';
+import { prefersReducedMotion } from '../shared/reducedMotion.ts';
 
 export interface StatusStripMessageProps {
   message?: string | undefined;
@@ -24,14 +25,6 @@ const HEIGHT_ANIM_MS = 160;
 const EASE_OUT_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const HOST_CONTAINER_SELECTOR =
   '.site-manage-list-area, .site-manage-editor-area, .settings-panel-area, .pane-body, .app-shell';
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
 
 function getLineHeight(scrollEl: HTMLElement): number {
   const parsed = parseFloat(getComputedStyle(scrollEl).lineHeight);

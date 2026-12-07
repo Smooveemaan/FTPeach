@@ -7,7 +7,11 @@ vi.mock('react-i18next', async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  document.documentElement.dir = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const crumbs = ['/', '/a', '/a/b', '/a/b/c', '/a/b/c/d'].map((path) => ({
   path,
@@ -19,6 +23,10 @@ test('the ellipsis of a path that does not fit lists the folders it hides, neare
   // which leaves room for the root, the ellipsis and the last folder.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
     width: 100,
+    left: 100,
+    right: 200,
+    top: 40,
+    bottom: 64,
   } as DOMRect);
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(350);
   const onCrumbClick = vi.fn();
@@ -46,6 +54,29 @@ test('the ellipsis of a path that does not fit lists the folders it hides, neare
   expect(screen.queryByRole('menu')).toBeNull();
   // The click belongs to the crumb: the bar does not turn into the path field.
   expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+test('in RTL, the hidden-crumbs menu anchors to the ellipsis right edge instead of left', () => {
+  document.documentElement.dir = 'rtl';
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 800);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 100,
+    left: 600,
+    right: 700,
+    top: 40,
+    bottom: 64,
+  } as DOMRect);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(350);
+  render(<PathBar kind="remote" crumbs={crumbs} onCrumbClick={vi.fn()} onPathSubmit={vi.fn()} />);
+
+  const shown = [...document.querySelectorAll('.pane-path:not(.pane-path-measure) > .crumb')];
+  fireEvent.click(shown[1]!);
+  const menu = document.body.querySelector<HTMLElement>('.path-hidden-menu');
+  expect(menu).not.toBeNull();
+  // ContextMenu places RTL menus via `right = viewportWidth - rect.right` = 1000 - 700 = 300px.
+  expect(menu!.style.right).toBe('300px');
+  expect(menu!.style.left).toBe('');
 });
 
 test('the path field hands the keys to the list on Enter and back to the bar on Escape', () => {

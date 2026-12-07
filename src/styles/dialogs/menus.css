@@ -59,9 +59,26 @@
   width: max-content;
   z-index: 100;
 }
-.menu-dropdown.open-above {
+.menu-dropdown.open-above:not(.select-menu-portal) {
   top: auto;
   bottom: calc(100% + 2px);
+}
+.menu-dropdown.select-menu-portal {
+  position: fixed;
+  top: auto;
+  bottom: auto;
+  inset-inline-start: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: var(--select-trigger-width, 0px);
+  max-width: calc(var(--app-viewport-w, 100vw) - 16px);
+  z-index: 400;
+}
+.menu-dropdown.select-menu-portal > .menu-items {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
 }
 
 /* Sizing is the component's: it starts each menu at its caller's minimum
@@ -69,7 +86,7 @@
    clamped to the viewport. */
 .context-menu {
   position: fixed;
-  z-index: 200;
+  z-index: 400;
 }
 
 /* Reserve the menu's intrinsic width, including its check slot and padding,
@@ -92,10 +109,6 @@
   visibility: hidden;
   pointer-events: none;
 }
-.select-menu-fit > .menu-dropdown:not(.select-menu-sizer) {
-  width: 100%;
-}
-
 .menu-items,
 .menu-items-scroll {
   display: flex;
@@ -205,5 +218,5 @@
 
 .context-submenu {
   position: fixed;
-  z-index: 250;
+  z-index: 450;
 }

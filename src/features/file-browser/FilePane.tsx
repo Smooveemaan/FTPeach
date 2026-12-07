@@ -695,7 +695,7 @@ function FilePane({
                   visibility: 'hidden',
                   pointerEvents: 'none',
                   top: -9999,
-                  left: -9999,
+                  insetInlineStart: -9999,
                   width: 300,
                   gridTemplateColumns: `${iconTrackWidth}px 1fr`,
                 }}

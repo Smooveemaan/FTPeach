@@ -112,8 +112,17 @@
    folds them back. They are clipped only while they move, so focus rings
    show afterwards; the negative margin takes back the list's gap while the
    height is 0. */
+.settings-proxy-options {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.settings-proxy-options-inner {
+  min-height: 0;
+}
+.settings-proxy-options:is(.is-unfold, .is-fold) > .settings-proxy-options-inner {
+  overflow: hidden;
+}
 .settings-proxy-options:is(.is-unfold, .is-fold) {
-  interpolate-size: allow-keywords;
   animation: settings-proxy-unfold 0.35s ease;
 }
 /* Its own name, so it starts afresh instead of reversing an unfold that has
@@ -124,31 +133,33 @@
 
 @keyframes settings-proxy-fold {
   from {
-    height: auto;
+    grid-template-rows: 1fr;
     margin-top: 0;
     opacity: 1;
-    overflow: hidden;
   }
   to {
-    height: 0;
+    grid-template-rows: 0fr;
     margin-top: -14px;
     opacity: 0;
-    overflow: hidden;
   }
 }
 
 @keyframes settings-proxy-unfold {
   from {
-    height: 0;
+    grid-template-rows: 0fr;
     margin-top: -14px;
     opacity: 0;
-    overflow: hidden;
   }
   to {
-    height: auto;
+    grid-template-rows: 1fr;
     margin-top: 0;
     opacity: 1;
-    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-proxy-options:is(.is-unfold, .is-fold) {
+    animation: none;
   }
 }
 
@@ -544,7 +555,8 @@
   align-items: center;
   justify-content: center;
   justify-self: center;
-  width: 108px;
+  min-width: 108px;
+  max-width: 100%;
   height: var(--control-height);
   padding: 0 10px;
   color: var(--text-primary);

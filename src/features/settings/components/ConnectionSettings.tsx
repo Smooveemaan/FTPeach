@@ -4,7 +4,7 @@ import { MAX_TIMEOUT_SEC, MIN_TIMEOUT_SEC } from '../hooks/useSettingsDraft.ts';
 import NumberStepper from './NumberStepper.tsx';
 import ProxySettings, { type ProxyMotion, type ProxySettingsProps } from './ProxySettings.tsx';
 
-interface ConnectionSettingsProps extends Omit<ProxySettingsProps, 'motion' | 'onFolded'> {
+interface ConnectionSettingsProps extends Omit<ProxySettingsProps, 'motion' | 'onMotionEnd'> {
   timeoutValue: string;
   setTimeoutValue: (value: string) => void;
   timeoutInvalid?: boolean;
@@ -121,7 +121,7 @@ export default function ConnectionSettings({
       </div>
 
       {(proxyEnabledValue || proxyMotion === 'fold') && (
-        <ProxySettings motion={proxyMotion} onFolded={() => setProxyMotion('none')} {...proxy} />
+        <ProxySettings motion={proxyMotion} onMotionEnd={() => setProxyMotion('none')} {...proxy} />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, render, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import ProxySettings from '../../../src/features/settings/components/ProxySettings.tsx';
 import { useProxyPasswordTest } from '../../../src/features/settings/hooks/useProxyPasswordTest.ts';
 import { vaultLockEvents } from '../helpers/vaultLocks.ts';
 
@@ -317,5 +318,91 @@ describe('useProxyPasswordTest', () => {
       result.current.handlePasswordInputUnmounted(input);
     });
     expect(input.value).toBe('');
+  });
+});
+
+describe('ProxySettings reduced motion', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const makePassword = () =>
+    ({
+      proxyPasswordRef: { current: null },
+      syncMountedPasswordInput: vi.fn(),
+      handlePasswordInputUnmounted: vi.fn(),
+      discardRevealedProxyPassword: vi.fn(),
+      setProxyPasswordValue: vi.fn(),
+      revealSavedProxyPassword: vi.fn(),
+      removeSavedProxyPassword: vi.fn(),
+      proxyPasswordRemoved: false,
+      proxyTestHost: 'example.com',
+      setProxyTestHost: vi.fn(),
+      proxyTestPort: '21',
+      setProxyTestPort: vi.fn(),
+      proxyTestBusy: false,
+      proxyTestRun: 0,
+      proxyTestResult: null,
+      proxyTestMessage: '',
+      proxyTestStale: false,
+      testProxy: vi.fn(),
+    }) as unknown as ReturnType<typeof useProxyPasswordTest>;
+
+  test('completes fold immediately without animationend and scrolls unfold once without rAF', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+      })),
+    );
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
+    const onMotionEnd = vi.fn();
+    const password = makePassword();
+
+    const { container, rerender } = render(
+      <div className="settings-panel">
+        <ProxySettings
+          motion="unfold"
+          onMotionEnd={onMotionEnd}
+          proxyTypeValue="socks5"
+          setProxyTypeValue={vi.fn()}
+          proxyHostValue="127.0.0.1"
+          setProxyHostValue={vi.fn()}
+          proxyPortValue="1080"
+          setProxyPortValue={vi.fn()}
+          proxyUsernameValue=""
+          setProxyUsernameValue={vi.fn()}
+          proxyPasswordSet={false}
+          password={password}
+        />
+      </div>,
+    );
+    const panel = container.querySelector<HTMLElement>('.settings-panel')!;
+    expect(rafSpy).not.toHaveBeenCalled();
+    expect(panel.scrollTop).toBe(panel.scrollHeight);
+    expect(onMotionEnd).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <div className="settings-panel">
+        <ProxySettings
+          motion="fold"
+          onMotionEnd={onMotionEnd}
+          proxyTypeValue="socks5"
+          setProxyTypeValue={vi.fn()}
+          proxyHostValue="127.0.0.1"
+          setProxyHostValue={vi.fn()}
+          proxyPortValue="1080"
+          setProxyPortValue={vi.fn()}
+          proxyUsernameValue=""
+          setProxyUsernameValue={vi.fn()}
+          proxyPasswordSet={false}
+          password={password}
+        />
+      </div>,
+    );
+    expect(onMotionEnd).toHaveBeenCalledTimes(2);
+    expect(rafSpy).not.toHaveBeenCalled();
   });
 });

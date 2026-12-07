@@ -167,6 +167,9 @@
   text-transform: uppercase;
   color: var(--text-secondary);
 }
+:is(.pane-title, .pane-source, .row-header, .pane-quicklist-label):is(:dir(rtl), :lang(ar)) {
+  letter-spacing: normal;
+}
 
 
 
@@ -943,7 +946,7 @@ body.column-reorder-active .col-resize-handle:hover::after {
 
 .pane-connect-onboard {
   gap: 8px;
-  max-width: 280px;
+  max-width: 320px;
   margin: 0 auto;
 }
 .pane-connect-onboard svg {
@@ -957,14 +960,6 @@ body.column-reorder-active .col-resize-handle:hover::after {
 .pane-connect-onboard-body {
   font-size: 12px;
   line-height: 1.5;
-  /* Hard 2-line cap instead of hand-fitting each locale's translation to a
-     character budget (fragile — font metrics vary by platform). See
-     .floating-tooltip's line-clamp above for the same pattern. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .pane-connect-cta {
   margin-top: 4px;

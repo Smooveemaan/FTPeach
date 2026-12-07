@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom';
 import ContextMenu from '../../components/ContextMenu.tsx';
 import { updateSpeedSample } from './transferSpeed.ts';
 import { measureTransferDataWidth } from './transferAutoWidth.ts';
@@ -756,32 +755,29 @@ export default function TransferQueue({
           <div aria-hidden="true" style={{ height: (items.length - end) * rowHeight }} />
         )}
       </div>
-      {columnMenu &&
-        createPortal(
-          <ContextMenu
-            {...columnMenu}
-            onClose={() => setColumnMenu(null)}
-            items={[
-              ...columnOrderFull.map((key) => ({
-                label: t(COLUMN_LABEL_KEY[key]),
-                checked: !hidden.includes(key),
-                keepOpen: true,
-                disabled:
-                  visibleReorderableKeys.length === 1 && visibleReorderableKeys.includes(key),
-                onClick: () => {
-                  const next = hidden.includes(key)
-                    ? hidden.filter((column) => column !== key)
-                    : [...hidden, key];
-                  setLocalHidden(next);
-                  onHiddenColumnsChange?.(next);
-                },
-              })),
-              { separator: true },
-              { label: t('filePane.resetColumnWidths'), onClick: () => onColumnWidthsChange?.({}) },
-            ]}
-          />,
-          document.body,
-        )}
+      {columnMenu && (
+        <ContextMenu
+          {...columnMenu}
+          onClose={() => setColumnMenu(null)}
+          items={[
+            ...columnOrderFull.map((key) => ({
+              label: t(COLUMN_LABEL_KEY[key]),
+              checked: !hidden.includes(key),
+              keepOpen: true,
+              disabled: visibleReorderableKeys.length === 1 && visibleReorderableKeys.includes(key),
+              onClick: () => {
+                const next = hidden.includes(key)
+                  ? hidden.filter((column) => column !== key)
+                  : [...hidden, key];
+                setLocalHidden(next);
+                onHiddenColumnsChange?.(next);
+              },
+            })),
+            { separator: true },
+            { label: t('filePane.resetColumnWidths'), onClick: () => onColumnWidthsChange?.({}) },
+          ]}
+        />
+      )}
     </div>
   );
 }

@@ -8,7 +8,6 @@ import {
   useState,
 } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { flashTooltip } from '../../hooks/useTooltip.ts';
 import { clipboard } from '../../platform/clipboard.ts';
@@ -572,7 +571,7 @@ export default function LogPanel({
             visibility: 'hidden',
             pointerEvents: 'none',
             top: -9999,
-            left: -9999,
+            insetInlineStart: -9999,
             lineHeight: 1.3,
           }}
         >
@@ -595,21 +594,19 @@ export default function LogPanel({
           />
         ))}
       </div>
-      {kindMenu &&
-        createPortal(
-          <ContextMenu
-            {...kindMenu}
-            minWidth={KIND_MENU_MIN_WIDTH}
-            onClose={() => setKindMenu(null)}
-            items={LOG_KINDS.map((kind) => ({
-              label: t(KIND_LABEL_KEYS[kind]),
-              checked: !hiddenKinds.has(kind),
-              keepOpen: true,
-              onClick: () => toggleKind(kind),
-            }))}
-          />,
-          document.body,
-        )}
+      {kindMenu && (
+        <ContextMenu
+          {...kindMenu}
+          minWidth={KIND_MENU_MIN_WIDTH}
+          onClose={() => setKindMenu(null)}
+          items={LOG_KINDS.map((kind) => ({
+            label: t(KIND_LABEL_KEYS[kind]),
+            checked: !hiddenKinds.has(kind),
+            keepOpen: true,
+            onClick: () => toggleKind(kind),
+          }))}
+        />
+      )}
     </div>
   );
 }

@@ -126,7 +126,7 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
 
   const getSubmenuStyle = (index: number): CSSProperties => {
     const el = itemRefs.current[index];
-    if (!el || typeof window === 'undefined') return { position: 'fixed', zIndex: 250 };
+    if (!el || typeof window === 'undefined') return { position: 'fixed', zIndex: 450 };
     const rect = el.getBoundingClientRect();
     const scale = getInterfaceScale();
     const minWidth = 220;
@@ -157,7 +157,7 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
       maxWidth: `${viewportWidth}px`,
       maxHeight: `${viewportHeight}px`,
       overflowY: 'auto',
-      zIndex: 250,
+      zIndex: 450,
     };
   };
 

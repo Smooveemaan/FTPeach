@@ -546,6 +546,37 @@ test('the header reaches every page at every width and reduced motion skips scro
   expect(errors).toEqual([]);
 });
 
+/**
+ * Triggers a click and captures the page's scroll behavior contract.
+ * Windows Server disables OS client-area animations by default, so Chromium
+ * jumps synchronously even under prefers-reduced-motion: no-preference; checking
+ * computed scroll-behavior plus scrollTo options verifies the site's own code on
+ * every OS, while reduced motion still asserts an immediate synchronous jump.
+ */
+async function clickAndInspectScroll(locator: ReturnType<Page['locator']>) {
+  return locator.evaluate((element: HTMLElement) => {
+    const originalScrollTo = window.scrollTo;
+    const invokeScrollTo = originalScrollTo.bind(window);
+    const behaviors: Array<ScrollBehavior | undefined> = [];
+    window.scrollTo = ((first?: ScrollToOptions | number, y?: number) => {
+      behaviors.push(typeof first === 'object' && first !== null ? first.behavior : undefined);
+      if (typeof first === 'number') invokeScrollTo(first, y ?? 0);
+      else invokeScrollTo(first);
+    }) as typeof window.scrollTo;
+    try {
+      const before = scrollY;
+      element.click();
+      return {
+        scrollBehavior: getComputedStyle(document.documentElement).scrollBehavior,
+        behaviors,
+        movedImmediately: scrollY !== before,
+      };
+    } finally {
+      window.scrollTo = originalScrollTo;
+    }
+  });
+}
+
 test('the header Download button folds back when the download anchor is reached', async ({
   page,
 }) => {
@@ -562,18 +593,17 @@ test('the header Download button folds back when the download anchor is reached'
   });
   await expect(label).toHaveCSS('max-width', '90px');
 
-  const movedImmediately = await button.evaluate((element: HTMLAnchorElement) => {
-    const label = element.querySelector<HTMLElement>('.dl-label')!;
-    label.addEventListener('transitionend', (event) => {
-      if (event.propertyName === 'max-width' && getComputedStyle(label).maxWidth === '0px') {
-        label.setAttribute('data-folded', 'true');
+  await label.evaluate((element: HTMLElement) => {
+    element.addEventListener('transitionend', (event) => {
+      if (event.propertyName === 'max-width' && getComputedStyle(element).maxWidth === '0px') {
+        element.setAttribute('data-folded', 'true');
       }
     });
-    const before = scrollY;
-    element.click();
-    return scrollY !== before;
   });
-  expect(movedImmediately).toBe(false);
+  const scroll = await clickAndInspectScroll(button);
+  expect(scroll.scrollBehavior).toBe('smooth');
+  expect(scroll.behaviors.length).toBeGreaterThan(0);
+  expect(scroll.behaviors).not.toContain('instant');
   await expect(page).toHaveURL(/#download$/);
   await expect(label).toHaveAttribute('data-folded', 'true');
   await expect
@@ -769,14 +799,11 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion });
       await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-      const movedImmediately = await page
-        .getByRole('button', { name: 'Watch demo' })
-        .evaluate((element: HTMLButtonElement) => {
-          const before = scrollY;
-          element.click();
-          return scrollY !== before;
-        });
-      expect(movedImmediately).toBe(reducedMotion === 'reduce');
+      const scroll = await clickAndInspectScroll(page.getByRole('button', { name: 'Watch demo' }));
+      expect(scroll.scrollBehavior).toBe(reducedMotion === 'reduce' ? 'auto' : 'smooth');
+      expect(scroll.behaviors.length).toBeGreaterThan(0);
+      expect(scroll.behaviors).not.toContain('instant');
+      if (reducedMotion === 'reduce') expect(scroll.movedImmediately).toBe(true);
       await expect
         .poll(() =>
           page.evaluate(() => {

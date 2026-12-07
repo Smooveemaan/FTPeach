@@ -19,7 +19,9 @@ test('expanding a 50-line app error overlays upward without crushing LOG, TRANSF
     window.api.vault.lock = async () => {
       throw new Error('Short error: single line');
     };
-    window.api.settings.set = async () => ({ ok: false, error: errorText });
+    // Ignore debounced startup recentSiteIds flushes from auto-reconnecting the fixture tab.
+    window.api.settings.set = async (patch) =>
+      'logEnabled' in patch ? { ok: false, error: errorText } : { ok: true };
   }, fiftyLines);
 
   // Trigger a 1-line app error via Lock vault (unowned error), then stack

@@ -486,7 +486,9 @@ test('settings dialog docks stacked save errors above the footer without resizin
   await openHarness(page, 'en');
   await page.evaluate(() => {
     let call = 0;
-    window.api.settings.set = async () => {
+    // Ignore debounced startup recentSiteIds flushes from auto-reconnecting the fixture tab.
+    window.api.settings.set = async (patch) => {
+      if (!('saveSessionOnExit' in patch)) return { ok: true };
       call += 1;
       if (call === 1) {
         return {

@@ -456,6 +456,7 @@
       "unassign": "Remover atalho",
       "conflict": "Também usado para: {{action}}",
       "actions": {
+        "focusPane": "Focar painel ({{side}})",
         "search": "Pesquisar ({{side}})",
         "toggleHiddenFiles": "Mostrar/ocultar arquivos ocultos",
         "newConnection": "Nova conexão",

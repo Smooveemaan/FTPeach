@@ -453,6 +453,7 @@
       "unassign": "Unassign",
       "conflict": "Also used by: {{action}}",
       "actions": {
+        "focusPane": "Focus pane ({{side}})",
         "search": "Search ({{side}})",
         "toggleHiddenFiles": "Toggle hidden files",
         "newConnection": "New connection",

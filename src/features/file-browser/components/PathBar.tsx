@@ -6,7 +6,10 @@ import ContextMenu from '../../../components/ContextMenu.tsx';
 import FolderList from '../../../components/FolderList.tsx';
 import Icon from '../../../components/Icon.tsx';
 import type { IconName } from '../../../components/Icon.tsx';
+import { useRovingTabIndex } from '../../../hooks/useRovingTabIndex.ts';
 import type { PaneKind } from '../panes/paneModel.ts';
+
+const PATH_BUTTONS = ':scope > button:not([hidden]), :scope > .crumb-drive > button';
 
 export interface PathCrumb {
   path: string;
@@ -43,6 +46,7 @@ export default function PathBar({
   const containerRef = useRef<HTMLElement>(null);
   const editTriggerRef = useRef<HTMLButtonElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+  const roving = useRovingTabIndex(containerRef, PATH_BUTTONS, !editing);
   const fullPath = crumbs.at(-1)?.path ?? '';
   const pathKey = useMemo(() => crumbs.map((crumb) => crumb.path).join(' '), [crumbs]);
 
@@ -215,6 +219,8 @@ export default function PathBar({
         ref={containerRef}
         aria-label={t('filePane.pathAriaLabel')}
         onClick={startEditing}
+        onFocusCapture={roving.onFocusCapture}
+        onKeyDown={roving.onKeyDown}
       >
         {editing ? (
           <input

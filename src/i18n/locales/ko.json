@@ -453,6 +453,7 @@
       "unassign": "단축키 제거",
       "conflict": "다음에도 사용 중: {{action}}",
       "actions": {
+        "focusPane": "창으로 포커스 이동 ({{side}})",
         "search": "검색 ({{side}})",
         "toggleHiddenFiles": "숨겨진 파일 표시/숨기기",
         "newConnection": "새 연결",

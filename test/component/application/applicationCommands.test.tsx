@@ -67,8 +67,9 @@ function harness({
     app: { openDevtools: h.openDevtools },
   } as unknown as Window['api'];
   const { result } = renderHook(() => mount(h));
-  const press = (code: string, modifiers: Partial<KeyboardEvent> = {}) => {
+  const press = (code: string, modifiers: Partial<KeyboardEvent> = {}, target?: EventTarget) => {
     const event = new KeyboardEvent('keydown', { code, cancelable: true, ...modifiers });
+    if (target) Object.defineProperty(event, 'target', { value: target });
     listener!(event);
     return event.defaultPrevented;
   };
@@ -164,6 +165,40 @@ test('the last tab is not closed and a single tab does not cycle', () => {
   h.press('Tab', ctrlShift);
   expect(h.browser.closeTab).not.toHaveBeenCalled();
   expect(h.browser.setActiveTabId).not.toHaveBeenCalled();
+});
+
+test('Ctrl+1 and Ctrl+2 focus the left and right panes, including from inside a terminal', () => {
+  const h = harness();
+  const paneA = document.createElement('div');
+  paneA.className = 'pane';
+  paneA.dataset.side = 'a';
+  paneA.tabIndex = 0;
+  const paneB = document.createElement('div');
+  paneB.className = 'pane';
+  paneB.dataset.side = 'b';
+  paneB.tabIndex = 0;
+  const terminalInput = document.createElement('div');
+  terminalInput.setAttribute('data-terminal-input', 'true');
+  terminalInput.tabIndex = 0;
+  document.body.append(paneA, paneB, terminalInput);
+
+  try {
+    expect(h.press('Digit1', ctrl)).toBe(true);
+    expect(document.activeElement).toBe(paneA);
+    expect(document.documentElement.hasAttribute('data-keyboard-navigation')).toBe(true);
+
+    expect(h.press('Digit2', ctrl)).toBe(true);
+    expect(document.activeElement).toBe(paneB);
+
+    terminalInput.focus();
+    expect(h.press('Digit1', ctrl, terminalInput)).toBe(true);
+    expect(document.activeElement).toBe(paneA);
+  } finally {
+    paneA.remove();
+    paneB.remove();
+    terminalInput.remove();
+    document.documentElement.removeAttribute('data-keyboard-navigation');
+  }
 });
 
 test('Ctrl+N starts a connection on the left, Ctrl+Shift+N on the right, asking before replacing one', () => {

@@ -453,6 +453,7 @@
       "unassign": "割り当てを解除",
       "conflict": "次の操作でも使用中: {{action}}",
       "actions": {
+        "focusPane": "ペインにフォーカス（{{side}}）",
         "search": "検索（{{side}}）",
         "toggleHiddenFiles": "隠しファイルの表示を切り替え",
         "newConnection": "新しい接続",

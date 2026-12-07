@@ -29,7 +29,10 @@ export interface MenuItem {
 interface MenuItemsProps {
   items: readonly MenuItem[];
   onAction: () => void;
-  onCloseSubmenu?: () => void;
+  onCloseSubmenu?: (() => void) | undefined;
+  onNextMenu?: (() => void) | undefined;
+  onPrevMenu?: (() => void) | undefined;
+  initialFocus?: 'first' | 'last' | undefined;
 }
 
 /** Every item keyboard navigation moves through, whatever kind it is. */
@@ -45,7 +48,14 @@ const ENTRIES = [
 const itemRole = (item: MenuItem) =>
   item.checked === undefined ? 'menuitem' : item.radio ? 'menuitemradio' : 'menuitemcheckbox';
 
-export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItemsProps) {
+export default function MenuItems({
+  items,
+  onAction,
+  onCloseSubmenu,
+  onNextMenu,
+  onPrevMenu,
+  initialFocus = 'first',
+}: MenuItemsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
   const [activeSubmenu, setActiveSubmenu] = useState<number | null>(null);
@@ -55,6 +65,8 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
     height: number;
   } | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onCloseSubmenuRef = useRef(onCloseSubmenu);
+  onCloseSubmenuRef.current = onCloseSubmenu;
 
   useLayoutEffect(() => {
     if (activeSubmenu === null) {
@@ -71,9 +83,25 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
   }, [activeSubmenu, items]);
 
   useEffect(() => {
-    const first = rootRef.current?.querySelector<HTMLButtonElement>(ENTRIES);
-    focusMenuItem(first);
-  }, []);
+    const entries = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>(ENTRIES) || []);
+    const target = initialFocus === 'last' ? entries.at(-1) : entries[0];
+    focusMenuItem(target);
+  }, [initialFocus]);
+
+  // Close only the innermost open submenu on Escape before the parent overlay
+  // listener on `document` dismisses the entire menu.
+  const hasSubmenuClose = Boolean(onCloseSubmenu);
+  useEffect(() => {
+    if (!hasSubmenuClose || activeSubmenu !== null) return undefined;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseSubmenuRef.current?.();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [hasSubmenuClose, activeSubmenu]);
 
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 
@@ -111,6 +139,10 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
         e.preventDefault();
         e.stopPropagation();
         setActiveSubmenu(current);
+      } else if (onNextMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNextMenu();
       }
       return;
     }
@@ -120,6 +152,10 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
         e.preventDefault();
         e.stopPropagation();
         onCloseSubmenu();
+      } else if (onPrevMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        onPrevMenu();
       }
     }
   };
@@ -229,6 +265,7 @@ export default function MenuItems({ items, onAction, onCloseSubmenu }: MenuItems
                 setActiveSubmenu(null);
                 focusMenuItem(itemRefs.current[i]);
               }}
+              onNextMenu={onNextMenu}
             />
           </div>
         )}

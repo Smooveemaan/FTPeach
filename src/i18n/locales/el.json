@@ -453,6 +453,7 @@
       "unassign": "Κατάργηση συντόμευσης",
       "conflict": "Χρησιμοποιείται επίσης για: {{action}}",
       "actions": {
+        "focusPane": "Εστίαση στο πλαίσιο ({{side}})",
         "search": "Αναζήτηση ({{side}})",
         "toggleHiddenFiles": "Εμφάνιση/απόκρυψη κρυφών αρχείων",
         "newConnection": "Νέα σύνδεση",

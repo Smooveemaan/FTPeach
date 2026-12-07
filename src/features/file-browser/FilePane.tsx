@@ -592,9 +592,16 @@ function FilePane({
         for (const other of document.querySelectorAll('[data-focus-home]'))
           other.removeAttribute('data-focus-home');
         event.currentTarget.setAttribute('data-focus-home', '');
+        onActivate?.();
       }}
       onKeyDown={handlePaneKeyDown}
-      onMouseDownCapture={onActivate}
+      onMouseDownCapture={(event) => {
+        for (const other of document.querySelectorAll('[data-focus-home]')) {
+          if (other !== event.currentTarget) other.removeAttribute('data-focus-home');
+        }
+        event.currentTarget.setAttribute('data-focus-home', '');
+        onActivate?.();
+      }}
       aria-activedescendant={activeRowId}
     >
       <div

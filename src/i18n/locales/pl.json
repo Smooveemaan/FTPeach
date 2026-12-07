@@ -459,6 +459,7 @@
       "unassign": "Usuń skrót",
       "conflict": "Używany również przez: {{action}}",
       "actions": {
+        "focusPane": "Przejdź do panelu ({{side}})",
         "search": "Wyszukaj ({{side}})",
         "toggleHiddenFiles": "Pokaż/ukryj ukryte pliki",
         "newConnection": "Nowe połączenie",

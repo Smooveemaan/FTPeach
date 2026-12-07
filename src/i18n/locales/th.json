@@ -453,6 +453,7 @@
       "unassign": "ลบคีย์ลัด",
       "conflict": "ใช้สำหรับ: {{action}} ด้วย",
       "actions": {
+        "focusPane": "โฟกัสที่แผง ({{side}})",
         "search": "ค้นหา ({{side}})",
         "toggleHiddenFiles": "แสดง/ซ่อนไฟล์ที่ซ่อน",
         "newConnection": "การเชื่อมต่อใหม่",

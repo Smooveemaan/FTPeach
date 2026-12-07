@@ -453,6 +453,7 @@
       "unassign": "移除快速鍵",
       "conflict": "也用於：{{action}}",
       "actions": {
+        "focusPane": "聚焦窗格（{{side}}）",
         "search": "搜尋（{{side}}）",
         "toggleHiddenFiles": "切換隱藏檔案顯示",
         "newConnection": "新增連線",

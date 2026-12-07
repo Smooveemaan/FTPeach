@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import ViewToolbar from '../../../src/app/ViewToolbar.tsx';
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -10,6 +10,10 @@ vi.mock('react-i18next', async (importOriginal) => ({
 vi.mock('../../../src/app/AppDialogs.tsx', () => ({
   preloadSettingsDialog: vi.fn(() => Promise.resolve()),
 }));
+
+afterEach(() => {
+  document.documentElement.dir = '';
+});
 
 function renderToolbar(vault: { configured: boolean; locked: boolean } | null) {
   const toggleVault = vi.fn();
@@ -118,4 +122,60 @@ test('clicking the settings button opens the settings dialog without blurring fo
   expect(
     screen.getByRole('button', { name: 'menu.view.stackedPanes' }).getAttribute('aria-pressed'),
   ).toBe('true');
+});
+
+test('toolbar keeps a single Tab stop and moves across enabled buttons with arrows, Home, End and RTL', () => {
+  const noop = () => undefined;
+  render(
+    <ViewToolbar
+      showLocalPane
+      toggleLocalPane={noop}
+      showRemotePane
+      toggleRemotePane={noop}
+      showTransferQueue
+      toggleTransferQueue={noop}
+      logEnabled={false}
+      toggleLog={noop}
+      effectivePaneOrientation="horizontal"
+      paneOrientation="horizontal"
+      windowNarrow={false}
+      togglePaneOrientation={noop}
+      hasActiveTransfers={false}
+      hasPausedTransfers={false}
+      hasPausableTransfers={false}
+      canResumeAllTransfers={false}
+      pauseAllTransfers={noop}
+      resumeAllTransfers={noop}
+      hasRetryableTransfers={false}
+      stopAllTransfers={noop}
+      retryAllTransfers={noop}
+      refreshBothPanes={noop}
+      openSettings={noop}
+    />,
+  );
+
+  const toolbar = screen.getByRole('toolbar', { name: 'menu.view.title' });
+  const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'));
+  const enabled = buttons.filter((btn) => !btn.disabled);
+  expect(buttons.filter((btn) => btn.tabIndex === 0)).toEqual([enabled[0]]);
+
+  enabled[0]!.focus();
+  fireEvent.keyDown(enabled[0]!, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(enabled[1]);
+  expect(buttons.filter((btn) => btn.tabIndex === 0)).toEqual([enabled[1]]);
+
+  // End jumps to the last enabled button (Settings), skipping disabled pause/stop buttons.
+  fireEvent.keyDown(enabled[1]!, { key: 'End' });
+  expect(document.activeElement).toBe(enabled.at(-1));
+
+  // Wrapping forward returns to the first enabled button.
+  fireEvent.keyDown(enabled.at(-1)!, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(enabled[0]);
+
+  // RTL mirrors horizontal arrows.
+  document.documentElement.dir = 'rtl';
+  fireEvent.keyDown(enabled[0]!, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(enabled[1]);
+  fireEvent.keyDown(enabled[1]!, { key: 'Home' });
+  expect(document.activeElement).toBe(enabled[0]);
 });

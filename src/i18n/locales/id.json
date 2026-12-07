@@ -453,6 +453,7 @@
       "unassign": "Hapus pintasan",
       "conflict": "Juga digunakan untuk: {{action}}",
       "actions": {
+        "focusPane": "Fokuskan panel ({{side}})",
         "search": "Cari ({{side}})",
         "toggleHiddenFiles": "Tampilkan atau sembunyikan file tersembunyi",
         "newConnection": "Koneksi baru",

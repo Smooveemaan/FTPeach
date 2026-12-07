@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../components/Icon.tsx';
 import ToolbarOverflowMenu from '../components/ToolbarOverflowMenu.tsx';
 import { GROUP_ITEM_WIDTH, ITEM_WIDTH, useOverflowFold } from '../hooks/useOverflowFold.ts';
+import { useRovingTabIndex } from '../hooks/useRovingTabIndex.ts';
 import { effectiveBinding } from '../shortcuts/resolve.ts';
 import { formatBinding } from '../shortcuts/bindings.ts';
 import type { ShortcutOverrides } from '../shortcuts/resolve.ts';
@@ -12,6 +13,9 @@ import { preloadSettingsDialog } from './AppDialogs.tsx';
 type PaneOrientation = 'horizontal' | 'vertical';
 type Action = () => unknown;
 type RefreshAction = () => unknown;
+
+const TOOLBAR_BUTTONS =
+  ':scope > button, :scope > .btn-group > button, :scope > .toolbar-overflow-anchor > button';
 
 const preloadSettings = () => {
   void preloadSettingsDialog();
@@ -76,7 +80,8 @@ export default function ViewToolbar({
   openSettings,
 }: ViewToolbarProps) {
   const { t } = useTranslation();
-  const containerRef = useRef(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const roving = useRovingTabIndex(containerRef, TOOLBAR_BUTTONS);
 
   const vaultShown = !!vault?.configured;
   const vaultLabel = vault?.locked ? t('viewToolbar.unlockVault') : t('viewToolbar.lockVault');
@@ -162,7 +167,15 @@ export default function ViewToolbar({
   ];
 
   return (
-    <div className="view-toolbar" data-tooltip-below ref={containerRef}>
+    <div
+      className="view-toolbar"
+      role="toolbar"
+      aria-label={t('menu.view.title')}
+      data-tooltip-below
+      ref={containerRef}
+      onFocusCapture={roving.onFocusCapture}
+      onKeyDown={roving.onKeyDown}
+    >
       <div className="btn-group">
         {!foldedKeys.has('paneLeft') && (
           <button

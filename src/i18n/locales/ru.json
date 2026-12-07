@@ -459,6 +459,7 @@
       "unassign": "Убрать сочетание",
       "conflict": "Также используется для: {{action}}",
       "actions": {
+        "focusPane": "Перейти к панели ({{side}})",
         "search": "Поиск ({{side}})",
         "toggleHiddenFiles": "Показать/скрыть скрытые файлы",
         "newConnection": "Новое подключение",

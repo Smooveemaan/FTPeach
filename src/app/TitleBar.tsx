@@ -20,6 +20,7 @@ function TauriWindowControls({
     <div className="title-bar-controls">
       <button
         type="button"
+        tabIndex={-1}
         className="title-bar-btn"
         onClick={minimize}
         aria-label={t('titleBar.minimize')}
@@ -28,6 +29,7 @@ function TauriWindowControls({
       </button>
       <button
         type="button"
+        tabIndex={-1}
         className="title-bar-btn"
         onClick={toggleMaximize}
         aria-label={t(maximized ? 'titleBar.restore' : 'titleBar.maximize')}
@@ -36,6 +38,7 @@ function TauriWindowControls({
       </button>
       <button
         type="button"
+        tabIndex={-1}
         className="title-bar-btn title-bar-btn-close"
         onClick={close}
         aria-label={t('common.close')}

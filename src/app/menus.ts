@@ -132,6 +132,13 @@ function applicationCommands({
   };
   return {
     canSaveSide,
+    focusPane: (id: PaneId) => {
+      if (typeof document === 'undefined') return;
+      const pane = document.querySelector<HTMLElement>(`.pane[data-side="${id}"]`);
+      if (!pane || pane.closest('[inert], [hidden]')) return;
+      document.documentElement.setAttribute('data-keyboard-navigation', '');
+      pane.focus();
+    },
     saveSide: (id: PaneId) => canSaveSide(id) && saveSite(id)(),
     // A pane in use is not dropped by a keystroke: the user is asked first.
     newConnection: (id: PaneId) => {
@@ -183,6 +190,8 @@ export function applicationShortcuts(ctx: ApplicationCommandContext) {
     if (next) browser.setActiveTabId(next.id);
   };
   return {
+    'focus-pane-a': () => commands.focusPane('a'),
+    'focus-pane-b': () => commands.focusPane('b'),
     'search-local': () => searchInputRefs.a.current?.toggle(),
     'search-remote': () => searchInputRefs.b.current?.toggle(),
     'toggle-hidden-files': workspace.toggleHiddenFiles,

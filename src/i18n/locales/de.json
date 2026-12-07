@@ -453,6 +453,7 @@
       "unassign": "Zuweisung aufheben",
       "conflict": "Wird auch verwendet für: {{action}}",
       "actions": {
+        "focusPane": "Bereich fokussieren ({{side}})",
         "search": "Suchen ({{side}})",
         "toggleHiddenFiles": "Versteckte Dateien ein-/ausblenden",
         "newConnection": "Neue Verbindung",

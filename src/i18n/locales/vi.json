@@ -453,6 +453,7 @@
       "unassign": "Bỏ phím tắt",
       "conflict": "Cũng được dùng cho: {{action}}",
       "actions": {
+        "focusPane": "Chuyển tiêu điểm sang khung ({{side}})",
         "search": "Tìm kiếm ({{side}})",
         "toggleHiddenFiles": "Hiện/ẩn tệp ẩn",
         "newConnection": "Kết nối mới",

@@ -453,6 +453,7 @@
       "unassign": "Billentyűparancs eltávolítása",
       "conflict": "Ehhez is használva: {{action}}",
       "actions": {
+        "focusPane": "Panel fókuszálása ({{side}})",
         "search": "Keresés ({{side}})",
         "toggleHiddenFiles": "Rejtett fájlok megjelenítése/elrejtése",
         "newConnection": "Új kapcsolat",

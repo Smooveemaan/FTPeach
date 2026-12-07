@@ -459,6 +459,7 @@
       "unassign": "Odebrat zkratku",
       "conflict": "Používá se také pro: {{action}}",
       "actions": {
+        "focusPane": "Přejít na panel ({{side}})",
         "search": "Hledat ({{side}})",
         "toggleHiddenFiles": "Zobrazit/skrýt skryté soubory",
         "newConnection": "Nové připojení",

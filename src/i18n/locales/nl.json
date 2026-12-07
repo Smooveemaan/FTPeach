@@ -453,6 +453,7 @@
       "unassign": "Sneltoets verwijderen",
       "conflict": "Ook gebruikt voor: {{action}}",
       "actions": {
+        "focusPane": "Paneel focussen ({{side}})",
         "search": "Zoeken ({{side}})",
         "toggleHiddenFiles": "Verborgen bestanden weergeven of verbergen",
         "newConnection": "Nieuwe verbinding",

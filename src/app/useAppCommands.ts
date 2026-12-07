@@ -53,7 +53,7 @@ export function useAppCommands(
       shortcutsApi.onKeyDown((event) => {
         if (event.defaultPrevented) return;
         // Let the embedded SSH terminal claim Ctrl+C/R/W/F/N/T/F5 etc.; only
-        // DevTools, tab switching and content zoom escape out to the application.
+        // DevTools, pane/tab switching and content zoom escape out to the application.
         if (
           event.target instanceof Element &&
           event.target.closest('[data-terminal-input="true"]')
@@ -61,6 +61,8 @@ export function useAppCommands(
           const action = resolveGlobalAction(event, keyboardShortcutsRef.current);
           if (
             action === 'open-devtools' ||
+            action === 'focus-pane-a' ||
+            action === 'focus-pane-b' ||
             action === 'next-tab' ||
             action === 'prev-tab' ||
             action === 'zoom-in' ||

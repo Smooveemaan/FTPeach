@@ -188,6 +188,10 @@ describe('FilePane interactions', () => {
     await user.click(rightPane);
     expect(document.activeElement).toBe(rightPane);
     expect(right.props.onActivate).toHaveBeenCalledOnce();
+
+    leftPane.focus();
+    expect(document.activeElement).toBe(leftPane);
+    expect(left.props.onActivate).toHaveBeenCalledTimes(2);
   });
 
   test('selects, sorts, filters and supports keyboard actions', async () => {

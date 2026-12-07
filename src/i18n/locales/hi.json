@@ -453,6 +453,7 @@
       "unassign": "शॉर्टकट हटाएँ",
       "conflict": "इसके लिए भी इस्तेमाल होता है: {{action}}",
       "actions": {
+        "focusPane": "फलक पर फ़ोकस करें ({{side}})",
         "search": "खोजें ({{side}})",
         "toggleHiddenFiles": "छिपी हुई फ़ाइलें दिखाएँ/छिपाएँ",
         "newConnection": "नया कनेक्शन",

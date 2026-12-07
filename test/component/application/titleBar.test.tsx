@@ -86,14 +86,17 @@ describe('TitleBar', () => {
     expect(bar?.querySelector('.wordmark b')).toBeNull();
 
     const minBtn = screen.getByLabelText('titleBar.minimize');
+    expect(minBtn.tabIndex).toBe(-1);
     fireEvent.click(minBtn);
     expect(minimize).toHaveBeenCalledOnce();
 
     const maxBtn = screen.getByLabelText('titleBar.maximize');
+    expect(maxBtn.tabIndex).toBe(-1);
     fireEvent.click(maxBtn);
     expect(toggleMaximize).toHaveBeenCalledOnce();
 
     const closeBtn = screen.getByLabelText('common.close');
+    expect(closeBtn.tabIndex).toBe(-1);
     fireEvent.click(closeBtn);
     expect(close).toHaveBeenCalledOnce();
 

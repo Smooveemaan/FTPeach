@@ -453,6 +453,7 @@
       "unassign": "Kısayolu kaldır",
       "conflict": "Şunun için de kullanılıyor: {{action}}",
       "actions": {
+        "focusPane": "Bölmeye odaklan ({{side}})",
         "search": "Ara ({{side}})",
         "toggleHiddenFiles": "Gizli dosyaları göster/gizle",
         "newConnection": "Yeni bağlantı",

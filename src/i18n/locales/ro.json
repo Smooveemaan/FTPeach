@@ -456,6 +456,7 @@
       "unassign": "Elimină comanda rapidă",
       "conflict": "Folosită și pentru: {{action}}",
       "actions": {
+        "focusPane": "Focalizează panoul ({{side}})",
         "search": "Caută ({{side}})",
         "toggleHiddenFiles": "Afișează/ascunde fișierele ascunse",
         "newConnection": "Conexiune nouă",

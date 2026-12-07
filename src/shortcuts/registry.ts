@@ -36,6 +36,22 @@ function makeAction(def: ShortcutActionDefinition): ShortcutAction {
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   // Global scope (src/platform/tauriApi.ts / src/app/useAppCommands.ts)
   makeAction({
+    id: 'focus-pane-a',
+    scope: 'global',
+    default: 'Ctrl+Digit1',
+    defaultMac: 'Cmd+Digit1',
+    labelKey: 'settings.shortcuts.actions.focusPane',
+    pane: 'a',
+  }),
+  makeAction({
+    id: 'focus-pane-b',
+    scope: 'global',
+    default: 'Ctrl+Digit2',
+    defaultMac: 'Cmd+Digit2',
+    labelKey: 'settings.shortcuts.actions.focusPane',
+    pane: 'b',
+  }),
+  makeAction({
     id: 'search-local',
     scope: 'global',
     default: 'Ctrl+KeyF',

@@ -465,6 +465,7 @@
       "unassign": "إزالة الاختصار",
       "conflict": "مستخدم أيضًا لـ: {{action}}",
       "actions": {
+        "focusPane": "التركيز على الجزء ({{side}})",
         "search": "بحث ({{side}})",
         "toggleHiddenFiles": "إظهار/إخفاء الملفات المخفية",
         "newConnection": "اتصال جديد",

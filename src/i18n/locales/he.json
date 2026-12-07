@@ -456,6 +456,7 @@
       "unassign": "הסר קיצור",
       "conflict": "משמש גם עבור: {{action}}",
       "actions": {
+        "focusPane": "מקד חלונית ({{side}})",
         "search": "חיפוש ({{side}})",
         "toggleHiddenFiles": "הצג/הסתר קבצים מוסתרים",
         "newConnection": "חיבור חדש",

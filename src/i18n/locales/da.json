@@ -453,6 +453,7 @@
       "unassign": "Fjern tildeling",
       "conflict": "Anvendes også til: {{action}}",
       "actions": {
+        "focusPane": "Fokusér på ruden ({{side}})",
         "search": "Søg ({{side}})",
         "toggleHiddenFiles": "Vis/skjul skjulte filer",
         "newConnection": "Ny forbindelse",

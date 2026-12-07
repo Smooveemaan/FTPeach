@@ -456,6 +456,7 @@
       "unassign": "Retirer le raccourci",
       "conflict": "Également utilisé pour : {{action}}",
       "actions": {
+        "focusPane": "Activer le volet ({{side}})",
         "search": "Rechercher ({{side}})",
         "toggleHiddenFiles": "Afficher/masquer les fichiers cachés",
         "newConnection": "Nouvelle connexion",

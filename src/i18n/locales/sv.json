@@ -453,6 +453,7 @@
       "unassign": "Ta bort kortkommando",
       "conflict": "Används även för: {{action}}",
       "actions": {
+        "focusPane": "Fokusera på panelen ({{side}})",
         "search": "Sök ({{side}})",
         "toggleHiddenFiles": "Visa/dölj dolda filer",
         "newConnection": "Ny anslutning",

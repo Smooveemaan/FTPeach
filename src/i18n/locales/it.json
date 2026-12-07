@@ -456,6 +456,7 @@
       "unassign": "Rimuovi scorciatoia",
       "conflict": "Usata anche per: {{action}}",
       "actions": {
+        "focusPane": "Sposta il focus sul riquadro ({{side}})",
         "search": "Cerca ({{side}})",
         "toggleHiddenFiles": "Mostra/nascondi i file nascosti",
         "newConnection": "Nuova connessione",

@@ -143,3 +143,47 @@ test('clicking the drive crumb navigates to root, while clicking chevron opens d
   expect(onDriveMenuOpen).toHaveBeenCalledOnce();
   expect(onCrumbClick).not.toHaveBeenCalled();
 });
+
+test('path bar keeps one Tab stop, navigates with arrows/Home/End and lets Alt+Arrow bubble to pane', () => {
+  const onParentKeyDown = vi.fn();
+  render(
+    <div className="pane" onKeyDown={onParentKeyDown}>
+      <PathBar
+        kind="local"
+        crumbs={[
+          { path: 'C:\\', label: 'C:' },
+          { path: 'C:\\Users', label: 'Users' },
+        ]}
+        onCrumbClick={vi.fn()}
+        onDriveMenuOpen={vi.fn()}
+        onPathSubmit={vi.fn()}
+      />
+    </div>,
+  );
+
+  const drive = screen.getByRole('button', { name: 'C:' });
+  const chevron = screen.getByRole('button', { name: 'filePane.changeDriveTooltip' });
+  const users = screen.getByRole('button', { name: 'Users' });
+  const edit = screen.getByRole('button', { name: 'filePane.editPathAriaLabel' });
+
+  expect([drive.tabIndex, chevron.tabIndex, users.tabIndex, edit.tabIndex]).toEqual([
+    0, -1, -1, -1,
+  ]);
+
+  drive.focus();
+  fireEvent.keyDown(drive, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(chevron);
+  fireEvent.keyDown(chevron, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(users);
+  fireEvent.keyDown(users, { key: 'End' });
+  expect(document.activeElement).toBe(edit);
+  fireEvent.keyDown(edit, { key: 'Home' });
+  expect(document.activeElement).toBe(drive);
+  // Plain arrows stay inside the path bar and do not bubble to the pane.
+  expect(onParentKeyDown).not.toHaveBeenCalled();
+
+  // Alt+ArrowLeft is a pane navigation shortcut and must bubble through.
+  fireEvent.keyDown(drive, { key: 'ArrowLeft', altKey: true });
+  expect(document.activeElement).toBe(drive);
+  expect(onParentKeyDown).toHaveBeenCalledOnce();
+});

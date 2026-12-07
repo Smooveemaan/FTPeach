@@ -552,7 +552,13 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
           { code: 'errorCode' in result ? result.errorCode : undefined },
         );
       }
-      const nextRawPatch = { ...baseline.rawPatch, ...savePatch };
+      // Never copy proxyPasswordPatch into baseline.rawPatch so plaintext
+      // proxy passwords stay out of React state after Save.
+      const nextRawPatch: SettingsPatch = {
+        ...baseline.rawPatch,
+        ...changes,
+        ...(untilUpdate !== undefined ? { extendedLoggingUntil: untilUpdate } : {}),
+      };
       const savedDraft = createDraft({
         ...baseline.rawPatch,
         ...patch,

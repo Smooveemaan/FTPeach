@@ -1220,4 +1220,157 @@ describe('SettingsDialog unsaved-changes gate', () => {
       openWithAssociations: { md: 'code.exe' },
     });
   });
+  test('preserves a typed proxy password across category switches, clears a revealed one on switch, and clears secrets on vault lock', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(window.api.settings.revealProxyPassword).mockResolvedValue('revealed-proxy-secret');
+    const { props } = renderDialog({
+      proxyEnabled: true,
+      proxyHost: '203.0.113.5',
+      proxyPasswordSet: true,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    const revealedInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel');
+    expect(revealedInput.value).toBe('revealed-proxy-secret');
+    expect(revealedInput.type).toBe('text');
+
+    // Window blur clears the revealed secret and restores password masking.
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    await waitFor(() => {
+      expect(revealedInput.value).toBe('');
+      expect(revealedInput.type).toBe('password');
+    });
+
+    // Reveal again, then switch away from Connection: the detached node is scrubbed and value resets.
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    expect(revealedInput.value).toBe('revealed-proxy-secret');
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    expect(revealedInput.value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const inputAfterReveal = screen.getByLabelText<HTMLInputElement>(
+      'settings.proxy.passwordLabel',
+    );
+    expect(inputAfterReveal.value).toBe('');
+    expect(inputAfterReveal.type).toBe('password');
+
+    // A typed password survives switching tabs and can be saved from another tab.
+    await user.type(inputAfterReveal, 'new-proxy-pass');
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    expect(screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel').value).toBe(
+      'new-proxy-pass',
+    );
+
+    // Locking the vault wipes typed passwords, masks the input, and resets the dirty flag.
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    expect(screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel').type).toBe(
+      'text',
+    );
+    act(() => locks.announce('user'));
+    await waitFor(() => {
+      const lockedInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel');
+      expect(lockedInput.value).toBe('');
+      expect(lockedInput.type).toBe('password');
+    });
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+
+    // Typing again and saving from another tab sends the typed password, and a second edit saves cleanly.
+    await user.type(
+      screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel'),
+      'saved-from-other-tab',
+    );
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ proxyPassword: 'saved-from-other-tab' });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const secondInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel');
+    expect(secondInput.value).toBe('');
+    await user.type(secondInput, 'second-proxy-pass');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenLastCalledWith({ proxyPassword: 'second-proxy-pass' });
+  });
+
+  test('clears revealed proxy password on fold, drops in-flight reveal on tab switch, and resets dirty state when cleared', async () => {
+    const user = userEvent.setup({ delay: null });
+    let resolvePendingReveal!: (_value: string) => void;
+    const pendingReveal = new Promise<string>((resolve) => {
+      resolvePendingReveal = resolve;
+    });
+    vi.mocked(window.api.settings.revealProxyPassword)
+      .mockResolvedValueOnce('revealed-before-fold')
+      .mockReturnValueOnce(pendingReveal)
+      .mockResolvedValueOnce('revealed-then-edited');
+    const { props } = renderDialog({
+      proxyEnabled: true,
+      proxyHost: '203.0.113.5',
+      proxyPasswordSet: true,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+
+    // Folding proxy off clears a revealed secret immediately without waiting for animationend.
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    const input = screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel');
+    expect(input.value).toBe('revealed-before-fold');
+    expect(input.type).toBe('text');
+
+    const proxyToggle = screen.getByLabelText<HTMLInputElement>('settings.proxy.enable');
+    await user.click(proxyToggle);
+    await waitFor(() => {
+      expect(input.value).toBe('');
+      expect(input.type).toBe('password');
+    });
+
+    // Turn proxy back on; start reveal and switch categories before it resolves.
+    await user.click(proxyToggle);
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await act(async () => {
+      resolvePendingReveal('late-secret-after-switch');
+      await pendingReveal;
+    });
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const inputAfterLateReveal = screen.getByLabelText<HTMLInputElement>(
+      'settings.proxy.passwordLabel',
+    );
+    expect(inputAfterLateReveal.value).toBe('');
+    expect(inputAfterLateReveal.type).toBe('password');
+
+    // Revealing and editing turns the secret into a draft that survives blur and category switches.
+    await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
+    expect(inputAfterLateReveal.value).toBe('revealed-then-edited');
+    await user.type(inputAfterLateReveal, '!');
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(inputAfterLateReveal.value).toBe('revealed-then-edited!');
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const editedInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel');
+    expect(editedInput.value).toBe('revealed-then-edited!');
+
+    // Clearing the typed draft back to empty returns the dialog to clean without sending { proxyPassword: '' }.
+    expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
+    await user.clear(editedInput);
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+
+    // Removing the saved password then typing a replacement preserves the replacement across tabs.
+    await user.click(screen.getByRole('button', { name: 'settings.proxy.removeSavedPassword' }));
+    const inputAfterRemove = screen.getByLabelText<HTMLInputElement>(
+      'settings.proxy.passwordLabel',
+    );
+    expect(inputAfterRemove.value).toBe('');
+    await user.type(inputAfterRemove, 'replacement-secret');
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    expect(screen.getByLabelText<HTMLInputElement>('settings.proxy.passwordLabel').value).toBe(
+      'replacement-secret',
+    );
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ proxyPassword: 'replacement-secret' });
+  });
 });

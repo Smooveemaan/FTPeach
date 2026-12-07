@@ -53,6 +53,22 @@ export default function ProxySettings({
   useEffect(() => {
     if (tested) resultRef.current?.scrollIntoView({ block: 'nearest' });
   }, [tested, password.proxyTestRun]);
+  const {
+    proxyPasswordRef,
+    syncMountedPasswordInput,
+    handlePasswordInputUnmounted,
+    discardRevealedProxyPassword,
+  } = password;
+  useEffect(() => {
+    const input = proxyPasswordRef.current;
+    syncMountedPasswordInput();
+    return () => {
+      handlePasswordInputUnmounted(input);
+    };
+  }, [proxyPasswordRef, syncMountedPasswordInput, handlePasswordInputUnmounted]);
+  useEffect(() => {
+    if (motion === 'fold') discardRevealedProxyPassword();
+  }, [motion, discardRevealedProxyPassword]);
   const revealRef = useRef<HTMLDivElement>(null);
   const folded = useEffectEvent(onFolded);
   // Unfolding, the page scrolls to its very end frame by frame;
@@ -146,6 +162,8 @@ export default function ProxySettings({
           <span>{t('settings.proxy.passwordLabel')}</span>
           <div className="saved-secret-control">
             <PasswordInput
+              ref={password.proxyPasswordRef}
+              defaultValue=""
               placeholder={
                 password.proxyPasswordRemoved
                   ? t('siteManagerDialog.secretWillBeRemoved')
@@ -153,7 +171,6 @@ export default function ProxySettings({
                     ? t('siteManagerDialog.savedSecretPlaceholder')
                     : undefined
               }
-              value={password.proxyPasswordValue}
               onChange={(e) => password.setProxyPasswordValue(e.target.value)}
               protectedSecret={proxyPasswordSet && !password.proxyPasswordRemoved}
               onRevealSaved={password.revealSavedProxyPassword}

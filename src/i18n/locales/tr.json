@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Klasör",
       "wrench": "Araçlar",
-      "star": "Favori"
+      "star": "Favori",
+      "building2": "Şirket",
+      "music": "Müzik",
+      "mapPin": "Konum",
+      "graduationCap": "Eğitim",
+      "shoppingBag": "Mağaza",
+      "heart": "Kalp",
+      "newspaper": "Haberler"
     },
     "colors": {
       "default": "Renk yok",

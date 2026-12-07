@@ -870,7 +870,14 @@
       "terminal": "Terminal",
       "folder": "Carpeta",
       "wrench": "Herramientas",
-      "star": "Favorito"
+      "star": "Favorito",
+      "building2": "Empresa",
+      "music": "Música",
+      "mapPin": "Ubicación",
+      "graduationCap": "Educación",
+      "shoppingBag": "Tienda",
+      "heart": "Corazón",
+      "newspaper": "Noticias"
     },
     "colors": {
       "default": "Sin color",

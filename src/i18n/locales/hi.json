@@ -864,7 +864,14 @@
       "terminal": "टर्मिनल",
       "folder": "फ़ोल्डर",
       "wrench": "उपकरण",
-      "star": "पसंदीदा"
+      "star": "पसंदीदा",
+      "building2": "कंपनी",
+      "music": "संगीत",
+      "mapPin": "स्थान",
+      "graduationCap": "शिक्षा",
+      "shoppingBag": "स्टोर",
+      "heart": "दिल",
+      "newspaper": "समाचार"
     },
     "colors": {
       "default": "कोई रंग नहीं",

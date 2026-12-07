@@ -864,7 +864,14 @@
       "terminal": "Terminál",
       "folder": "Mappa",
       "wrench": "Eszközök",
-      "star": "Kedvenc"
+      "star": "Kedvenc",
+      "building2": "Vállalat",
+      "music": "Zene",
+      "mapPin": "Hely",
+      "graduationCap": "Oktatás",
+      "shoppingBag": "Áruház",
+      "heart": "Szív",
+      "newspaper": "Hírek"
     },
     "colors": {
       "default": "Nincs szín",

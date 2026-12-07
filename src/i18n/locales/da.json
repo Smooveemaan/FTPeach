@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Mappe",
       "wrench": "Værktøjer",
-      "star": "Favorit"
+      "star": "Favorit",
+      "building2": "Virksomhed",
+      "music": "Musik",
+      "mapPin": "Placering",
+      "graduationCap": "Uddannelse",
+      "shoppingBag": "Butik",
+      "heart": "Hjerte",
+      "newspaper": "Nyheder"
     },
     "colors": {
       "default": "Ingen farve",

@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Ordner",
       "wrench": "Werkzeuge",
-      "star": "Favorit"
+      "star": "Favorit",
+      "building2": "Unternehmen",
+      "music": "Musik",
+      "mapPin": "Standort",
+      "graduationCap": "Bildung",
+      "shoppingBag": "Shop",
+      "heart": "Herz",
+      "newspaper": "Nachrichten"
     },
     "colors": {
       "default": "Keine Farbe",

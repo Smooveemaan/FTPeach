@@ -864,7 +864,14 @@
       "terminal": "終端機",
       "folder": "資料夾",
       "wrench": "工具",
-      "star": "最愛"
+      "star": "最愛",
+      "building2": "公司",
+      "music": "音樂",
+      "mapPin": "位置",
+      "graduationCap": "教育",
+      "shoppingBag": "商店",
+      "heart": "愛心",
+      "newspaper": "新聞"
     },
     "colors": {
       "default": "無顏色",

@@ -876,7 +876,14 @@
       "terminal": "Термінал",
       "folder": "Папка",
       "wrench": "Інструменти",
-      "star": "Вибране"
+      "star": "Вибране",
+      "building2": "Компанія",
+      "music": "Музика",
+      "mapPin": "Розташування",
+      "graduationCap": "Освіта",
+      "shoppingBag": "Магазин",
+      "heart": "Серце",
+      "newspaper": "Новини"
     },
     "colors": {
       "default": "Без кольору",

@@ -870,7 +870,14 @@
       "terminal": "Terminal",
       "folder": "Pasta",
       "wrench": "Ferramentas",
-      "star": "Destaque"
+      "star": "Destaque",
+      "building2": "Empresa",
+      "music": "Música",
+      "mapPin": "Localização",
+      "graduationCap": "Educação",
+      "shoppingBag": "Loja",
+      "heart": "Coração",
+      "newspaper": "Notícias"
     },
     "colors": {
       "default": "Sem cor",

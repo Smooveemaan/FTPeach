@@ -888,7 +888,14 @@
       "terminal": "طرفية",
       "folder": "مجلد",
       "wrench": "أدوات",
-      "star": "مفضل"
+      "star": "مفضل",
+      "building2": "الشركة",
+      "music": "موسيقى",
+      "mapPin": "الموقع",
+      "graduationCap": "التعليم",
+      "shoppingBag": "متجر",
+      "heart": "قلب",
+      "newspaper": "أخبار"
     },
     "colors": {
       "default": "بدون لون",

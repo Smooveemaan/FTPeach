@@ -2,6 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { expect, test, vi } from 'vitest';
 import SiteSearchResults from '../../../src/features/sites/SiteSearchResults.tsx';
 import { useSiteSearch } from '../../../src/features/sites/useSiteSearch.ts';
+import { SITE_ICONS, SITE_ICON_LABEL_KEYS } from '../../../src/features/sites/siteMeta.ts';
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 
 test('typing reuses search text and replacing site data invalidates the index', () => {
@@ -105,4 +106,11 @@ test('SiteSearchResults supports keyboard navigation and actions without hijacki
   const innerButton = rows[0]!.querySelector('button')!;
   fireEvent.keyDown(innerButton, { key: 'Enter' });
   expect(onConnect).not.toHaveBeenCalled();
+});
+
+test('every site icon maps to a unique aria-label translation key', () => {
+  const keys = SITE_ICONS.map(
+    (icon) => SITE_ICON_LABEL_KEYS[icon] ?? `siteManagerDialog.icons.${icon}`,
+  );
+  expect(new Set(keys).size).toBe(SITE_ICONS.length);
 });

@@ -864,7 +864,14 @@
       "terminal": "터미널",
       "folder": "폴더",
       "wrench": "도구",
-      "star": "즐겨찾기"
+      "star": "즐겨찾기",
+      "building2": "회사",
+      "music": "음악",
+      "mapPin": "위치",
+      "graduationCap": "교육",
+      "shoppingBag": "스토어",
+      "heart": "하트",
+      "newspaper": "뉴스"
     },
     "colors": {
       "default": "색상 없음",

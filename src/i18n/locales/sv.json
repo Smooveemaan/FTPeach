@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Mapp",
       "wrench": "Verktyg",
-      "star": "Favorit"
+      "star": "Favorit",
+      "building2": "Företag",
+      "music": "Musik",
+      "mapPin": "Plats",
+      "graduationCap": "Utbildning",
+      "shoppingBag": "Butik",
+      "heart": "Hjärta",
+      "newspaper": "Nyheter"
     },
     "colors": {
       "default": "Ingen färg",

@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Folder",
       "wrench": "Alat",
-      "star": "Favorit"
+      "star": "Favorit",
+      "building2": "Perusahaan",
+      "music": "Musik",
+      "mapPin": "Lokasi",
+      "graduationCap": "Pendidikan",
+      "shoppingBag": "Toko",
+      "heart": "Hati",
+      "newspaper": "Berita"
     },
     "colors": {
       "default": "Tanpa warna",

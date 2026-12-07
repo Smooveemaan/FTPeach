@@ -864,7 +864,14 @@
       "terminal": "Terminal",
       "folder": "Map",
       "wrench": "Hulpmiddelen",
-      "star": "Favoriet"
+      "star": "Favoriet",
+      "building2": "Bedrijf",
+      "music": "Muziek",
+      "mapPin": "Locatie",
+      "graduationCap": "Onderwijs",
+      "shoppingBag": "Winkel",
+      "heart": "Hart",
+      "newspaper": "Nieuws"
     },
     "colors": {
       "default": "Geen kleur",

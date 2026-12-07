@@ -37,15 +37,8 @@ export const SITE_ICONS = [
 ] as const;
 
 export const SITE_ICON_LABEL_KEYS: Partial<Record<(typeof SITE_ICONS)[number], string>> = {
-  building2: 'siteManagerDialog.icons.briefcase',
   bookOpen: 'menu.help.documentation',
-  music: 'siteManagerDialog.icons.clapperboard',
   codeXml: 'aboutDialog.sourceCode',
-  mapPin: 'siteManagerDialog.icons.globe',
-  graduationCap: 'menu.help.documentation',
-  shoppingBag: 'siteManagerDialog.icons.bookmark',
-  heart: 'siteManagerDialog.icons.bookmark',
-  newspaper: 'menu.help.documentation',
 };
 
 export interface SiteColorOption {

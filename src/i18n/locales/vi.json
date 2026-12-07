@@ -864,7 +864,14 @@
       "terminal": "Thiết bị đầu cuối",
       "folder": "Thư mục",
       "wrench": "Công cụ",
-      "star": "Yêu thích"
+      "star": "Yêu thích",
+      "building2": "Công ty",
+      "music": "Âm nhạc",
+      "mapPin": "Vị trí",
+      "graduationCap": "Giáo dục",
+      "shoppingBag": "Cửa hàng",
+      "heart": "Trái tim",
+      "newspaper": "Tin tức"
     },
     "colors": {
       "default": "Không có màu",

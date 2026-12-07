@@ -864,7 +864,14 @@
       "terminal": "เทอร์มินัล",
       "folder": "โฟลเดอร์",
       "wrench": "เครื่องมือ",
-      "star": "รายการโปรด"
+      "star": "รายการโปรด",
+      "building2": "บริษัท",
+      "music": "เพลง",
+      "mapPin": "ตำแหน่ง",
+      "graduationCap": "การศึกษา",
+      "shoppingBag": "ร้านค้า",
+      "heart": "หัวใจ",
+      "newspaper": "ข่าว"
     },
     "colors": {
       "default": "ไม่มีสี",

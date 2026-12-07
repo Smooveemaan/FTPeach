@@ -864,7 +864,14 @@
       "terminal": "Τερματικό",
       "folder": "Φάκελος",
       "wrench": "Εργαλεία",
-      "star": "Αγαπημένο"
+      "star": "Αγαπημένο",
+      "building2": "Εταιρεία",
+      "music": "Μουσική",
+      "mapPin": "Τοποθεσία",
+      "graduationCap": "Εκπαίδευση",
+      "shoppingBag": "Κατάστημα",
+      "heart": "Καρδιά",
+      "newspaper": "Ειδήσεις"
     },
     "colors": {
       "default": "Χωρίς χρώμα",

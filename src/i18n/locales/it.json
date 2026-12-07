@@ -870,7 +870,14 @@
       "terminal": "Terminale",
       "folder": "Cartella",
       "wrench": "Strumenti",
-      "star": "Preferito"
+      "star": "Preferito",
+      "building2": "Azienda",
+      "music": "Musica",
+      "mapPin": "Posizione",
+      "graduationCap": "Istruzione",
+      "shoppingBag": "Negozio",
+      "heart": "Cuore",
+      "newspaper": "Notizie"
     },
     "colors": {
       "default": "Senza colore",

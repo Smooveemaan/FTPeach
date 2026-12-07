@@ -876,7 +876,14 @@
       "terminal": "Terminál",
       "folder": "Složka",
       "wrench": "Nástroje",
-      "star": "Oblíbené"
+      "star": "Oblíbené",
+      "building2": "Firma",
+      "music": "Hudba",
+      "mapPin": "Poloha",
+      "graduationCap": "Vzdělávání",
+      "shoppingBag": "Obchod",
+      "heart": "Srdce",
+      "newspaper": "Zprávy"
     },
     "colors": {
       "default": "Bez barvy",

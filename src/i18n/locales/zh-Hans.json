@@ -864,7 +864,14 @@
       "terminal": "终端",
       "folder": "文件夹",
       "wrench": "工具",
-      "star": "收藏"
+      "star": "收藏",
+      "building2": "公司",
+      "music": "音乐",
+      "mapPin": "位置",
+      "graduationCap": "教育",
+      "shoppingBag": "商店",
+      "heart": "爱心",
+      "newspaper": "新闻"
     },
     "colors": {
       "default": "无颜色",

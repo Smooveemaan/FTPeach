@@ -870,7 +870,14 @@
       "terminal": "מסוף",
       "folder": "תיקייה",
       "wrench": "כלים",
-      "star": "מועדף"
+      "star": "מועדף",
+      "building2": "חברה",
+      "music": "מוזיקה",
+      "mapPin": "מיקום",
+      "graduationCap": "חינוך",
+      "shoppingBag": "חנות",
+      "heart": "לב",
+      "newspaper": "חדשות"
     },
     "colors": {
       "default": "ללא צבע",

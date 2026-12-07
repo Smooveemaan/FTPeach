@@ -870,7 +870,14 @@
       "terminal": "Terminal",
       "folder": "Folder",
       "wrench": "Unelte",
-      "star": "Favorit"
+      "star": "Favorit",
+      "building2": "Companie",
+      "music": "Muzică",
+      "mapPin": "Locație",
+      "graduationCap": "Educație",
+      "shoppingBag": "Magazin",
+      "heart": "Inimă",
+      "newspaper": "Știri"
     },
     "colors": {
       "default": "Fără culoare",

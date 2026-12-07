@@ -864,7 +864,14 @@
       "terminal": "ターミナル",
       "folder": "フォルダー",
       "wrench": "ツール",
-      "star": "お気に入り"
+      "star": "お気に入り",
+      "building2": "会社",
+      "music": "音楽",
+      "mapPin": "場所",
+      "graduationCap": "教育",
+      "shoppingBag": "ストア",
+      "heart": "ハート",
+      "newspaper": "ニュース"
     },
     "colors": {
       "default": "色なし",

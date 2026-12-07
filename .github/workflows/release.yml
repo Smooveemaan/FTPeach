@@ -84,6 +84,8 @@ jobs:
       - name: Build, sign and notarize universal macOS packages
         if: steps.preflight.outputs.multiplatform == 'true'
         env:
+          # Tauri skips the Finder layout step (DMG background, icon positions) when CI=true.
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
           VERSION: ${{ steps.preflight.outputs.version }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

@@ -6,22 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The AppImage includes AppStream metadata, so software catalogs show the FTPeach screenshot and
-  description.
+- Press `Ctrl+1` or `Ctrl+2` (`Cmd+1` or `Cmd+2` on macOS) to focus the left or right pane,
+  including from the built-in SSH terminal.
 
 ### Changed
 
-- When a server pane's sign-in form runs out of room, Manage Bookmarks, Save Connection and Open
-  SSH terminal move into the More menu, so both panes keep narrowing with the window.
-- On Linux, FTPeach uses its bundled Inter and JetBrains Mono fonts, so bold labels and file names
-  look as they do on Windows and macOS.
-- Error strips stack multiple messages with Previous and Next buttons, and dragging the top edge
-  expands long messages without squeezing Transfers or Log.
+- Both panes fit in a narrower window, with connection actions grouped in the server pane's
+  More menu when space is tight.
+- The menu bar, toolbar, and path bar use arrow keys within a single Tab stop; on Windows and
+  Linux, `Alt` toggles the menu bar and `Escape` returns focus to the workspace.
+- Error strips stack multiple messages with Previous and Next buttons and expand when you drag
+  the top edge.
 
 ### Fixed
 
+- Choosing "Create a copy" when moving a folder between two server panes writes to the numbered
+  copy instead of the existing folder.
 - The built-in SSH terminal reports startup failures so you can retry without restarting FTPeach,
-  and keeps accepting input after a failed write.
+  keeps accepting input after a failed write, and uses readable colors in the light theme.
+- The macOS installer shows where to drag FTPeach by placing it next to the Applications folder.
 
 ## [0.8.0] - 2026-12-04
 

@@ -28,6 +28,7 @@ import {
   msixName,
 } from '../../../scripts/release/msix.ts';
 import {
+  assertDmgFinderLayout,
   attachDmg,
   findInstalledBinary,
   findInstalledDesktopFile,
@@ -152,6 +153,33 @@ test('MSIX builder writes a 4-part full-trust AppxManifest, generates assets/PRI
   assert.equal(calls[2]!.args[0], 'pack');
   assert.ok(!calls[2]!.args.includes('/nv'), 'makeappx must validate the package without /nv');
   assert.ok(hasNotice && hasLicenses && !hasUpdateVersion);
+});
+
+test('DMG acceptance rejects a missing or partial Finder layout', () => {
+  const iloc = (name: string) =>
+    Buffer.concat([Buffer.from(name, 'utf16le').swap16(), Buffer.from('Ilocblob')]);
+  const background = Buffer.from('backgroundImageAlias dmg-background.png');
+  const layout = Buffer.concat([background, iloc('FTPeach.app'), iloc('Applications')]);
+  assertDmgFinderLayout(layout, 'dmg-background.png');
+
+  assert.throws(() => assertDmgFinderLayout(undefined, 'dmg-background.png'), /\.DS_Store/);
+  assert.throws(
+    () => assertDmgFinderLayout(layout.subarray(background.length), 'dmg-background.png'),
+    /window background/,
+  );
+  assert.throws(
+    () =>
+      assertDmgFinderLayout(Buffer.concat([background, iloc('FTPeach.app')]), 'dmg-background.png'),
+    /position Applications/,
+  );
+  assert.throws(
+    () =>
+      assertDmgFinderLayout(
+        Buffer.concat([background, Buffer.from('FTPeach.appIloc'), iloc('Applications')]),
+        'dmg-background.png',
+      ),
+    /position FTPeach\.app/,
+  );
 });
 
 test('unix acceptance helpers validate universal lipo slices, DMG attach, and process liveness', async (t) => {

@@ -191,7 +191,7 @@ local checks or post-publication automation.
 | Clean install, upgrade from the previous release, uninstall, the updater, portable update | ci | `installer` |
 | Desktop end-to-end, server matrix and protocol compatibility suites | ci | the private run bound to the release CI and application SHA |
 | Portable isolation (blocking), plus Windows shell actions and notification diagnostics | ci | `acceptance` (`installer.yml`) on the saved candidate packages |
-| macOS universal signature, notarization, DMG mount, dual-slice launch and updater archive (`>= 0.7.0`) | ci | `acceptance-macos` on the saved candidate packages |
+| macOS universal signature, notarization, DMG mount and Finder layout, dual-slice launch and updater archive (`>= 0.7.0`) | ci | `acceptance-macos` on the saved candidate packages |
 | Linux Debian install, AppImage launch and updater signatures under Xvfb + D-Bus (`>= 0.7.0`) | ci | `acceptance-linux` on the saved candidate packages |
 | File operations on a second drive, a full drive, exFAT, a share and through links | local | on relevant filesystem changes |
 | Windows Hello unlock | local | on relevant changes; [Windows Hello](manual-checks.md#windows-hello) |

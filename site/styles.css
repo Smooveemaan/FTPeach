@@ -187,12 +187,12 @@ section[id] {
   font-size: 14px;
   color: var(--muted);
 }
-.theme {
+.theme,
+.header-discord {
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  margin-left: auto;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -201,11 +201,16 @@ section[id] {
   flex-shrink: 0;
   transition: color 0.15s, background-color 0.15s;
 }
-.theme:hover {
+.theme {
+  margin-left: auto;
+}
+.theme:hover,
+.header-discord:hover {
   color: var(--ink);
   background: var(--hover);
 }
-.theme svg {
+.theme svg,
+.header-discord svg {
   width: 18px;
   height: 18px;
 }
@@ -289,6 +294,12 @@ section[id] {
 .guide-page .header-dl .dl-label {
   max-width: 90px;
   opacity: 1;
+}
+/* Phones: the menu carries Discord so the header stays roomy even when Download expands. */
+@media (max-width: 599px) {
+  .header-discord {
+    display: none;
+  }
 }
 /* Narrow phones: the menu carries Download; keep the bar roomy for brand, theme, Donate and menu. */
 @media (max-width: 479px) {
@@ -396,7 +407,8 @@ section[id] {
   color: var(--muted);
 }
 .menu a[href='compare.html'],
-.menu a[href='changelog.html'] {
+.menu a[href='changelog.html'],
+.menu a.menu-discord {
   color: var(--muted);
 }
 .menu[hidden] {
@@ -1607,6 +1619,7 @@ section[id] {
     min-width: 44px;
   }
   .theme,
+  .header-discord,
   .burger {
     width: 44px;
     height: 44px;

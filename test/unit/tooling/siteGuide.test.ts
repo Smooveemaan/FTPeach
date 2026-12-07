@@ -177,7 +177,7 @@ test('every built guide page has metadata, working navigation and matching sitem
       .document;
     const headerLinks = (document: Document) =>
       [...document.querySelectorAll('.site-header a')].map((link) => ({
-        label: link.textContent?.trim(),
+        label: link.textContent?.trim() || link.getAttribute('aria-label') || '',
         href: link.getAttribute('href'),
       }));
     // The guide has the home page's page links, not its section links, and a menu for narrow screens.
@@ -190,6 +190,7 @@ test('every built guide page has metadata, working navigation and matching sitem
       { label: 'User guide', href: '../guide/index.html' },
       { label: 'Compare', href: '../compare.html' },
       { label: 'Changelog', href: '../changelog.html' },
+      { label: 'Discord', href: 'https://discord.gg/3AXgJH7naW' },
       { label: 'Donate', href: '../index.html#support' },
       { label: 'Download', href: '../index.html#download' },
       { label: 'Home', href: '../index.html' },
@@ -197,6 +198,7 @@ test('every built guide page has metadata, working navigation and matching sitem
       { label: 'User guide', href: '../guide/index.html' },
       { label: 'Compare', href: '../compare.html' },
       { label: 'Changelog', href: '../changelog.html' },
+      { label: 'Discord', href: 'https://discord.gg/3AXgJH7naW' },
     ];
     const sitemap = new JSDOM(await readFile(path.join(out, 'sitemap.xml'), 'utf8'), {
       contentType: 'text/xml',

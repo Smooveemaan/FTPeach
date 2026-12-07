@@ -46,7 +46,11 @@ function Form() {
   const model = useVaultSettings();
   return (
     <>
-      <input aria-label="password" ref={model.masterPasswordRef} />
+      <input
+        aria-label="password"
+        ref={model.masterPasswordRef}
+        onChange={(event) => model.setPasswordStrength(masterPasswordStrength(event.target.value))}
+      />
       <input aria-label="confirmation" ref={model.masterPasswordConfirmRef} />
       <input aria-label="old password" ref={model.oldMasterPasswordRef} />
       <button onClick={() => void model.setupVault()}>setup</button>
@@ -54,6 +58,7 @@ function Form() {
       <button onClick={() => void model.unlockVaultWithSystem()}>hello</button>
       <button onClick={() => void model.changeVaultPassword()}>change</button>
       <output>{model.vaultMessage}</output>
+      <span data-testid="strength">{model.passwordStrength}</span>
       <span data-testid="invalid">{String(model.vaultUnlockInvalid)}</span>
       <span data-testid="busy">{String(model.vaultBusy)}</span>
     </>
@@ -98,6 +103,68 @@ test.each(['setup', 'change'])(
     for (const label of ['password', 'confirmation', 'old password']) {
       expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe('');
     }
+    expect(screen.getByTestId('strength').textContent).toBe('');
+  },
+);
+
+test.each(['setup', 'change'])(
+  '%s keeps typed passwords and strength on failure, rejection or cancellation, then clears them on retry success',
+  async (action) => {
+    const targetMock = action === 'setup' ? vault.setup : vault.changePassword;
+    targetMock
+      .mockResolvedValueOnce({ ok: false, error: 'wrong old password' })
+      .mockResolvedValueOnce({ ok: false, errorCode: 'cancelled' })
+      .mockRejectedValueOnce(new Error('IPC lost'))
+      .mockResolvedValueOnce({ ok: true });
+
+    render(<Form />);
+    await waitFor(() => expect(vault.status).toHaveBeenCalledOnce());
+    input('password', 'StrongPassword1234');
+    input('confirmation', 'StrongPassword1234');
+    input('old password', 'wrong-old-pass');
+    expect(screen.getByTestId('strength').textContent).toBe('strong');
+
+    fireEvent.click(screen.getByText(action, { selector: 'button' }));
+    await screen.findByText('wrong old password');
+    expect((screen.getByLabelText('password') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect((screen.getByLabelText('confirmation') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect((screen.getByLabelText('old password') as HTMLInputElement).value).toBe(
+      'wrong-old-pass',
+    );
+    expect(screen.getByTestId('strength').textContent).toBe('strong');
+
+    fireEvent.click(screen.getByText(action, { selector: 'button' }));
+    await waitFor(() => expect(vault.status).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText('wrong old password')).toBeNull();
+    expect((screen.getByLabelText('password') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect((screen.getByLabelText('confirmation') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect(screen.getByTestId('strength').textContent).toBe('strong');
+
+    fireEvent.click(screen.getByText(action, { selector: 'button' }));
+    await screen.findByText('IPC lost');
+    expect((screen.getByLabelText('password') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect((screen.getByLabelText('confirmation') as HTMLInputElement).value).toBe(
+      'StrongPassword1234',
+    );
+    expect(screen.getByTestId('strength').textContent).toBe('strong');
+
+    // Busy lock was released after rejection, so retrying succeeds and clears all fields.
+    fireEvent.click(screen.getByText(action, { selector: 'button' }));
+    await waitFor(() => expect(vault.status).toHaveBeenCalledTimes(4));
+    for (const label of ['password', 'confirmation', 'old password']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe('');
+    }
+    expect(screen.getByTestId('strength').textContent).toBe('');
   },
 );
 
@@ -121,12 +188,19 @@ test('unlock requires a password, retains rejected input, and clears it after su
   expect(screen.getByTestId('busy').textContent).toBe('false');
 });
 
-test('a refused Windows Hello asks for the password, ready to type', async () => {
+test('a refused Windows Hello asks for the password, ready to type, and a later success clears unlockInvalid', async () => {
   render(<Form />);
   await waitFor(() => expect(vault.status).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByText('unlock', { selector: 'button' }));
+  expect(screen.getByTestId('invalid').textContent).toBe('true');
+
   fireEvent.click(screen.getByText('hello', { selector: 'button' }));
   await screen.findByText('securityConfirmation.systemUnlockFailed');
   expect(document.activeElement).toBe(screen.getByLabelText('password'));
+
+  vault.unlockSystem.mockResolvedValueOnce({ ok: true });
+  fireEvent.click(screen.getByText('hello', { selector: 'button' }));
+  await waitFor(() => expect(screen.getByTestId('invalid').textContent).toBe('false'));
 });
 
 test('an unlock error stays until the next attempt', async () => {
@@ -179,6 +253,123 @@ test('vault actions stay busy until settled and recover from rejected IPC', asyn
   });
   expect(result.current.vaultMessage).toBe('unavailable');
   expect(result.current.vaultBusy).toBe(false);
+
+  // Follow-up action succeeds, proving busyRef was released.
+  await act(async () => {
+    expect(await result.current.lockVault()).toBe(true);
+  });
+  expect(vault.lock).toHaveBeenCalledOnce();
+});
+
+test('ignores overlapping vault actions and double-clicks across runVaultAction, unlockVault, setup/change and toggleSystemUnlock', async () => {
+  let resolveLock!: (_value: { ok: true }) => void;
+  vault.lock.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: true }>((resolve) => {
+        resolveLock = resolve;
+      }),
+  );
+  let resolveUnlock!: (_value: { ok: true }) => void;
+  vault.unlock.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: true }>((resolve) => {
+        resolveUnlock = resolve;
+      }),
+  );
+  let resolveEnable!: (_value: { ok: true }) => void;
+  vault.enableSystemUnlock.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: true }>((resolve) => {
+        resolveEnable = resolve;
+      }),
+  );
+
+  const { result } = renderHook(useVaultSettings);
+  await act(async () => {});
+  const pwInput = document.createElement('input');
+  pwInput.value = 'short';
+  result.current.masterPasswordRef.current = pwInput;
+
+  // Double-clicking lockVault invokes IPC only once and ignores overlapping calls without running validation.
+  let firstLock!: Promise<boolean>;
+  let secondLock = true;
+  let overlappedUnlock = true;
+  let overlappedHello = true;
+  await act(async () => {
+    firstLock = result.current.lockVault();
+    secondLock = await result.current.lockVault();
+    overlappedUnlock = await result.current.unlockVault();
+    overlappedHello = await result.current.unlockVaultWithSystem();
+    void result.current.setupVault();
+    await result.current.changeVaultPassword();
+  });
+  expect(vault.lock).toHaveBeenCalledTimes(1);
+  expect(vault.unlock).not.toHaveBeenCalled();
+  expect(vault.unlockSystem).not.toHaveBeenCalled();
+  expect(vault.setup).not.toHaveBeenCalled();
+  expect(vault.changePassword).not.toHaveBeenCalled();
+  expect(secondLock).toBe(false);
+  expect(overlappedUnlock).toBe(false);
+  expect(overlappedHello).toBe(false);
+  expect(result.current.vaultMessage).toBe('');
+  expect(result.current.vaultBusy).toBe(true);
+
+  await act(async () => {
+    resolveLock({ ok: true });
+    expect(await firstLock).toBe(true);
+  });
+  expect(result.current.vaultBusy).toBe(false);
+
+  // Double-clicking unlockVault invokes IPC only once and blocks overlapping runVaultAction.
+  pwInput.value = 'master-password-123';
+  let firstUnlock!: Promise<boolean>;
+  let secondUnlock = true;
+  let overlappedLock = true;
+  await act(async () => {
+    firstUnlock = result.current.unlockVault();
+    secondUnlock = await result.current.unlockVault();
+    overlappedLock = await result.current.lockVault();
+  });
+  expect(vault.unlock).toHaveBeenCalledTimes(1);
+  expect(vault.lock).toHaveBeenCalledTimes(1);
+  expect(secondUnlock).toBe(false);
+  expect(overlappedLock).toBe(false);
+
+  await act(async () => {
+    resolveUnlock({ ok: true });
+    expect(await firstUnlock).toBe(true);
+  });
+  expect(result.current.vaultBusy).toBe(false);
+
+  // Overlapping toggleSystemUnlock does not clear enablingSystemUnlock before the first call settles.
+  let firstEnable!: Promise<boolean>;
+  let secondEnable = true;
+  await act(async () => {
+    firstEnable = result.current.toggleSystemUnlock();
+    secondEnable = await result.current.toggleSystemUnlock();
+  });
+  expect(vault.enableSystemUnlock).toHaveBeenCalledTimes(1);
+  expect(secondEnable).toBe(false);
+  expect(result.current.enablingSystemUnlock).toBe(true);
+
+  await act(async () => {
+    resolveEnable({ ok: true });
+    expect(await firstEnable).toBe(true);
+  });
+  expect(result.current.enablingSystemUnlock).toBe(false);
+  expect(result.current.vaultBusy).toBe(false);
+});
+
+test('a successful reset still runs onVaultReset even if refreshing vault status fails', async () => {
+  const onVaultReset = vi.fn();
+  const { result } = renderHook(() => useVaultSettings(onVaultReset));
+  await act(async () => {});
+  vault.status.mockRejectedValueOnce(new Error('status ipc down'));
+  await act(async () => {
+    await result.current.resetVault();
+  });
+  expect(onVaultReset).toHaveBeenCalledOnce();
+  expect(result.current.vaultMessage).toBe('settings.security.unavailable');
 });
 
 test('a lock refreshes status, reports unavailable status and removes its listener', async () => {

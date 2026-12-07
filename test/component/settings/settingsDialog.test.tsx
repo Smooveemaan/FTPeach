@@ -1373,4 +1373,50 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith({ proxyPassword: 'replacement-secret' });
   });
+
+  test('disables lockVault and changePassword while a vault action is busy', async () => {
+    const user = userEvent.setup({ delay: null });
+    let resolveLock!: (_value: { ok: true }) => void;
+    vi.mocked(window.api.vault.status).mockResolvedValue({
+      configured: true,
+      locked: false,
+      systemUnlockAvailable: false,
+      systemUnlockEnabled: false,
+    });
+    const lockMock = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          resolveLock = resolve;
+        }),
+    );
+    window.api.vault.lock = lockMock;
+
+    renderDialog();
+    await user.click(screen.getByRole('button', { name: 'settings.categories.security' }));
+    const lockButton = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'settings.security.lockNow',
+    });
+    const changeButton = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'settings.security.changePassword',
+    });
+    expect(lockButton.disabled).toBe(false);
+    expect(changeButton.disabled).toBe(false);
+
+    await user.click(lockButton);
+    expect(lockButton.disabled).toBe(true);
+    expect(changeButton.disabled).toBe(true);
+    await user.click(lockButton);
+    expect(lockMock).toHaveBeenCalledTimes(1);
+
+    vi.mocked(window.api.vault.status).mockResolvedValue({
+      configured: true,
+      locked: true,
+      systemUnlockAvailable: false,
+      systemUnlockEnabled: false,
+    });
+    await act(async () => {
+      resolveLock({ ok: true });
+    });
+    await screen.findByRole('button', { name: 'settings.security.unlock' });
+  });
 });

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../platform/api/index.ts';
 import type { CommandResult } from '../../../platform/ipcContracts.ts';
 import { commandResultError, friendlyError } from '../../../shared/errorMessages.ts';
+import { setNativeInputValue } from '../../../shared/nativeInput.ts';
 import { hostPlatform } from '../../../platform/os.ts';
 
 export type VaultStatus = Awaited<ReturnType<typeof api.vault.status>>;
@@ -62,6 +63,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null);
   const [vaultMessage, setVaultMessage] = useState('');
   const [vaultBusy, setVaultBusy] = useState(false);
+  const busyRef = useRef(false);
   const [vaultUnlockInvalid, setVaultUnlockInvalid] = useState(false);
   const [enablingSystemUnlock, setEnablingSystemUnlock] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState<PasswordStrength>('');
@@ -98,21 +100,33 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
     setVaultUnlockInvalid(true);
   };
 
+  const clearPasswordInputs = () => {
+    for (const ref of [masterPasswordRef, masterPasswordConfirmRef, oldMasterPasswordRef]) {
+      setNativeInputValue(ref.current, '');
+    }
+    setPasswordStrength('');
+    setVaultUnlockInvalid(false);
+  };
+
+  const refreshVaultStatusSafely = () =>
+    refreshVaultStatus().catch(() => {
+      setVaultMessage(unavailableMessageRef.current);
+    });
+
   const runVaultAction = async (action: () => Promise<CommandResult>) => {
-    setVaultMessage('');
-    setVaultBusy(true);
+    if (busyRef.current) return false;
+    busyRef.current = true;
     try {
+      setVaultMessage('');
+      setVaultBusy(true);
       const result = await action();
       // Declining the backend's confirmation is not a failure to report back:
       // the user cancelled it themselves a moment ago.
       if (!result.ok && result.errorCode !== 'cancelled')
         setVaultMessage(friendlyError(commandResultError(result)) || t('settings.security.failed'));
       else setVaultMessage('');
-      for (const ref of [masterPasswordRef, masterPasswordConfirmRef, oldMasterPasswordRef]) {
-        if (ref.current) ref.current.value = '';
-      }
-      setPasswordStrength('');
-      await refreshVaultStatus();
+      if (result.ok) clearPasswordInputs();
+      await refreshVaultStatusSafely();
       return result.ok;
     } catch (error) {
       setVaultMessage(
@@ -120,11 +134,13 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
       );
       return false;
     } finally {
+      busyRef.current = false;
       setVaultBusy(false);
     }
   };
 
   const setupVault = () => {
+    if (busyRef.current) return;
     const password = masterPasswordRef.current?.value || '';
     const confirmation = masterPasswordConfirmRef.current?.value || '';
     if ([...password].length < MIN_MASTER_PASSWORD_LENGTH)
@@ -134,6 +150,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
   };
 
   const unlockVault = async () => {
+    if (busyRef.current) return false;
     const password = masterPasswordRef.current?.value || '';
     if (!password) {
       showVaultUnlockError();
@@ -141,10 +158,11 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
       return false;
     }
 
-    setVaultMessage('');
-    setVaultUnlockInvalid(false);
-    setVaultBusy(true);
+    busyRef.current = true;
     try {
+      setVaultMessage('');
+      setVaultUnlockInvalid(false);
+      setVaultBusy(true);
       const result = await api.vault.unlock(password);
       if (!result.ok) {
         showVaultUnlockError(
@@ -152,8 +170,8 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
         );
         return false;
       }
-      if (masterPasswordRef.current) masterPasswordRef.current.value = '';
-      await refreshVaultStatus();
+      setNativeInputValue(masterPasswordRef.current, '');
+      await refreshVaultStatusSafely();
       return true;
     } catch (error) {
       showVaultUnlockError(
@@ -161,6 +179,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
       );
       return false;
     } finally {
+      busyRef.current = false;
       setVaultBusy(false);
     }
   };
@@ -168,6 +187,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
   // Cancelled or refused alike, in the words the unlock dialog uses, and the
   // password is typed straight away.
   const unlockVaultWithSystem = async () => {
+    if (busyRef.current) return false;
     const unlocked = await runVaultAction(() => api.vault.unlockSystem());
     if (!unlocked) {
       setVaultMessage(t('securityConfirmation.systemUnlockFailed', { context: hostPlatform() }));
@@ -177,6 +197,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
   };
 
   const changeVaultPassword = async () => {
+    if (busyRef.current) return;
     const next = masterPasswordRef.current?.value || '';
     const confirmation = masterPasswordConfirmRef.current?.value || '';
     if ([...next].length < MIN_MASTER_PASSWORD_LENGTH)
@@ -206,6 +227,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
   };
 
   const toggleSystemUnlock = async () => {
+    if (busyRef.current) return false;
     if (vaultStatus?.systemUnlockEnabled)
       return runVaultAction(() => api.vault.disableSystemUnlock());
     // Windows makes a new Windows Hello key here, which can take a while.

@@ -231,13 +231,19 @@ export default function SecuritySettings({
               <button
                 type="button"
                 className="btn btn-icon vault-lock-toggle is-unlocked"
+                disabled={vaultBusy}
                 onClick={handler(lockVault)}
                 aria-label={t('settings.security.lockNow')}
                 data-tooltip={t('settings.security.lockNow')}
               >
                 <Icon name="lockOpen" size={16} />
               </button>
-              <button type="button" className="btn" onClick={() => setChangePasswordArmed(true)}>
+              <button
+                type="button"
+                className="btn"
+                disabled={vaultBusy}
+                onClick={() => setChangePasswordArmed(true)}
+              >
                 {t('settings.security.changePassword')}
               </button>
             </div>

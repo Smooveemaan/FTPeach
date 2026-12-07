@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "文件夹为空",
+    "loadFailed": "无法打开文件夹",
     "connectFirst": "请先连接",
     "homeFolder": "主文件夹",
     "copyToPaneBelow": "复制到下方窗格",
@@ -527,6 +528,7 @@
       "noRecovery": "忘记主密码后将无法找回。重置密码库会删除所有已保存的密码和密码短语。",
       "passwordMismatch": "密码不匹配。",
       "passwordTooShort": "主密码的长度必须至少为 12 个字符。",
+      "enterMasterPassword": "请输入主密码。",
       "strength": {
         "tooShort": "太短了——请至少输入 12 个字符。",
         "acceptable": "尚可。密码短语越长，安全性越高。",
@@ -545,6 +547,9 @@
       "unlockRefused": "主密码未被接受。请稍候再试。"
     },
     "unlimitedPlaceholder": "无限制",
+    "validation": {
+      "rangeWithZero": "输入 0 表示无限制，或输入 {{min}} 到 {{max}} 之间的数字。"
+    },
     "connectTimeoutLabel": "连接超时（秒）",
     "connectTimeoutHint": "设为 0 表示无限制，否则至少为 5 秒。适用于新连接。",
     "ftpActiveMode": "主动 FTP 模式（而非被动模式）",
@@ -556,6 +561,7 @@
       "typeLabel": "代理类型",
       "hostLabel": "代理地址",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "请输入代理地址。",
       "portLabel": "端口",
       "usernameLabel": "用户名",
       "passwordLabel": "密码",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "确定"
+    "confirmLabel": "确定",
+    "valueRequired": "请输入内容。"
   },
   "exportSettingsDialog": {
     "title": "导出设置",
@@ -665,6 +672,7 @@
     "includeSettings": "应用设置",
     "includeBookmarks": "书签",
     "includeLocalPaths": "本地路径",
+    "selectAtLeastOne": "请至少选择一项。",
     "passwordHint": "密码和 SSH 密钥的密码短语不会包含在导出文件中——在另一台计算机上导入后需要重新输入。",
     "includePasswords": "包含已保存的密码",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "此文件包含已保存的密码。若要一并导入，请输入导出此文件时使用的密码。",
     "includePasswords": "导入已保存的密码",
     "filePassword": "文件密码",
+    "passwordRequired": "请输入文件密码。",
     "wrongPassword": "此密码无法解密文件中的密码。",
     "importAction": "导入",
     "scopeMismatch": "以下书签的连接设置在导出后已更改，因此未导入其密码：",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "尚无书签",
+    "emptyLocalPaths": "尚无本地路径",
     "confirmDeleteSite": "删除书签“{{name}}”？"
   },
   "siteManagerDialog": {

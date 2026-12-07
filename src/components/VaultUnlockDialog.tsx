@@ -1,5 +1,5 @@
 import { reportAsyncFailure } from '../shared/asyncFailure.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from './Modal.tsx';
 import Icon from './Icon.tsx';
@@ -24,6 +24,7 @@ export default function VaultUnlockDialog({
   vaultApi,
 }: VaultUnlockDialogProps) {
   const { t } = useTranslation();
+  const passwordId = useId();
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState('');
   const [passwordInvalid, setPasswordInvalid] = useState(false);
@@ -75,7 +76,7 @@ export default function VaultUnlockDialog({
   const unlock = async () => {
     const password = passwordRef.current?.value || '';
     if (!password) {
-      showPasswordError();
+      showPasswordError(t('settings.security.enterMasterPassword'));
       passwordRef.current?.focus();
       return;
     }
@@ -88,6 +89,7 @@ export default function VaultUnlockDialog({
         showPasswordError(
           friendlyError(commandResultError(result)) || t('settings.security.failed'),
         );
+        passwordRef.current?.focus();
         return;
       }
       if (passwordRef.current) passwordRef.current.value = '';
@@ -97,6 +99,7 @@ export default function VaultUnlockDialog({
         (unlockError instanceof Error ? unlockError.message : String(unlockError)) ||
           t('settings.security.failed'),
       );
+      passwordRef.current?.focus();
     } finally {
       setBusy(false);
     }
@@ -152,11 +155,13 @@ export default function VaultUnlockDialog({
             <Icon name="fingerprintPattern" size={16} />
           </button>
         )}
-        <label className="settings-field">
-          <span>{t('settings.security.masterPassword')}</span>
+        <div className="settings-field">
+          <label htmlFor={passwordId}>{t('settings.security.masterPassword')}</label>
           <PasswordInput
+            id={passwordId}
             ref={passwordRef}
             className={passwordInvalid ? 'is-invalid' : ''}
+            aria-invalid={passwordInvalid || undefined}
             autoComplete="current-password"
             autoFocus
             onInput={() => {
@@ -166,7 +171,7 @@ export default function VaultUnlockDialog({
               if (event.key === 'Enter' && !busy) reportRejection(unlock());
             }}
           />
-        </label>
+        </div>
       </div>
       {error && (
         <p

@@ -724,4 +724,45 @@ describe('FilePane interactions', () => {
     expect(list.scrollLeft).toBe(7);
     focusSpy.mockRestore();
   });
+
+  test('shows loadFailed for listing failures and keeps emptyFolder for non-listing errors', () => {
+    const first = renderPane({
+      entries: [],
+      errorMessage: 'Permission denied',
+      loadFailed: true,
+      onDismissError: vi.fn(),
+    });
+    expect(screen.getByText('filePane.loadFailed')).toBeTruthy();
+    expect(screen.queryByText('filePane.emptyFolder')).toBeNull();
+    first.unmount();
+
+    renderPane({
+      entries: [],
+      errorMessage: 'Cannot create folder',
+      loadFailed: false,
+      onDismissError: vi.fn(),
+    });
+    expect(screen.getByText('filePane.emptyFolder')).toBeTruthy();
+    expect(screen.queryByText('filePane.loadFailed')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Cannot create folder');
+  });
+
+  test('empty search results offer a Clear search button that restores the file list', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = renderPane();
+    const pane = requireHtml(container.querySelector('.pane'));
+
+    await user.click(requireHtml(container.querySelector('.pane-search-toggle')));
+    await user.type(screen.getByPlaceholderText('filePane.searchPlaceholder'), 'nonexistent');
+    expect(screen.getByText('filePane.nothingFound')).toBeTruthy();
+
+    await user.click(
+      within(requireHtml(container.querySelector('.pane-empty'))).getByRole('button', {
+        name: 'siteManagerDialog.clearSearch',
+      }),
+    );
+    expect(screen.queryByText('filePane.nothingFound')).toBeNull();
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(3);
+    expect(document.activeElement).toBe(pane);
+  });
 });

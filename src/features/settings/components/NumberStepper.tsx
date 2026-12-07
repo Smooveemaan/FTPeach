@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 
 interface NumberStepperProps {
+  id?: string;
   value: string;
   onChange: (value: string) => unknown;
   min?: number;
@@ -14,6 +15,7 @@ interface NumberStepperProps {
 }
 
 export default function NumberStepper({
+  id,
   value,
   onChange,
   min,
@@ -36,7 +38,9 @@ export default function NumberStepper({
   return (
     <span className={`number-stepper${compact ? ' is-compact' : ''}`}>
       <input
+        id={id}
         type="number"
+        autoComplete="off"
         min={min}
         max={max}
         placeholder={placeholder}

@@ -75,11 +75,21 @@ export interface OpenWithRowError {
 
 export interface SettingsValidationErrors {
   timeout: boolean;
+  proxyHost: boolean;
+  proxyPort: boolean;
+  concurrency: boolean;
+  speedLimit: boolean;
+  vaultAutoLock: boolean;
   openWith: Record<number, OpenWithRowError>;
 }
 
 const EMPTY_VALIDATION_ERRORS: SettingsValidationErrors = {
   timeout: false,
+  proxyHost: false,
+  proxyPort: false,
+  concurrency: false,
+  speedLimit: false,
+  vaultAutoLock: false,
   openWith: {},
 };
 
@@ -90,6 +100,7 @@ export type SaveSettings = (
 
 export interface SaveDraftOptions {
   closeAfter?: boolean;
+  vaultConfigured?: boolean;
   onSaved?: () => void;
   onValidationError?: (errors: SettingsValidationErrors) => void;
 }
@@ -158,7 +169,7 @@ type DraftAction =
     }[keyof SettingsDraft];
 
 export const EXTENDED_LOGGING_TTL_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_PROXY_PORT = 1080;
+export const DEFAULT_PROXY_PORT = 1080;
 const OPEN_WITH_EXTENSION_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 
 function nextExtendedLoggingUntil(
@@ -175,12 +186,43 @@ function nextExtendedLoggingUntil(
 }
 export const MIN_TIMEOUT_SEC = 5;
 export const MAX_TIMEOUT_SEC = 120;
+export const MAX_VAULT_AUTO_LOCK_MINUTES = 1440;
 
-function isTimeoutBelowMin(timeoutValue: string): boolean {
-  const trimmed = timeoutValue.trim();
-  if (!trimmed) return false;
+function parseOptionalInt(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
   const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed > 0 && parsed < MIN_TIMEOUT_SEC;
+  return Number.isInteger(parsed) ? parsed : Number.NaN;
+}
+
+function isTimeoutInvalid(timeoutValue: string): boolean {
+  const parsed = parseOptionalInt(timeoutValue);
+  if (parsed === null || parsed === 0) return false;
+  return Number.isNaN(parsed) || parsed < MIN_TIMEOUT_SEC || parsed > MAX_TIMEOUT_SEC;
+}
+
+function isRangeWithZeroInvalid(value: string, max: number): boolean {
+  const parsed = parseOptionalInt(value);
+  if (parsed === null) return false;
+  return Number.isNaN(parsed) || parsed < 0 || parsed > max;
+}
+
+function isProxyPortInvalid(portValue: string): boolean {
+  const parsed = parseOptionalInt(portValue);
+  if (parsed === null) return false;
+  return Number.isNaN(parsed) || parsed < 1 || parsed > 65535;
+}
+
+function hasValidationErrors(errors: SettingsValidationErrors): boolean {
+  return (
+    errors.timeout ||
+    errors.proxyHost ||
+    errors.proxyPort ||
+    errors.concurrency ||
+    errors.speedLimit ||
+    errors.vaultAutoLock ||
+    Object.keys(errors.openWith).length > 0
+  );
 }
 
 function validateOpenWithRows(rows: readonly AssociationRow[]): Record<number, OpenWithRowError> {
@@ -438,6 +480,32 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
         setValidationErrors((current) =>
           current.timeout ? { ...current, timeout: false } : current,
         );
+      } else if (field === 'proxyHostValue') {
+        setValidationErrors((current) =>
+          current.proxyHost ? { ...current, proxyHost: false } : current,
+        );
+      } else if (field === 'proxyPortValue') {
+        setValidationErrors((current) =>
+          current.proxyPort ? { ...current, proxyPort: false } : current,
+        );
+      } else if (field === 'proxyEnabledValue') {
+        setValidationErrors((current) =>
+          current.proxyHost || current.proxyPort
+            ? { ...current, proxyHost: false, proxyPort: false }
+            : current,
+        );
+      } else if (field === 'concurrencyValue') {
+        setValidationErrors((current) =>
+          current.concurrency ? { ...current, concurrency: false } : current,
+        );
+      } else if (field === 'speedLimitValue') {
+        setValidationErrors((current) =>
+          current.speedLimit ? { ...current, speedLimit: false } : current,
+        );
+      } else if (field === 'vaultAutoLockValue') {
+        setValidationErrors((current) =>
+          current.vaultAutoLock ? { ...current, vaultAutoLock: false } : current,
+        );
       } else if (field === 'openWithAssociationRows') {
         setValidationErrors((current) =>
           Object.keys(current.openWith).length > 0 ? { ...current, openWith: {} } : current,
@@ -509,10 +577,17 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
   ) => {
     if (vaultBusy || savingRef.current) return;
     const validation: SettingsValidationErrors = {
-      timeout: isTimeoutBelowMin(draft.timeoutValue),
+      timeout: isTimeoutInvalid(draft.timeoutValue),
+      proxyHost: draft.proxyEnabledValue && !draft.proxyHostValue.trim(),
+      proxyPort: draft.proxyEnabledValue && isProxyPortInvalid(draft.proxyPortValue),
+      concurrency: isRangeWithZeroInvalid(draft.concurrencyValue, MAX_TRANSFER_CONCURRENCY),
+      speedLimit: isRangeWithZeroInvalid(draft.speedLimitValue, MAX_TRANSFER_SPEED_LIMIT_KBPS),
+      vaultAutoLock:
+        saveOptions.vaultConfigured !== false &&
+        isRangeWithZeroInvalid(draft.vaultAutoLockValue, MAX_VAULT_AUTO_LOCK_MINUTES),
       openWith: validateOpenWithRows(draft.openWithAssociationRows),
     };
-    if (validation.timeout || Object.keys(validation.openWith).length > 0) {
+    if (hasValidationErrors(validation)) {
       setValidationErrors(validation);
       saveOptions.onValidationError?.(validation);
       return;
@@ -523,6 +598,9 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     try {
       const patch = buildPatch(draft);
       const changes = changedSettings(patch, baseline.patch);
+      if (saveOptions.vaultConfigured === false) {
+        delete changes.vaultAutoLockMinutes;
+      }
       const savePatch: SettingsPatch = {
         ...changes,
         ...proxyPasswordPatch,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import AboutDialog from '../../../src/components/AboutDialog.tsx';
 import ConfirmDialog from '../../../src/components/ConfirmDialog.tsx';
+import PromptDialog from '../../../src/components/PromptDialog.tsx';
 import VaultUnlockDialog from '../../../src/components/VaultUnlockDialog.tsx';
 import { setAsyncFailureSink } from '../../../src/shared/asyncFailure.ts';
 import i18n from '../../../src/i18n/index.ts';
@@ -133,6 +134,59 @@ describe('dialog async failures', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe(i18n.t('settings.security.unlockRefused'));
     expect(alert.textContent).not.toBe(backendText);
+  });
+
+  test('blank master password submission reports inline and focuses the password input', async () => {
+    const unlock = vi.fn();
+    render(
+      <VaultUnlockDialog
+        onClose={vi.fn()}
+        onUnlocked={vi.fn()}
+        vaultApi={{
+          status: vi.fn().mockResolvedValue({}),
+          unlock,
+          unlockSystem: vi.fn(),
+        }}
+      />,
+    );
+    const input = await screen.findByLabelText<HTMLInputElement>(
+      'settings.security.masterPassword',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'settings.security.unlock' }));
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('settings.security.enterMasterPassword');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    expect(unlock).not.toHaveBeenCalled();
+
+    unlock.mockResolvedValueOnce({ ok: false, error: 'Wrong password' });
+    fireEvent.change(input, { target: { value: 'wrong' } });
+    const unlockBtn = screen.getByRole('button', { name: 'settings.security.unlock' });
+    unlockBtn.focus();
+    fireEvent.click(unlockBtn);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Wrong password'));
+    expect(document.activeElement).toBe(input);
+  });
+
+  test('PromptDialog rejects blank values inline with alert and focus, then clears on edit', () => {
+    const onSubmit = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <PromptDialog title="New Folder" label="Folder name" onSubmit={onSubmit} onClose={onClose} />,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Folder name');
+    fireEvent.click(screen.getByRole('button', { name: 'promptDialog.confirmLabel' }));
+    expect(screen.getByRole('alert').textContent).toBe('promptDialog.valueRequired');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'docs' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'promptDialog.confirmLabel' }));
+    expect(onSubmit).toHaveBeenCalledWith('docs');
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   test('Windows Hello comes first, with no dialog behind it', async () => {

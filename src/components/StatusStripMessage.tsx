@@ -23,7 +23,7 @@ const MAX_CONTAINER_HEIGHT_RATIO = 0.55;
 const HEIGHT_ANIM_MS = 160;
 const EASE_OUT_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const HOST_CONTAINER_SELECTOR =
-  '.site-manage-list-area, .settings-panel-area, .pane-body, .app-shell';
+  '.site-manage-list-area, .site-manage-editor-area, .settings-panel-area, .pane-body, .app-shell';
 
 function prefersReducedMotion(): boolean {
   return (

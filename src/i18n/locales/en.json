@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Folder is empty",
+    "loadFailed": "Couldn't open folder",
     "connectFirst": "Connect first",
     "homeFolder": "Home folder",
     "copyToPaneBelow": "Copy to pane below",
@@ -527,6 +528,7 @@
       "noRecovery": "A forgotten master password cannot be recovered. Resetting the vault deletes all saved secrets.",
       "passwordMismatch": "The passwords do not match.",
       "passwordTooShort": "Use at least 12 characters for the master password.",
+      "enterMasterPassword": "Enter the master password.",
       "strength": {
         "tooShort": "Too short — use at least 12 characters.",
         "acceptable": "Acceptable. A longer passphrase is safer.",
@@ -545,6 +547,9 @@
       "unlockRefused": "The master password was not accepted. Wait a moment before trying again."
     },
     "unlimitedPlaceholder": "No limit",
+    "validation": {
+      "rangeWithZero": "Enter 0 for no limit, or a number between {{min}} and {{max}}."
+    },
     "connectTimeoutLabel": "Connection timeout, sec",
     "connectTimeoutHint": "Use 0 for no limit, or at least 5 seconds. Applies to new connections.",
     "ftpActiveMode": "Active FTP mode (instead of passive)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxy type",
       "hostLabel": "Proxy host",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Enter a proxy host.",
       "portLabel": "Port",
       "usernameLabel": "Username",
       "passwordLabel": "Password",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Enter a value."
   },
   "exportSettingsDialog": {
     "title": "Export Settings",
@@ -665,6 +672,7 @@
     "includeSettings": "Application settings",
     "includeBookmarks": "Bookmarks",
     "includeLocalPaths": "Local paths",
+    "selectAtLeastOne": "Select at least one item.",
     "passwordHint": "Passwords and SSH key passphrases are not included in the export — you'll need to re-enter them after importing on another machine.",
     "includePasswords": "Include saved passwords",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "This file contains saved passwords. Enter the password the file was exported with to import them too.",
     "includePasswords": "Import saved passwords",
     "filePassword": "File password",
+    "passwordRequired": "Enter the file password.",
     "wrongPassword": "This password does not open the passwords in the file.",
     "importAction": "Import",
     "scopeMismatch": "The connection settings of these bookmarks were changed after the export, so their passwords were not imported:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "No bookmarks yet",
+    "emptyLocalPaths": "No local paths yet",
     "confirmDeleteSite": "Delete bookmark \"{{name}}\"?"
   },
   "siteManagerDialog": {

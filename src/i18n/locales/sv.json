@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Mappen är tom",
+    "loadFailed": "Det gick inte att öppna mappen",
     "connectFirst": "Anslut först",
     "homeFolder": "Hemmapp",
     "copyToPaneBelow": "Kopiera till nedre panelen",
@@ -527,6 +528,7 @@
       "noRecovery": "Ett glömt huvudlösenord går inte att återställa. Om du återställer valvet tas alla sparade lösenord och lösenfraser bort.",
       "passwordMismatch": "Lösenorden stämmer inte överens.",
       "passwordTooShort": "Huvudlösenordet måste bestå av minst 12 tecken.",
+      "enterMasterPassword": "Ange huvudlösenordet.",
       "strength": {
         "tooShort": "För kort – använd minst 12 tecken.",
         "acceptable": "Godtagbart. En längre lösenfras är säkrare.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Huvudlösenordet godtogs inte. Vänta en stund innan du försöker igen."
     },
     "unlimitedPlaceholder": "Ingen gräns",
+    "validation": {
+      "rangeWithZero": "Ange 0 för ingen gräns, eller ett tal mellan {{min}} och {{max}}."
+    },
     "connectTimeoutLabel": "Tidsgräns för anslutning, s",
     "connectTimeoutHint": "Ange 0 för ingen gräns, eller minst 5 sekunder. Gäller för nya anslutningar.",
     "ftpActiveMode": "Aktivt FTP-läge (i stället för passivt)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxytyp",
       "hostLabel": "Proxyvärd",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Ange en proxyvärd.",
       "portLabel": "Port",
       "usernameLabel": "Användarnamn",
       "passwordLabel": "Lösenord",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Ange ett värde."
   },
   "exportSettingsDialog": {
     "title": "Exportera inställningar",
@@ -665,6 +672,7 @@
     "includeSettings": "Programinställningar",
     "includeBookmarks": "Bokmärken",
     "includeLocalPaths": "Lokala sökvägar",
+    "selectAtLeastOne": "Välj minst ett objekt.",
     "passwordHint": "Lösenord och lösenfraser för SSH-nycklar ingår inte i exporten – du måste ange dem på nytt efter importen till en annan dator.",
     "includePasswords": "Ta med sparade lösenord",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Den här filen innehåller sparade lösenord. Ange lösenordet som filen exporterades med för att importera även dem.",
     "includePasswords": "Importera sparade lösenord",
     "filePassword": "Fillösenord",
+    "passwordRequired": "Ange fillösenordet.",
     "wrongPassword": "Det här lösenordet öppnar inte lösenorden i filen.",
     "importAction": "Importera",
     "scopeMismatch": "Anslutningsinställningarna för de här bokmärkena ändrades efter exporten, så deras lösenord importerades inte:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Inga bokmärken ännu",
+    "emptyLocalPaths": "Inga lokala sökvägar ännu",
     "confirmDeleteSite": "Ta bort bokmärket ”{{name}}”?"
   },
   "siteManagerDialog": {

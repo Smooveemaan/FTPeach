@@ -110,8 +110,7 @@ export default function SettingsDialog({
 
   const hasPasswordChanges = proxyPassword.proxyPasswordDirty || proxyPassword.proxyPasswordRemoved;
   const hasUnsavedChanges = draft.hasUnsavedChanges || hasPasswordChanges;
-  const saveDisabled =
-    vault.vaultBusy || draft.saving || (draft.proxyEnabledValue && !draft.proxyHostValue.trim());
+  const saveDisabled = vault.vaultBusy || draft.saving;
   const requestClose = () => draft.requestClose(vault.vaultBusy, hasPasswordChanges);
   const handleCancel = () => {
     if (vault.vaultBusy || draft.saving) return;
@@ -119,22 +118,27 @@ export default function SettingsDialog({
     proxyPassword.resetProxyPassword();
   };
   const focusInvalidCategory = (errors: SettingsValidationErrors) => {
-    const hasOpenWithErrors = Object.keys(errors.openWith).length > 0;
-    if (category === 'connection' && errors.timeout) {
+    const hasConnectionErrors = errors.timeout || errors.proxyHost || errors.proxyPort;
+    const hasTransfersErrors =
+      errors.concurrency || errors.speedLimit || Object.keys(errors.openWith).length > 0;
+    const hasSecurityErrors = errors.vaultAutoLock;
+    if (
+      (category === 'connection' && hasConnectionErrors) ||
+      (category === 'transfers' && hasTransfersErrors) ||
+      (category === 'security' && hasSecurityErrors)
+    ) {
       setValidationFocusTick((tick) => tick + 1);
       return;
     }
-    if (category === 'transfers' && hasOpenWithErrors) {
-      setValidationFocusTick((tick) => tick + 1);
-      return;
-    }
-    if (errors.timeout) setCategory('connection');
-    else if (hasOpenWithErrors) setCategory('transfers');
+    if (hasConnectionErrors) setCategory('connection');
+    else if (hasTransfersErrors) setCategory('transfers');
+    else if (hasSecurityErrors) setCategory('security');
     setValidationFocusTick((tick) => tick + 1);
   };
   const handleSave = (closeAfter = false) => {
     void draft.handleSave(vault.vaultBusy, proxyPassword.buildPasswordPatch(), {
       closeAfter,
+      vaultConfigured: Boolean(vault.vaultStatus?.configured),
       onSaved: proxyPassword.resetProxyPassword,
       onValidationError: focusInvalidCategory,
     });
@@ -196,8 +200,10 @@ export default function SettingsDialog({
                   setProxyTypeValue={draft.setProxyTypeValue}
                   proxyHostValue={draft.proxyHostValue}
                   setProxyHostValue={draft.setProxyHostValue}
+                  proxyHostInvalid={draft.validationErrors.proxyHost}
                   proxyPortValue={draft.proxyPortValue}
                   setProxyPortValue={draft.setProxyPortValue}
+                  proxyPortInvalid={draft.validationErrors.proxyPort}
                   proxyUsernameValue={draft.proxyUsernameValue}
                   setProxyUsernameValue={draft.setProxyUsernameValue}
                   proxyPasswordSet={proxyPasswordSet}
@@ -209,8 +215,10 @@ export default function SettingsDialog({
                 <TransfersSettings
                   concurrencyValue={draft.concurrencyValue}
                   setConcurrencyValue={draft.setConcurrencyValue}
+                  concurrencyInvalid={draft.validationErrors.concurrency}
                   speedLimitValue={draft.speedLimitValue}
                   setSpeedLimitValue={draft.setSpeedLimitValue}
+                  speedLimitInvalid={draft.validationErrors.speedLimit}
                   notifyValue={draft.notifyValue}
                   setNotifyValue={draft.setNotifyValue}
                   overwriteActionValue={draft.overwriteActionValue}
@@ -296,6 +304,7 @@ export default function SettingsDialog({
                   vault={vault}
                   vaultAutoLockValue={draft.vaultAutoLockValue}
                   setVaultAutoLockValue={draft.setVaultAutoLockValue}
+                  vaultAutoLockInvalid={draft.validationErrors.vaultAutoLock}
                   showSecurityConfirmationsValue={draft.showSecurityConfirmationsValue}
                   strictHostKeyCheckValue={draft.strictHostKeyCheckValue}
                   changeStrictHostKeyCheckValue={draft.changeStrictHostKeyCheckValue}

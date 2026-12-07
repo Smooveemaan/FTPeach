@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_TIMEOUT_SEC, MIN_TIMEOUT_SEC } from '../hooks/useSettingsDraft.ts';
 import NumberStepper from './NumberStepper.tsx';
@@ -33,6 +33,7 @@ export default function ConnectionSettings({
   ...proxy
 }: ConnectionSettingsProps) {
   const { t } = useTranslation();
+  const timeoutId = useId();
   // Switched on or off here, the proxy fields unfold or fold; opened with it
   // on, they are just there.
   const [proxyMotion, setProxyMotion] = useState<ProxyMotion>('none');
@@ -40,9 +41,10 @@ export default function ConnectionSettings({
   return (
     <div className="settings-option-list">
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.connectTimeoutLabel')}</span>
+        <div className="settings-field">
+          <label htmlFor={timeoutId}>{t('settings.connectTimeoutLabel')}</label>
           <NumberStepper
+            id={timeoutId}
             min={0}
             minPositive={MIN_TIMEOUT_SEC}
             max={MAX_TIMEOUT_SEC}
@@ -51,13 +53,17 @@ export default function ConnectionSettings({
             invalid={timeoutInvalid}
             onChange={setTimeoutValue}
           />
-        </label>
-        <p
-          className={`settings-hint${timeoutInvalid ? ' settings-warning' : ''}`}
-          role={timeoutInvalid ? 'alert' : undefined}
-        >
-          {t('settings.connectTimeoutHint')}
-        </p>
+        </div>
+        {timeoutInvalid ? (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('settings.validation.rangeWithZero', {
+              min: MIN_TIMEOUT_SEC,
+              max: MAX_TIMEOUT_SEC,
+            })}
+          </p>
+        ) : (
+          <p className="settings-hint">{t('settings.connectTimeoutHint')}</p>
+        )}
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

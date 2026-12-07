@@ -153,7 +153,7 @@ export function useVaultSettings(onVaultReset?: () => unknown): VaultSettingsMod
     if (busyRef.current) return false;
     const password = masterPasswordRef.current?.value || '';
     if (!password) {
-      showVaultUnlockError();
+      showVaultUnlockError(t('settings.security.enterMasterPassword'));
       masterPasswordRef.current?.focus();
       return false;
     }

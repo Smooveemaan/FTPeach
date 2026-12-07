@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "फ़ोल्डर खाली है",
+    "loadFailed": "फ़ोल्डर खोला नहीं जा सका",
     "connectFirst": "पहले कनेक्ट करें",
     "homeFolder": "होम फ़ोल्डर",
     "copyToPaneBelow": "नीचे के फलक पर कॉपी करें",
@@ -527,6 +528,7 @@
       "noRecovery": "भूला हुआ मास्टर पासवर्ड पुनर्प्राप्त नहीं किया जा सकता। वॉल्ट रीसेट करने से सहेजे गए सभी पासवर्ड और पासफ़्रेज़ हट जाते हैं।",
       "passwordMismatch": "पासवर्ड मेल नहीं खाते।",
       "passwordTooShort": "मास्टर पासवर्ड के लिए कम से कम 12 वर्णों का उपयोग करें।",
+      "enterMasterPassword": "मास्टर पासवर्ड दर्ज करें।",
       "strength": {
         "tooShort": "बहुत छोटा — कम से कम 12 वर्णों का उपयोग करें।",
         "acceptable": "स्वीकार्य। लंबा पासफ़्रेज़ अधिक सुरक्षित है।",
@@ -545,6 +547,9 @@
       "unlockRefused": "मास्टर पासवर्ड स्वीकार नहीं हुआ। फिर से कोशिश करने से पहले थोड़ा रुकें।"
     },
     "unlimitedPlaceholder": "कोई सीमा नहीं",
+    "validation": {
+      "rangeWithZero": "बिना सीमा के लिए 0 दर्ज करें, या {{min}} से {{max}} के बीच की संख्या दर्ज करें।"
+    },
     "connectTimeoutLabel": "कनेक्शन टाइमआउट, सेकंड",
     "connectTimeoutHint": "बिना सीमा के लिए 0 या कम से कम 5 सेकंड दर्ज करें। नए कनेक्शन पर लागू होता है।",
     "ftpActiveMode": "सक्रिय FTP मोड (पैसिव के बजाय)",
@@ -556,6 +561,7 @@
       "typeLabel": "प्रॉक्सी प्रकार",
       "hostLabel": "प्रॉक्सी होस्ट",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "प्रॉक्सी होस्ट दर्ज करें।",
       "portLabel": "पोर्ट",
       "usernameLabel": "उपयोगकर्ता नाम",
       "passwordLabel": "पासवर्ड",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "ठीक है"
+    "confirmLabel": "ठीक है",
+    "valueRequired": "मान दर्ज करें।"
   },
   "exportSettingsDialog": {
     "title": "सेटिंग्स निर्यात करें",
@@ -665,6 +672,7 @@
     "includeSettings": "एप्लिकेशन सेटिंग्स",
     "includeBookmarks": "बुकमार्क",
     "includeLocalPaths": "स्थानीय पथ",
+    "selectAtLeastOne": "कम से कम एक आइटम चुनें।",
     "passwordHint": "पासवर्ड और SSH कुंजी पासफ़्रेज़ निर्यात में शामिल नहीं हैं — आपको किसी अन्य मशीन पर आयात करने के बाद उन्हें फिर से दर्ज करना होगा।",
     "includePasswords": "सहेजे गए पासवर्ड शामिल करें",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "इस फ़ाइल में सहेजे गए पासवर्ड हैं। उन्हें भी आयात करने के लिए, वह पासवर्ड दर्ज करें जिससे फ़ाइल निर्यात की गई थी।",
     "includePasswords": "सहेजे गए पासवर्ड आयात करें",
     "filePassword": "फ़ाइल पासवर्ड",
+    "passwordRequired": "फ़ाइल पासवर्ड दर्ज करें।",
     "wrongPassword": "यह पासवर्ड फ़ाइल के पासवर्ड नहीं खोलता।",
     "importAction": "आयात करें",
     "scopeMismatch": "निर्यात के बाद इन बुकमार्क की कनेक्शन सेटिंग्स बदल दी गईं, इसलिए इनके पासवर्ड आयात नहीं किए गए:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "अभी तक कोई बुकमार्क नहीं है",
+    "emptyLocalPaths": "अभी तक कोई स्थानीय पथ नहीं है",
     "confirmDeleteSite": "बुकमार्क \"{{name}}\" हटाएँ?"
   },
   "siteManagerDialog": {

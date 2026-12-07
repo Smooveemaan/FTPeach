@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Der Ordner ist leer",
+    "loadFailed": "Der Ordner konnte nicht geöffnet werden",
     "connectFirst": "Zuerst verbinden",
     "homeFolder": "Home-Ordner",
     "copyToPaneBelow": "In den unteren Bereich kopieren",
@@ -527,6 +528,7 @@
       "noRecovery": "Ein vergessenes Master-Passwort kann nicht wiederhergestellt werden. Das Zurücksetzen des Tresors löscht alle gespeicherten Passwörter und Passphrasen.",
       "passwordMismatch": "Die Passwörter stimmen nicht überein.",
       "passwordTooShort": "Das Master-Passwort muss aus mindestens 12 Zeichen bestehen.",
+      "enterMasterPassword": "Geben Sie das Master-Passwort ein.",
       "strength": {
         "tooShort": "Zu kurz – mindestens 12 Zeichen verwenden.",
         "acceptable": "In Ordnung. Eine längere Passphrase ist sicherer.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Das Master-Passwort wurde nicht akzeptiert. Warten Sie einen Moment, bevor Sie es erneut versuchen."
     },
     "unlimitedPlaceholder": "Keine Begrenzung",
+    "validation": {
+      "rangeWithZero": "Geben Sie 0 für keine Begrenzung oder eine Zahl zwischen {{min}} und {{max}} ein."
+    },
     "connectTimeoutLabel": "Verbindungs-Timeout, s",
     "connectTimeoutHint": "0 für keine Begrenzung oder mindestens 5 Sekunden. Gilt für neue Verbindungen.",
     "ftpActiveMode": "Aktiver FTP-Modus (anstelle des passiven)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxy-Typ",
       "hostLabel": "Proxy-Host",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Geben Sie einen Proxy-Host ein.",
       "portLabel": "Port",
       "usernameLabel": "Benutzername",
       "passwordLabel": "Passwort",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Geben Sie einen Wert ein."
   },
   "exportSettingsDialog": {
     "title": "Einstellungen exportieren",
@@ -665,6 +672,7 @@
     "includeSettings": "Anwendungseinstellungen",
     "includeBookmarks": "Lesezeichen",
     "includeLocalPaths": "Lokale Pfade",
+    "selectAtLeastOne": "Wählen Sie mindestens ein Element aus.",
     "passwordHint": "Passwörter und Passphrasen für SSH-Schlüssel sind im Export nicht enthalten – Sie müssen diese nach dem Import auf einem anderen Computer erneut eingeben.",
     "includePasswords": "Gespeicherte Passwörter einschließen",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Diese Datei enthält gespeicherte Passwörter. Geben Sie das Passwort ein, mit dem die Datei exportiert wurde, um auch diese zu importieren.",
     "includePasswords": "Gespeicherte Passwörter importieren",
     "filePassword": "Dateipasswort",
+    "passwordRequired": "Geben Sie das Dateipasswort ein.",
     "wrongPassword": "Mit diesem Passwort lassen sich die Passwörter in der Datei nicht entschlüsseln.",
     "importAction": "Importieren",
     "scopeMismatch": "Die Verbindungseinstellungen dieser Lesezeichen wurden nach dem Export geändert, daher wurden ihre Passwörter nicht importiert:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Noch keine Lesezeichen",
+    "emptyLocalPaths": "Noch keine lokalen Pfade",
     "confirmDeleteSite": "Lesezeichen „{{name}}“ löschen?"
   },
   "siteManagerDialog": {

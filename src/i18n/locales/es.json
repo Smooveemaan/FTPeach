@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "La carpeta está vacía",
+    "loadFailed": "No se pudo abrir la carpeta",
     "connectFirst": "Conéctate primero",
     "homeFolder": "Carpeta de inicio",
     "copyToPaneBelow": "Copiar al panel de abajo",
@@ -530,6 +531,7 @@
       "noRecovery": "Una contraseña maestra olvidada no se puede recuperar. Al restablecer la bóveda se eliminan todas las contraseñas y frases de acceso guardadas.",
       "passwordMismatch": "Las contraseñas no coinciden.",
       "passwordTooShort": "Utiliza al menos 12 caracteres para la contraseña maestra.",
+      "enterMasterPassword": "Escribe la contraseña maestra.",
       "strength": {
         "tooShort": "Demasiado corta: utiliza al menos 12 caracteres.",
         "acceptable": "Aceptable. Una frase de acceso más larga es más segura.",
@@ -548,6 +550,9 @@
       "unlockRefused": "No se ha aceptado la contraseña maestra. Espera un momento antes de volver a intentarlo."
     },
     "unlimitedPlaceholder": "Sin límite",
+    "validation": {
+      "rangeWithZero": "Escribe 0 para no poner límite o un número entre {{min}} y {{max}}."
+    },
     "connectTimeoutLabel": "Tiempo de espera de conexión, s",
     "connectTimeoutHint": "Usa 0 para no poner límite, o al menos 5 segundos. Se aplica a las nuevas conexiones.",
     "ftpActiveMode": "Modo FTP activo (en lugar de pasivo)",
@@ -559,6 +564,7 @@
       "typeLabel": "Tipo de proxy",
       "hostLabel": "Host del proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Escribe el host del proxy.",
       "portLabel": "Puerto",
       "usernameLabel": "Nombre de usuario",
       "passwordLabel": "Contraseña",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "Aceptar"
+    "confirmLabel": "Aceptar",
+    "valueRequired": "Escribe un valor."
   },
   "exportSettingsDialog": {
     "title": "Exportar configuración",
@@ -668,6 +675,7 @@
     "includeSettings": "Configuración de la aplicación",
     "includeBookmarks": "Marcadores",
     "includeLocalPaths": "Rutas locales",
+    "selectAtLeastOne": "Selecciona al menos un elemento.",
     "passwordHint": "Las contraseñas y las frases de acceso de las claves SSH no se incluyen en la exportación; tendrás que volver a introducirlas tras importarlas en otro equipo.",
     "includePasswords": "Incluir contraseñas guardadas",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "Este archivo contiene contraseñas guardadas. Para importarlas también, introduce la contraseña con la que se exportó el archivo.",
     "includePasswords": "Importar contraseñas guardadas",
     "filePassword": "Contraseña del archivo",
+    "passwordRequired": "Escribe la contraseña del archivo.",
     "wrongPassword": "Esta contraseña no abre las contraseñas del archivo.",
     "importAction": "Importar",
     "scopeMismatch": "La configuración de conexión de estos marcadores cambió después de la exportación, así que sus contraseñas no se importaron:",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "Aún no hay marcadores",
+    "emptyLocalPaths": "Aún no hay rutas locales",
     "confirmDeleteSite": "¿Eliminar el marcador «{{name}}»?"
   },
   "siteManagerDialog": {

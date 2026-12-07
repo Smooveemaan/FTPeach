@@ -174,6 +174,10 @@ function FileBrowserPane({
       disconnected={disconnected}
       errorMessage={pane.errorMessage}
       errorMessages={pane.errorMessages}
+      loadFailed={
+        pane.errorOrigin === 'listing' &&
+        Boolean(pane.errorMessages.length > 0 || pane.errorMessage)
+      }
       onDismissError={(errorId) =>
         errorId === undefined
           ? updatePane(id, { errorMessage: '', errorOrigin: undefined })
@@ -327,17 +331,13 @@ function FileBrowserPane({
       }
       loading={pane.loading}
       emptyMessage={
-        pane.kind === 'remote' ? (
-          disconnected ? (
-            <PaneConnectEmptyState
-              sites={sites.connectableSites}
-              orderedSites={sites.orderedSites}
-              onSiteConnect={(site) => browser.siteConnectPane(id, site)}
-              onOpenSiteManager={() => shell.dialogs.setShowSiteManagerDialog(id)}
-            />
-          ) : (
-            t('filePane.emptyFolder')
-          )
+        pane.kind === 'remote' && disconnected ? (
+          <PaneConnectEmptyState
+            sites={sites.connectableSites}
+            orderedSites={sites.orderedSites}
+            onSiteConnect={(site) => browser.siteConnectPane(id, site)}
+            onOpenSiteManager={() => shell.dialogs.setShowSiteManagerDialog(id)}
+          />
         ) : undefined
       }
       emptyScrollable={pane.kind === 'remote' && disconnected}

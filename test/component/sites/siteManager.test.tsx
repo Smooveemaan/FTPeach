@@ -677,7 +677,7 @@ describe('Site Manager workflows', () => {
     const { props } = renderManager();
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Copy');
-    await user.click(screen.getByRole('button', { name: 'FTP' }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
     await user.type(
       screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -702,7 +702,7 @@ describe('Site Manager workflows', () => {
       const user = userEvent.setup({ delay: null });
       const { props } = renderManager();
       await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
-      await user.click(screen.getByRole('button', { name: 'FTP' }));
+      await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
       await user.click(screen.getByRole('option', { name: protocol }));
       const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: label });
       const changes = vi.fn();
@@ -728,10 +728,10 @@ describe('Site Manager workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Dav');
-    await user.click(screen.getByRole('button', { name: 'FTP' }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
     await user.click(screen.getByRole('checkbox', { name: 'connectionBar.authToggle.label' }));
-    await user.click(screen.getByRole('button', { name: 'SFTP' }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'WebDAV' }));
     await user.type(
       screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -754,7 +754,7 @@ describe('Site Manager workflows', () => {
     renderManager();
 
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
-    await user.click(screen.getByRole('button', { name: /FTP/ }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
     await user.click(screen.getByRole('checkbox', { name: 'connectionBar.authToggle.label' }));
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.keyFile' }));
@@ -1172,7 +1172,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
 
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Copy');
-    await user.click(screen.getByRole('button', { name: 'FTP' }));
+    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
     await user.type(
       screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -1516,4 +1516,43 @@ test('flat lists omit folder indent and local path rows show their path and loca
       .getByRole('button', { name: 'siteManagerDialog.titleEditLocalPath' })
       .getAttribute('data-tooltip'),
   ).toBe('siteManagerDialog.titleEditLocalPath');
+});
+
+test('editor save failures dock in StatusStripMessage outside the form and dismiss cleanly', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const onSave = vi.fn().mockResolvedValueOnce({ ok: false, error: 'vault locked' });
+  renderManager({ onSave });
+
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+  await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'New');
+  await user.type(
+    screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
+    'ftp.example.test',
+  );
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('vault locked');
+  expect(alert.className).toContain('site-manager-error');
+  expect(alert.className).toContain('status-strip-error');
+  expect(alert.closest('.site-edit-form')).toBeNull();
+  expect(within(alert).getByRole('button', { name: 'common.copy' })).toBeTruthy();
+
+  await user.click(within(alert).getByRole('button', { name: 'common.close' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+
+test('empty local paths list shows local-path empty copy and CTA to add a local bookmark', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  renderManager({ managerKind: 'localPaths', entries: [] });
+
+  expect(screen.getByText('siteManager.emptyLocalPaths')).toBeTruthy();
+  const emptyCta = within(requireHtml(document.querySelector('.site-manager-empty'))).getByRole(
+    'button',
+    { name: 'siteManagerDialog.addLocalBookmark' },
+  );
+  await user.click(emptyCta);
+  expect(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeTruthy();
 });

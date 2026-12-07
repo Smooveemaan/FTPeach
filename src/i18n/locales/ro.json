@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "Folderul este gol",
+    "loadFailed": "Nu s-a putut deschide folderul",
     "connectFirst": "Conectați-vă mai întâi",
     "homeFolder": "Folderul personal",
     "copyToPaneBelow": "Copiază în panoul de jos",
@@ -530,6 +531,7 @@
       "noRecovery": "O parolă principală uitată nu poate fi recuperată. Resetarea seifului șterge toate parolele și frazele de acces salvate.",
       "passwordMismatch": "Parolele nu se potrivesc.",
       "passwordTooShort": "Folosiți cel puțin 12 caractere pentru parola principală.",
+      "enterMasterPassword": "Introduceți parola principală.",
       "strength": {
         "tooShort": "Prea scurtă — folosiți cel puțin 12 caractere.",
         "acceptable": "Acceptabilă. O frază de acces mai lungă este mai sigură.",
@@ -548,6 +550,9 @@
       "unlockRefused": "Parola principală nu a fost acceptată. Așteptați puțin înainte de a încerca din nou."
     },
     "unlimitedPlaceholder": "Fără limită",
+    "validation": {
+      "rangeWithZero": "Introduceți 0 pentru fără limită sau un număr între {{min}} și {{max}}."
+    },
     "connectTimeoutLabel": "Timp de așteptare la conectare, s",
     "connectTimeoutHint": "Folosiți 0 pentru fără limită sau cel puțin 5 secunde. Se aplică conexiunilor noi.",
     "ftpActiveMode": "Modul FTP activ (în loc de cel pasiv)",
@@ -559,6 +564,7 @@
       "typeLabel": "Tipul proxy-ului",
       "hostLabel": "Gazdă proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Introduceți o gazdă proxy.",
       "portLabel": "Port",
       "usernameLabel": "Nume de utilizator",
       "passwordLabel": "Parolă",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Introduceți o valoare."
   },
   "exportSettingsDialog": {
     "title": "Exportă setările",
@@ -668,6 +675,7 @@
     "includeSettings": "Setări ale aplicației",
     "includeBookmarks": "Marcaje",
     "includeLocalPaths": "Căi locale",
+    "selectAtLeastOne": "Selectați cel puțin un element.",
     "passwordHint": "Parolele și frazele de acces ale cheilor SSH nu sunt incluse în export — va trebui să le reintroduceți după import pe alt computer.",
     "includePasswords": "Include parolele salvate",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "Acest fișier conține parole salvate. Pentru a le importa și pe ele, introduceți parola cu care a fost exportat fișierul.",
     "includePasswords": "Importă parolele salvate",
     "filePassword": "Parola fișierului",
+    "passwordRequired": "Introduceți parola fișierului.",
     "wrongPassword": "Această parolă nu deschide parolele din fișier.",
     "importAction": "Importă",
     "scopeMismatch": "Setările de conexiune ale acestor marcaje au fost modificate după export, așa că parolele lor nu au fost importate:",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "Nu există încă marcaje",
+    "emptyLocalPaths": "Nu există încă căi locale",
     "confirmDeleteSite": "Ștergeți marcajul „{{name}}”?"
   },
   "siteManagerDialog": {

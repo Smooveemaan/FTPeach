@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "De map is leeg",
+    "loadFailed": "Kan de map niet openen",
     "connectFirst": "Maak eerst verbinding",
     "homeFolder": "Thuismap",
     "copyToPaneBelow": "Kopiëren naar het onderste paneel",
@@ -527,6 +528,7 @@
       "noRecovery": "Een vergeten hoofdwachtwoord kan niet worden hersteld. Als je de kluis reset, worden alle opgeslagen wachtwoorden en wachtwoordzinnen verwijderd.",
       "passwordMismatch": "De wachtwoorden komen niet overeen.",
       "passwordTooShort": "Gebruik minimaal 12 tekens voor het hoofdwachtwoord.",
+      "enterMasterPassword": "Voer het hoofdwachtwoord in.",
       "strength": {
         "tooShort": "Te kort — gebruik minimaal 12 tekens.",
         "acceptable": "Acceptabel. Een langere wachtwoordzin is veiliger.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Het hoofdwachtwoord is niet geaccepteerd. Wacht even voordat je het opnieuw probeert."
     },
     "unlimitedPlaceholder": "Geen limiet",
+    "validation": {
+      "rangeWithZero": "Voer 0 in voor geen limiet, of een getal tussen {{min}} en {{max}}."
+    },
     "connectTimeoutLabel": "Time-out verbinding, s",
     "connectTimeoutHint": "Gebruik 0 voor geen limiet, of minimaal 5 seconden. Geldt voor nieuwe verbindingen.",
     "ftpActiveMode": "Actieve FTP-modus (in plaats van passieve)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxytype",
       "hostLabel": "Proxyhost",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Voer een proxyhost in.",
       "portLabel": "Poort",
       "usernameLabel": "Gebruikersnaam",
       "passwordLabel": "Wachtwoord",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Voer een waarde in."
   },
   "exportSettingsDialog": {
     "title": "Instellingen exporteren",
@@ -665,6 +672,7 @@
     "includeSettings": "Toepassingsinstellingen",
     "includeBookmarks": "Bladwijzers",
     "includeLocalPaths": "Lokale paden",
+    "selectAtLeastOne": "Selecteer minstens één item.",
     "passwordHint": "Wachtwoorden en wachtwoordzinnen voor SSH-sleutels worden niet meegenomen in de export — je moet ze na het importeren op een andere computer opnieuw invoeren.",
     "includePasswords": "Opgeslagen wachtwoorden meenemen",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Dit bestand bevat opgeslagen wachtwoorden. Voer het wachtwoord in waarmee het bestand is geëxporteerd om ook die te importeren.",
     "includePasswords": "Opgeslagen wachtwoorden importeren",
     "filePassword": "Bestandswachtwoord",
+    "passwordRequired": "Voer het bestandswachtwoord in.",
     "wrongPassword": "Met dit wachtwoord kunnen de wachtwoorden in het bestand niet worden ontsleuteld.",
     "importAction": "Importeren",
     "scopeMismatch": "De verbindingsinstellingen van deze bladwijzers zijn na de export gewijzigd, dus de bijbehorende wachtwoorden zijn niet geïmporteerd:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Er zijn nog geen bladwijzers",
+    "emptyLocalPaths": "Er zijn nog geen lokale paden",
     "confirmDeleteSite": "Bladwijzer \"{{name}}\" verwijderen?"
   },
   "siteManagerDialog": {

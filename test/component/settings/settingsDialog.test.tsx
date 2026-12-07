@@ -829,7 +829,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(props.onSave).toHaveBeenCalledWith({ concurrency: 64 });
   });
 
-  test('a speed limit above the schema maximum is bounded and clamped on save', async () => {
+  test('a speed limit above the schema maximum blocks save inline instead of silently clamping', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderDialog();
 
@@ -841,10 +841,16 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.type(input, '9999999999');
     await user.click(screen.getByRole('button', { name: 'common.save' }));
 
-    expect(props.onSave).toHaveBeenCalledWith({
-      transferSpeedLimitKBps: MAX_TRANSFER_SPEED_LIMIT_KBPS,
-    });
-    await waitFor(() => expect(input.value).toBe(String(MAX_TRANSFER_SPEED_LIMIT_KBPS)));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('alert').textContent).toBe('settings.validation.rangeWithZero');
+
+    await user.clear(input);
+    await user.type(input, '512');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ transferSpeedLimitKBps: 512 });
   });
 
   test('an edit put back is previewed once more and hides Save and Cancel again', async () => {
@@ -1007,19 +1013,26 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(screen.queryByRole('button', { name: 'settings.categories.updates' })).toBeNull();
   });
 
-  test('closing with proxy enabled and an empty host disables Save in UnsavedChangesDialog', async () => {
+  test('closing with proxy enabled and an empty host validates inline when Save is clicked in UnsavedChangesDialog', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderDialog({ proxyEnabled: false, proxyHost: '' });
     await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
     await user.click(screen.getByRole('checkbox', { name: 'settings.proxy.enable' }));
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
 
     await user.click(screen.getByRole('button', { name: 'common.close' }));
-    expect(screen.getByText('settings.unsavedChangesMessage')).toBeTruthy();
-
+    const confirmDialog = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
     const saveButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'common.save' });
     expect(saveButtons.length).toBeGreaterThanOrEqual(2);
-    expect(saveButtons.every((button) => button.disabled)).toBe(true);
+    expect(saveButtons.every((button) => !button.disabled)).toBe(true);
+
+    await user.click(within(confirmDialog).getByRole('button', { name: 'common.save' }));
     expect(props.onSave).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+    const hostInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.hostLabel');
+    expect(hostInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(hostInput);
+    expect(screen.getByRole('alert').textContent).toBe('settings.proxy.hostRequired');
   });
 
   test('stacks dialog save errors outside the category panel and lets users page or dismiss them', async () => {
@@ -1058,7 +1071,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(within(alert).getByRole('button', { name: 'common.close' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
-  test('empty or zero proxy port saves as default 1080 instead of port 1', async () => {
+  test('empty proxy port saves as default 1080 while port 0 blocks save inline', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderDialog({
       proxyEnabled: true,
@@ -1079,11 +1092,14 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ proxyPort: 3128 }));
 
+    vi.mocked(props.onSave).mockClear();
     await user.clear(portInput);
     await user.type(portInput, '0');
     await user.click(screen.getByRole('button', { name: 'common.save' }));
-    expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ proxyPort: 1080 }));
-    await waitFor(() => expect(portInput.value).toBe('1080'));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(portInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(portInput);
+    expect(screen.getByRole('alert').textContent).toBe('siteManagerDialog.validation.invalidPort');
   });
 
   test('connection timeout stepper steps between 0 and 5 without landing on 1–4', async () => {
@@ -1138,7 +1154,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(focusedInput.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(focusedInput);
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toBe('settings.connectTimeoutHint');
+    expect(alert.textContent).toBe('settings.validation.rangeWithZero');
     expect(alert.closest('.settings-panel')).not.toBeNull();
 
     // Closing and confirming Save in UnsavedChangesDialog also keeps Settings open.
@@ -1418,5 +1434,128 @@ describe('SettingsDialog unsaved-changes gate', () => {
       resolveLock({ ok: true });
     });
     await screen.findByRole('button', { name: 'settings.security.unlock' });
+  });
+
+  test('proxy test button stays enabled and validates empty host/target/port inline', async () => {
+    const user = userEvent.setup({ delay: null });
+    const proxyTestMock = vi.fn(async () => ({ ok: true }));
+    window.api.proxy = { ...window.api.proxy, test: proxyTestMock };
+    renderDialog({ proxyEnabled: true, proxyHost: '', proxyPort: 1080 });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.connection' }));
+    const testButton = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'settings.proxy.test',
+    });
+    expect(testButton.disabled).toBe(false);
+
+    await user.click(testButton);
+    expect(proxyTestMock).not.toHaveBeenCalled();
+    const hostInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.hostLabel');
+    expect(hostInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(hostInput);
+    expect(screen.getAllByRole('alert').map((node) => node.textContent)).toContain(
+      'settings.proxy.hostRequired',
+    );
+
+    await user.type(hostInput, '127.0.0.1');
+    await user.click(testButton);
+    expect(proxyTestMock).not.toHaveBeenCalled();
+    const testHostInput = screen.getByLabelText<HTMLInputElement>('settings.proxy.testTargetLabel');
+    expect(testHostInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(testHostInput);
+    expect(screen.getAllByRole('alert').map((node) => node.textContent)).toEqual([
+      'siteManagerDialog.validation.addressRequired',
+      'siteManagerDialog.validation.invalidPort',
+    ]);
+
+    const [proxyPortInput, testPortInput] = screen.getAllByLabelText<HTMLInputElement>(
+      'settings.proxy.portLabel',
+    );
+    await user.clear(proxyPortInput!);
+    await user.type(testHostInput, 'example.com');
+    await user.type(testPortInput!, '22');
+    await user.click(testButton);
+    expect(proxyTestMock).toHaveBeenCalledWith(
+      expect.objectContaining({ proxyHost: '127.0.0.1', proxyPort: 1080, targetPort: 22 }),
+    );
+  });
+
+  test('failed diagnostics export announces an inline alert in Logging settings', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onExportDiagnostics = vi.fn(async () => ({ ok: false }));
+    renderDialog({ onExportDiagnostics });
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.logging' }));
+    await user.click(screen.getByRole('button', { name: 'settings.exportDiagnostics' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('settings.exportDiagnosticsFailed');
+  });
+
+  test('security settings uses caution styling, secondary inline buttons, and inline auto-lock validation', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(window.api.vault.status).mockResolvedValue({
+      configured: false,
+      locked: false,
+      systemUnlockAvailable: false,
+      systemUnlockEnabled: false,
+    });
+    const first = renderDialog();
+    await user.click(screen.getByRole('button', { name: 'settings.categories.security' }));
+    await user.click(
+      await screen.findByRole('radio', { name: /settings\.security\.strongholdMode/ }),
+    );
+    const caution = screen.getByText('settings.security.noRecovery');
+    expect(caution.className).toContain('settings-caution');
+    const setupButton = screen.getByRole('button', { name: 'settings.security.setup' });
+    expect(setupButton.className).not.toContain('btn-primary');
+    first.unmount();
+
+    vi.mocked(window.api.vault.status).mockResolvedValue({
+      configured: true,
+      locked: false,
+      systemUnlockAvailable: false,
+      systemUnlockEnabled: false,
+    });
+    const { props } = renderDialog({ vaultAutoLockMinutes: 0 });
+    await user.click(screen.getByRole('button', { name: 'settings.categories.security' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'settings.security.changePassword' }),
+    );
+    const changeSubmit = screen.getByRole('button', { name: 'settings.security.change' });
+    expect(changeSubmit.className).not.toContain('btn-primary');
+
+    const autoLockInput = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: 'settings.security.autoLock',
+    });
+    await user.clear(autoLockInput);
+    await user.type(autoLockInput, '2000');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(autoLockInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(autoLockInput);
+    expect(screen.getByRole('alert').textContent).toBe('settings.validation.rangeWithZero');
+  });
+
+  test('locked vault unlock in Security settings reports blank password with aria-invalid and alert', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(window.api.vault.status).mockResolvedValue({
+      configured: true,
+      locked: true,
+      systemUnlockAvailable: false,
+      systemUnlockEnabled: false,
+    });
+    renderDialog();
+    await user.click(screen.getByRole('button', { name: 'settings.categories.security' }));
+    const unlockBtn = await screen.findByRole('button', { name: 'settings.security.unlock' });
+    await user.click(unlockBtn);
+
+    const passwordInput = screen.getByLabelText<HTMLInputElement>(
+      'settings.security.masterPassword',
+    );
+    expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(passwordInput);
+    expect(screen.getByRole('alert').textContent).toBe('settings.security.enterMasterPassword');
   });
 });

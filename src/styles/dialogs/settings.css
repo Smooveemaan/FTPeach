@@ -55,8 +55,17 @@
   font-size: 11.5px;
 }
 
-.settings-hint.settings-warning {
+.settings-hint.settings-warning,
+.settings-hint.settings-error {
   color: color-mix(in srgb, var(--status-error) 84%, var(--text-secondary));
+}
+
+.settings-hint.settings-warning,
+.settings-hint.settings-error,
+.settings-hint.vault-unlock-error {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 
 .settings-hint.settings-caution {

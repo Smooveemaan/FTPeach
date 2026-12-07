@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "Le dossier est vide",
+    "loadFailed": "Impossible d'ouvrir le dossier",
     "connectFirst": "Connectez-vous d'abord",
     "homeFolder": "Dossier personnel",
     "copyToPaneBelow": "Copier dans le volet du bas",
@@ -530,6 +531,7 @@
       "noRecovery": "Un mot de passe principal oublié ne peut pas être récupéré. La réinitialisation du coffre-fort supprime tous les mots de passe et phrases secrètes enregistrés.",
       "passwordMismatch": "Les mots de passe ne correspondent pas.",
       "passwordTooShort": "Le mot de passe principal doit comporter au moins 12 caractères.",
+      "enterMasterPassword": "Saisissez le mot de passe principal.",
       "strength": {
         "tooShort": "Trop court — utilisez au moins 12 caractères.",
         "acceptable": "Acceptable. Une phrase secrète plus longue est plus sûre.",
@@ -548,6 +550,9 @@
       "unlockRefused": "Le mot de passe principal n'a pas été accepté. Patientez un instant avant de réessayer."
     },
     "unlimitedPlaceholder": "Sans limite",
+    "validation": {
+      "rangeWithZero": "Saisissez 0 pour aucune limite, ou un nombre entre {{min}} et {{max}}."
+    },
     "connectTimeoutLabel": "Délai de connexion, s",
     "connectTimeoutHint": "Saisissez 0 pour aucune limite, ou au moins 5 secondes. S'applique aux nouvelles connexions.",
     "ftpActiveMode": "Mode FTP actif (au lieu du mode passif)",
@@ -559,6 +564,7 @@
       "typeLabel": "Type de proxy",
       "hostLabel": "Hôte du proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Saisissez l'hôte du proxy.",
       "portLabel": "Port",
       "usernameLabel": "Nom d'utilisateur",
       "passwordLabel": "Mot de passe",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Saisissez une valeur."
   },
   "exportSettingsDialog": {
     "title": "Exporter les paramètres",
@@ -668,6 +675,7 @@
     "includeSettings": "Paramètres de l'application",
     "includeBookmarks": "Signets",
     "includeLocalPaths": "Chemins locaux",
+    "selectAtLeastOne": "Sélectionnez au moins un élément.",
     "passwordHint": "Les mots de passe et les phrases secrètes des clés SSH ne sont pas inclus dans l'exportation ; vous devrez les saisir à nouveau après l'importation sur un autre ordinateur.",
     "includePasswords": "Inclure les mots de passe enregistrés",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "Ce fichier contient des mots de passe enregistrés. Pour les importer aussi, saisissez le mot de passe utilisé lors de l'exportation du fichier.",
     "includePasswords": "Importer les mots de passe enregistrés",
     "filePassword": "Mot de passe du fichier",
+    "passwordRequired": "Saisissez le mot de passe du fichier.",
     "wrongPassword": "Ce mot de passe n'ouvre pas les mots de passe du fichier.",
     "importAction": "Importer",
     "scopeMismatch": "Les paramètres de connexion de ces signets ont été modifiés après l'exportation ; leurs mots de passe n'ont donc pas été importés :",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "Aucun signet pour l'instant",
+    "emptyLocalPaths": "Aucun chemin local pour l'instant",
     "confirmDeleteSite": "Supprimer le signet « {{name}} » ?"
   },
   "siteManagerDialog": {

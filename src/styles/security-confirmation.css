@@ -54,6 +54,9 @@ body,
   overflow-wrap: anywhere;
   line-height: 1.45;
   white-space: pre-line;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 
 .security-confirmation__confirmation {

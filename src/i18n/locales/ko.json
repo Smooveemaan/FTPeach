@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "폴더가 비어 있습니다",
+    "loadFailed": "폴더를 열 수 없습니다",
     "connectFirst": "먼저 연결하세요",
     "homeFolder": "홈 폴더",
     "copyToPaneBelow": "아래쪽 창에 복사",
@@ -527,6 +528,7 @@
       "noRecovery": "마스터 비밀번호를 잊으면 복구할 수 없습니다. 보관소를 초기화하면 저장된 모든 비밀번호와 암호 문구가 삭제됩니다.",
       "passwordMismatch": "비밀번호가 일치하지 않습니다.",
       "passwordTooShort": "마스터 비밀번호는 12자 이상으로 설정하세요.",
+      "enterMasterPassword": "마스터 비밀번호를 입력하세요.",
       "strength": {
         "tooShort": "너무 짧습니다. 최소 12자 이상 입력해 주세요.",
         "acceptable": "사용할 수 있습니다. 암호 문구가 길수록 더 안전합니다.",
@@ -545,6 +547,9 @@
       "unlockRefused": "마스터 비밀번호가 승인되지 않았습니다. 잠시 기다린 후 다시 시도하세요."
     },
     "unlimitedPlaceholder": "제한 없음",
+    "validation": {
+      "rangeWithZero": "제한 없이 사용하려면 0을 입력하거나, {{min}}에서 {{max}} 사이의 숫자를 입력하세요."
+    },
     "connectTimeoutLabel": "연결 시간 초과(초)",
     "connectTimeoutHint": "제한 없이 사용하려면 0을, 그렇지 않으면 5초 이상을 입력하세요. 새 연결부터 적용됩니다.",
     "ftpActiveMode": "액티브 FTP 모드(패시브 대신)",
@@ -556,6 +561,7 @@
       "typeLabel": "프록시 유형",
       "hostLabel": "프록시 호스트",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "프록시 호스트를 입력하세요.",
       "portLabel": "포트",
       "usernameLabel": "사용자 이름",
       "passwordLabel": "비밀번호",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "확인"
+    "confirmLabel": "확인",
+    "valueRequired": "값을 입력하세요."
   },
   "exportSettingsDialog": {
     "title": "설정 내보내기",
@@ -665,6 +672,7 @@
     "includeSettings": "앱 설정",
     "includeBookmarks": "북마크",
     "includeLocalPaths": "로컬 경로",
+    "selectAtLeastOne": "항목을 하나 이상 선택하세요.",
     "passwordHint": "비밀번호와 SSH 키 암호 문구는 내보내기에 포함되지 않습니다. 다른 컴퓨터에서 가져온 후 다시 입력해야 합니다.",
     "includePasswords": "저장된 비밀번호 포함",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "이 파일에는 저장된 비밀번호가 있습니다. 비밀번호도 가져오려면 파일을 내보낼 때 사용한 비밀번호를 입력하세요.",
     "includePasswords": "저장된 비밀번호 가져오기",
     "filePassword": "파일 비밀번호",
+    "passwordRequired": "파일 비밀번호를 입력하세요.",
     "wrongPassword": "이 비밀번호로는 파일의 비밀번호를 열 수 없습니다.",
     "importAction": "가져오기",
     "scopeMismatch": "다음 북마크는 내보낸 후 연결 설정이 변경되어 비밀번호를 가져오지 않았습니다:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "아직 북마크가 없습니다",
+    "emptyLocalPaths": "아직 로컬 경로가 없습니다",
     "confirmDeleteSite": "“{{name}}” 북마크를 삭제하시겠습니까?"
   },
   "siteManagerDialog": {

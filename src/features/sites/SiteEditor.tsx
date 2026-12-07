@@ -14,7 +14,6 @@ import PasswordInput from '../../components/PasswordInput.tsx';
 import SelectMenu from '../../components/SelectMenu.tsx';
 import { ProtocolSelect } from '../connections/index.ts';
 import Icon from '../../components/Icon.tsx';
-import DismissibleError from '../../components/DismissibleError.tsx';
 import type { IconName } from '../../components/Icon.tsx';
 import { SITE_COLORS, SITE_ENCODINGS, SITE_ICONS, SITE_ICON_LABEL_KEYS } from './siteMeta.ts';
 import { useMenuPosition } from '../../hooks/useMenuPosition.ts';
@@ -81,8 +80,6 @@ interface SiteEditorProps {
   focusFieldSignal: { field: SiteFormErrorField; seq: number } | null;
   onClearFieldError: (field: SiteFormErrorField) => void;
   setForm: Dispatch<SetStateAction<SiteForm>>;
-  error: string;
-  onDismissError: () => void;
   onField: (name: SiteTextField) => ChangeEventHandler<HTMLInputElement>;
   onProtocolChange: (protocol: SiteProtocol) => void;
   onChooseKeyFile: () => void | Promise<void>;
@@ -107,8 +104,6 @@ export default function SiteEditor({
   focusFieldSignal,
   onClearFieldError,
   setForm,
-  error,
-  onDismissError,
   onField,
   onProtocolChange,
   onChooseKeyFile,
@@ -276,6 +271,7 @@ export default function SiteEditor({
         <div className="saved-secret-control">
           <PasswordInput
             id={id}
+            autoComplete="new-password"
             aria-label={t(
               field === 'password'
                 ? 'connectionBar.fields.password'
@@ -412,6 +408,7 @@ export default function SiteEditor({
             }
             id={inputId}
             type="text"
+            autoComplete="off"
             aria-invalid={hasError || undefined}
             aria-describedby={hasError && errorField ? errorId(errorField) : undefined}
             value={form[name]}
@@ -448,6 +445,7 @@ export default function SiteEditor({
               }}
               id={fieldId('name')}
               type="text"
+              autoComplete="off"
               autoFocus
               aria-invalid={Boolean(fieldErrors.name) || undefined}
               aria-describedby={fieldErrors.name ? errorId('name') : undefined}
@@ -575,6 +573,7 @@ export default function SiteEditor({
                 <input
                   id={fieldId('newFolder')}
                   type="text"
+                  autoComplete="off"
                   autoFocus
                   placeholder={t('siteManagerDialog.folderNamePlaceholder')}
                   aria-label={t('siteManagerDialog.folderNamePlaceholder')}
@@ -660,6 +659,7 @@ export default function SiteEditor({
                 }}
                 id={fieldId('localPath')}
                 type="text"
+                autoComplete="off"
                 spellCheck={false}
                 autoCapitalize="off"
                 aria-invalid={Boolean(fieldErrors.localPath) || undefined}
@@ -718,6 +718,7 @@ export default function SiteEditor({
                     }}
                     id={fieldId('host')}
                     type="text"
+                    autoComplete="off"
                     spellCheck={false}
                     autoCapitalize="off"
                     aria-invalid={Boolean(fieldErrors.host) || undefined}
@@ -735,6 +736,7 @@ export default function SiteEditor({
                     id={fieldId('port')}
                     type="text"
                     inputMode="numeric"
+                    autoComplete="off"
                     spellCheck={false}
                     autoCapitalize="off"
                     className="site-port-input"
@@ -929,6 +931,7 @@ export default function SiteEditor({
                       fieldRefs.current.maxConnections = element;
                     }}
                     type="number"
+                    autoComplete="off"
                     min={2}
                     max={MAX_SITE_CONNECTIONS}
                     step={1}
@@ -966,14 +969,6 @@ export default function SiteEditor({
             )}
           </div>
         </details>
-      )}
-      {error && (
-        <DismissibleError
-          className="conn-error"
-          message={error}
-          closeLabel={t('common.close')}
-          onDismiss={onDismissError}
-        />
       )}
     </div>
   );

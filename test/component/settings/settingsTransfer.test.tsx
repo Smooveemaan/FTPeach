@@ -68,8 +68,15 @@ for (const mode of ['import', 'export'] as const) {
 
     const confirm = button(`${mode}SettingsDialog.confirmLabel`);
     await user.click(box(`${mode}SettingsDialog.includeBookmarks`));
-    expect(confirm).toHaveProperty('disabled', true);
+    expect(confirm).toHaveProperty('disabled', false);
+    await user.click(confirm);
+    expect(screen.getByRole('alert').textContent).toBe('exportSettingsDialog.selectAtLeastOne');
+    expect(document.activeElement).toBe(box(`${mode}SettingsDialog.includeSettings`));
+    expect(transfer.exportSettings).not.toHaveBeenCalled();
+    expect(transfer.previewImport).not.toHaveBeenCalled();
+
     await user.click(box(`${mode}SettingsDialog.includeSettings`));
+    expect(screen.queryByRole('alert')).toBeNull();
     await user.click(confirm);
 
     const chosen = { includeSettings: true, includeBookmarks: false, includeLocalPaths: false };
@@ -111,16 +118,26 @@ test('an export with the saved passwords needs a long password typed twice', asy
   const confirm = button('exportSettingsDialog.confirmLabel');
   const password = screen.getByLabelText('exportSettingsDialog.exportPassword');
   const again = screen.getByLabelText('exportSettingsDialog.confirmExportPassword');
+  expect(confirm).toHaveProperty('disabled', false);
+  await user.click(confirm);
+  expect(screen.getByRole('alert').textContent).toBe('exportSettingsDialog.passwordTooShort');
+  expect(password.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(password);
+  expect(transfer.exportSettings).not.toHaveBeenCalled();
+
   await user.type(password, 'short');
   const tooShort = screen.getByRole('alert');
   expect(tooShort.textContent).toBe('exportSettingsDialog.passwordTooShort');
   expect(tooShort.className).toContain('settings-warning');
-  expect(confirm).toHaveProperty('disabled', true);
   await user.clear(password);
   await user.type(password, 'a long export phrase');
   await user.type(again, 'a long export phrase!');
   expect(screen.getByText('exportSettingsDialog.passwordMismatch')).toBeTruthy();
-  expect(confirm).toHaveProperty('disabled', true);
+  await user.click(confirm);
+  expect(again.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(again);
+  expect(transfer.exportSettings).not.toHaveBeenCalled();
+
   await user.type(again, '{Backspace}');
   // The master password or Windows Hello is asked by the confirmation window.
   expect(screen.queryByLabelText('settings.security.masterPassword')).toBeNull();
@@ -186,14 +203,21 @@ test('a file with passwords asks for its password and keeps asking until it open
     'importSettingsDialog.importAction',
   ]);
   const confirmImport = button('importSettingsDialog.importAction');
-  expect(confirmImport).toHaveProperty('disabled', true);
+  expect(confirmImport).toHaveProperty('disabled', false);
+  await user.click(confirmImport);
+  expect(screen.getByRole('alert').textContent).toBe('importSettingsDialog.passwordRequired');
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(field);
+  expect(transfer.applyImport).not.toHaveBeenCalled();
 
   await user.type(field, 'wrong');
+  expect(screen.queryByRole('alert')).toBeNull();
   await user.click(confirmImport);
   expect(await screen.findByRole('alert')).toHaveProperty(
     'textContent',
     'importSettingsDialog.wrongPassword',
   );
+  await waitFor(() => expect(document.activeElement).toBe(field));
   await user.clear(field);
   await user.type(field, 'right{Enter}');
   expect(transfer.applyImport).toHaveBeenLastCalledWith(expect.anything(), 'right');

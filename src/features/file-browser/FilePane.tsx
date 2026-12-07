@@ -74,6 +74,7 @@ export interface FilePaneProps {
   onRowDoubleClick: (entry: FileEntry) => unknown;
   toolbar?: ReactNode | undefined;
   loading: boolean;
+  loadFailed?: boolean | undefined;
   emptyMessage?: ReactNode | undefined;
   emptyScrollable?: boolean | undefined;
   disconnected: boolean;
@@ -150,6 +151,7 @@ function FilePane({
   onRowDoubleClick,
   toolbar,
   loading,
+  loadFailed,
   emptyMessage,
   emptyScrollable,
   disconnected,
@@ -569,6 +571,8 @@ function FilePane({
 
   const activeRowId =
     activeIndexRef.current != null ? `file-row-${side}-${activeIndexRef.current}` : undefined;
+  const hasAnyError = Boolean((errorMessages && errorMessages.length > 0) || errorMessage);
+  const hasLoadError = loadFailed ?? hasAnyError;
 
   return (
     <div
@@ -727,6 +731,11 @@ function FilePane({
                 loading={loading}
                 disconnected={disconnected}
                 filterText={filterText}
+                hasError={hasLoadError}
+                onClearFilter={() => {
+                  search.close();
+                  paneRef.current?.focus({ preventScroll: true });
+                }}
                 emptyMessage={emptyMessage}
                 gridTemplateColumns={rowGridTemplateColumns}
                 t={t}
@@ -742,7 +751,7 @@ function FilePane({
               </div>
             </div>
 
-            {((errorMessages && errorMessages.length > 0) || errorMessage) && onDismissError && (
+            {hasAnyError && onDismissError && (
               <StatusStripMessage
                 className="pane-error-bar"
                 tone="error"

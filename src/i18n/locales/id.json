@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Folder ini kosong",
+    "loadFailed": "Tidak dapat membuka folder",
     "connectFirst": "Hubungkan dulu",
     "homeFolder": "Folder beranda",
     "copyToPaneBelow": "Salin ke panel bawah",
@@ -527,6 +528,7 @@
       "noRecovery": "Kata sandi utama yang terlupa tidak dapat dipulihkan. Mengatur ulang brankas menghapus semua kata sandi dan frasa sandi yang tersimpan.",
       "passwordMismatch": "Kata sandi tersebut tidak cocok.",
       "passwordTooShort": "Gunakan setidaknya 12 karakter untuk kata sandi utama.",
+      "enterMasterPassword": "Masukkan kata sandi utama.",
       "strength": {
         "tooShort": "Terlalu pendek — gunakan setidaknya 12 karakter.",
         "acceptable": "Cukup. Frasa sandi yang lebih panjang lebih aman.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Kata sandi utama tidak diterima. Tunggu sebentar sebelum mencoba lagi."
     },
     "unlimitedPlaceholder": "Tanpa batas",
+    "validation": {
+      "rangeWithZero": "Masukkan 0 untuk tanpa batas, atau angka antara {{min}} dan {{max}}."
+    },
     "connectTimeoutLabel": "Batas waktu koneksi, dtk",
     "connectTimeoutHint": "Gunakan 0 untuk tanpa batas, atau minimal 5 detik. Berlaku untuk koneksi baru.",
     "ftpActiveMode": "Mode FTP aktif (bukan pasif)",
@@ -556,6 +561,7 @@
       "typeLabel": "Jenis proxy",
       "hostLabel": "Host proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Masukkan host proxy.",
       "portLabel": "Port",
       "usernameLabel": "Nama pengguna",
       "passwordLabel": "Kata sandi",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Masukkan nilai."
   },
   "exportSettingsDialog": {
     "title": "Ekspor Pengaturan",
@@ -665,6 +672,7 @@
     "includeSettings": "Pengaturan aplikasi",
     "includeBookmarks": "Bookmark",
     "includeLocalPaths": "Jalur lokal",
+    "selectAtLeastOne": "Pilih setidaknya satu item.",
     "passwordHint": "Kata sandi dan frasa sandi kunci SSH tidak disertakan dalam ekspor — Anda perlu memasukkannya lagi setelah mengimpor di komputer lain.",
     "includePasswords": "Sertakan kata sandi tersimpan",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "File ini berisi kata sandi tersimpan. Untuk mengimpornya juga, masukkan kata sandi yang digunakan saat file diekspor.",
     "includePasswords": "Impor kata sandi tersimpan",
     "filePassword": "Kata sandi file",
+    "passwordRequired": "Masukkan kata sandi file.",
     "wrongPassword": "Kata sandi ini tidak membuka kata sandi dalam file.",
     "importAction": "Impor",
     "scopeMismatch": "Pengaturan koneksi bookmark berikut diubah setelah ekspor, sehingga kata sandinya tidak diimpor:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Belum ada bookmark",
+    "emptyLocalPaths": "Belum ada jalur lokal",
     "confirmDeleteSite": "Hapus bookmark \"{{name}}\"?"
   },
   "siteManagerDialog": {

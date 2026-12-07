@@ -153,7 +153,6 @@ export default function SiteManagerDialog({
     addingFolder,
     dismissError,
     editingId,
-    error,
     errors,
     form,
     newFolderName,
@@ -550,6 +549,7 @@ export default function SiteManagerDialog({
               <input
                 ref={searchInputRef}
                 type="text"
+                autoComplete="off"
                 spellCheck={false}
                 autoCapitalize="off"
                 tabIndex={searchOpen ? undefined : -1}
@@ -642,32 +642,41 @@ export default function SiteManagerDialog({
           </div>
         )}
         {editing ? (
-          <SiteEditor
-            key={editingId}
-            form={form}
-            folders={displayEntries.filter((entry) => entry.kind === 'folder')}
-            pendingFolderName={pendingFolderName}
-            onPendingFolderChange={setPendingFolderName}
-            folderDraftRef={folderDraftRef}
-            fieldErrors={fieldErrors}
-            focusFieldSignal={focusFieldSignal}
-            onClearFieldError={clearFieldError}
-            setForm={setForm}
-            error={error}
-            onDismissError={() => setError('')}
-            onField={handleField}
-            onProtocolChange={handleProtocolChange}
-            onChooseKeyFile={chooseKeyFile}
-            onChooseCaCertFile={chooseCaCertFile}
-            onChooseLocalPath={chooseLocalPath}
-            onRevealSecret={revealSavedSecret}
-            onClearSecret={clearSecret}
-            secretsChanged={secretsChanged}
-            rsaKeySelected={rsaKeySelected}
-            passwordRef={passwordRef}
-            keyPassphraseRef={keyPassphraseRef}
-            t={t}
-          />
+          <div className="site-manage-editor-area">
+            <div className="site-manage-editor-scroll">
+              <SiteEditor
+                key={editingId}
+                form={form}
+                folders={displayEntries.filter((entry) => entry.kind === 'folder')}
+                pendingFolderName={pendingFolderName}
+                onPendingFolderChange={setPendingFolderName}
+                folderDraftRef={folderDraftRef}
+                fieldErrors={fieldErrors}
+                focusFieldSignal={focusFieldSignal}
+                onClearFieldError={clearFieldError}
+                setForm={setForm}
+                onField={handleField}
+                onProtocolChange={handleProtocolChange}
+                onChooseKeyFile={chooseKeyFile}
+                onChooseCaCertFile={chooseCaCertFile}
+                onChooseLocalPath={chooseLocalPath}
+                onRevealSecret={revealSavedSecret}
+                onClearSecret={clearSecret}
+                secretsChanged={secretsChanged}
+                rsaKeySelected={rsaKeySelected}
+                passwordRef={passwordRef}
+                keyPassphraseRef={keyPassphraseRef}
+                t={t}
+              />
+            </div>
+            {errors.length > 0 && (
+              <StatusStripMessage
+                className="site-manager-error"
+                items={errors}
+                onDismissItem={dismissError}
+              />
+            )}
+          </div>
         ) : (
           <div className="site-manage-list-area">
             {isSearching ? (
@@ -729,6 +738,7 @@ export default function SiteManagerDialog({
                 onEdit={startEdit}
                 onDuplicate={(site) => reportRejection(duplicateSite(site))}
                 onCreateInFolder={isLocalPathManager ? startAddLocal : startAdd}
+                onAddEntry={isLocalPathManager ? () => startAddLocal() : undefined}
                 onMoveEntry={sortMode === 'manual' ? moveEntryBy : undefined}
                 reorderEnabled={sortMode === 'manual'}
                 registerRowNode={registerRowNode}

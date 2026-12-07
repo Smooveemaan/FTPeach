@@ -28,18 +28,26 @@
 .modal-site-manager .modal-footer {
   flex: none;
 }
-.modal-site-manager:has(.site-edit-form) .modal-body {
-  min-height: 0;
-  overflow-y: auto;
-}
-.modal-site-manager:not(:has(.site-edit-form)) .modal-body {
+.modal-site-manager .modal-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 0;
 }
-.modal-site-manager:not(:has(.site-edit-form)) .site-manage-toolbar {
+.modal-site-manager .site-manage-toolbar {
   flex: none;
+}
+.site-manage-editor-area {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.site-manage-editor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px var(--modal-inset);
 }
 
 .site-manager-error .status-strip-error-inner {

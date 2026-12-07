@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "התיקייה ריקה",
+    "loadFailed": "לא ניתן היה לפתוח את התיקייה",
     "connectFirst": "התחבר תחילה",
     "homeFolder": "תיקיית הבית",
     "copyToPaneBelow": "העתק לחלונית שלמטה",
@@ -530,6 +531,7 @@
       "noRecovery": "לא ניתן לשחזר סיסמת מאסטר שנשכחה. איפוס הכספת מוחק את כל הסיסמאות וביטויי הסיסמה השמורים.",
       "passwordMismatch": "הסיסמאות אינן תואמות.",
       "passwordTooShort": "השתמש בסיסמת מאסטר בת 12 תווים לפחות.",
+      "enterMasterPassword": "הזן את סיסמת המאסטר.",
       "strength": {
         "tooShort": "קצרה מדי — השתמש ב-12 תווים לפחות.",
         "acceptable": "סבירה. ביטוי סיסמה ארוך יותר בטוח יותר.",
@@ -548,6 +550,9 @@
       "unlockRefused": "סיסמת המאסטר לא התקבלה. המתן רגע לפני ניסיון נוסף."
     },
     "unlimitedPlaceholder": "ללא הגבלה",
+    "validation": {
+      "rangeWithZero": "הזן 0 ללא הגבלה, או מספר בין {{min}} ל-{{max}}."
+    },
     "connectTimeoutLabel": "זמן המתנה לחיבור, שניות",
     "connectTimeoutHint": "הזן 0 ללא הגבלה, או לפחות 5 שניות. חל על חיבורים חדשים.",
     "ftpActiveMode": "מצב FTP פעיל (במקום פסיבי)",
@@ -559,6 +564,7 @@
       "typeLabel": "סוג הפרוקסי",
       "hostLabel": "כתובת הפרוקסי",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "הזן כתובת פרוקסי.",
       "portLabel": "פורט",
       "usernameLabel": "שם משתמש",
       "passwordLabel": "סיסמה",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "אישור"
+    "confirmLabel": "אישור",
+    "valueRequired": "הזן ערך."
   },
   "exportSettingsDialog": {
     "title": "ייצוא הגדרות",
@@ -668,6 +675,7 @@
     "includeSettings": "הגדרות האפליקציה",
     "includeBookmarks": "סימניות",
     "includeLocalPaths": "נתיבים מקומיים",
+    "selectAtLeastOne": "בחר פריט אחד לפחות.",
     "passwordHint": "סיסמאות וביטויי סיסמה של מפתחות SSH אינם כלולים בייצוא — יהיה עליך להזין אותם מחדש לאחר הייבוא במחשב אחר.",
     "includePasswords": "כלול סיסמאות שמורות",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "קובץ זה מכיל סיסמאות שמורות. כדי לייבא גם אותן, הזן את הסיסמה שאיתה הקובץ יוצא.",
     "includePasswords": "ייבא סיסמאות שמורות",
     "filePassword": "סיסמת הקובץ",
+    "passwordRequired": "הזן את סיסמת הקובץ.",
     "wrongPassword": "סיסמה זו אינה פותחת את הסיסמאות שבקובץ.",
     "importAction": "ייבא",
     "scopeMismatch": "הגדרות החיבור של הסימניות האלה שונו לאחר הייצוא, ולכן הסיסמאות שלהן לא יובאו:",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "עדיין אין סימניות",
+    "emptyLocalPaths": "עדיין אין נתיבים מקומיים",
     "confirmDeleteSite": "למחוק את הסימנייה \"{{name}}\"?"
   },
   "siteManagerDialog": {

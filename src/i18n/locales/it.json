@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "La cartella è vuota",
+    "loadFailed": "Impossibile aprire la cartella",
     "connectFirst": "Connettiti prima",
     "homeFolder": "Cartella home",
     "copyToPaneBelow": "Copia nel riquadro inferiore",
@@ -530,6 +531,7 @@
       "noRecovery": "Una password principale dimenticata non può essere recuperata. Reimpostare la cassaforte elimina tutte le password e passphrase salvate.",
       "passwordMismatch": "Le password non corrispondono.",
       "passwordTooShort": "Utilizza almeno 12 caratteri per la password principale.",
+      "enterMasterPassword": "Inserisci la password principale.",
       "strength": {
         "tooShort": "Troppo breve: usa almeno 12 caratteri.",
         "acceptable": "Va bene. Una passphrase più lunga è più sicura.",
@@ -548,6 +550,9 @@
       "unlockRefused": "La password principale non è stata accettata. Attendi un momento prima di riprovare."
     },
     "unlimitedPlaceholder": "Senza limiti",
+    "validation": {
+      "rangeWithZero": "Inserisci 0 per nessun limite oppure un numero compreso tra {{min}} e {{max}}."
+    },
     "connectTimeoutLabel": "Timeout della connessione, s",
     "connectTimeoutHint": "Usa 0 per nessun limite, oppure almeno 5 secondi. Si applica alle nuove connessioni.",
     "ftpActiveMode": "Modalità FTP attiva (anziché passiva)",
@@ -559,6 +564,7 @@
       "typeLabel": "Tipo di proxy",
       "hostLabel": "Host proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Inserisci l'host del proxy.",
       "portLabel": "Porta",
       "usernameLabel": "Nome utente",
       "passwordLabel": "Password",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Inserisci un valore."
   },
   "exportSettingsDialog": {
     "title": "Esporta impostazioni",
@@ -668,6 +675,7 @@
     "includeSettings": "Impostazioni dell'applicazione",
     "includeBookmarks": "Segnalibri",
     "includeLocalPaths": "Percorsi locali",
+    "selectAtLeastOne": "Seleziona almeno un elemento.",
     "passwordHint": "Le password e le passphrase delle chiavi SSH non sono incluse nell'esportazione: dovrai reinserirle dopo l'importazione su un altro computer.",
     "includePasswords": "Includi le password salvate",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "Questo file contiene password salvate. Per importare anche quelle, inserisci la password con cui il file è stato esportato.",
     "includePasswords": "Importa le password salvate",
     "filePassword": "Password del file",
+    "passwordRequired": "Inserisci la password del file.",
     "wrongPassword": "Questa password non apre le password nel file.",
     "importAction": "Importa",
     "scopeMismatch": "Le impostazioni di connessione di questi segnalibri sono state modificate dopo l'esportazione, quindi le loro password non sono state importate:",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "Non ci sono ancora segnalibri",
+    "emptyLocalPaths": "Non ci sono ancora percorsi locali",
     "confirmDeleteSite": "Eliminare il segnalibro \"{{name}}\"?"
   },
   "siteManagerDialog": {

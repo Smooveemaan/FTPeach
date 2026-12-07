@@ -140,6 +140,7 @@
   },
   "filePane": {
     "emptyFolder": "A pasta está vazia",
+    "loadFailed": "Não foi possível abrir a pasta",
     "connectFirst": "Conecte-se primeiro",
     "homeFolder": "Pasta pessoal",
     "copyToPaneBelow": "Copiar para o painel abaixo",
@@ -530,6 +531,7 @@
       "noRecovery": "Uma senha mestra esquecida não pode ser recuperada. Redefinir o cofre exclui todas as senhas e frases secretas salvas.",
       "passwordMismatch": "As senhas não coincidem.",
       "passwordTooShort": "Use pelo menos 12 caracteres para a senha mestra.",
+      "enterMasterPassword": "Digite a senha mestra.",
       "strength": {
         "tooShort": "Muito curta — use pelo menos 12 caracteres.",
         "acceptable": "Aceitável. Uma frase secreta mais longa é mais segura.",
@@ -548,6 +550,9 @@
       "unlockRefused": "A senha mestra não foi aceita. Aguarde um momento antes de tentar novamente."
     },
     "unlimitedPlaceholder": "Sem limite",
+    "validation": {
+      "rangeWithZero": "Digite 0 para sem limite ou um número entre {{min}} e {{max}}."
+    },
     "connectTimeoutLabel": "Tempo limite de conexão, s",
     "connectTimeoutHint": "Use 0 para sem limite, ou pelo menos 5 segundos. Aplica-se a novas conexões.",
     "ftpActiveMode": "Modo FTP ativo (em vez do passivo)",
@@ -559,6 +564,7 @@
       "typeLabel": "Tipo de proxy",
       "hostLabel": "Host do proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Digite o host do proxy.",
       "portLabel": "Porta",
       "usernameLabel": "Nome de usuário",
       "passwordLabel": "Senha",
@@ -660,7 +666,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Digite um valor."
   },
   "exportSettingsDialog": {
     "title": "Exportar configurações",
@@ -668,6 +675,7 @@
     "includeSettings": "Configurações do aplicativo",
     "includeBookmarks": "Favoritos",
     "includeLocalPaths": "Caminhos locais",
+    "selectAtLeastOne": "Selecione pelo menos um item.",
     "passwordHint": "Senhas e frases secretas das chaves SSH não estão incluídas na exportação — você precisará digitá-las novamente após a importação em outro computador.",
     "includePasswords": "Incluir senhas salvas",
     "noSavedPasswords": "No saved passwords to include.",
@@ -691,6 +699,7 @@
     "filePasswordHint": "Este arquivo contém senhas salvas. Para importá-las também, digite a senha usada na exportação do arquivo.",
     "includePasswords": "Importar senhas salvas",
     "filePassword": "Senha do arquivo",
+    "passwordRequired": "Digite a senha do arquivo.",
     "wrongPassword": "Esta senha não abre as senhas do arquivo.",
     "importAction": "Importar",
     "scopeMismatch": "As configurações de conexão destes favoritos foram alteradas após a exportação, por isso as senhas deles não foram importadas:",
@@ -820,6 +829,7 @@
   },
   "siteManager": {
     "emptyList": "Ainda não há favoritos",
+    "emptyLocalPaths": "Ainda não há caminhos locais",
     "confirmDeleteSite": "Excluir o favorito “{{name}}”?"
   },
   "siteManagerDialog": {

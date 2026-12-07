@@ -71,6 +71,7 @@ export interface SiteTreeProps extends Pick<
   onEdit: (site: ManagedSite) => void;
   onDuplicate: (site: ManagedSite) => void;
   onCreateInFolder: (folderId: string) => void;
+  onAddEntry?: (() => void) | undefined;
   onMoveEntry?:
     ((id: string, kind: string | undefined, delta: number) => void | Promise<void>) | undefined;
   reorderEnabled?: boolean;
@@ -120,6 +121,7 @@ export default function SiteTree({
   onEdit,
   onDuplicate,
   onCreateInFolder,
+  onAddEntry,
   onMoveEntry,
   reorderEnabled = true,
   registerRowNode,
@@ -257,7 +259,16 @@ export default function SiteTree({
           style={dragContentHeight != null ? { minHeight: dragContentHeight } : undefined}
         >
           {localEntries.length === 0 && !addingFolder && (
-            <div className="site-manager-empty">{t('siteManager.emptyList')}</div>
+            <div className="site-manager-empty">
+              <span>
+                {t(isLocalPathManager ? 'siteManager.emptyLocalPaths' : 'siteManager.emptyList')}
+              </span>
+              {isLocalPathManager && onAddEntry && (
+                <button type="button" className="btn" onClick={onAddEntry}>
+                  {t('siteManagerDialog.addLocalBookmark')}
+                </button>
+              )}
+            </div>
           )}
           {addingFolder && (
             <div className="site-manage-row is-folder">
@@ -270,6 +281,7 @@ export default function SiteTree({
               <Icon name="folder" size={14} />
               <input
                 type="text"
+                autoComplete="off"
                 autoFocus
                 className="folder-name-input"
                 placeholder={t('siteManagerDialog.folderNamePlaceholder')}

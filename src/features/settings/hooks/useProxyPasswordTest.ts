@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../platform/api/index.ts';
 import { setNativeInputValue } from '../../../shared/nativeInput.ts';
-import type { ProxyPasswordPatch } from './useSettingsDraft.ts';
+import { DEFAULT_PROXY_PORT, type ProxyPasswordPatch } from './useSettingsDraft.ts';
 
 type ProxyTestResult = 'ok' | 'error' | null;
 
@@ -235,7 +235,7 @@ export function useProxyPasswordTest({
       const result = await api.proxy.test({
         proxyType: proxyTypeValue,
         proxyHost: proxyHostValue.trim(),
-        proxyPort: Number(proxyPortValue) || 0,
+        proxyPort: proxyPortValue.trim() ? Number(proxyPortValue) || 0 : DEFAULT_PROXY_PORT,
         proxyUsername: proxyUsernameValue,
         proxyPassword,
         targetHost: proxyTestHost.trim(),

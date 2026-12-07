@@ -1,8 +1,10 @@
+import { useId } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hostPlatform } from '../../../platform/os.ts';
 import Icon from '../../../components/Icon.tsx';
 import PasswordInput from '../../../components/PasswordInput.tsx';
+import { MAX_VAULT_AUTO_LOCK_MINUTES } from '../hooks/useSettingsDraft.ts';
 import { masterPasswordStrength, type useVaultSettings } from '../hooks/useVaultSettings.ts';
 import NumberStepper from './NumberStepper.tsx';
 import { reportRejection, handler } from '../../../shared/asyncFailure.ts';
@@ -11,6 +13,7 @@ interface SecuritySettingsProps {
   vault: ReturnType<typeof useVaultSettings>;
   vaultAutoLockValue: string;
   setVaultAutoLockValue: (value: string) => void;
+  vaultAutoLockInvalid?: boolean;
   showSecurityConfirmationsValue: boolean;
   strictHostKeyCheckValue: boolean;
   changeShowSecurityConfirmationsValue: (value: boolean) => Promise<void>;
@@ -22,6 +25,7 @@ export default function SecuritySettings({
   vault,
   vaultAutoLockValue,
   setVaultAutoLockValue,
+  vaultAutoLockInvalid = false,
   showSecurityConfirmationsValue,
   strictHostKeyCheckValue,
   changeShowSecurityConfirmationsValue,
@@ -29,6 +33,13 @@ export default function SecuritySettings({
   securityConfirmationPending,
 }: SecuritySettingsProps) {
   const { t } = useTranslation();
+  const setupPasswordId = useId();
+  const setupConfirmId = useId();
+  const unlockPasswordId = useId();
+  const oldPasswordId = useId();
+  const newPasswordId = useId();
+  const changeConfirmId = useId();
+  const autoLockId = useId();
   const {
     vaultStatus,
     vaultMessage,
@@ -128,22 +139,27 @@ export default function SecuritySettings({
         </div>
       ) : !vaultStatus.configured && !strongholdSetupArmed ? null : !vaultStatus.configured ? (
         <div className="settings-option-group">
-          <p className="settings-hint settings-warning">{t('settings.security.noRecovery')}</p>
+          <p className="settings-hint settings-caution">{t('settings.security.noRecovery')}</p>
           <div className="vault-password-form">
-            <label className="settings-field">
-              <span>{t('settings.security.masterPassword')}</span>
+            <div className="settings-field">
+              <label htmlFor={setupPasswordId}>{t('settings.security.masterPassword')}</label>
               <PasswordInput
+                id={setupPasswordId}
                 ref={masterPasswordRef}
                 autoComplete="new-password"
                 onInput={(event) =>
                   setPasswordStrength(masterPasswordStrength(event.currentTarget.value))
                 }
               />
-            </label>
-            <label className="settings-field">
-              <span>{t('settings.security.confirmPassword')}</span>
-              <PasswordInput ref={masterPasswordConfirmRef} autoComplete="new-password" />
-            </label>
+            </div>
+            <div className="settings-field">
+              <label htmlFor={setupConfirmId}>{t('settings.security.confirmPassword')}</label>
+              <PasswordInput
+                id={setupConfirmId}
+                ref={masterPasswordConfirmRef}
+                autoComplete="new-password"
+              />
+            </div>
           </div>
           {passwordStrength && (
             <p className={`settings-hint password-strength ${passwordStrength}`}>
@@ -153,7 +169,7 @@ export default function SecuritySettings({
           <div className="settings-inline-actions vault-password-actions">
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn"
               onClick={handler(setupVault)}
               disabled={vaultBusy}
             >
@@ -195,11 +211,13 @@ export default function SecuritySettings({
                 <Icon name="fingerprintPattern" size={16} />
               </button>
             )}
-            <label className="settings-field">
-              <span>{t('settings.security.masterPassword')}</span>
+            <div className="settings-field">
+              <label htmlFor={unlockPasswordId}>{t('settings.security.masterPassword')}</label>
               <PasswordInput
+                id={unlockPasswordId}
                 ref={masterPasswordRef}
                 className={vaultUnlockInvalid ? 'is-invalid' : ''}
+                aria-invalid={vaultUnlockInvalid || undefined}
                 autoComplete="current-password"
                 autoFocus
                 onInput={() => {
@@ -212,7 +230,7 @@ export default function SecuritySettings({
                   if (event.key === 'Enter' && !vaultBusy) reportRejection(unlockVault());
                 }}
               />
-            </label>
+            </div>
           </div>
           {vaultMessage && (
             <p
@@ -250,28 +268,34 @@ export default function SecuritySettings({
           ) : (
             <>
               <div className="vault-password-form">
-                <label className="settings-field">
-                  <span>{t('settings.security.oldPassword')}</span>
+                <div className="settings-field">
+                  <label htmlFor={oldPasswordId}>{t('settings.security.oldPassword')}</label>
                   <PasswordInput
+                    id={oldPasswordId}
                     ref={oldMasterPasswordRef}
                     autoComplete="current-password"
                     autoFocus
                   />
-                </label>
-                <label className="settings-field">
-                  <span>{t('settings.security.newPassword')}</span>
+                </div>
+                <div className="settings-field">
+                  <label htmlFor={newPasswordId}>{t('settings.security.newPassword')}</label>
                   <PasswordInput
+                    id={newPasswordId}
                     ref={masterPasswordRef}
                     autoComplete="new-password"
                     onInput={(event) =>
                       setPasswordStrength(masterPasswordStrength(event.currentTarget.value))
                     }
                   />
-                </label>
-                <label className="settings-field">
-                  <span>{t('settings.security.confirmPassword')}</span>
-                  <PasswordInput ref={masterPasswordConfirmRef} autoComplete="new-password" />
-                </label>
+                </div>
+                <div className="settings-field">
+                  <label htmlFor={changeConfirmId}>{t('settings.security.confirmPassword')}</label>
+                  <PasswordInput
+                    id={changeConfirmId}
+                    ref={masterPasswordConfirmRef}
+                    autoComplete="new-password"
+                  />
+                </div>
               </div>
               {passwordStrength && (
                 <p className={`settings-hint password-strength ${passwordStrength}`}>
@@ -281,7 +305,7 @@ export default function SecuritySettings({
               <div className="settings-inline-actions vault-password-actions">
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn"
                   disabled={vaultBusy}
                   onClick={handler(changeVaultPassword)}
                 >
@@ -353,19 +377,30 @@ export default function SecuritySettings({
       )}
       {vaultStatus?.configured && (
         <div className="settings-option-group">
-          <label className="settings-field">
-            <span>{t('settings.security.autoLock')}</span>
+          <div className="settings-field">
+            <label htmlFor={autoLockId}>{t('settings.security.autoLock')}</label>
             <NumberStepper
+              id={autoLockId}
               min={0}
-              max={1440}
+              max={MAX_VAULT_AUTO_LOCK_MINUTES}
               placeholder="0"
               value={vaultAutoLockValue}
+              invalid={vaultAutoLockInvalid}
               onChange={setVaultAutoLockValue}
             />
-          </label>
-          <p className="settings-hint">
-            {t('settings.security.autoLockHint', { context: hostPlatform() })}
-          </p>
+          </div>
+          {vaultAutoLockInvalid ? (
+            <p className="settings-hint settings-warning" role="alert">
+              {t('settings.validation.rangeWithZero', {
+                min: 1,
+                max: MAX_VAULT_AUTO_LOCK_MINUTES,
+              })}
+            </p>
+          ) : (
+            <p className="settings-hint">
+              {t('settings.security.autoLockHint', { context: hostPlatform() })}
+            </p>
+          )}
         </div>
       )}
       <div className="settings-option-group">

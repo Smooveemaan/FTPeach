@@ -142,6 +142,7 @@
   },
   "filePane": {
     "emptyFolder": "Složka je prázdná",
+    "loadFailed": "Složku se nepodařilo otevřít",
     "connectFirst": "Nejprve se připojte",
     "homeFolder": "Domovská složka",
     "copyToPaneBelow": "Kopírovat do dolního panelu",
@@ -533,6 +534,7 @@
       "noRecovery": "Zapomenuté hlavní heslo nelze obnovit. Resetování trezoru odstraní všechna uložená hesla a přístupové fráze.",
       "passwordMismatch": "Hesla se neshodují.",
       "passwordTooShort": "Hlavní heslo musí mít alespoň 12 znaků.",
+      "enterMasterPassword": "Zadejte hlavní heslo.",
       "strength": {
         "tooShort": "Příliš krátké – použijte alespoň 12 znaků.",
         "acceptable": "Přijatelné. Delší přístupová fráze je bezpečnější.",
@@ -551,6 +553,9 @@
       "unlockRefused": "Hlavní heslo nebylo přijato. Chvíli počkejte a zkuste to znovu."
     },
     "unlimitedPlaceholder": "Bez omezení",
+    "validation": {
+      "rangeWithZero": "Zadejte 0 pro neomezeně, nebo číslo od {{min}} do {{max}}."
+    },
     "connectTimeoutLabel": "Časový limit připojení, s",
     "connectTimeoutHint": "Zadejte 0 pro neomezenou dobu nebo alespoň 5 sekund. Platí pro nová připojení.",
     "ftpActiveMode": "Aktivní režim FTP (namísto pasivního)",
@@ -562,6 +567,7 @@
       "typeLabel": "Typ proxy",
       "hostLabel": "Adresa proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Zadejte adresu proxy.",
       "portLabel": "Port",
       "usernameLabel": "Uživatelské jméno",
       "passwordLabel": "Heslo",
@@ -663,7 +669,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Zadejte hodnotu."
   },
   "exportSettingsDialog": {
     "title": "Export nastavení",
@@ -671,6 +678,7 @@
     "includeSettings": "Nastavení aplikace",
     "includeBookmarks": "Záložky",
     "includeLocalPaths": "Místní cesty",
+    "selectAtLeastOne": "Vyberte alespoň jednu položku.",
     "passwordHint": "Hesla a přístupové fráze k SSH klíčům nejsou součástí exportu – po importu na jiný počítač je budete muset zadat znovu.",
     "includePasswords": "Zahrnout uložená hesla",
     "noSavedPasswords": "No saved passwords to include.",
@@ -694,6 +702,7 @@
     "filePasswordHint": "Tento soubor obsahuje uložená hesla. Chcete-li importovat i je, zadejte heslo, se kterým byl soubor exportován.",
     "includePasswords": "Importovat uložená hesla",
     "filePassword": "Heslo souboru",
+    "passwordRequired": "Zadejte heslo souboru.",
     "wrongPassword": "Toto heslo neotevírá hesla v souboru.",
     "importAction": "Importovat",
     "scopeMismatch": "Nastavení připojení těchto záložek se po exportu změnilo, proto jejich hesla nebyla importována:",
@@ -826,6 +835,7 @@
   },
   "siteManager": {
     "emptyList": "Zatím nejsou žádné záložky",
+    "emptyLocalPaths": "Zatím nejsou žádné místní cesty",
     "confirmDeleteSite": "Odstranit záložku „{{name}}“?"
   },
   "siteManagerDialog": {

@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Thư mục trống",
+    "loadFailed": "Không thể mở thư mục",
     "connectFirst": "Kết nối trước",
     "homeFolder": "Thư mục chính",
     "copyToPaneBelow": "Sao chép vào khung bên dưới",
@@ -527,6 +528,7 @@
       "noRecovery": "Không thể khôi phục mật khẩu chính đã quên. Đặt lại kho bảo mật sẽ xóa toàn bộ mật khẩu và cụm mật khẩu đã lưu.",
       "passwordMismatch": "Mật khẩu không khớp.",
       "passwordTooShort": "Mật khẩu chính phải có ít nhất 12 ký tự.",
+      "enterMasterPassword": "Nhập mật khẩu chính.",
       "strength": {
         "tooShort": "Quá ngắn — hãy nhập ít nhất 12 ký tự.",
         "acceptable": "Chấp nhận được. Cụm mật khẩu dài hơn sẽ an toàn hơn.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Mật khẩu chính không được chấp nhận. Hãy đợi một lát rồi thử lại."
     },
     "unlimitedPlaceholder": "Không giới hạn",
+    "validation": {
+      "rangeWithZero": "Nhập 0 để không giới hạn, hoặc một số từ {{min}} đến {{max}}."
+    },
     "connectTimeoutLabel": "Thời gian chờ kết nối, giây",
     "connectTimeoutHint": "Dùng 0 để không giới hạn, hoặc tối thiểu 5 giây. Áp dụng cho các kết nối mới.",
     "ftpActiveMode": "Chế độ FTP chủ động (thay vì chế độ thụ động)",
@@ -556,6 +561,7 @@
       "typeLabel": "Loại proxy",
       "hostLabel": "Địa chỉ proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Nhập địa chỉ proxy.",
       "portLabel": "Cổng",
       "usernameLabel": "Tên người dùng",
       "passwordLabel": "Mật khẩu",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Nhập giá trị."
   },
   "exportSettingsDialog": {
     "title": "Xuất cài đặt",
@@ -665,6 +672,7 @@
     "includeSettings": "Cài đặt ứng dụng",
     "includeBookmarks": "Dấu trang",
     "includeLocalPaths": "Đường dẫn cục bộ",
+    "selectAtLeastOne": "Chọn ít nhất một mục.",
     "passwordHint": "Mật khẩu và cụm mật khẩu khóa SSH không có trong tệp xuất — bạn sẽ cần nhập lại sau khi nhập cài đặt trên máy tính khác.",
     "includePasswords": "Bao gồm mật khẩu đã lưu",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Tệp này có mật khẩu đã lưu. Để nhập cả chúng, hãy nhập mật khẩu đã dùng khi xuất tệp.",
     "includePasswords": "Nhập mật khẩu đã lưu",
     "filePassword": "Mật khẩu tệp",
+    "passwordRequired": "Nhập mật khẩu tệp.",
     "wrongPassword": "Mật khẩu này không mở được các mật khẩu trong tệp.",
     "importAction": "Nhập",
     "scopeMismatch": "Cài đặt kết nối của các dấu trang này đã thay đổi sau khi xuất, nên mật khẩu của chúng không được nhập:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Chưa có dấu trang nào",
+    "emptyLocalPaths": "Chưa có đường dẫn cục bộ nào",
     "confirmDeleteSite": "Xóa dấu trang “{{name}}”?"
   },
   "siteManagerDialog": {

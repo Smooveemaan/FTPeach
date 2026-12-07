@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 import PasswordInput from '../../../components/PasswordInput.tsx';
 import type { useProxyPasswordTest } from '../hooks/useProxyPasswordTest.ts';
+import { DEFAULT_PROXY_PORT } from '../hooks/useSettingsDraft.ts';
 import SegmentedControl from './SegmentedControl.tsx';
 import { handler } from '../../../shared/asyncFailure.ts';
 
@@ -17,12 +18,32 @@ export interface ProxySettingsProps {
   setProxyTypeValue: (value: string) => void;
   proxyHostValue: string;
   setProxyHostValue: (value: string) => void;
+  proxyHostInvalid?: boolean;
   proxyPortValue: string;
   setProxyPortValue: (value: string) => void;
+  proxyPortInvalid?: boolean;
   proxyUsernameValue: string;
   setProxyUsernameValue: (value: string) => void;
   proxyPasswordSet: boolean;
   password: ReturnType<typeof useProxyPasswordTest>;
+}
+
+interface ProxyTestValidation {
+  host?: boolean;
+  port?: boolean;
+  testHost?: boolean;
+  testPort?: boolean;
+}
+
+function isValidPortValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535;
+}
+
+function isValidOptionalProxyPort(value: string): boolean {
+  return !value.trim() || isValidPortValue(value);
 }
 
 export default function ProxySettings({
@@ -32,8 +53,10 @@ export default function ProxySettings({
   setProxyTypeValue,
   proxyHostValue,
   setProxyHostValue,
+  proxyHostInvalid = false,
   proxyPortValue,
   setProxyPortValue,
+  proxyPortInvalid = false,
   proxyUsernameValue,
   setProxyUsernameValue,
   proxyPasswordSet,
@@ -43,8 +66,15 @@ export default function ProxySettings({
   const proxyTypeLabelId = useId();
   const hostId = useId();
   const portId = useId();
+  const usernameId = useId();
+  const passwordId = useId();
   const testHostId = useId();
+  const hostRef = useRef<HTMLInputElement>(null);
+  const portRef = useRef<HTMLInputElement>(null);
+  const testHostRef = useRef<HTMLInputElement>(null);
+  const testPortRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLParagraphElement>(null);
+  const [testValidation, setTestValidation] = useState<ProxyTestValidation>({});
   // Only a test run since the proxy was switched on speaks here; an older
   // result would replay each time the fields appear.
   const [firstRun] = useState(password.proxyTestRun);
@@ -96,6 +126,34 @@ export default function ProxySettings({
     };
   }, [motion]);
 
+  const clearTestError = (field: keyof ProxyTestValidation) => {
+    setTestValidation((current) => (current[field] ? { ...current, [field]: false } : current));
+  };
+
+  const handleTestProxy = async () => {
+    const nextErrors: ProxyTestValidation = {
+      host: !proxyHostValue.trim(),
+      port: !isValidOptionalProxyPort(proxyPortValue),
+      testHost: !password.proxyTestHost.trim(),
+      testPort: !isValidPortValue(password.proxyTestPort),
+    };
+    if (nextErrors.host || nextErrors.port || nextErrors.testHost || nextErrors.testPort) {
+      setTestValidation(nextErrors);
+      if (nextErrors.host) hostRef.current?.focus();
+      else if (nextErrors.port) portRef.current?.focus();
+      else if (nextErrors.testHost) testHostRef.current?.focus();
+      else if (nextErrors.testPort) testPortRef.current?.focus();
+      return;
+    }
+    setTestValidation({});
+    await password.testProxy();
+  };
+
+  const isHostInvalid =
+    proxyHostInvalid || (Boolean(testValidation.host) && !proxyHostValue.trim());
+  const isPortInvalid =
+    proxyPortInvalid || (Boolean(testValidation.port) && !isValidOptionalProxyPort(proxyPortValue));
+
   return (
     <div ref={revealRef} className={`settings-option-list settings-proxy-options is-${motion}`}>
       <div className="settings-option-group">
@@ -121,31 +179,55 @@ export default function ProxySettings({
           <label htmlFor={hostId}>{t('settings.proxy.hostLabel')}</label>
           <div className="settings-proxy-address">
             <input
+              ref={hostRef}
               id={hostId}
               type="text"
+              autoComplete="off"
               spellCheck={false}
               autoCapitalize="off"
               className="settings-proxy-field-grow"
+              aria-invalid={isHostInvalid || undefined}
               value={proxyHostValue}
-              onChange={(e) => setProxyHostValue(e.target.value)}
+              onChange={(e) => {
+                clearTestError('host');
+                setProxyHostValue(e.target.value);
+              }}
               placeholder={t('settings.proxy.hostPlaceholder')}
             />
             <label htmlFor={portId}>{t('settings.proxy.portLabel')}</label>
             <input
+              ref={portRef}
               id={portId}
               type="number"
+              autoComplete="off"
               className="settings-proxy-field-fixed"
+              aria-invalid={isPortInvalid || undefined}
               min={1}
               max={65535}
+              placeholder={String(DEFAULT_PROXY_PORT)}
               value={proxyPortValue}
-              onChange={(e) => setProxyPortValue(e.target.value)}
+              onChange={(e) => {
+                clearTestError('port');
+                setProxyPortValue(e.target.value);
+              }}
             />
           </div>
         </div>
-        <label className="settings-field">
-          <span>{t('settings.proxy.usernameLabel')}</span>
+        {isHostInvalid && (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('settings.proxy.hostRequired')}
+          </p>
+        )}
+        {isPortInvalid && (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('siteManagerDialog.validation.invalidPort')}
+          </p>
+        )}
+        <div className="settings-field">
+          <label htmlFor={usernameId}>{t('settings.proxy.usernameLabel')}</label>
           <div className="settings-proxy-username-control">
             <input
+              id={usernameId}
               type="text"
               autoComplete="off"
               spellCheck={false}
@@ -157,12 +239,14 @@ export default function ProxySettings({
               <span className="saved-secret-remove-spacer" aria-hidden="true" />
             )}
           </div>
-        </label>
-        <label className="settings-field">
-          <span>{t('settings.proxy.passwordLabel')}</span>
+        </div>
+        <div className="settings-field">
+          <label htmlFor={passwordId}>{t('settings.proxy.passwordLabel')}</label>
           <div className="saved-secret-control">
             <PasswordInput
+              id={passwordId}
               ref={password.proxyPasswordRef}
+              autoComplete="new-password"
               defaultValue=""
               placeholder={
                 password.proxyPasswordRemoved
@@ -187,52 +271,68 @@ export default function ProxySettings({
               </button>
             )}
           </div>
-        </label>
+        </div>
         <div className="settings-field">
           <label htmlFor={testHostId}>{t('settings.proxy.testTargetLabel')}</label>
           <div className="settings-proxy-test-controls">
             <input
+              ref={testHostRef}
               id={testHostId}
               type="text"
+              autoComplete="off"
               spellCheck={false}
               autoCapitalize="off"
               className="settings-proxy-field-grow"
+              aria-invalid={testValidation.testHost || undefined}
               value={password.proxyTestHost}
-              onChange={(e) => password.setProxyTestHost(e.target.value)}
+              onChange={(e) => {
+                clearTestError('testHost');
+                password.setProxyTestHost(e.target.value);
+              }}
               placeholder={t('settings.proxy.testTargetHostPlaceholder')}
             />
             <input
+              ref={testPortRef}
               type="number"
+              autoComplete="off"
               className="settings-proxy-field-fixed"
               aria-label={t('settings.proxy.portLabel')}
+              aria-invalid={testValidation.testPort || undefined}
               min={1}
               max={65535}
               value={password.proxyTestPort}
-              onChange={(e) => password.setProxyTestPort(e.target.value)}
+              onChange={(e) => {
+                clearTestError('testPort');
+                password.setProxyTestPort(e.target.value);
+              }}
               placeholder={t('settings.proxy.testTargetPortPlaceholder')}
             />
             <button
               type="button"
               className="btn btn-icon settings-proxy-test-btn"
-              disabled={
-                password.proxyTestBusy ||
-                !proxyHostValue.trim() ||
-                !proxyPortValue ||
-                !password.proxyTestHost.trim() ||
-                !password.proxyTestPort
-              }
+              disabled={password.proxyTestBusy}
               aria-label={
                 password.proxyTestBusy ? t('settings.proxy.testing') : t('settings.proxy.test')
               }
               data-tooltip={
                 password.proxyTestBusy ? t('settings.proxy.testing') : t('settings.proxy.test')
               }
-              onClick={handler(password.testProxy)}
+              onClick={handler(handleTestProxy)}
             >
               <Icon name="server" size={14} />
             </button>
           </div>
         </div>
+        {testValidation.testHost && (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('siteManagerDialog.validation.addressRequired')}
+          </p>
+        )}
+        {testValidation.testPort && (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('siteManagerDialog.validation.invalidPort')}
+          </p>
+        )}
         {/* Its line is kept while the proxy is on, so a result neither pushes
             the page down nor leaves a gap that closes when it clears. */}
         <p

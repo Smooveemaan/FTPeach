@@ -29,6 +29,8 @@ interface FileListProps {
   loading: boolean;
   disconnected: boolean;
   filterText: string;
+  hasError?: boolean;
+  onClearFilter?: (() => void) | undefined;
   emptyMessage?: ReactNode;
   /** The rows' columns, which an empty list still spans so it scrolls sideways. */
   gridTemplateColumns?: string | undefined;
@@ -56,6 +58,8 @@ export default function FileList({
   loading,
   disconnected,
   filterText,
+  hasError = false,
+  onClearFilter,
   emptyMessage,
   gridTemplateColumns,
   t,
@@ -95,7 +99,22 @@ export default function FileList({
       )}
       {showEmptyMessage && (
         <div className="pane-empty" role="status">
-          {filterText ? t('filePane.nothingFound') : emptyMessage || t('filePane.emptyFolder')}
+          {filterText ? (
+            <>
+              <span>{t('filePane.nothingFound')}</span>
+              {onClearFilter && (
+                <button type="button" className="btn btn-ghost" onClick={onClearFilter}>
+                  {t('siteManagerDialog.clearSearch')}
+                </button>
+              )}
+            </>
+          ) : emptyMessage ? (
+            emptyMessage
+          ) : hasError ? (
+            t('filePane.loadFailed')
+          ) : (
+            t('filePane.emptyFolder')
+          )}
         </div>
       )}
       {entries.length === 0 && !disconnected && gridTemplateColumns && (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../../components/Modal.tsx';
 import PasswordInput from '../../../components/PasswordInput.tsx';
@@ -80,13 +80,28 @@ export default function SettingsTransferDialog({
   initialOptions,
 }: SettingsTransferDialogProps) {
   const { t } = useTranslation();
+  const exportPasswordId = useId();
+  const exportConfirmId = useId();
+  const importPasswordId = useId();
+  const firstPartRef = useRef<HTMLInputElement>(null);
+  const exportPasswordRef = useRef<HTMLInputElement>(null);
+  const exportConfirmRef = useRef<HTMLInputElement>(null);
+  const importPasswordRef = useRef<HTMLInputElement>(null);
   const [options, setOptions] = useState(initialOptions);
   const [step, setStep] = useState<Step>({ name: 'options' });
   const [busy, setBusy] = useState(false);
   const [withSecrets, setWithSecrets] = useState(mode === 'import');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  const [wrongPassword, setWrongPassword] = useState(false);
+  const [partsError, setPartsError] = useState(false);
+  const [exportPasswordSubmitted, setExportPasswordSubmitted] = useState(false);
+  const [importPasswordError, setImportPasswordError] = useState<'required' | 'wrong' | null>(null);
+  const [importPasswordFocusTick, setImportPasswordFocusTick] = useState(0);
+  useEffect(() => {
+    if (!busy && importPasswordFocusTick > 0) {
+      importPasswordRef.current?.focus();
+    }
+  }, [busy, importPasswordFocusTick]);
   // The backend keeps a previewed file until it is imported or let go.
   const stagedRef = useRef(false);
   const unmountedRef = useRef(false);
@@ -121,6 +136,13 @@ export default function SettingsTransferDialog({
       : confirmation !== password
         ? 'exportSettingsDialog.passwordMismatch'
         : null;
+  const showPasswordProblem = Boolean(
+    passwordProblem && (exportPasswordSubmitted || password || confirmation),
+  );
+  const exportPasswordInvalid =
+    showPasswordProblem && passwordProblem === 'exportSettingsDialog.passwordTooShort';
+  const exportConfirmInvalid =
+    showPasswordProblem && passwordProblem === 'exportSettingsDialog.passwordMismatch';
 
   const close = () => {
     if (stagedRef.current) {
@@ -156,7 +178,7 @@ export default function SettingsTransferDialog({
   const apply = async (filePassword: string | null, closeOnFailure: boolean) => {
     if (isUnmounted()) return;
     setBusy(true);
-    setWrongPassword(false);
+    setImportPasswordError(null);
     const outcome = await transfer.applyImport(options, filePassword).finally(() => {
       if (!isUnmounted()) setBusy(false);
     });
@@ -167,7 +189,8 @@ export default function SettingsTransferDialog({
       return;
     }
     if ('wrongPassword' in outcome) {
-      setWrongPassword(true);
+      setImportPasswordError('wrong');
+      setImportPasswordFocusTick((tick) => tick + 1);
       return;
     }
     if ('vaultLocked' in outcome) {
@@ -196,11 +219,39 @@ export default function SettingsTransferDialog({
     stagedRef.current = true;
     if (preview.hasSecrets && importsSecrets) {
       setPassword('');
-      setWrongPassword(false);
+      setImportPasswordError(null);
       setStep({ name: 'password' });
     } else {
       await apply(null, true);
     }
+  };
+
+  const handleOptionsConfirm = async () => {
+    if (PARTS.every((part) => !options[part])) {
+      setPartsError(true);
+      firstPartRef.current?.focus();
+      return;
+    }
+    if (exportsSecrets && passwordProblem) {
+      setExportPasswordSubmitted(true);
+      if (passwordProblem === 'exportSettingsDialog.passwordTooShort') {
+        exportPasswordRef.current?.focus();
+      } else {
+        exportConfirmRef.current?.focus();
+      }
+      return;
+    }
+    if (mode === 'export') await runExport(false);
+    else await startImport();
+  };
+
+  const handlePasswordConfirm = async () => {
+    if (!password) {
+      setImportPasswordError('required');
+      importPasswordRef.current?.focus();
+      return;
+    }
+    await apply(password, false);
   };
 
   const footer = (() => {
@@ -209,10 +260,10 @@ export default function SettingsTransferDialog({
         return (
           <ModalFooterActions
             onCancel={close}
-            onConfirm={handler(() => (mode === 'export' ? runExport(false) : startImport()))}
+            onConfirm={handler(handleOptionsConfirm)}
             confirmLabel={t(text.confirmLabel)}
             cancelDisabled={busy}
-            confirmDisabled={busy || PARTS.every((part) => !options[part]) || !!passwordProblem}
+            confirmDisabled={busy}
           />
         );
       case 'unreadable':
@@ -229,10 +280,10 @@ export default function SettingsTransferDialog({
         return (
           <ModalFooterActions
             onCancel={close}
-            onConfirm={handler(() => apply(password, false))}
+            onConfirm={handler(handlePasswordConfirm)}
             confirmLabel={t('importSettingsDialog.importAction')}
             cancelDisabled={busy}
-            confirmDisabled={busy || !password}
+            confirmDisabled={busy}
           />
         );
       case 'report':
@@ -255,19 +306,29 @@ export default function SettingsTransferDialog({
       {step.name === 'options' && (
         <>
           <div className="settings-transfer-parts">
-            {PARTS.map((part) => (
+            {PARTS.map((part, index) => (
               <label key={part} className="secure-toggle settings-toggle">
                 <input
+                  ref={index === 0 ? firstPartRef : undefined}
                   type="checkbox"
                   checked={options[part]}
                   disabled={busy}
-                  onChange={(e) =>
-                    setOptions((current) => ({ ...current, [part]: e.target.checked }))
-                  }
+                  onChange={(e) => {
+                    setPartsError(false);
+                    if (part === 'includeBookmarks' && !e.target.checked) {
+                      setExportPasswordSubmitted(false);
+                    }
+                    setOptions((current) => ({ ...current, [part]: e.target.checked }));
+                  }}
                 />
                 {t(text[part])}
               </label>
             ))}
+            {partsError && (
+              <p className="settings-hint settings-warning" role="alert">
+                {t('exportSettingsDialog.selectAtLeastOne')}
+              </p>
+            )}
           </div>
           <section className="settings-transfer-secrets">
             <label className="secure-toggle settings-toggle">
@@ -275,7 +336,10 @@ export default function SettingsTransferDialog({
                 type="checkbox"
                 checked={mode === 'export' ? exportsSecrets : importsSecrets}
                 disabled={busy || !options.includeBookmarks || noSavedSecretsToExport}
-                onChange={(e) => setWithSecrets(e.target.checked)}
+                onChange={(e) => {
+                  setWithSecrets(e.target.checked);
+                  if (!e.target.checked) setExportPasswordSubmitted(false);
+                }}
               />
               {t(text.includePasswords)}
             </label>
@@ -296,26 +360,44 @@ export default function SettingsTransferDialog({
                   </p>
                 </div>
                 <div className="vault-password-form">
-                  <label className="settings-field">
-                    <span>{t('exportSettingsDialog.exportPassword')}</span>
+                  <div className="settings-field">
+                    <label htmlFor={exportPasswordId}>
+                      {t('exportSettingsDialog.exportPassword')}
+                    </label>
                     <PasswordInput
+                      id={exportPasswordId}
+                      ref={exportPasswordRef}
                       autoComplete="new-password"
+                      className={exportPasswordInvalid ? 'is-invalid' : ''}
+                      aria-invalid={exportPasswordInvalid || undefined}
                       value={password}
                       disabled={busy}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setExportPasswordSubmitted(false);
+                      }}
                     />
-                  </label>
-                  <label className="settings-field">
-                    <span>{t('exportSettingsDialog.confirmExportPassword')}</span>
+                  </div>
+                  <div className="settings-field">
+                    <label htmlFor={exportConfirmId}>
+                      {t('exportSettingsDialog.confirmExportPassword')}
+                    </label>
                     <PasswordInput
+                      id={exportConfirmId}
+                      ref={exportConfirmRef}
                       autoComplete="new-password"
+                      className={exportConfirmInvalid ? 'is-invalid' : ''}
+                      aria-invalid={exportConfirmInvalid || undefined}
                       value={confirmation}
                       disabled={busy}
-                      onChange={(e) => setConfirmation(e.target.value)}
+                      onChange={(e) => {
+                        setConfirmation(e.target.value);
+                        setExportPasswordSubmitted(false);
+                      }}
                     />
-                  </label>
+                  </div>
                 </div>
-                {passwordProblem && (password || confirmation) && (
+                {showPasswordProblem && passwordProblem && (
                   <p className="settings-hint settings-warning" role="alert">
                     {t(passwordProblem)}
                   </p>
@@ -336,28 +418,34 @@ export default function SettingsTransferDialog({
         <>
           <p className="settings-hint">{t('importSettingsDialog.filePasswordHint')}</p>
           <div className="vault-password-form">
-            <label className="settings-field">
-              <span>{t('importSettingsDialog.filePassword')}</span>
+            <div className="settings-field">
+              <label htmlFor={importPasswordId}>{t('importSettingsDialog.filePassword')}</label>
               <PasswordInput
+                id={importPasswordId}
+                ref={importPasswordRef}
                 autoFocus
                 autoComplete="off"
-                className={wrongPassword ? 'is-invalid' : ''}
+                className={importPasswordError ? 'is-invalid' : ''}
+                aria-invalid={importPasswordError ? true : undefined}
                 value={password}
                 disabled={busy}
                 onChange={(e) => {
                   setPassword(e.target.value);
-                  setWrongPassword(false);
+                  setImportPasswordError(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && password && !busy)
-                    reportRejection(apply(password, false));
+                  if (e.key === 'Enter' && !busy) reportRejection(handlePasswordConfirm());
                 }}
               />
-            </label>
+            </div>
           </div>
-          {wrongPassword && (
-            <p className="settings-hint vault-unlock-error" role="alert">
-              {t('importSettingsDialog.wrongPassword')}
+          {importPasswordError && (
+            <p className="settings-hint settings-warning vault-unlock-error" role="alert">
+              {t(
+                importPasswordError === 'required'
+                  ? 'importSettingsDialog.passwordRequired'
+                  : 'importSettingsDialog.wrongPassword',
+              )}
             </p>
           )}
         </>
@@ -374,7 +462,9 @@ export default function SettingsTransferDialog({
           )}
           {step.warnings.unmatched.length > 0 && (
             <>
-              <p className="settings-hint">{t('importSettingsDialog.unmatched')}</p>
+              <p className="settings-hint settings-warning">
+                {t('importSettingsDialog.unmatched')}
+              </p>
               <NameList names={step.warnings.unmatched} />
             </>
           )}

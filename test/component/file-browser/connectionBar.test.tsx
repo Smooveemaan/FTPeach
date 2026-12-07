@@ -43,7 +43,7 @@ function open(initial: Partial<ConnectionForm> = {}, status: PaneStatus = 'idle'
 
 test('switching protocol remembers it for new server panes', () => {
   const h = open();
-  fireEvent.click(screen.getByRole('button', { name: 'FTP' }));
+  fireEvent.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
   fireEvent.click(screen.getByRole('option', { name: 'WebDAV' }));
   expect(localStorage.getItem('lastConnectionProtocol')).toBe('webdav');
   expect(makePane('b', 'remote').form.protocol).toBe('webdav');
@@ -59,7 +59,7 @@ test('switching protocol empties a default port and keeps a custom one', () => {
     ['2121', '2121'],
   ] as const) {
     const h = open({ port });
-    fireEvent.click(screen.getByRole('button', { name: 'FTP' }));
+    fireEvent.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     fireEvent.click(screen.getByRole('option', { name: 'SFTP' }));
     expect(h.form().protocol).toBe('sftp');
     expect(h.form().port).toBe(expected);
@@ -92,19 +92,23 @@ test.each(['idle', 'connecting', 'connected'] as const)(
   },
 );
 
-test('blank addresses disable connecting and saving until filled', () => {
+test('blank addresses block connecting inline with focus and disable saving until filled', () => {
   const h = open({ host: '' });
-  expect(
-    (
-      screen.getByRole('button', {
-        name: 'connectionBar.connectTooltip.connect',
-      }) as HTMLButtonElement
-    ).disabled,
-  ).toBe(true);
+  const connectButton = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'connectionBar.connectTooltip.connect',
+  });
+  const addressInput = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.address');
+  expect(connectButton.disabled).toBe(false);
   expect(
     (screen.getByRole('button', { name: 'menu.file.saveConnection' }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
+
+  fireEvent.click(connectButton);
+  expect(h.callbacks.onConnect).not.toHaveBeenCalled();
+  expect(addressInput.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(addressInput);
+
   for (const [label, value] of [
     ['address', 'host.test'],
     ['port', '2021'],
@@ -113,14 +117,25 @@ test('blank addresses disable connecting and saving until filled', () => {
   ]) {
     fireEvent.change(screen.getByLabelText(`connectionBar.fields.${label}`), { target: { value } });
   }
+  expect(addressInput.getAttribute('aria-invalid')).toBeNull();
   expect(h.form()).toMatchObject({
     host: 'host.test',
     port: '2021',
     user: 'alice',
     password: 'secret',
   });
-  fireEvent.click(screen.getByRole('button', { name: 'connectionBar.connectTooltip.connect' }));
+  fireEvent.click(connectButton);
   expect(h.callbacks.onConnect).toHaveBeenCalledOnce();
+});
+
+test('pressing Enter on a connection-bar checkbox toggles it without submitting the form', () => {
+  const h = open({ protocol: 'sftp', host: 'example.test', useKeyAuth: false });
+  const toggle = screen.getByLabelText<HTMLInputElement>('connectionBar.authToggle.label');
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  fireEvent(toggle, event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(h.form().useKeyAuth).toBe(true);
+  expect(h.callbacks.onConnect).not.toHaveBeenCalled();
 });
 
 test('the plain FTP warning is announced by name', () => {
@@ -233,7 +248,7 @@ test('plain FTP carries the unencrypted warning, and an encrypted protocol drops
   const warning = () => container.querySelector('[data-tooltip="protocolSelect.insecureWarning"]');
   expect(warning()).not.toBeNull();
   for (const protocol of ['FTPS', 'SFTP']) {
-    fireEvent.click(screen.getByRole('button', { name: /^(FTP|FTPS|SFTP)$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     fireEvent.click(screen.getByRole('option', { name: protocol }));
     expect(warning()).toBeNull();
   }

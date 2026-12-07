@@ -33,6 +33,9 @@
   margin: 0 0 12px;
   font-size: 12.5px;
   color: var(--text-secondary);
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 .error-boundary-details {
   margin: 0 0 14px;
@@ -47,4 +50,7 @@
   color: var(--text-faint);
   white-space: pre-wrap;
   word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }

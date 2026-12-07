@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "โฟลเดอร์ว่าง",
+    "loadFailed": "เปิดโฟลเดอร์ไม่ได้",
     "connectFirst": "เชื่อมต่อก่อน",
     "homeFolder": "โฟลเดอร์โฮม",
     "copyToPaneBelow": "คัดลอกไปยังแผงด้านล่าง",
@@ -527,6 +528,7 @@
       "noRecovery": "หากลืมรหัสผ่านหลักจะกู้คืนไม่ได้ การรีเซ็ตคลังนิรภัยจะลบรหัสผ่านและวลีรหัสผ่านที่บันทึกไว้ทั้งหมด",
       "passwordMismatch": "รหัสผ่านไม่ตรงกัน",
       "passwordTooShort": "โปรดใช้รหัสผ่านหลักที่มีอย่างน้อย 12 ตัวอักษร",
+      "enterMasterPassword": "โปรดป้อนรหัสผ่านหลัก",
       "strength": {
         "tooShort": "สั้นเกินไป — ใช้อย่างน้อย 12 ตัวอักษร",
         "acceptable": "ยอมรับได้ วลีรหัสผ่านที่ยาวกว่าจะปลอดภัยกว่า",
@@ -545,6 +547,9 @@
       "unlockRefused": "รหัสผ่านหลักไม่ได้รับการยอมรับ โปรดรอสักครู่ก่อนลองอีกครั้ง"
     },
     "unlimitedPlaceholder": "ไม่มีขีดจำกัด",
+    "validation": {
+      "rangeWithZero": "โปรดป้อน 0 เพื่อไม่จำกัด หรือตัวเลขระหว่าง {{min}} ถึง {{max}}"
+    },
     "connectTimeoutLabel": "หมดเวลาการเชื่อมต่อ (วินาที)",
     "connectTimeoutHint": "ใช้ 0 เพื่อไม่จำกัด หรืออย่างน้อย 5 วินาที ใช้กับการเชื่อมต่อใหม่",
     "ftpActiveMode": "โหมด FTP แบบแอคทีฟ (แทนแบบพาสซีฟ)",
@@ -556,6 +561,7 @@
       "typeLabel": "ประเภทพร็อกซี",
       "hostLabel": "ที่อยู่พร็อกซี",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "โปรดป้อนที่อยู่พร็อกซี",
       "portLabel": "พอร์ต",
       "usernameLabel": "ชื่อผู้ใช้",
       "passwordLabel": "รหัสผ่าน",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "ตกลง"
+    "confirmLabel": "ตกลง",
+    "valueRequired": "โปรดป้อนค่า"
   },
   "exportSettingsDialog": {
     "title": "ส่งออกการตั้งค่า",
@@ -665,6 +672,7 @@
     "includeSettings": "การตั้งค่าแอปพลิเคชัน",
     "includeBookmarks": "บุ๊กมาร์ก",
     "includeLocalPaths": "เส้นทางในเครื่อง",
+    "selectAtLeastOne": "โปรดเลือกอย่างน้อย 1 รายการ",
     "passwordHint": "รหัสผ่านและวลีรหัสผ่านของคีย์ SSH จะไม่รวมอยู่ในการส่งออก — คุณต้องป้อนใหม่หลังนำเข้าบนเครื่องอื่น",
     "includePasswords": "รวมรหัสผ่านที่บันทึกไว้",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "ไฟล์นี้มีรหัสผ่านที่บันทึกไว้ หากต้องการนำเข้ารหัสผ่านด้วย โปรดป้อนรหัสผ่านที่ใช้ตอนส่งออกไฟล์",
     "includePasswords": "นำเข้ารหัสผ่านที่บันทึกไว้",
     "filePassword": "รหัสผ่านไฟล์",
+    "passwordRequired": "โปรดป้อนรหัสผ่านไฟล์",
     "wrongPassword": "รหัสผ่านนี้เปิดรหัสผ่านในไฟล์ไม่ได้",
     "importAction": "นำเข้า",
     "scopeMismatch": "การตั้งค่าการเชื่อมต่อของบุ๊กมาร์กเหล่านี้ถูกเปลี่ยนหลังการส่งออก จึงไม่ได้นำเข้ารหัสผ่าน:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "ยังไม่มีบุ๊กมาร์ก",
+    "emptyLocalPaths": "ยังไม่มีเส้นทางในเครื่อง",
     "confirmDeleteSite": "จะลบบุ๊กมาร์ก \"{{name}}\" หรือไม่?"
   },
   "siteManagerDialog": {

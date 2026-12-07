@@ -459,6 +459,7 @@ export default function LogPanel({
               type="text"
               spellCheck={false}
               autoCapitalize="off"
+              autoComplete="off"
               value={search}
               placeholder={t('logPanel.searchPlaceholder')}
               aria-label={t('logPanel.searchPlaceholder')}

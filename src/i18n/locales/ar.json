@@ -146,6 +146,7 @@
   },
   "filePane": {
     "emptyFolder": "المجلد فارغ",
+    "loadFailed": "تعذّر فتح المجلد",
     "connectFirst": "اتصل أولًا",
     "homeFolder": "المجلد الرئيسي",
     "copyToPaneBelow": "نسخ إلى الجزء أدناه",
@@ -539,6 +540,7 @@
       "noRecovery": "لا يمكن استعادة كلمة المرور الرئيسية المنسية. تؤدي إعادة تعيين الخزنة إلى حذف جميع كلمات المرور وعبارات المرور المحفوظة.",
       "passwordMismatch": "كلمات المرور غير متطابقة.",
       "passwordTooShort": "يجب أن تتكون كلمة المرور الرئيسية من 12 حرفًا على الأقل.",
+      "enterMasterPassword": "أدخل كلمة المرور الرئيسية.",
       "strength": {
         "tooShort": "قصيرة جدًا — استخدم 12 حرفًا على الأقل.",
         "acceptable": "مقبولة. كلما كانت عبارة المرور أطول، كانت أكثر أمانًا.",
@@ -557,6 +559,9 @@
       "unlockRefused": "لم تُقبل كلمة المرور الرئيسية. انتظر قليلًا قبل المحاولة مرة أخرى."
     },
     "unlimitedPlaceholder": "بلا حدود",
+    "validation": {
+      "rangeWithZero": "أدخل 0 بلا حد، أو رقمًا بين {{min}} و{{max}}."
+    },
     "connectTimeoutLabel": "مهلة الاتصال (بالثواني)",
     "connectTimeoutHint": "استخدم 0 بلا حد، أو 5 ثوانٍ على الأقل. ينطبق على الاتصالات الجديدة.",
     "ftpActiveMode": "وضع FTP النشط (بدلًا من الوضع السلبي)",
@@ -568,6 +573,7 @@
       "typeLabel": "نوع الوكيل",
       "hostLabel": "عنوان الوكيل",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "أدخل عنوان الوكيل.",
       "portLabel": "المنفذ",
       "usernameLabel": "اسم المستخدم",
       "passwordLabel": "كلمة المرور",
@@ -669,7 +675,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "موافق"
+    "confirmLabel": "موافق",
+    "valueRequired": "أدخل قيمة."
   },
   "exportSettingsDialog": {
     "title": "تصدير الإعدادات",
@@ -677,6 +684,7 @@
     "includeSettings": "إعدادات التطبيق",
     "includeBookmarks": "الإشارات المرجعية",
     "includeLocalPaths": "المسارات المحلية",
+    "selectAtLeastOne": "اختر عنصرًا واحدًا على الأقل.",
     "passwordHint": "لا يتم تضمين كلمات المرور وعبارات مرور مفاتيح SSH في عملية التصدير — ستحتاج إلى إعادة إدخالها بعد الاستيراد على جهاز آخر.",
     "includePasswords": "تضمين كلمات المرور المحفوظة",
     "noSavedPasswords": "No saved passwords to include.",
@@ -700,6 +708,7 @@
     "filePasswordHint": "يحتوي هذا الملف على كلمات مرور محفوظة. لاستيرادها أيضًا، أدخل كلمة المرور التي صُدِّر بها الملف.",
     "includePasswords": "استيراد كلمات المرور المحفوظة",
     "filePassword": "كلمة مرور الملف",
+    "passwordRequired": "أدخل كلمة مرور الملف.",
     "wrongPassword": "كلمة المرور هذه لا تفتح كلمات المرور الموجودة في الملف.",
     "importAction": "استيراد",
     "scopeMismatch": "تم تغيير إعدادات الاتصال لهذه الإشارات المرجعية بعد التصدير، لذلك لم يتم استيراد كلمات المرور الخاصة بها:",
@@ -838,6 +847,7 @@
   },
   "siteManager": {
     "emptyList": "لا توجد إشارات مرجعية بعد",
+    "emptyLocalPaths": "لا توجد مسارات محلية بعد",
     "confirmDeleteSite": "هل تريد حذف الإشارة المرجعية «{{name}}»؟"
   },
   "siteManagerDialog": {

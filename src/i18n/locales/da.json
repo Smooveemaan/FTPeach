@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Mappen er tom",
+    "loadFailed": "Kunne ikke åbne mappen",
     "connectFirst": "Opret forbindelse først",
     "homeFolder": "Hjemmemappe",
     "copyToPaneBelow": "Kopiér til nederste rude",
@@ -527,6 +528,7 @@
       "noRecovery": "En glemt hovedadgangskode kan ikke gendannes. Hvis du nulstiller boksen, slettes alle gemte adgangskoder og adgangssætninger.",
       "passwordMismatch": "Adgangskoderne stemmer ikke overens.",
       "passwordTooShort": "Hovedadgangskoden skal bestå af mindst 12 tegn.",
+      "enterMasterPassword": "Indtast hovedadgangskoden.",
       "strength": {
         "tooShort": "For kort – brug mindst 12 tegn.",
         "acceptable": "Acceptabel. En længere adgangssætning er mere sikker.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Hovedadgangskoden blev ikke accepteret. Vent et øjeblik, før du prøver igen."
     },
     "unlimitedPlaceholder": "Ingen begrænsning",
+    "validation": {
+      "rangeWithZero": "Indtast 0 for ingen begrænsning, eller et tal mellem {{min}} og {{max}}."
+    },
     "connectTimeoutLabel": "Tidsgrænse for forbindelse, s",
     "connectTimeoutHint": "Brug 0 for ingen begrænsning, eller mindst 5 sekunder. Gælder for nye forbindelser.",
     "ftpActiveMode": "Aktiv FTP-tilstand (i stedet for passiv)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxytype",
       "hostLabel": "Proxyvært",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Indtast en proxyvært.",
       "portLabel": "Port",
       "usernameLabel": "Brugernavn",
       "passwordLabel": "Adgangskode",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Indtast en værdi."
   },
   "exportSettingsDialog": {
     "title": "Eksportér indstillinger",
@@ -665,6 +672,7 @@
     "includeSettings": "Programindstillinger",
     "includeBookmarks": "Bogmærker",
     "includeLocalPaths": "Lokale stier",
+    "selectAtLeastOne": "Vælg mindst ét element.",
     "passwordHint": "Adgangskoder og adgangssætninger til SSH-nøgler indgår ikke i eksporten – du skal indtaste dem igen efter import på en anden computer.",
     "includePasswords": "Medtag gemte adgangskoder",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Denne fil indeholder gemte adgangskoder. Indtast den adgangskode, filen blev eksporteret med, for også at importere dem.",
     "includePasswords": "Importér gemte adgangskoder",
     "filePassword": "Filadgangskode",
+    "passwordRequired": "Indtast filadgangskoden.",
     "wrongPassword": "Denne adgangskode åbner ikke adgangskoderne i filen.",
     "importAction": "Importér",
     "scopeMismatch": "Forbindelsesindstillingerne for disse bogmærker er ændret efter eksporten, så deres adgangskoder blev ikke importeret:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Der er endnu ingen bogmærker",
+    "emptyLocalPaths": "Der er endnu ingen lokale stier",
     "confirmDeleteSite": "Skal bogmærket »{{name}}« slettes?"
   },
   "siteManagerDialog": {

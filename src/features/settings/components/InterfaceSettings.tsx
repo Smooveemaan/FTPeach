@@ -85,6 +85,7 @@ export default function InterfaceSettings({
 }: InterfaceSettingsProps) {
   const { t } = useTranslation();
   const themeLabelId = useId();
+  const defaultLocalPathId = useId();
   const isMac = hostPlatform() === 'macos';
   const dateOnlyFormat =
     DATE_FORMAT_OPTIONS.find((option) => dateFormatValue.startsWith(option.value))?.value ||
@@ -115,7 +116,7 @@ export default function InterfaceSettings({
         </div>
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
+        <div className="settings-field">
           <span>{t('settings.colorSchemeLabel')}</span>
           <SelectMenu
             fitToOptions
@@ -137,13 +138,17 @@ export default function InterfaceSettings({
             valueClassName="language-select-value"
             caretClassName="language-select-caret"
           />
-        </label>
+        </div>
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
+        <div className="settings-field">
           <span>{t('settings.languageLabel')}</span>
-          <LanguageSelect value={languageValue} onChange={setLanguageValue} />
-        </label>
+          <LanguageSelect
+            value={languageValue}
+            onChange={setLanguageValue}
+            label={t('settings.languageLabel')}
+          />
+        </div>
       </div>
       <div className="settings-option-group">
         <StepSlider
@@ -203,14 +208,15 @@ export default function InterfaceSettings({
         </div>
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.defaultLocalPathLabel')}</span>
+        <div className="settings-field">
+          <label htmlFor={defaultLocalPathId}>{t('settings.defaultLocalPathLabel')}</label>
           <div className="saved-secret-control">
             <input
+              id={defaultLocalPathId}
               type="text"
+              autoComplete="off"
               spellCheck={false}
               autoCapitalize="off"
-              aria-label={t('settings.defaultLocalPathLabel')}
               value={defaultLocalPathValue}
               onChange={(e) => setDefaultLocalPathValue(e.target.value)}
             />
@@ -224,7 +230,7 @@ export default function InterfaceSettings({
               <Icon name="folder" size={14} />
             </button>
           </div>
-        </label>
+        </div>
         <p className="settings-hint">{t('settings.defaultLocalPathHint')}</p>
       </div>
       <div className="settings-option-group">

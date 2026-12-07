@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { handler, reportRejection } from '../../../shared/asyncFailure.ts';
 import Icon from '../../../components/Icon.tsx';
@@ -40,6 +40,7 @@ export default function LoggingSettings({
   onExportDiagnostics,
 }: LoggingSettingsProps) {
   const { t } = useTranslation();
+  const logFolderId = useId();
   const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
   const [diagnosticsExportFailed, setDiagnosticsExportFailed] = useState(false);
   const [openedAt] = useState(() => Date.now());
@@ -116,14 +117,15 @@ export default function LoggingSettings({
         </p>
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.logFolderLabel')}</span>
+        <div className="settings-field">
+          <label htmlFor={logFolderId}>{t('settings.logFolderLabel')}</label>
           <div className="saved-secret-control">
             <input
+              id={logFolderId}
               type="text"
+              autoComplete="off"
               spellCheck={false}
               autoCapitalize="off"
-              aria-label={t('settings.logFolderLabel')}
               placeholder={t('settings.logFolderDefault')}
               value={logFolderValue}
               onChange={(e) => setLogFolderValue(e.target.value)}
@@ -161,7 +163,7 @@ export default function LoggingSettings({
               </button>
             )}
           </div>
-        </label>
+        </div>
       </div>
       <div className="settings-option-group">
         <button
@@ -174,7 +176,10 @@ export default function LoggingSettings({
             ? t('settings.exportDiagnosticsBusy')
             : t('settings.exportDiagnostics')}
         </button>
-        <p className={`settings-hint${diagnosticsExportFailed ? ' settings-error' : ''}`}>
+        <p
+          className={`settings-hint${diagnosticsExportFailed ? ' settings-error' : ''}`}
+          role={diagnosticsExportFailed ? 'alert' : undefined}
+        >
           {diagnosticsExportFailed
             ? t('settings.exportDiagnosticsFailed')
             : t('settings.exportDiagnosticsHint')}

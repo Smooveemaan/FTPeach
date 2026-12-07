@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "A mappa üres",
+    "loadFailed": "Nem sikerült megnyitni a mappát",
     "connectFirst": "Előbb csatlakozzon",
     "homeFolder": "Saját mappa",
     "copyToPaneBelow": "Másolás az alsó panelre",
@@ -527,6 +528,7 @@
       "noRecovery": "Az elfelejtett fő jelszó nem állítható helyre. A széf visszaállítása minden mentett jelszót és jelmondatot töröl.",
       "passwordMismatch": "A jelszavak nem egyeznek.",
       "passwordTooShort": "A fő jelszó hossza legalább 12 karakter legyen.",
+      "enterMasterPassword": "Adja meg a fő jelszót.",
       "strength": {
         "tooShort": "Túl rövid – legalább 12 karaktert használjon.",
         "acceptable": "Elfogadható. A hosszabb jelmondat biztonságosabb.",
@@ -545,6 +547,9 @@
       "unlockRefused": "A program nem fogadta el a fő jelszót. Várjon egy kicsit, mielőtt újra próbálkozik."
     },
     "unlimitedPlaceholder": "Nincs korlát",
+    "validation": {
+      "rangeWithZero": "Adjon meg 0 értéket korlát nélkül, vagy egy számot {{min}} és {{max}} között."
+    },
     "connectTimeoutLabel": "Csatlakozási időtúllépés, s",
     "connectTimeoutHint": "A 0 értékkel nincs korlát, egyébként legalább 5 másodperc. Az új kapcsolatokra vonatkozik.",
     "ftpActiveMode": "Aktív FTP-mód (a passzív helyett)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxytípus",
       "hostLabel": "Proxy címe",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Adja meg a proxy címét.",
       "portLabel": "Port",
       "usernameLabel": "Felhasználónév",
       "passwordLabel": "Jelszó",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Adjon meg egy értéket."
   },
   "exportSettingsDialog": {
     "title": "Beállítások exportálása",
@@ -665,6 +672,7 @@
     "includeSettings": "Alkalmazásbeállítások",
     "includeBookmarks": "Könyvjelzők",
     "includeLocalPaths": "Helyi útvonalak",
+    "selectAtLeastOne": "Válasszon ki legalább egy elemet.",
     "passwordHint": "A jelszavak és az SSH-kulcsok jelmondatai nem kerülnek az exportba – egy másik gépen importálás után újra meg kell adnia őket.",
     "includePasswords": "Mentett jelszavak belefoglalása",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Ez a fájl mentett jelszavakat tartalmaz. Ha ezeket is importálni szeretné, adja meg a jelszót, amellyel a fájlt exportálták.",
     "includePasswords": "Mentett jelszavak importálása",
     "filePassword": "Fájljelszó",
+    "passwordRequired": "Adja meg a fájljelszót.",
     "wrongPassword": "Ez a jelszó nem nyitja meg a fájlban lévő jelszavakat.",
     "importAction": "Importálás",
     "scopeMismatch": "Ezeknek a könyvjelzőknek a kapcsolati beállításai az exportálás után megváltoztak, ezért a jelszavaikat nem importálta a program:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Még nincsenek könyvjelzők",
+    "emptyLocalPaths": "Még nincsenek helyi útvonalak",
     "confirmDeleteSite": "Törli a(z) „{{name}}” könyvjelzőt?"
   },
   "siteManagerDialog": {

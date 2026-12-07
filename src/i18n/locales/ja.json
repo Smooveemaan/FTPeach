@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "フォルダーは空です",
+    "loadFailed": "フォルダーを開けませんでした",
     "connectFirst": "先に接続してください",
     "homeFolder": "ホームフォルダー",
     "copyToPaneBelow": "下のペインにコピー",
@@ -527,6 +528,7 @@
       "noRecovery": "マスターパスワードを忘れると復元できません。保管庫をリセットすると、保存済みのパスワードとパスフレーズがすべて削除されます。",
       "passwordMismatch": "パスワードが一致しません。",
       "passwordTooShort": "マスターパスワードには、12 文字以上を使用してください。",
+      "enterMasterPassword": "マスターパスワードを入力してください。",
       "strength": {
         "tooShort": "文字数が少なすぎます。12 文字以上入力してください。",
         "acceptable": "許容範囲です。パスフレーズは長いほど安全です。",
@@ -545,6 +547,9 @@
       "unlockRefused": "マスターパスワードが受け付けられませんでした。しばらく待ってからもう一度お試しください。"
     },
     "unlimitedPlaceholder": "制限なし",
+    "validation": {
+      "rangeWithZero": "無制限にするには 0 を、制限する場合は {{min}} から {{max}} の間の数値を入力してください。"
+    },
     "connectTimeoutLabel": "接続タイムアウト（秒）",
     "connectTimeoutHint": "無制限にするには 0 を、それ以外は 5 秒以上を指定します。新しい接続に適用されます。",
     "ftpActiveMode": "アクティブ FTP モード（パッシブモードの代わり）",
@@ -556,6 +561,7 @@
       "typeLabel": "プロキシの種類",
       "hostLabel": "プロキシのアドレス",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "プロキシのアドレスを入力してください。",
       "portLabel": "ポート",
       "usernameLabel": "ユーザー名",
       "passwordLabel": "パスワード",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "値を入力してください。"
   },
   "exportSettingsDialog": {
     "title": "設定のエクスポート",
@@ -665,6 +672,7 @@
     "includeSettings": "アプリの設定",
     "includeBookmarks": "ブックマーク",
     "includeLocalPaths": "ローカルパス",
+    "selectAtLeastOne": "項目を 1 つ以上選択してください。",
     "passwordHint": "パスワードと SSH 鍵のパスフレーズはエクスポートに含まれません。別のコンピューターでインポートした後に再入力してください。",
     "includePasswords": "保存されたパスワードを含める",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "このファイルには保存されたパスワードが含まれています。パスワードもインポートするには、ファイルのエクスポート時のパスワードを入力してください。",
     "includePasswords": "保存されたパスワードをインポート",
     "filePassword": "ファイルのパスワード",
+    "passwordRequired": "ファイルのパスワードを入力してください。",
     "wrongPassword": "このパスワードではファイル内のパスワードを開けません。",
     "importAction": "インポート",
     "scopeMismatch": "次のブックマークはエクスポート後に接続設定が変更されたため、パスワードをインポートしませんでした:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "ブックマークはまだありません",
+    "emptyLocalPaths": "ローカルパスはまだありません",
     "confirmDeleteSite": "ブックマーク「{{name}}」を削除しますか？"
   },
   "siteManagerDialog": {

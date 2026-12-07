@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from './Modal.tsx';
 import type { ReactNode } from 'react';
@@ -26,15 +26,24 @@ export default function PromptDialog({
   validate,
 }: PromptDialogProps) {
   const { t } = useTranslation();
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(defaultValue);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = () => {
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setError(t('promptDialog.valueRequired'));
+      inputRef.current?.focus();
+      return;
+    }
     const invalid = validate?.(trimmed) ?? null;
     setError(invalid);
-    if (invalid) return;
+    if (invalid) {
+      inputRef.current?.focus();
+      return;
+    }
     onSubmit(trimmed);
     onClose();
   };
@@ -52,13 +61,16 @@ export default function PromptDialog({
         />
       }
     >
-      <label className="settings-field">
-        <span>{label}</span>
+      <div className="settings-field">
+        <label htmlFor={inputId}>{label}</label>
         <input
+          id={inputId}
+          ref={inputRef}
           type="text"
           autoFocus
           spellCheck={false}
           autoCapitalize="off"
+          autoComplete="off"
           value={value}
           aria-invalid={error ? true : undefined}
           onChange={(e) => {
@@ -69,7 +81,7 @@ export default function PromptDialog({
             if (e.key === 'Enter') handleSubmit();
           }}
         />
-      </label>
+      </div>
       {error && (
         <p className="settings-hint settings-warning" role="alert">
           {error}

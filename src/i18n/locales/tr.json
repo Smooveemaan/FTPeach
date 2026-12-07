@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "Klasör boş",
+    "loadFailed": "Klasör açılamadı",
     "connectFirst": "Önce bağlanın",
     "homeFolder": "Ana klasör",
     "copyToPaneBelow": "Aşağıdaki bölmeye kopyala",
@@ -527,6 +528,7 @@
       "noRecovery": "Unutulan ana şifre kurtarılamaz. Kasayı sıfırlamak kaydedilmiş tüm şifreleri ve anahtar parolalarını siler.",
       "passwordMismatch": "Şifreler uyuşmuyor.",
       "passwordTooShort": "Ana şifre olarak en az 12 karakter kullanın.",
+      "enterMasterPassword": "Ana şifreyi girin.",
       "strength": {
         "tooShort": "Çok kısa — en az 12 karakter kullanın.",
         "acceptable": "Kabul edilebilir. Daha uzun bir şifre ifadesi daha güvenlidir.",
@@ -545,6 +547,9 @@
       "unlockRefused": "Ana şifre kabul edilmedi. Yeniden denemeden önce biraz bekleyin."
     },
     "unlimitedPlaceholder": "Sınırsız",
+    "validation": {
+      "rangeWithZero": "Sınırsız için 0 veya {{min}} ile {{max}} arasında bir sayı girin."
+    },
     "connectTimeoutLabel": "Bağlantı zaman aşımı, sn",
     "connectTimeoutHint": "Sınırsız için 0 veya en az 5 saniye girin. Yeni bağlantılar için geçerlidir.",
     "ftpActiveMode": "Aktif FTP modu (pasif yerine)",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxy türü",
       "hostLabel": "Proxy adresi",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Bir proxy adresi girin.",
       "portLabel": "Port",
       "usernameLabel": "Kullanıcı adı",
       "passwordLabel": "Şifre",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "Tamam"
+    "confirmLabel": "Tamam",
+    "valueRequired": "Bir değer girin."
   },
   "exportSettingsDialog": {
     "title": "Ayarları Dışa Aktar",
@@ -665,6 +672,7 @@
     "includeSettings": "Uygulama ayarları",
     "includeBookmarks": "Yer imleri",
     "includeLocalPaths": "Yerel yollar",
+    "selectAtLeastOne": "En az bir öğe seçin.",
     "passwordHint": "Şifreler ve SSH anahtar parolaları dışa aktarıma dahil edilmez — başka bir bilgisayara içe aktardıktan sonra bunları yeniden girmeniz gerekir.",
     "includePasswords": "Kayıtlı şifreleri dahil et",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "Bu dosyada kayıtlı şifreler var. Bunları da içe aktarmak için dosyanın dışa aktarıldığı şifreyi girin.",
     "includePasswords": "Kayıtlı şifreleri içe aktar",
     "filePassword": "Dosya şifresi",
+    "passwordRequired": "Dosya şifresini girin.",
     "wrongPassword": "Bu şifre dosyadaki şifreleri açmıyor.",
     "importAction": "İçe aktar",
     "scopeMismatch": "Bu yer imlerinin bağlantı ayarları dışa aktarımdan sonra değiştirildiği için şifreleri içe aktarılmadı:",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "Henüz yer imi yok",
+    "emptyLocalPaths": "Henüz yerel yol yok",
     "confirmDeleteSite": "\"{{name}}\" yer imi silinsin mi?"
   },
   "siteManagerDialog": {

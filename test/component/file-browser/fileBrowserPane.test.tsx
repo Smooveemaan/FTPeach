@@ -190,3 +190,45 @@ describe('FileBrowserPane search filter selection pruning', () => {
     expect([...(next.selected ?? [])]).toEqual(['Alpha']);
   });
 });
+
+describe('FileBrowserPane listing vs operation empty-state handoff', () => {
+  test('connected remote listing errors set loadFailed without shadowing emptyMessage; operation errors do not', () => {
+    render(
+      <FileBrowserPane
+        {...makeProps(
+          makePane({
+            kind: 'remote',
+            status: 'connected',
+            path: '/restricted',
+            connectionId: 'session',
+            protocol: 'sftp',
+            entries: [],
+            errorMessage: 'Permission denied',
+            errorOrigin: 'listing',
+          }),
+        )}
+      />,
+    );
+    expect(lastFilePaneProps?.loadFailed).toBe(true);
+    expect(lastFilePaneProps?.emptyMessage).toBeUndefined();
+
+    render(
+      <FileBrowserPane
+        {...makeProps(
+          makePane({
+            kind: 'remote',
+            status: 'connected',
+            path: '/empty',
+            connectionId: 'session',
+            protocol: 'sftp',
+            entries: [],
+            errorMessage: 'Delete failed',
+            errorOrigin: 'operation',
+          }),
+        )}
+      />,
+    );
+    expect(lastFilePaneProps?.loadFailed).toBe(false);
+    expect(lastFilePaneProps?.emptyMessage).toBeUndefined();
+  });
+});

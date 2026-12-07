@@ -5,6 +5,10 @@
   -webkit-user-select: none;
   user-select: none;
   cursor: default;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   padding: 14px 10px;
   color: var(--text-faint);
   font-size: 12px;
@@ -589,10 +593,6 @@
   inset-inline-start: auto;
   inset-inline-end: 0;
 }
-.site-edit-form .conn-error {
-  display: flex;
-  margin-top: 4px;
-}
 
 .site-folder-select {
   min-width: 0;
@@ -609,7 +609,7 @@
 .site-edit-form .protocol-select-trigger {
   height: var(--control-height);
   padding: 0 8px 0 var(--control-padding-inline);
-  line-height: 1;
+  line-height: 1.35;
 }
 
 .menu-dropdown.site-appearance-dropdown {

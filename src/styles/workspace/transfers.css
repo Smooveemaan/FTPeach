@@ -183,7 +183,12 @@ body.column-resize-active .transfer-item.is-alt:hover {
   mask-image: var(--truncate-fade);
   -webkit-mask-image: var(--truncate-fade);
 }
-.t-sub.err { color: var(--status-error); }
+.t-sub.err {
+  color: var(--status-error);
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
 
 .t-route {
   /* Keep text clear of the header's resize handle. */

@@ -67,7 +67,7 @@
   padding: 0 8px 0 var(--control-padding-inline);
   outline: none;
   cursor: pointer;
-  line-height: 1;
+  line-height: 1.35;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 .protocol-select-trigger {

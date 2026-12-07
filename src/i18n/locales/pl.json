@@ -142,6 +142,7 @@
   },
   "filePane": {
     "emptyFolder": "Folder jest pusty",
+    "loadFailed": "Nie udało się otworzyć folderu",
     "connectFirst": "Najpierw połącz",
     "homeFolder": "Folder domowy",
     "copyToPaneBelow": "Skopiuj do dolnego panelu",
@@ -533,6 +534,7 @@
       "noRecovery": "Zapomnianego hasła głównego nie da się odzyskać. Zresetowanie sejfu usuwa wszystkie zapisane hasła i frazy hasła.",
       "passwordMismatch": "Hasła nie są zgodne.",
       "passwordTooShort": "Hasło główne powinno składać się z co najmniej 12 znaków.",
+      "enterMasterPassword": "Wpisz hasło główne.",
       "strength": {
         "tooShort": "Za krótkie — użyj co najmniej 12 znaków.",
         "acceptable": "W porządku. Dłuższa fraza hasła jest bezpieczniejsza.",
@@ -551,6 +553,9 @@
       "unlockRefused": "Hasło główne nie zostało przyjęte. Odczekaj chwilę przed ponowną próbą."
     },
     "unlimitedPlaceholder": "Bez ograniczeń",
+    "validation": {
+      "rangeWithZero": "Wpisz 0, aby wyłączyć limit, lub liczbę od {{min}} do {{max}}."
+    },
     "connectTimeoutLabel": "Limit czasu połączenia, s",
     "connectTimeoutHint": "Wpisz 0, aby wyłączyć limit, lub co najmniej 5 sekund. Dotyczy nowych połączeń.",
     "ftpActiveMode": "Aktywny tryb FTP (zamiast pasywnego)",
@@ -562,6 +567,7 @@
       "typeLabel": "Typ proxy",
       "hostLabel": "Host proxy",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "Wpisz host proxy.",
       "portLabel": "Port",
       "usernameLabel": "Nazwa użytkownika",
       "passwordLabel": "Hasło",
@@ -663,7 +669,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "OK"
+    "confirmLabel": "OK",
+    "valueRequired": "Wpisz wartość."
   },
   "exportSettingsDialog": {
     "title": "Eksport ustawień",
@@ -671,6 +678,7 @@
     "includeSettings": "Ustawienia aplikacji",
     "includeBookmarks": "Zakładki",
     "includeLocalPaths": "Ścieżki lokalne",
+    "selectAtLeastOne": "Wybierz co najmniej jeden element.",
     "passwordHint": "Hasła i frazy hasła kluczy SSH nie trafiają do eksportu — po zaimportowaniu na innym komputerze trzeba je wprowadzić ponownie.",
     "includePasswords": "Dołącz zapisane hasła",
     "noSavedPasswords": "No saved passwords to include.",
@@ -694,6 +702,7 @@
     "filePasswordHint": "Ten plik zawiera zapisane hasła. Aby zaimportować także je, wprowadź hasło, z którym plik wyeksportowano.",
     "includePasswords": "Importuj zapisane hasła",
     "filePassword": "Hasło pliku",
+    "passwordRequired": "Wpisz hasło pliku.",
     "wrongPassword": "To hasło nie otwiera haseł w pliku.",
     "importAction": "Importuj",
     "scopeMismatch": "Ustawienia połączenia tych zakładek zmieniono po eksporcie, dlatego ich hasła nie zostały zaimportowane:",
@@ -826,6 +835,7 @@
   },
   "siteManager": {
     "emptyList": "Nie ma jeszcze zakładek",
+    "emptyLocalPaths": "Nie ma jeszcze ścieżek lokalnych",
     "confirmDeleteSite": "Usunąć zakładkę „{{name}}”?"
   },
   "siteManagerDialog": {

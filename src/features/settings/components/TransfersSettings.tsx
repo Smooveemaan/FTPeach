@@ -19,8 +19,10 @@ interface OpenWithAssociationRow {
 interface TransfersSettingsProps {
   concurrencyValue: string;
   setConcurrencyValue: (value: string) => void;
+  concurrencyInvalid?: boolean;
   speedLimitValue: string;
   setSpeedLimitValue: (value: string) => void;
+  speedLimitInvalid?: boolean;
   notifyValue: boolean;
   setNotifyValue: (value: boolean) => void;
   overwriteActionValue: OverwriteAction;
@@ -39,8 +41,10 @@ interface TransfersSettingsProps {
 export default function TransfersSettings({
   concurrencyValue,
   setConcurrencyValue,
+  concurrencyInvalid = false,
   speedLimitValue,
   setSpeedLimitValue,
+  speedLimitInvalid = false,
   notifyValue,
   setNotifyValue,
   overwriteActionValue,
@@ -53,6 +57,8 @@ export default function TransfersSettings({
   selectApplication,
 }: TransfersSettingsProps) {
   const { t } = useTranslation();
+  const concurrencyId = useId();
+  const speedLimitId = useId();
   const overwriteLabelId = useId();
   const openWithErrorMessages = useMemo(() => {
     const rows = Object.values(openWithRowErrors);
@@ -73,30 +79,49 @@ export default function TransfersSettings({
   return (
     <div className="settings-option-list">
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.concurrencyLabel')}</span>
+        <div className="settings-field">
+          <label htmlFor={concurrencyId}>{t('settings.concurrencyLabel')}</label>
           <NumberStepper
+            id={concurrencyId}
             min={0}
             max={MAX_TRANSFER_CONCURRENCY}
             placeholder="0"
             value={concurrencyValue}
+            invalid={concurrencyInvalid}
             onChange={setConcurrencyValue}
           />
-        </label>
-        <p className="settings-hint">{t('settings.concurrencyHint')}</p>
+        </div>
+        {concurrencyInvalid ? (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('settings.validation.rangeWithZero', { min: 1, max: MAX_TRANSFER_CONCURRENCY })}
+          </p>
+        ) : (
+          <p className="settings-hint">{t('settings.concurrencyHint')}</p>
+        )}
       </div>
       <div className="settings-option-group">
-        <label className="settings-field">
-          <span>{t('settings.speedLimitLabel')}</span>
+        <div className="settings-field">
+          <label htmlFor={speedLimitId}>{t('settings.speedLimitLabel')}</label>
           <NumberStepper
+            id={speedLimitId}
             min={0}
             max={MAX_TRANSFER_SPEED_LIMIT_KBPS}
             placeholder="0"
             value={speedLimitValue}
+            invalid={speedLimitInvalid}
             onChange={setSpeedLimitValue}
           />
-        </label>
-        <p className="settings-hint">{t('settings.speedLimitHint')}</p>
+        </div>
+        {speedLimitInvalid ? (
+          <p className="settings-hint settings-warning" role="alert">
+            {t('settings.validation.rangeWithZero', {
+              min: 1,
+              max: MAX_TRANSFER_SPEED_LIMIT_KBPS,
+            })}
+          </p>
+        ) : (
+          <p className="settings-hint">{t('settings.speedLimitHint')}</p>
+        )}
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">
@@ -164,11 +189,12 @@ export default function TransfersSettings({
               const rowError = openWithRowErrors[index];
               return (
                 <div className="settings-openwith-row" key={index}>
-                  <label className="settings-openwith-field settings-openwith-extension">
+                  <div className="settings-openwith-field settings-openwith-extension">
                     <div className="settings-openwith-extension-input">
                       <span aria-hidden="true">.</span>
                       <input
                         type="text"
+                        autoComplete="off"
                         spellCheck={false}
                         autoCapitalize="off"
                         aria-label={t('settings.openWithAssociations.extension')}
@@ -186,10 +212,11 @@ export default function TransfersSettings({
                         }
                       />
                     </div>
-                  </label>
-                  <label className="settings-openwith-field">
+                  </div>
+                  <div className="settings-openwith-field">
                     <input
                       type="text"
+                      autoComplete="off"
                       spellCheck={false}
                       autoCapitalize="off"
                       className="settings-openwith-application-input"
@@ -207,7 +234,7 @@ export default function TransfersSettings({
                         )
                       }
                     />
-                  </label>
+                  </div>
                   <div className="settings-openwith-actions">
                     <button
                       type="button"

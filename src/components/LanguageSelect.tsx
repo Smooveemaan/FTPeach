@@ -5,6 +5,7 @@ import SelectMenu from './SelectMenu.tsx';
 interface LanguageSelectProps {
   value: SupportedLanguage;
   onChange: (value: SupportedLanguage) => void;
+  label?: string;
   disabled?: boolean;
 }
 

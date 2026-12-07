@@ -21,7 +21,7 @@
   transition: color 0.15s ease, background 0.15s ease;
 }
 .filter-clear:hover {
-  color: var(--status-error);
+  color: var(--text-primary);
   background: var(--btn-ghost-hover);
 }
 .filter-clear:focus-visible:where(html[data-keyboard-navigation] *) {
@@ -615,6 +615,9 @@ body.resize-active :is(.pane-resizer, .section-resizer).dragging {
 .terminal-panel-status.is-refused,
 .terminal-panel-status.is-error {
   color: var(--status-error);
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 
 .terminal-panel-body {

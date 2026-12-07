@@ -55,6 +55,11 @@ export default function ConnectionBar({
   const isKeyAuth = form.protocol === 'sftp' && form.useKeyAuth;
   const isWebdav = form.protocol === 'webdav';
   const [rsaKeySelected, setRsaKeySelected] = useState(false);
+  const hostRef = useRef<HTMLInputElement>(null);
+  const webdavUrlRef = useRef<HTMLInputElement>(null);
+  const [addressInvalid, setAddressInvalid] = useState(false);
+  const showAddressInvalid =
+    addressInvalid && !isConnected && !isBusy && !(isWebdav ? form.webdavUrl : form.host).trim();
 
   // Like the file pane toolbars, the narrow form folds its utility buttons into
   // a "more" menu once the first row cannot hold them beside the address at its
@@ -95,10 +100,13 @@ export default function ConnectionBar({
     };
   }, [narrow]);
 
-  const handleField = (key: TextFieldKey) => (e: ChangeEvent<HTMLInputElement>) =>
+  const handleField = (key: TextFieldKey) => (e: ChangeEvent<HTMLInputElement>) => {
+    if (key === 'host' || key === 'webdavUrl') setAddressInvalid(false);
     onChange({ ...form, [key]: e.target.value });
+  };
 
   const handleProtocolChange = (protocol: SiteProtocol) => {
+    setAddressInvalid(false);
     saveLastProtocol(protocol);
     onChange({ ...form, protocol, port: portAfterProtocolChange(form.port) });
   };
@@ -118,7 +126,15 @@ export default function ConnectionBar({
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!isConnected && !isBusy) onConnect();
+    if (isConnected || isBusy) return;
+    const address = (isWebdav ? form.webdavUrl : form.host).trim();
+    if (!address) {
+      setAddressInvalid(true);
+      (isWebdav ? webdavUrlRef : hostRef).current?.focus();
+      return;
+    }
+    setAddressInvalid(false);
+    onConnect();
   };
 
   const saveConnectionButton = (
@@ -182,12 +198,15 @@ export default function ConnectionBar({
   const hostField = (
     <input
       key="host"
+      ref={hostRef}
       className="field-host"
       spellCheck={false}
       autoCapitalize="off"
+      autoComplete="off"
       placeholder={t('connectionBar.fields.address')}
       maxLength={255}
       aria-label={t('connectionBar.fields.address')}
+      aria-invalid={showAddressInvalid || undefined}
       value={form.host}
       onChange={handleField('host')}
       disabled={isConnected || isBusy}
@@ -201,6 +220,7 @@ export default function ConnectionBar({
       inputMode="numeric"
       spellCheck={false}
       autoCapitalize="off"
+      autoComplete="off"
       // An empty port is the protocol's default, so that is what the field shows.
       placeholder={DEFAULT_PORTS[form.protocol] || t('connectionBar.fields.port')}
       aria-label={t('connectionBar.fields.port')}
@@ -213,11 +233,14 @@ export default function ConnectionBar({
   const webdavUrlField = (
     <input
       key="webdavUrl"
+      ref={webdavUrlRef}
       className="field-webdav-url"
       spellCheck={false}
       autoCapitalize="off"
+      autoComplete="off"
       placeholder={t('connectionBar.fields.address')}
       aria-label={t('connectionBar.fields.address')}
+      aria-invalid={showAddressInvalid || undefined}
       value={form.webdavUrl}
       onChange={handleField('webdavUrl')}
       disabled={isConnected || isBusy}
@@ -230,6 +253,7 @@ export default function ConnectionBar({
       className="field-user"
       spellCheck={false}
       autoCapitalize="off"
+      autoComplete="off"
       placeholder={t('connectionBar.fields.user')}
       aria-label={t('connectionBar.fields.user')}
       value={form.user}
@@ -242,6 +266,7 @@ export default function ConnectionBar({
     <PasswordInput
       key="pass"
       className="field-pass"
+      autoComplete="new-password"
       placeholder={t('connectionBar.fields.password')}
       aria-label={t('connectionBar.fields.password')}
       value={form.password}
@@ -279,6 +304,7 @@ export default function ConnectionBar({
     <PasswordInput
       key="passphrase"
       className="field-pass"
+      autoComplete="new-password"
       placeholder={t('connectionBar.fields.passphrase')}
       aria-label={t('connectionBar.fields.passphrase')}
       value={form.keyPassphrase}
@@ -298,7 +324,10 @@ export default function ConnectionBar({
         checked={!form.allowInvalidCert}
         onChange={(e) => onChange({ ...form, allowInvalidCert: !e.target.checked })}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.click();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
         }}
         disabled={isConnected || isBusy}
       />
@@ -317,7 +346,10 @@ export default function ConnectionBar({
         checked={form.allowCleartextAuth}
         onChange={(e) => onChange({ ...form, allowCleartextAuth: e.target.checked })}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.click();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
         }}
         disabled={isConnected || isBusy}
       />
@@ -365,7 +397,10 @@ export default function ConnectionBar({
           onChange({ ...form, useKeyAuth, password: useKeyAuth ? '' : form.password });
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.click();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
         }}
         disabled={isConnected || isBusy}
       />
@@ -397,7 +432,6 @@ export default function ConnectionBar({
                 }
               : undefined
           }
-          disabled={!isBusy && !(isWebdav ? form.webdavUrl : form.host)}
         >
           <Icon name={isBusy ? 'stop' : 'power'} size={14} />
         </button>

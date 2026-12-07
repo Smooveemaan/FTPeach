@@ -79,6 +79,7 @@ export function SearchFilterField({
         type="text"
         spellCheck={false}
         autoCapitalize="off"
+        autoComplete="off"
         tabIndex={open ? undefined : -1}
         placeholder={placeholder}
         aria-label={placeholder}

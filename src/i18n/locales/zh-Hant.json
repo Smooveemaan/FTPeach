@@ -138,6 +138,7 @@
   },
   "filePane": {
     "emptyFolder": "資料夾為空",
+    "loadFailed": "無法開啟資料夾",
     "connectFirst": "請先連線",
     "homeFolder": "主資料夾",
     "copyToPaneBelow": "複製到下方窗格",
@@ -527,6 +528,7 @@
       "noRecovery": "忘記主密碼將無法復原。重設密碼庫會刪除所有已儲存的密碼與密語。",
       "passwordMismatch": "密碼不符。",
       "passwordTooShort": "主密碼至少需要 12 個字元。",
+      "enterMasterPassword": "請輸入主密碼。",
       "strength": {
         "tooShort": "太短——請至少使用 12 個字元。",
         "acceptable": "可接受。密語越長越安全。",
@@ -545,6 +547,9 @@
       "unlockRefused": "主密碼未被接受。請稍候再試。"
     },
     "unlimitedPlaceholder": "無限制",
+    "validation": {
+      "rangeWithZero": "輸入 0 表示無限制，或輸入 {{min}} 到 {{max}} 之間的數字。"
+    },
     "connectTimeoutLabel": "連線逾時（秒）",
     "connectTimeoutHint": "設為 0 表示無限制，否則至少為 5 秒。套用於新連線。",
     "ftpActiveMode": "主動 FTP 模式（而非被動）",
@@ -556,6 +561,7 @@
       "typeLabel": "Proxy 類型",
       "hostLabel": "Proxy 位址",
       "hostPlaceholder": "proxy.example.com",
+      "hostRequired": "請輸入 Proxy 位址。",
       "portLabel": "連接埠",
       "usernameLabel": "使用者名稱",
       "passwordLabel": "密碼",
@@ -657,7 +663,8 @@
     }
   },
   "promptDialog": {
-    "confirmLabel": "確定"
+    "confirmLabel": "確定",
+    "valueRequired": "請輸入內容。"
   },
   "exportSettingsDialog": {
     "title": "匯出設定",
@@ -665,6 +672,7 @@
     "includeSettings": "應用程式設定",
     "includeBookmarks": "書籤",
     "includeLocalPaths": "本機路徑",
+    "selectAtLeastOne": "請至少選取一個項目。",
     "passwordHint": "密碼和 SSH 金鑰密語不會包含在匯出內容中——在另一台電腦上匯入後需要重新輸入。",
     "includePasswords": "包含已儲存的密碼",
     "noSavedPasswords": "No saved passwords to include.",
@@ -688,6 +696,7 @@
     "filePasswordHint": "此檔案包含已儲存的密碼。若要一併匯入，請輸入匯出此檔案時使用的密碼。",
     "includePasswords": "匯入已儲存的密碼",
     "filePassword": "檔案密碼",
+    "passwordRequired": "請輸入檔案密碼。",
     "wrongPassword": "此密碼無法解密檔案中的密碼。",
     "importAction": "匯入",
     "scopeMismatch": "以下書籤的連線設定在匯出後已變更，因此未匯入其密碼：",
@@ -814,6 +823,7 @@
   },
   "siteManager": {
     "emptyList": "尚無書籤",
+    "emptyLocalPaths": "尚無本機路徑",
     "confirmDeleteSite": "要刪除書籤「{{name}}」嗎？"
   },
   "siteManagerDialog": {

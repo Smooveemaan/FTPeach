@@ -23,7 +23,7 @@ interface ApplicationWorkspaceModelOptions extends Omit<
   showHiddenFiles: boolean;
   status: Omit<
     StatusBarProps,
-    'leftCount' | 'rightCount' | 'leftSelectedCount' | 'rightSelectedCount' | 'logLineCount'
+    'leftCount' | 'rightCount' | 'leftSelectedCount' | 'rightSelectedCount' | 'lastLogSeq'
   >;
 }
 
@@ -85,7 +85,7 @@ export function buildApplicationWorkspaceModel({
       rightCount: right.total,
       leftSelectedCount: left.selected,
       rightSelectedCount: right.selected,
-      logLineCount: logModel.lines.length,
+      lastLogSeq: logModel.lines.at(-1)?.seq ?? 0,
     },
   };
 }

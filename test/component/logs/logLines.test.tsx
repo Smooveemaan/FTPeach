@@ -137,3 +137,27 @@ test('the history is read only once the live listener is in place', async () => 
   act(() => log.send([entry(2)]));
   expect(seqs(result.current.lines)).toEqual([1, 2]);
 });
+
+test('a rejected history read still flushes buffered live records and keeps receiving new ones', async () => {
+  const log = fakeLogApi(() => []);
+  let rejectRecent!: (_error: Error) => void;
+  log.api.recent.mockImplementationOnce(
+    () =>
+      new Promise<LogEntry[]>((_, reject) => {
+        rejectRecent = reject;
+      }),
+  );
+  const { result } = renderHook(() => useLogLines(true, log.api));
+  await waitFor(() => expect(log.api.recent).toHaveBeenCalledOnce());
+
+  act(() => log.send([entry(5)]));
+  expect(result.current.lines).toEqual([]);
+
+  await act(async () => {
+    rejectRecent(new Error('history unavailable'));
+  });
+  await waitFor(() => expect(seqs(result.current.lines)).toEqual([5]));
+
+  act(() => log.send([entry(6)]));
+  expect(seqs(result.current.lines)).toEqual([5, 6]);
+});

@@ -6,6 +6,7 @@ import { LogPanel } from '../features/logs/index.ts';
 import {
   TRANSFER_HEADER_HEIGHT,
   TRANSFER_HEADER_HEIGHT_NARROW,
+  LOG_HEADER_HEIGHT,
   LOG_HEADER_HEIGHT_NARROW,
 } from '../shared/layoutMetrics.ts';
 import type { SectionResizeModel as SectionResize } from './layout/useSectionResize.ts';
@@ -128,17 +129,19 @@ export default function TransferLogSection({
             onDoubleClick={resetTransferLogSplitRatio}
             data-tooltip={t('resize.ratio')}
           />
-          <LogPanel
-            lines={log.lines}
-            onClear={log.onClear}
-            height={narrowRowHeight}
-            narrow
-            widthRatio={1 - transferLogSplitRatio}
-            activeConnectionIds={log.activeConnectionIds}
-            connectionLabels={log.connectionLabels}
-            showTimestamps={log.showTimestamps}
-            formatTime={log.formatTime}
-          />
+          <ErrorBoundary local style={{ flex: `${1 - transferLogSplitRatio} 1 0%` }}>
+            <LogPanel
+              lines={log.lines}
+              onClear={log.onClear}
+              height={narrowRowHeight}
+              narrow
+              widthRatio={1 - transferLogSplitRatio}
+              activeConnectionIds={log.activeConnectionIds}
+              connectionLabels={log.connectionLabels}
+              showTimestamps={log.showTimestamps}
+              formatTime={log.formatTime}
+            />
+          </ErrorBoundary>
         </div>
       </>
     );
@@ -188,16 +191,24 @@ export default function TransferLogSection({
             onDoubleClick={resetSectionHeight('log')}
             data-tooltip={t('resize.height')}
           />
-          <LogPanel
-            lines={log.lines}
-            onClear={log.onClear}
-            height={logPanelHeight}
-            narrow={windowNarrow}
-            activeConnectionIds={log.activeConnectionIds}
-            connectionLabels={log.connectionLabels}
-            showTimestamps={log.showTimestamps}
-            formatTime={log.formatTime}
-          />
+          <ErrorBoundary
+            local
+            style={{
+              flex: `0 1 ${logPanelHeight}px`,
+              minHeight: windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT,
+            }}
+          >
+            <LogPanel
+              lines={log.lines}
+              onClear={log.onClear}
+              height={logPanelHeight}
+              narrow={windowNarrow}
+              activeConnectionIds={log.activeConnectionIds}
+              connectionLabels={log.connectionLabels}
+              showTimestamps={log.showTimestamps}
+              formatTime={log.formatTime}
+            />
+          </ErrorBoundary>
         </>
       )}
     </>

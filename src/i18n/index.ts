@@ -172,8 +172,8 @@ export function matchSupportedLanguage(rawLocale?: string | null): SupportedLang
   const normalized = rawLocale.toLowerCase().replace(/_/g, '-');
   const exact = SUPPORTED_LANGUAGES.find((l) => l.value.toLowerCase() === normalized);
   if (exact) return exact.value;
-  if (/^zh-(tw|hk|mo)(-|$)/.test(normalized)) return 'zh-Hant';
-  if (/^zh-(cn|sg|my)(-|$)/.test(normalized)) return 'zh-Hans';
+  if (/^zh-(hant|tw|hk|mo)(-|$)/.test(normalized)) return 'zh-Hant';
+  if (/^zh-(hans|cn|sg|my)(-|$)/.test(normalized)) return 'zh-Hans';
   const primary = primarySubtag(normalized);
   const byPrimary = SUPPORTED_LANGUAGES.find((l) => primarySubtag(l.value) === primary);
   return byPrimary ? byPrimary.value : null;

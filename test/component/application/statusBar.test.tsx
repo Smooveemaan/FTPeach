@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 
@@ -48,7 +49,11 @@ test('update actions download an available version and install only a downloaded
 function barElement(
   narrow: boolean,
   notice: string,
-  extra: { extendedLogging?: boolean; onOpenLoggingSettings?: () => void } = {},
+  extra: {
+    extendedLogging?: boolean;
+    onOpenLoggingSettings?: () => void;
+    lastLogSeq?: number;
+  } = {},
 ) {
   return (
     <StatusBar
@@ -62,7 +67,7 @@ function barElement(
       extendedLogging={extra.extendedLogging ?? false}
       onOpenLoggingSettings={extra.onOpenLoggingSettings}
       connectionVisualState="idle"
-      logLineCount={0}
+      lastLogSeq={extra.lastLogSeq ?? 0}
       hasActiveTransfers={false}
       activeTransfersCount={0}
       hasPausedTransfers={false}
@@ -126,7 +131,7 @@ test('quitPending separates its status label from the Cancel button with a bulle
       rightSelectedCount={0}
       syncBrowsing={false}
       connectionVisualState="idle"
-      logLineCount={0}
+      lastLogSeq={0}
       hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
@@ -176,7 +181,7 @@ test('extended diagnostic log bullet hides when no right-side counts or sync ind
       syncBrowsing={false}
       extendedLogging={true}
       connectionVisualState="transferring"
-      logLineCount={0}
+      lastLogSeq={0}
       hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
@@ -185,4 +190,29 @@ test('extended diagnostic log bullet hides when no right-side counts or sync ind
   );
   expect(container.querySelector('.status-debug-indicator')).not.toBeNull();
   expect(container.querySelector('.status-debug-sep')).toBeNull();
+});
+
+test('log activity pulse stays quiet on non-empty mount and on clear, and fires when lastLogSeq advances', () => {
+  const view = render(<StrictMode>{barElement(false, '', { lastLogSeq: 1000 })}</StrictMode>);
+  const pulse = () => view.container.querySelector('.line-pulse') as SVGSVGElement;
+
+  const mountedSvg = pulse();
+  expect(mountedSvg.classList.contains('lit')).toBe(false);
+
+  // Clearing logs (1000 -> 0) must not trigger a pulse.
+  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 0 })}</StrictMode>);
+  expect(pulse()).toBe(mountedSvg);
+  expect(pulse().classList.contains('lit')).toBe(false);
+
+  // A new log entry triggers a pulse.
+  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 1001 })}</StrictMode>);
+  const afterFirstAdvance = pulse();
+  expect(afterFirstAdvance).not.toBe(mountedSvg);
+  expect(afterFirstAdvance.classList.contains('lit')).toBe(true);
+
+  // Subsequent log entries keep pulsing even when the log ring buffer is full.
+  view.rerender(<StrictMode>{barElement(false, '', { lastLogSeq: 1002 })}</StrictMode>);
+  const afterSecondAdvance = pulse();
+  expect(afterSecondAdvance).not.toBe(afterFirstAdvance);
+  expect(afterSecondAdvance.classList.contains('lit')).toBe(true);
 });

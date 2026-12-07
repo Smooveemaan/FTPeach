@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../../components/Modal.tsx';
 import PasswordInput from '../../../components/PasswordInput.tsx';
@@ -88,7 +88,22 @@ export default function SettingsTransferDialog({
   const [confirmation, setConfirmation] = useState('');
   const [wrongPassword, setWrongPassword] = useState(false);
   // The backend keeps a previewed file until it is imported or let go.
-  const [staged, setStaged] = useState(false);
+  const stagedRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const isUnmounted = () => unmountedRef.current;
+  const discardImportRef = useRef(transfer.discardImport);
+  discardImportRef.current = transfer.discardImport;
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (stagedRef.current) {
+        stagedRef.current = false;
+        discardImportRef.current();
+      }
+    };
+  }, []);
   const text = TEXT[mode];
 
   const savedSecrets = sites.reduce(
@@ -108,16 +123,23 @@ export default function SettingsTransferDialog({
         : null;
 
   const close = () => {
-    if (staged) transfer.discardImport();
+    if (stagedRef.current) {
+      stagedRef.current = false;
+      transfer.discardImport();
+    }
     onClose();
   };
 
   /** With the saved passwords, a confirmation window asks first. */
   const runExport = async (skipUnreadable: boolean) => {
+    if (isUnmounted()) return;
     setBusy(true);
     const outcome = await transfer
       .exportSettings(options, exportsSecrets ? { password, skipUnreadable } : undefined)
-      .finally(() => setBusy(false));
+      .finally(() => {
+        if (!isUnmounted()) setBusy(false);
+      });
+    if (isUnmounted()) return;
     if (outcome && 'unreadable' in outcome) {
       setStep({ name: 'unreadable', names: outcome.unreadable });
       return;
@@ -132,9 +154,13 @@ export default function SettingsTransferDialog({
 
   /** `password` null imports the file without its passwords. */
   const apply = async (filePassword: string | null, closeOnFailure: boolean) => {
+    if (isUnmounted()) return;
     setBusy(true);
     setWrongPassword(false);
-    const outcome = await transfer.applyImport(options, filePassword).finally(() => setBusy(false));
+    const outcome = await transfer.applyImport(options, filePassword).finally(() => {
+      if (!isUnmounted()) setBusy(false);
+    });
+    if (isUnmounted()) return;
     if (!outcome) {
       // Reported already. A file with passwords stays for another try.
       if (closeOnFailure) close();
@@ -148,7 +174,7 @@ export default function SettingsTransferDialog({
       onVaultUnlockRequired(() => reportRejection(apply(filePassword, closeOnFailure)));
       return;
     }
-    setStaged(false);
+    stagedRef.current = false;
     onDone(outcome.done);
     if (outcome.warnings) setStep({ name: 'report', warnings: outcome.warnings });
     else onClose();
@@ -156,12 +182,18 @@ export default function SettingsTransferDialog({
 
   const startImport = async () => {
     setBusy(true);
-    const preview = await transfer.previewImport(options).finally(() => setBusy(false));
+    const preview = await transfer.previewImport(options).finally(() => {
+      if (!isUnmounted()) setBusy(false);
+    });
     if (!preview) {
-      onClose();
+      if (!isUnmounted()) onClose();
       return;
     }
-    setStaged(true);
+    if (isUnmounted()) {
+      discardImportRef.current();
+      return;
+    }
+    stagedRef.current = true;
     if (preview.hasSecrets && importsSecrets) {
       setPassword('');
       setWrongPassword(false);

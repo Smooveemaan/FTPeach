@@ -26,10 +26,20 @@ test('matchSupportedLanguage falls back to the primary subtag for composite tags
   // No exact "pt-PT"/"zh-CN" entry — both should resolve to the one variant
   // we actually ship for that language family.
   assert.equal(matchSupportedLanguage('pt-PT'), 'pt-BR');
+  assert.equal(matchSupportedLanguage('zh'), 'zh-Hans');
   assert.equal(matchSupportedLanguage('zh-CN'), 'zh-Hans');
   assert.equal(matchSupportedLanguage('zh-SG'), 'zh-Hans');
+  assert.equal(matchSupportedLanguage('zh-MY'), 'zh-Hans');
   assert.equal(matchSupportedLanguage('zh-TW'), 'zh-Hant');
   assert.equal(matchSupportedLanguage('zh-HK'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh-MO'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh-Hant-TW'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh-Hant-HK'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh-Hant-MO'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh_Hant_TW'), 'zh-Hant');
+  assert.equal(matchSupportedLanguage('zh-Hans-CN'), 'zh-Hans');
+  assert.equal(matchSupportedLanguage('zh-Hans-SG'), 'zh-Hans');
+  assert.equal(matchSupportedLanguage('zh-Hans-HK'), 'zh-Hans');
   assert.equal(matchSupportedLanguage('en-GB'), 'en');
   assert.equal(matchSupportedLanguage('en_US'), 'en');
   assert.equal(matchSupportedLanguage('ar-EG'), 'ar');

@@ -10,7 +10,7 @@ function buildModel(
   options: { showHiddenFiles?: boolean } = {},
 ) {
   const noop = () => undefined;
-  const logLines = [{ seq: 1, kind: 'info', ts: 1, connectionId: 'remote', line: 'connected' }];
+  const logLines = [{ seq: 42, kind: 'info', ts: 1, connectionId: 'remote', line: 'connected' }];
   return {
     logLines,
     model: buildApplicationWorkspaceModel({
@@ -112,7 +112,7 @@ test('workspace model derives status counters and section emptiness from domain 
     rightCount: 1,
     leftSelectedCount: 1,
     rightSelectedCount: 0,
-    logLineCount: 1,
+    lastLogSeq: 42,
   });
 });
 

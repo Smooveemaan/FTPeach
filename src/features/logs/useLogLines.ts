@@ -40,17 +40,27 @@ export function useLogLines(enabled: boolean, logApi: LogApi = api.log): LogLine
       setLines((previous) => mergeLogBatch(previous, batch, afterSeq));
     };
 
+    const flushPending = () => {
+      const queued = pending ?? [];
+      pending = null;
+      // Read once: if the history could not close the gap, take what came.
+      apply([...queued]);
+    };
+
     const load = () => {
-      void logApi.recent().then((history) => {
-        if (disposed) return;
-        const clearedThrough = clearedThroughRef.current;
-        lastSeqRef.current = Math.max(history.at(-1)?.seq ?? 0, clearedThrough);
-        setLines(mergeLogBatch([], history, clearedThrough));
-        const queued = pending ?? [];
-        pending = null;
-        // Read once: if the history could not close the gap, take what came.
-        apply([...queued]);
-      });
+      void logApi
+        .recent()
+        .then((history) => {
+          if (disposed) return;
+          const clearedThrough = clearedThroughRef.current;
+          lastSeqRef.current = Math.max(history.at(-1)?.seq ?? 0, clearedThrough);
+          setLines(mergeLogBatch([], history, clearedThrough));
+          flushPending();
+        })
+        .catch(() => {
+          if (disposed) return;
+          flushPending();
+        });
     };
 
     const unsubscribe = logApi.onMessage((batch) => {

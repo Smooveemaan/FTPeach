@@ -373,4 +373,93 @@ describe('critical dialog accessibility', () => {
     expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
   });
+
+  test('nested modals restore focus only when the top modal closes and ignore closing an underlying modal', () => {
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    function Stacked({ showOuter, showInner }: { showOuter: boolean; showInner: boolean }) {
+      return (
+        <>
+          <button data-focus-home="">Home</button>
+          {showOuter && (
+            <Modal title="Outer" onClose={closeOuter}>
+              <button>Outer action</button>
+            </Modal>
+          )}
+          {showInner && (
+            <Modal title="Inner" onClose={closeInner}>
+              <button>Inner action</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+
+    // 1. Closing the top modal returns focus to the element inside the parent modal.
+    const view = render(<Stacked showOuter={true} showInner={false} />);
+    const outerAction = screen.getByRole('button', { name: 'Outer action' });
+    expect(document.activeElement).toBe(outerAction);
+
+    view.rerender(<Stacked showOuter={true} showInner={true} />);
+    const innerAction = screen.getByRole('button', { name: 'Inner action' });
+    expect(document.activeElement).toBe(innerAction);
+
+    view.rerender(<Stacked showOuter={true} showInner={false} />);
+    expect(document.activeElement).toBe(outerAction);
+
+    // 2. Closing the underlying modal while a top modal is still open leaves focus inside the top modal.
+    view.rerender(<Stacked showOuter={true} showInner={true} />);
+    const topAction = screen.getByRole('button', { name: 'Inner action' });
+    expect(document.activeElement).toBe(topAction);
+
+    view.rerender(<Stacked showOuter={false} showInner={true} />);
+    expect(document.activeElement).toBe(topAction);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeInner).toHaveBeenCalledOnce();
+    expect(closeOuter).not.toHaveBeenCalled();
+
+    // Closing the last remaining modal falls back to data-focus-home.
+    view.rerender(<Stacked showOuter={false} showInner={false} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Home' }));
+    view.unmount();
+  });
+
+  test('closing the top modal after a middle modal unmounted focuses the remaining top modal', () => {
+    function ThreeDeep({ a, b, c }: { a: boolean; b: boolean; c: boolean }) {
+      return (
+        <>
+          <button data-focus-home="">Home</button>
+          {a && (
+            <Modal title="First" onClose={() => {}}>
+              <button>First action</button>
+            </Modal>
+          )}
+          {b && (
+            <Modal title="Second" onClose={() => {}}>
+              <button>Second action</button>
+            </Modal>
+          )}
+          {c && (
+            <Modal title="Third" onClose={() => {}}>
+              <button>Third action</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+
+    const view = render(<ThreeDeep a={true} b={false} c={false} />);
+    view.rerender(<ThreeDeep a={true} b={true} c={false} />);
+    view.rerender(<ThreeDeep a={true} b={true} c={true} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Third action' }));
+
+    // Middle modal closes first; top modal keeps focus.
+    view.rerender(<ThreeDeep a={true} b={false} c={true} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Third action' }));
+
+    // Top modal closes next; its opener (inside Second) is gone, so focus lands on First.
+    view.rerender(<ThreeDeep a={true} b={false} c={false} />);
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'First' }));
+    view.unmount();
+  });
 });

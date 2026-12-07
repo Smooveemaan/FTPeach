@@ -23,7 +23,7 @@ interface StatusBarProps {
   extendedLogging?: boolean;
   onOpenLoggingSettings?: (() => void) | undefined;
   connectionVisualState: ConnectionVisualState;
-  logLineCount: number;
+  lastLogSeq: number;
   hasActiveTransfers: boolean;
   activeTransfersCount: number;
   hasPausedTransfers: boolean;
@@ -46,7 +46,7 @@ export default function StatusBar({
   extendedLogging = false,
   onOpenLoggingSettings,
   connectionVisualState,
-  logLineCount,
+  lastLogSeq,
   hasActiveTransfers,
   activeTransfersCount,
   update,
@@ -57,14 +57,12 @@ export default function StatusBar({
   const { t } = useTranslation();
   const [tick, setTick] = useState(0);
   useEffect(() => subscribeTransfers(() => setTick((t) => t + 1)), []);
-  const skipFirstLogTick = useRef(true);
+  const prevLastLogSeq = useRef(lastLogSeq);
   useEffect(() => {
-    if (skipFirstLogTick.current) {
-      skipFirstLogTick.current = false;
-      return;
-    }
-    setTick((t) => t + 1);
-  }, [logLineCount]);
+    const prev = prevLastLogSeq.current;
+    prevLastLogSeq.current = lastLogSeq;
+    if (lastLogSeq > 0 && lastLogSeq !== prev) setTick((t) => t + 1);
+  }, [lastLogSeq]);
 
   const [firstCountKey, secondCountKey] =
     paneOrientation === 'vertical'

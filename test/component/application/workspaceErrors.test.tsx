@@ -13,14 +13,23 @@ vi.mock('../../../src/features/transfers/ui.ts', () => ({
     return <Counter name="queue" />;
   },
 }));
-vi.mock('../../../src/features/logs/index.ts', () => ({ LogPanel: () => <Counter name="log" /> }));
+vi.mock('../../../src/features/logs/index.ts', () => ({
+  LogPanel: () => {
+    if (failure === 'log') throw new Error('log render failed');
+    return <Counter name="log" />;
+  },
+}));
 vi.mock('../../../src/app/StatusBar.tsx', () => ({ default: () => <span>status bar</span> }));
 
-let failure: 'a' | 'b' | 'queue' | null = null;
+let failure: 'a' | 'b' | 'queue' | 'log' | null = null;
 // React deliberately rethrows render failures through the window in development.
 // Suppress only these injected failures, leaving unexpected test errors visible.
 function handleExpectedError(event: ErrorEvent) {
-  if (/^(a render failed|b render failed|queue render failed|root failure)$/.test(event.message)) {
+  if (
+    /^(a render failed|b render failed|queue render failed|log render failed|root failure)$/.test(
+      event.message,
+    )
+  ) {
     event.preventDefault();
   }
 }
@@ -66,7 +75,7 @@ function props(narrow = false): WorkspaceProps {
       rightSelectedCount: 0,
       syncBrowsing: false,
       connectionVisualState: 'idle',
-      logLineCount: 0,
+      lastLogSeq: 0,
       hasActiveTransfers: false,
       activeTransfersCount: 0,
       hasPausedTransfers: false,
@@ -119,7 +128,7 @@ afterEach(() => {
 });
 
 describe('workspace render failures', () => {
-  test.each(['a', 'b', 'queue'] as const)(
+  test.each(['a', 'b', 'queue', 'log'] as const)(
     'isolates %s and retries without resetting siblings',
     (zone) => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -153,12 +162,12 @@ describe('workspace render failures', () => {
     },
   );
 
-  test('isolates the queue in narrow layout as well', () => {
+  test.each(['queue', 'log'] as const)('isolates %s in narrow layout as well', (zone) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    failure = 'queue';
+    failure = zone;
     render(<Workspace {...props(true)} />);
     expect(screen.getByRole('alert')).toBeTruthy();
-    for (const name of ['a', 'b', 'log']) {
+    for (const name of ['a', 'b', 'queue', 'log'].filter((item) => item !== zone)) {
       fireEvent.click(screen.getByRole('button', { name: `${name}: 0` }));
       expect(screen.getByRole('button', { name: `${name}: 1` })).toBeTruthy();
     }

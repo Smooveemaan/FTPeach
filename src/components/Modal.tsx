@@ -137,12 +137,6 @@ export default function Modal({
 }: ModalProps) {
   const { t } = useTranslation();
   const stackToken = useRef({}).current;
-  useLayoutEffect(() => {
-    openModals.push(stackToken);
-    return () => {
-      openModals.splice(openModals.indexOf(stackToken), 1);
-    };
-  }, [stackToken]);
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -180,6 +174,7 @@ export default function Modal({
             isFocusableNow,
           )
         : [];
+    openModals.push(stackToken);
     const overlay = dialogRef.current?.parentElement;
     if (overlay) overlays.set(stackToken, overlay);
     syncInertBackground();
@@ -225,12 +220,17 @@ export default function Modal({
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      const wasTop = openModals.at(-1) === stackToken;
+      const index = openModals.indexOf(stackToken);
+      if (index !== -1) openModals.splice(index, 1);
       overlays.delete(stackToken);
       syncInertBackground();
+      if (!wasTop) return;
       if (
         previouslyFocused instanceof HTMLElement &&
         previouslyFocused !== document.body &&
-        document.contains(previouslyFocused)
+        document.contains(previouslyFocused) &&
+        isFocusableNow(previouslyFocused)
       ) {
         // Restoring focus to a bare icon button (e.g. a row's delete/rename
         // action) strands the user outside their list's own keyboard
@@ -238,7 +238,11 @@ export default function Modal({
         // row itself, which already participates in roving-tabindex nav.
         const row = previouslyFocused.closest<HTMLElement>('[role="treeitem"]');
         (row || previouslyFocused).focus();
-      } else if (!overlays.size) {
+      } else if (overlays.size > 0) {
+        const nextTop = openModals.at(-1);
+        const nextOverlay = nextTop && overlays.get(nextTop);
+        nextOverlay?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]')?.focus();
+      } else {
         // Opened from a menu that is gone now: focus left on <body> would let
         // Ctrl+A select the page's text, so it goes back to where work was.
         document.querySelector<HTMLElement>('[data-focus-home]')?.focus();

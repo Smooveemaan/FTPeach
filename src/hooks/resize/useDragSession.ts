@@ -35,7 +35,9 @@ export function useDragSession({
     document.body.style.userSelect = 'none';
     document.body.classList.add('resize-active');
 
+    let ended = false;
     const onMove = (event: MouseEvent) => {
+      if (ended) return;
       const scale = getInterfaceScale();
       handlers.onMove({
         event,
@@ -44,15 +46,29 @@ export function useDragSession({
         scale,
       });
     };
-    const onEnd = () => handlers.onEnd();
+    const onEnd = () => {
+      if (ended) return;
+      ended = true;
+      handlers.onEnd();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onEnd();
+    };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onEnd);
+    window.addEventListener('blur', onEnd);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
       document.body.style.cursor = previousCursor;
       document.body.style.userSelect = previousUserSelect;
       document.body.classList.remove('resize-active');
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onEnd);
+      window.removeEventListener('blur', onEnd);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
     // The caller controls the drag snapshot explicitly. In particular, resize
     // hooks intentionally keep selected values stale for one drag session.

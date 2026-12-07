@@ -268,6 +268,66 @@ test('a locked vault is unlocked first and the import goes on with the same pass
   expect(transfer.applyImport).toHaveBeenLastCalledWith(expect.anything(), 'pw');
 });
 
+test('vault unlock retries do not run after the transfer dialog unmounts', async () => {
+  const user = userEvent.setup({ delay: null });
+
+  // Import retry after unmount must be ignored.
+  const importTransfer = model({
+    previewImport: vi.fn(async () => ({ hasSecrets: true })),
+    applyImport: vi
+      .fn<SettingsTransferModel['applyImport']>()
+      .mockResolvedValueOnce({ vaultLocked: true }),
+  });
+  const onImportUnlock = vi.fn();
+  const importView = render(
+    <SettingsTransferDialog
+      mode="import"
+      transfer={importTransfer}
+      sites={[]}
+      onDone={vi.fn()}
+      onVaultUnlockRequired={onImportUnlock}
+      onClose={vi.fn()}
+      initialOptions={options}
+    />,
+  );
+  await user.click(button('importSettingsDialog.confirmLabel'));
+  await user.type(await screen.findByLabelText('importSettingsDialog.filePassword'), 'pw{Enter}');
+  await waitFor(() => expect(onImportUnlock).toHaveBeenCalledOnce());
+  const [importRetry] = onImportUnlock.mock.calls[0] as [() => void];
+  importView.unmount();
+  await act(async () => {
+    importRetry();
+  });
+  expect(importTransfer.applyImport).toHaveBeenCalledOnce();
+
+  // Export retry after unmount must be ignored.
+  const exportTransfer = model({
+    exportSettings: vi
+      .fn<SettingsTransferModel['exportSettings']>()
+      .mockResolvedValueOnce({ vaultLocked: true }),
+  });
+  const onExportUnlock = vi.fn();
+  const exportView = render(
+    <SettingsTransferDialog
+      mode="export"
+      transfer={exportTransfer}
+      sites={[{ id: 'a', name: 'A', hasPassword: true }]}
+      onDone={vi.fn()}
+      onVaultUnlockRequired={onExportUnlock}
+      onClose={vi.fn()}
+      initialOptions={options}
+    />,
+  );
+  await user.click(button('exportSettingsDialog.confirmLabel'));
+  await waitFor(() => expect(onExportUnlock).toHaveBeenCalledOnce());
+  const [exportRetry] = onExportUnlock.mock.calls[0] as [() => void];
+  exportView.unmount();
+  await act(async () => {
+    exportRetry();
+  });
+  expect(exportTransfer.exportSettings).toHaveBeenCalledOnce();
+});
+
 const options = { includeSettings: true, includeBookmarks: true, includeLocalPaths: false };
 
 function transfer(results: {
@@ -322,6 +382,59 @@ test('a failed export or import is reported and changes nothing', async () => {
   expect(reportError).toHaveBeenCalledTimes(2);
   expect(applySettings).not.toHaveBeenCalled();
   expect(refreshSites).not.toHaveBeenCalled();
+});
+
+test('unmounting the import dialog discards a staged preview and drops an in-flight preview that resolves late', async () => {
+  const user = userEvent.setup({ delay: null });
+
+  // Case 1: unmounted while waiting for the file password after previewImport staged the file.
+  const stagedTransfer = model({
+    previewImport: vi.fn(async () => ({ hasSecrets: true })),
+  });
+  const stagedView = render(
+    <SettingsTransferDialog
+      mode="import"
+      transfer={stagedTransfer}
+      sites={[]}
+      onDone={vi.fn()}
+      onVaultUnlockRequired={vi.fn()}
+      onClose={vi.fn()}
+      initialOptions={options}
+    />,
+  );
+  await user.click(button('importSettingsDialog.confirmLabel'));
+  await screen.findByLabelText('importSettingsDialog.filePassword');
+  stagedView.unmount();
+  expect(stagedTransfer.discardImport).toHaveBeenCalledOnce();
+
+  // Case 2: unmounted while previewImport is still in flight; late resolution immediately discards it.
+  let resolvePreview!: (_value: { hasSecrets: boolean }) => void;
+  const lateTransfer = model({
+    previewImport: vi.fn(
+      () =>
+        new Promise<{ hasSecrets: boolean }>((resolve) => {
+          resolvePreview = resolve;
+        }),
+    ),
+  });
+  const lateView = render(
+    <SettingsTransferDialog
+      mode="import"
+      transfer={lateTransfer}
+      sites={[]}
+      onDone={vi.fn()}
+      onVaultUnlockRequired={vi.fn()}
+      onClose={vi.fn()}
+      initialOptions={options}
+    />,
+  );
+  await user.click(button('importSettingsDialog.confirmLabel'));
+  lateView.unmount();
+  expect(lateTransfer.discardImport).not.toHaveBeenCalled();
+  await act(async () => {
+    resolvePreview({ hasSecrets: true });
+  });
+  expect(lateTransfer.discardImport).toHaveBeenCalledOnce();
 });
 
 test('a refused import names what was wrong with the file', async () => {

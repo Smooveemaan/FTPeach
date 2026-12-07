@@ -8,7 +8,7 @@ A desktop file transfer client for Windows, macOS, and Linux.
 
 Browse local and remote folders side by side, copy files between servers, and keep track of every transfer in one window. FTPeach supports **FTP, FTPS, SFTP, and WebDAV**, with tabs, saved connections, and an interface available in 27 languages.
 
-**[Download FTPeach](https://github.com/Smooveemaan/ftpeach/releases/latest)** · [Website](https://ftpeach.com/) · [Release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Report a bug](https://github.com/Smooveemaan/ftpeach/issues)
+**[Download FTPeach](https://github.com/Smooveemaan/ftpeach/releases/latest)** · [Website](https://ftpeach.com/) · [Release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Discord](https://discord.gg/3AXgJH7naW) · [Report a bug](https://github.com/Smooveemaan/ftpeach/issues)
 
 > **Made with AI. Use at your own risk!**<br>
 > I made FTPeach with a lot of help from AI, and the project is in pre-release.<br>
@@ -131,7 +131,7 @@ The [documentation index](docs/README.md) includes validation reports, IPC permi
 
 ## Help and contributions
 
-Found a bug, have an idea, or want to report a translation problem? [Open an issue](https://github.com/Smooveemaan/ftpeach/issues). For bug reports, include your FTPeach version, operating system and version, protocol, and steps to reproduce the problem. Remove passwords and private connection details from logs and screenshots before sharing them.
+Found a bug, have an idea, or want to report a translation problem? [Open an issue](https://github.com/Smooveemaan/ftpeach/issues) or join the [Discord server](https://discord.gg/3AXgJH7naW). For bug reports, include your FTPeach version, operating system and version, protocol, and steps to reproduce the problem. Remove passwords and private connection details from logs and screenshots before sharing them.
 
 FTPeach does not accept pull requests: part of the tests a change has to pass are closed, so a pull request could not be checked here. See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 

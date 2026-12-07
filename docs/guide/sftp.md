@@ -45,7 +45,7 @@ Three different secrets or identities can be involved:
 
 <!-- verified-by: pr test/component/file-browser/paneSourceSwitcher.test.tsx::the source selector opens a server form and returns to the computer -->
 <!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::switching protocol empties a default port and keeps a custom one -->
-<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses disable connecting and saving until filled -->
+<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses block connecting inline with focus and disable saving until filled -->
 
 ## Connect with an SSH key
 

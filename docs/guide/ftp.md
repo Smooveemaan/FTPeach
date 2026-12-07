@@ -24,7 +24,7 @@ provider. The address of your public website may not be its FTP hostname.
 The warning marks plain FTP.
 
 <!-- verified-by: pr test/component/file-browser/paneSourceSwitcher.test.tsx::the source selector opens a server form and returns to the computer -->
-<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses disable connecting and saving until filled -->
+<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses block connecting inline with focus and disable saving until filled -->
 <!-- verified-by: pr src-tauri/src/protocol/ftp_tests.rs::local_server_supports_connect_list_disconnect_and_reconnect -->
 
 To reuse the connection, [save a bookmark](connecting.md#save-a-connection-you-will-use-again).

@@ -35,7 +35,7 @@ For step-by-step setup, see [FTP](ftp.md), [FTPS](ftps.md), [SFTP](sftp.md) or [
 
 [![SFTP connection form showing where to enter server and account details.](../../site/images/guide/connection.png)](../../site/images/guide/connection.png)
 
-<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses disable connecting and saving until filled -->
+<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses block connecting inline with focus and disable saving until filled -->
 <!-- verified-by: pr test/component/file-browser/paneSourceSwitcher.test.tsx::the source selector opens a server form and returns to the computer -->
 <!-- verified-by: pr test/unit/file-browser/paneSessionLifecycle.test.ts::a typed-in FTPS server is sent as it is, and becomes connected only after its first listing -->
 

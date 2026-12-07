@@ -41,20 +41,20 @@ test('settings sliders keep fixed track width across value lengths and inline pa
 
   // Inline path fields must stay beside their label instead of wrapping due to
   // browser-dependent default input widths (WebKit size=20).
-  const checkInlinePathField = async (ariaLabel: string) => {
-    const input = page.locator(`input[aria-label="${ariaLabel}"]`);
+  const checkInlinePathField = async (label: string) => {
+    const input = page.getByLabel(label, { exact: true });
     await expect(input).toBeVisible();
     const layout = await input.evaluate((element) => {
       const field = element.closest('.settings-field')!;
-      const labelSpan = field.querySelector(':scope > span')!.getBoundingClientRect();
+      const labelBox = field.querySelector(':scope > :is(label, span)')!.getBoundingClientRect();
       const control = field.querySelector('.saved-secret-control')!.getBoundingClientRect();
       const inputBox = element.getBoundingClientRect();
       return {
-        wrapped: control.top >= labelSpan.bottom - 1,
+        wrapped: control.top >= labelBox.bottom - 1,
         inputWidth: inputBox.width,
       };
     });
-    expect(layout.wrapped, `${ariaLabel} should remain inline with its label`).toBe(false);
+    expect(layout.wrapped, `${label} should remain inline with its label`).toBe(false);
     expect(layout.inputWidth).toBeGreaterThan(100);
   };
 

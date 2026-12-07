@@ -636,7 +636,7 @@ const SCREENS: Record<
   'local-paths-empty': {
     run: async ({ page, t, snap }) => {
       await menuItem(page, MENU.bookmarks, 'manage-local-paths');
-      await expect(dialog(page)).toContainText(t('siteManager.emptyList'));
+      await expect(dialog(page)).toContainText(t('siteManager.emptyLocalPaths'));
       await snap('local-paths/empty');
     },
   },

@@ -98,6 +98,7 @@
 .select-menu-fit > button {
   grid-area: 1 / 1;
   width: 100%;
+  min-width: 0;
 }
 .select-menu-fit > .select-menu-sizer {
   position: static;

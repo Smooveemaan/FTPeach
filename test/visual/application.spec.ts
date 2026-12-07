@@ -587,8 +587,8 @@ test('Save connection opens the prefilled bookmark form and saves edits', async 
     .getByRole('textbox', { name: en.connectionBar.fields.address, exact: true })
     .fill('new.example.com');
   await dialog.getByRole('button', { name: 'Folder', exact: true }).click();
-  await expect(dialog.getByRole('option', { name: 'No folder' })).toBeVisible();
-  await dialog.getByRole('option', { name: 'No folder' }).click();
+  await expect(page.getByRole('option', { name: 'No folder' })).toBeVisible();
+  await page.getByRole('option', { name: 'No folder' }).click();
   await dialog.getByRole('button', { name: en.common.save, exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => Reflect.get(window, 'savedSitePayload'))).toMatchObject({
@@ -934,7 +934,11 @@ test('import settings places the password toggle on step one and keeps a single-
       importButton.boundingBox(),
     ]);
     expect(Math.abs(cancelBox!.y - importBox!.y)).toBeLessThan(2);
-    await expect(importButton).toBeDisabled();
+    await expect(importButton).toBeEnabled();
+    await importButton.click();
+    await expect(dialog.getByRole('alert')).toHaveText(
+      locale.strings.importSettingsDialog.passwordRequired,
+    );
     await dialog.screenshot({
       path: `test-results/import-settings-password-${locale.language}.png`,
     });

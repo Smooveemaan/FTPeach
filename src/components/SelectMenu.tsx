@@ -156,11 +156,15 @@ export default function SelectMenu<T extends string | number>({
     };
   }, [isOpen, options.length]);
 
+  // Wait until the portal is positioned and `visibility: hidden` is cleared;
+  // React flushes the first render's passive effects before committing the
+  // layout-effect update, and browsers ignore `.focus()` on hidden elements.
+  const isPositioned = isOpen && portalPos !== null;
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isPositioned) return;
     const option = optionRefs.current[currentIndex];
     focusMenuItem(option);
-  }, [currentIndex, isOpen]);
+  }, [currentIndex, isPositioned]);
 
   const moveFocus = (index: number, key: string) => {
     const last = options.length - 1;

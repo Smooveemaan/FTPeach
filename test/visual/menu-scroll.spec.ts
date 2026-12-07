@@ -12,7 +12,7 @@ test('settings lists scroll one row at a time in both directions and retain thei
     const trigger = triggers.nth(menu);
     await trigger.click();
     await page.mouse.move(1, 1);
-    const list = page.locator('.modal-settings').getByRole('listbox');
+    const list = page.locator('.select-menu-portal').getByRole('listbox');
     const count = await list.getByRole('option').count();
     await page.keyboard.press('Home');
     const geometry = () =>

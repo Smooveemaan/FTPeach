@@ -233,7 +233,7 @@ export default function MenuItems({
           disabled={item.disabled}
           onClick={() => {
             if (hasSubmenu) {
-              setActiveSubmenu(isOpen ? null : i);
+              setActiveSubmenu(i);
               return;
             }
             if (!item.keepOpen) onAction();

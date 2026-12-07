@@ -106,7 +106,7 @@ password. For a forgotten password, read
 [recovery and reset](passwords.md#if-you-forget-the-master-password) before
 deleting anything: resetting the vault loses its stored secrets.
 
-<!-- verified-by: pr test/component/settings/vaultSettings.test.tsx::a refused Windows Hello asks for the password, ready to type -->
+<!-- verified-by: pr test/component/settings/vaultSettings.test.tsx::a refused Windows Hello asks for the password, ready to type, and a later success clears unlockInvalid -->
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::a vault reset tells the owner that the saved secrets are gone -->
 
 ## Ask for help

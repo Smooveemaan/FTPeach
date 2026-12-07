@@ -45,7 +45,7 @@ power-symbol button next to **Server**.
 
 [![SFTP connection form with address, port, username and password fields.](../../site/images/guide/connection.png)](../../site/images/guide/connection.png)
 
-<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses disable connecting and saving until filled -->
+<!-- verified-by: pr test/component/file-browser/connectionBar.test.tsx::blank addresses block connecting inline with focus and disable saving until filled -->
 
 For SFTP, compare the first host key prompt with the fingerprint supplied by the
 administrator before trusting it. If it differs, stop and check with them.

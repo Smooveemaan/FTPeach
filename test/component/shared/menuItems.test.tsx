@@ -27,6 +27,20 @@ test.each([false, true])(
   },
 );
 
+test('clicking a hovered submenu trigger keeps its submenu open', () => {
+  render(
+    <MenuItems
+      onAction={() => {}}
+      items={[{ label: 'Open with', submenu: [{ label: 'Editor' }] }]}
+    />,
+  );
+  const opener = screen.getByRole('menuitem', { name: 'Open with' });
+  fireEvent.mouseEnter(opener);
+  expect(screen.getByRole('menuitem', { name: 'Editor' })).toBeTruthy();
+  fireEvent.click(opener);
+  expect(screen.getByRole('menuitem', { name: 'Editor' })).toBeTruthy();
+});
+
 test('a menu says which items are toggles and choices, and arrows move through every kind', () => {
   render(
     <MenuItems

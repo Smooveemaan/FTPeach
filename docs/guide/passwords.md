@@ -85,7 +85,7 @@ If **Allow system unlock** was already enabled on this computer, try Windows
 Hello or Touch ID (or your Mac password). If system unlock is unavailable or
 refused, FTPeach asks for the master password.
 
-<!-- verified-by: pr test/component/settings/vaultSettings.test.tsx::a refused Windows Hello asks for the password, ready to type -->
+<!-- verified-by: pr test/component/settings/vaultSettings.test.tsx::a refused Windows Hello asks for the password, ready to type, and a later success clears unlockInvalid -->
 
 Before starting over, make sure you can get your server credentials again
 from their providers, or have a usable password-protected export. When you are

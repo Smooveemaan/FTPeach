@@ -39,32 +39,51 @@ function isSiteSaved(value: unknown): value is SiteSaved {
   );
 }
 
-export function createSitesApi(invoke: InvokeFn) {
+export function createSitesApi(invoke: InvokeFn, storeEpoch?: () => number) {
+  let inFlightList: Promise<ManagedSite[]> | null = null;
+  let inFlightEpoch = -1;
+  const invalidateList = <T>(mutation: Promise<T>): Promise<T> => {
+    inFlightList = null;
+    return mutation.finally(() => {
+      inFlightList = null;
+    });
+  };
   const save = (command: string, args: Record<string, unknown>): Promise<SiteMutationResult> =>
-    checkedResponse(command, invoke(command, args), isSiteSaved, (raw) =>
-      commandFailure(command, raw),
-    ).then((result) => ('ok' in result ? result : { ok: true, ...result }));
+    invalidateList(
+      checkedResponse(command, invoke(command, args), isSiteSaved, (raw) =>
+        commandFailure(command, raw),
+      ).then((result) => ('ok' in result ? result : { ok: true, ...result })),
+    );
 
   return {
-    list: async (): Promise<ManagedSite[]> => {
-      const result = await invoke('sites_list');
-      if (isRecord(result) && isManagedSiteArray(result.sites)) {
-        if (isStorageWarnings(result.warnings) && result.warnings.length > 0)
-          reportAsyncFailure(storageWarningText(result.warnings), 'storage-warnings');
-        return result.sites;
-      }
-      if (isManagedSiteArray(result)) return result;
-      reportAsyncFailure(commandResultError(commandFailure('sites_list', result)));
-      return [];
+    list: (): Promise<ManagedSite[]> => {
+      const epoch = storeEpoch?.() ?? 0;
+      if (inFlightList && inFlightEpoch === epoch) return inFlightList;
+      const request = (async (): Promise<ManagedSite[]> => {
+        const result = await invoke('sites_list');
+        if (isRecord(result) && isManagedSiteArray(result.sites)) {
+          if (isStorageWarnings(result.warnings) && result.warnings.length > 0)
+            reportAsyncFailure(storageWarningText(result.warnings), 'storage-warnings');
+          return result.sites;
+        }
+        if (isManagedSiteArray(result)) return result;
+        reportAsyncFailure(commandResultError(commandFailure('sites_list', result)));
+        return [];
+      })().finally(() => {
+        if (inFlightList === request) inFlightList = null;
+      });
+      inFlightList = request;
+      inFlightEpoch = epoch;
+      return request;
     },
     save: (site: SavedSite) => save('sites_save', { site }),
     delete: (id: string): Promise<SiteMutationResult> =>
-      voidOutcome(invoke, 'sites_delete', { id }),
+      invalidateList(voidOutcome(invoke, 'sites_delete', { id })),
     saveFolder: (folder: SavedSite) => save('sites_save_folder', { folder }),
     deleteFolder: (id: string): Promise<SiteMutationResult> =>
-      voidOutcome(invoke, 'sites_delete_folder', { id }),
+      invalidateList(voidOutcome(invoke, 'sites_delete_folder', { id })),
     applyLayout: (layout: SiteLayout): Promise<SiteMutationResult> =>
-      voidOutcome(invoke, 'sites_apply_layout', { layout }),
+      invalidateList(voidOutcome(invoke, 'sites_apply_layout', { layout })),
     // A failure to answer these is not distinguishable from a "no" for the
     // caller's purposes — both mean "do not offer the migration prompt" — so
     // they normalize to false rather than widening to a CommandResult.

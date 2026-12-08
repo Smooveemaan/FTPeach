@@ -10,7 +10,7 @@
 use crate::security::auto_lock::{AutoLock, LockReason, Presence};
 use crate::security::sensitive::AuthorizationState;
 use crate::security::vault::Vault;
-use crate::store::{JsonMap, Store};
+use crate::store::JsonMap;
 use serde::Serialize;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -76,8 +76,9 @@ pub fn enforce_now(app: &tauri::AppHandle) {
 }
 
 async fn enforce(app: &tauri::AppHandle) {
-    let status = app.state::<Vault>().status().await;
-    if !status.configured || status.locked {
+    // Check in-memory unlock state directly so the 1s tick never touches disk
+    // or OS biometric/TPM APIs while the vault is unconfigured or locked.
+    if !app.state::<Vault>().is_unlocked().await {
         return;
     }
     let presence = Presence {
@@ -133,14 +134,10 @@ pub fn announce<R: Runtime>(app: &AppHandle<R>, reason: LockReason) {
     let _ = app.emit("vault:locked", VaultLocked { reason });
 }
 
-/// Brings the timer in line with the settings on disk, at startup.
-pub async fn apply_at_startup(store: &Store, auto_lock: &AutoLock) {
-    apply_idle_timeout(&store.get_settings().await, auto_lock);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Store;
 
     fn settings(value: serde_json::Value) -> JsonMap {
         serde_json::from_value(value).unwrap()

@@ -144,6 +144,7 @@ export function createSettingsApi(
   invoke: InvokeFn,
   authorize?: AuthorizeSensitive,
   onEvent?: EventRegistrar,
+  storeEpoch?: () => number,
 ) {
   /**
    * The settings dialog asks for the confirmation at the switch the user
@@ -154,6 +155,8 @@ export function createSettingsApi(
    */
   const confirmed = new Map<string, ConfirmedSecurityChange>();
   let confirmedGeneration = 0;
+  let inFlightGet: Promise<AppSettings> | null = null;
+  let inFlightEpoch = -1;
   const evictKey = (key: string) => {
     const existing = confirmed.get(key);
     if (!existing) return;
@@ -182,20 +185,30 @@ export function createSettingsApi(
     );
 
   return {
-    get: (): Promise<AppSettings> =>
+    get: (): Promise<AppSettings> => {
+      const epoch = storeEpoch?.() ?? 0;
+      if (inFlightGet && inFlightEpoch === epoch) return inFlightGet;
       // A settings map that cannot be read is not a failure the caller can act
       // on — the defaults in `useSettings` cover it — so this normalizes to an
       // empty map rather than widening the type with a CommandResult.
-      checkedResponse(
+      const request = checkedResponse(
         'settings_get',
         invoke('settings_get'),
         isAppSettings,
         (): AppSettings => ({}),
-      ).then((settings) => {
-        if (isStorageWarnings(settings.storageWarnings) && settings.storageWarnings.length > 0)
-          reportAsyncFailure(storageWarningText(settings.storageWarnings), 'storage-warnings');
-        return settings;
-      }),
+      )
+        .then((settings) => {
+          if (isStorageWarnings(settings.storageWarnings) && settings.storageWarnings.length > 0)
+            reportAsyncFailure(storageWarningText(settings.storageWarnings), 'storage-warnings');
+          return settings;
+        })
+        .finally(() => {
+          if (inFlightGet === request) inFlightGet = null;
+        });
+      inFlightGet = request;
+      inFlightEpoch = epoch;
+      return request;
+    },
     /**
      * Confirms a change that would relax protection at the moment the user
      * makes it, rather than when the dialog is saved. Each confirmed toggle's
@@ -229,57 +242,62 @@ export function createSettingsApi(
       }
     },
     set: async (patch: Record<string, unknown>): Promise<SettingsSetResult> => {
-      // The backend confirms relaxing protection itself, in its own window,
-      // so these settings travel through their own command first. If that is
-      // cancelled, nothing else from the patch is saved either.
-      const security = Object.fromEntries(
-        Object.entries(patch).filter(([key]) => SECURITY_SETTINGS.has(key)),
-      );
-      confirmedGeneration += 1;
-      const held = new Set(confirmed.values());
-      confirmed.clear();
-      if (Object.keys(security).length > 0) {
-        const preconfirmed = [...held].filter(
-          (entry) =>
-            Object.keys(entry.patch).length > 0 &&
-            Object.entries(entry.patch).every(
-              ([key, value]) => key in security && security[key] === value,
-            ),
+      inFlightGet = null;
+      try {
+        // The backend confirms relaxing protection itself, in its own window,
+        // so these settings travel through their own command first. If that is
+        // cancelled, nothing else from the patch is saved either.
+        const security = Object.fromEntries(
+          Object.entries(patch).filter(([key]) => SECURITY_SETTINGS.has(key)),
         );
-        if (preconfirmed.length > 0) {
-          const mergedPatch = Object.assign(
-            {},
-            ...preconfirmed.map((entry) => entry.patch),
-          ) as Record<string, unknown>;
-          const [first, ...rest] = preconfirmed;
-          const applied = await applySecurity(
-            mergedPatch,
-            first!.token,
-            rest.length > 0 ? rest.map((entry) => entry.token) : undefined,
-          );
-          if (applied.ok !== false) {
-            for (const key of Object.keys(mergedPatch)) delete security[key];
-          } else if (applied.errorCode !== 'permissionDenied') {
-            return applied;
-          }
-          // A grant the backend no longer honours — it expired, or the vault
-          // was locked since — is not a failure to report: the change falls
-          // through to the path below, which asks for it again.
-        }
+        confirmedGeneration += 1;
+        const held = new Set(confirmed.values());
+        confirmed.clear();
         if (Object.keys(security).length > 0) {
-          const applied = await applySecurity(security);
-          if (applied.ok === false) return applied;
+          const preconfirmed = [...held].filter(
+            (entry) =>
+              Object.keys(entry.patch).length > 0 &&
+              Object.entries(entry.patch).every(
+                ([key, value]) => key in security && security[key] === value,
+              ),
+          );
+          if (preconfirmed.length > 0) {
+            const mergedPatch = Object.assign(
+              {},
+              ...preconfirmed.map((entry) => entry.patch),
+            ) as Record<string, unknown>;
+            const [first, ...rest] = preconfirmed;
+            const applied = await applySecurity(
+              mergedPatch,
+              first!.token,
+              rest.length > 0 ? rest.map((entry) => entry.token) : undefined,
+            );
+            if (applied.ok !== false) {
+              for (const key of Object.keys(mergedPatch)) delete security[key];
+            } else if (applied.errorCode !== 'permissionDenied') {
+              return applied;
+            }
+            // A grant the backend no longer honours — it expired, or the vault
+            // was locked since — is not a failure to report: the change falls
+            // through to the path below, which asks for it again.
+          }
+          if (Object.keys(security).length > 0) {
+            const applied = await applySecurity(security);
+            if (applied.ok === false) return applied;
+          }
         }
+        const rest = Object.fromEntries(
+          Object.entries(patch).filter(([key]) => !SECURITY_SETTINGS.has(key)),
+        );
+        return await checkedResponse(
+          'settings_set',
+          invoke('settings_set', { patch: rest }),
+          isSettingsSetResult,
+          (raw): SettingsSetResult => ({ ...commandFailure('settings_set', raw) }),
+        );
+      } finally {
+        inFlightGet = null;
       }
-      const rest = Object.fromEntries(
-        Object.entries(patch).filter(([key]) => !SECURITY_SETTINGS.has(key)),
-      );
-      return checkedResponse(
-        'settings_set',
-        invoke('settings_set', { patch: rest }),
-        isSettingsSetResult,
-        (raw): SettingsSetResult => ({ ...commandFailure('settings_set', raw) }),
-      );
     },
     revealProxyPassword: (): Promise<string | null | CommandResult> =>
       checkedResponse(

@@ -15,20 +15,46 @@ pub(crate) fn home() -> Option<PathBuf> {
     std::env::home_dir().filter(|path| path.is_absolute())
 }
 
+#[cfg(any(windows, test))]
+fn drive_letters_from_mask(mask: u32) -> Vec<char> {
+    (0..26u8)
+        .filter(|&bit| (mask & (1u32 << bit)) != 0)
+        .map(|bit| (b'A' + bit) as char)
+        .collect()
+}
+
 #[cfg(windows)]
 /// Existing Windows drives, with drive-letter labels.
 pub(crate) async fn drives() -> Vec<Drive> {
+    // SAFETY: `GetLogicalDrives` takes no arguments and returns a bitmask
+    // of currently assigned drive letters (0 on failure).
+    let mask = unsafe { windows::Win32::Storage::FileSystem::GetLogicalDrives() };
+    let letters = if mask == 0 {
+        (b'A'..=b'Z').map(|letter| letter as char).collect()
+    } else {
+        drive_letters_from_mask(mask)
+    };
+    let mut probes = tokio::task::JoinSet::new();
+    for letter in letters {
+        probes.spawn(async move {
+            let path = format!("{letter}:\\");
+            if tokio::fs::metadata(&path).await.is_ok() {
+                Some(Drive {
+                    path,
+                    label: format!("{letter}:"),
+                })
+            } else {
+                None
+            }
+        });
+    }
     let mut drives = Vec::new();
-    for letter in b'A'..=b'Z' {
-        let letter = letter as char;
-        let path = format!("{letter}:\\");
-        if tokio::fs::metadata(&path).await.is_ok() {
-            drives.push(Drive {
-                path,
-                label: format!("{letter}:"),
-            });
+    while let Some(result) = probes.join_next().await {
+        if let Ok(Some(drive)) = result {
+            drives.push(drive);
         }
     }
+    drives.sort_by(|a, b| a.label.cmp(&b.label));
     drives
 }
 
@@ -114,6 +140,14 @@ async fn unix_roots(parents: &[PathBuf]) -> Vec<Drive> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_mask_decodes_assigned_letters_in_order() {
+        assert_eq!(drive_letters_from_mask(0), Vec::<char>::new());
+        // Bits 0 (A), 2 (C), 3 (D), 25 (Z); upper unused bits are ignored.
+        let mask = (1u32 << 0) | (1u32 << 2) | (1u32 << 3) | (1u32 << 25) | (1u32 << 31);
+        assert_eq!(drive_letters_from_mask(mask), vec!['A', 'C', 'D', 'Z']);
+    }
 
     #[tokio::test]
     async fn navigation_roots_include_the_current_filesystem() {

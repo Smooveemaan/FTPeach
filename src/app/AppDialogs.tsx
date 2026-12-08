@@ -183,11 +183,19 @@ export default function AppDialogs({ model }: AppDialogsProps) {
       return;
     }
     let cancelled = false;
-    const timer = setTimeout(() => {
+    const load = () => {
       void preloadSettingsDialog().then(({ default: Component }) => {
         if (!cancelled) setActiveSettingsDialog(() => Component);
       });
-    }, 50);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(load, { timeout: 2000 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = setTimeout(load, 1500);
     return () => {
       cancelled = true;
       clearTimeout(timer);

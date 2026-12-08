@@ -220,8 +220,9 @@ pub fn center_window(window: &WebviewWindow, width: f64, height: f64) {
     }
 }
 
-pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
-    let settings = store.get_settings().await;
+/// Restores saved window bounds, shows the window, and returns the detected
+/// monitor count so startup logging does not enumerate monitors a second time.
+pub fn apply_saved_and_show(window: WebviewWindow, settings: &JsonMap) -> usize {
     let saved = parse_bounds(settings.get("windowBounds"));
     let maximized = settings
         .get("windowMaximized")
@@ -243,6 +244,7 @@ pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
             }
         })
         .collect();
+    let monitor_count = monitors.len();
 
     let saved = sanitize_bounds(&monitors, saved);
     if let Some(b) = saved {
@@ -255,7 +257,7 @@ pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
         let state = describe_window_state(&window);
         log::debug!("window: applied saved bounds (smoke); {state}");
         app_log::record_event("window", &format!("applied saved bounds; {state}"));
-        return;
+        return monitor_count;
     }
     match saved {
         Some(Bounds {
@@ -277,6 +279,7 @@ pub async fn apply_saved_and_show(window: WebviewWindow, store: Store) {
     let state = describe_window_state(&window);
     log::debug!("window: applied saved bounds; {state}");
     app_log::record_event("window", &format!("applied saved bounds; {state}"));
+    monitor_count
 }
 
 fn build_persist_patch(

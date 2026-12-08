@@ -78,6 +78,12 @@ fn register_windows_registry_identity(app: &AppHandle) {
     if packaged_aumid().is_some() {
         return;
     }
+    let _guard = IDENTITY_REGISTRY_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if IDENTITY_UNREGISTERED.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     use tauri::Manager;
     use tauri::path::BaseDirectory;
 
@@ -115,6 +121,15 @@ fn identity_key(id: &str) -> String {
 #[cfg(windows)]
 const INSTALLED_COPY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\FTPeach";
 
+/// Serializes background AUMID registration with exit-time cleanup so a fast
+/// portable exit cannot leave the registry key recreated after `unregister_identity`.
+#[cfg(windows)]
+static IDENTITY_REGISTRY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(windows)]
+static IDENTITY_UNREGISTERED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// Set once a portable update has started the new version: that process
 /// registers the identity for itself, and this one must not take it away
 /// while exiting.
@@ -137,6 +152,10 @@ pub fn unregister_identity() {
     if packaged_aumid().is_some() {
         return;
     }
+    IDENTITY_UNREGISTERED.store(true, std::sync::atomic::Ordering::SeqCst);
+    let _guard = IDENTITY_REGISTRY_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if !IDENTITY_HANDED_OVER.load(std::sync::atomic::Ordering::SeqCst) {
         remove_identity_unless_installed(APP_USER_MODEL_ID, INSTALLED_COPY_KEY);
     }

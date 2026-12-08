@@ -188,11 +188,15 @@ fn build_toast_xml(title: &str, body: &str) -> String {
     }
 }
 
-/// Initializes managed Windows notification state and registers the unpackaged
-/// HKCU AppUserModelID so Windows shows FTPeach's name and icon.
+/// Initializes managed Windows notification state synchronously and registers
+/// the unpackaged HKCU AppUserModelID in the background so Windows shows
+/// FTPeach's name and icon without blocking startup.
 pub fn register_identity(app: &AppHandle) {
     app.manage(WindowsNotifications::default());
-    super::register_windows_registry_identity(app);
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        super::register_windows_registry_identity(&handle);
+    });
 }
 
 /// Shows a Windows toast under FTPeach's AUMID and retains its COM instance

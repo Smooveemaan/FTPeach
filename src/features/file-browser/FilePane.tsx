@@ -1,6 +1,6 @@
 import { hostPlatform } from '../../platform/os.ts';
 import { getInterfaceScale } from '../../platform/interfaceScale.ts';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -40,7 +40,6 @@ import type { ErrorStackItem } from '../../shared/errorStack.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { PaneId, PaneKind } from './panes/paneModel.ts';
 import { getDoubleClickMs } from './doubleClick.ts';
-import { preloadExtensions } from '../open-with/index.ts';
 import { useDragSession } from '../../hooks/resize/useDragSession.ts';
 
 /** Matches `.section-resizer` (1px) and `.section-panel-header` (28px) in CSS. */
@@ -354,9 +353,6 @@ function FilePane({
     const frame = requestAnimationFrame(restore);
     return () => cancelAnimationFrame(frame);
   }, [rename.renamingName]);
-  useEffect(() => {
-    preloadExtensions(entries.filter((entry) => !entry.isDirectory).map((entry) => entry.name));
-  }, [entries]);
   const {
     nameAscExplicit,
     sortDir,

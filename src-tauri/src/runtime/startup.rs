@@ -79,23 +79,20 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     tray::install(app.handle(), shutdown::quit, shutdown::install_update);
 
     let store = app.state::<Store>().inner().clone();
-    let monitor_count = app
-        .get_webview_window("main")
-        .and_then(|window| window.available_monitors().ok())
-        .map_or(0, |monitors| monitors.len());
-    if let Some(main_window) = app.get_webview_window("main") {
+    let main_window = app.get_webview_window("main");
+    if let Some(ref main_window) = main_window {
         #[cfg(target_os = "linux")]
         {
             use gtk::prelude::ApplicationWindowExt;
             // GTK can paint an empty native menubar above our web-based menu.
             main_window.gtk_window()?.set_show_menubar(false);
-            super::linux_window_frame::install(&main_window)?;
+            super::linux_window_frame::install(main_window)?;
         }
         #[cfg(windows)]
-        super::window_resize::install(&main_window);
+        super::window_resize::install(main_window);
         #[cfg(target_os = "macos")]
-        super::window_zoom::install(&main_window);
-        super::window_scale::refresh(&main_window);
+        super::window_zoom::install(main_window);
+        super::window_scale::refresh(main_window);
         let persister = window_bounds::BoundsPersister::new(store.clone());
         let window_for_events = main_window.clone();
         let last_scale = Mutex::new(main_window.scale_factor().unwrap_or(1.0));
@@ -160,19 +157,19 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             }
             _ => {}
         });
-
-        let store_for_apply = store.clone();
-        let app_for_show = app.handle().clone();
-        tauri::async_runtime::spawn(async move {
-            window_bounds::apply_saved_and_show(main_window, store_for_apply).await;
-            tray::sync_window_indicators(&app_for_show);
-        });
     }
 
     let log_emitter_for_apply = app.state::<LogEmitter>().inner().clone();
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let loaded_settings = store.get_settings().await;
+        let monitor_count = if let Some(main_window) = main_window {
+            let count = window_bounds::apply_saved_and_show(main_window, &loaded_settings);
+            tray::sync_window_indicators(&app_for_apply);
+            count
+        } else {
+            0
+        };
         settings_apply::apply(
             &loaded_settings,
             &store,
@@ -191,7 +188,10 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         log::info!("{ready}");
         app_log::record_event("lifecycle", &ready);
         tray::apply_menu_bar_setting(&app_for_apply, &loaded_settings);
-        vault_auto_lock::apply_at_startup(&store, app_for_apply.state::<AutoLock>().inner()).await;
+        vault_auto_lock::apply_idle_timeout(
+            &loaded_settings,
+            app_for_apply.state::<AutoLock>().inner(),
+        );
         store.scrub_secret_backups().await;
     });
     // The vault's own protection, so it survives a renderer that stops

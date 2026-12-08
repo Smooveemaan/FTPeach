@@ -21,23 +21,28 @@ export function createDateFormatter(
   hourCycle: 'h12' | 'h23' | null,
 ): DateFormatter {
   const resolved = typeof preference === 'string' ? preference : 'locale';
+  if (resolved === 'locale') {
+    const localeFormatter = new Intl.DateTimeFormat(undefined, {
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(hourCycle ? { hourCycle } : {}),
+    });
+    return (date) => {
+      if (!date) return '—';
+      const value = new Date(date);
+      if (Number.isNaN(value.getTime())) return '—';
+      return localeFormatter.format(value).replace(/,\s*/, ' ');
+    };
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const pattern = resolved === 'iso' ? "yyyy-MM-dd'T'HH:mm" : resolved;
   return (date) => {
     if (!date) return '—';
     const value = new Date(date);
     if (Number.isNaN(value.getTime())) return '—';
-    if (resolved === 'locale')
-      return value
-        .toLocaleDateString(undefined, {
-          day: '2-digit',
-          month: '2-digit',
-          year: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          ...(hourCycle ? { hourCycle } : {}),
-        })
-        .replace(/,\s*/, ' ');
-
-    const pad = (n: number) => String(n).padStart(2, '0');
     const hour24 = value.getHours();
     const hour12 = hour24 % 12 || 12;
     const replacements: Record<string, string> = {
@@ -49,7 +54,6 @@ export function createDateFormatter(
       mm: pad(value.getMinutes()),
       a: hour24 < 12 ? 'AM' : 'PM',
     };
-    const pattern = resolved === 'iso' ? "yyyy-MM-dd'T'HH:mm" : resolved;
     return pattern.replace(
       /yyyy|MM|dd|HH|hh|mm|a|'([^']*)'/g,
       (token: string, literal: string | undefined) => literal ?? replacements[token] ?? token,

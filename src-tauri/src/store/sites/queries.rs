@@ -115,9 +115,22 @@ impl Store {
     }
 
     pub async fn list_sites(&self) -> Result<Vec<JsonMap>> {
-        self.ensure_storage_split().await?;
-        self.migrate_plaintext_secrets().await?;
-        let mut sites: Vec<JsonMap> = self.read_json(&self.sites_file(), Vec::new()).await;
+        let mut sites: Vec<JsonMap> = self
+            .read_json_for_write(&self.sites_file(), Vec::new())
+            .await?;
+        let needs_split = sites.iter().any(is_local_scope_entry);
+        let needs_migration = sites
+            .iter()
+            .any(|site| site.contains_key("plain") || site.contains_key("keyPlain"));
+        if needs_split {
+            self.ensure_storage_split().await?;
+        }
+        if needs_migration {
+            self.migrate_plaintext_secrets().await?;
+        }
+        if needs_split || needs_migration {
+            sites = self.read_json(&self.sites_file(), Vec::new()).await;
+        }
         sites.extend(
             self.read_json::<Vec<JsonMap>>(&self.local_paths_file(), Vec::new())
                 .await,

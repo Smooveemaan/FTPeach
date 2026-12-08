@@ -26,130 +26,30 @@ export const COLOR_SCHEMES = [
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
 
 /** Shared duration (ms) matching --appearance-transition-duration in foundation.css. */
-export const APPEARANCE_TRANSITION_DURATION_MS = 400;
+export const APPEARANCE_TRANSITION_DURATION_MS = 140;
+const FALLBACK_CLEANUP_MS = APPEARANCE_TRANSITION_DURATION_MS + 40;
 
-/** Palette color tokens registered via CSS.registerProperty so body interpolates them on one clock. */
-const APPEARANCE_COLOR_TOKENS = [
-  '--bg-base',
-  '--bg-panel',
-  '--bg-panel-alt',
-  '--bg-raised',
-  '--border',
-  '--border-soft',
-  '--window-border',
-  '--text-primary',
-  '--text-secondary',
-  '--text-faint',
-  '--accent-primary',
-  '--accent-primary-hover',
-  '--accent-primary-active',
-  '--accent-primary-dim',
-  '--accent-primary-border',
-  '--accent-fill',
-  '--accent-fill-text',
-  '--accent-amber',
-  '--accent-amber-dim',
-  '--accent-red',
-  '--accent-red-dim',
-  '--accent-green',
-  '--accent-green-dim',
-  '--btn-fill',
-  '--btn-fill-text',
-  '--file-spreadsheet',
-  '--file-archive',
-  '--file-text',
-  '--file-audio',
-  '--file-code',
-  '--file-video',
-  '--file-image',
-  '--site-yellow',
-  '--site-lime',
-  '--site-cyan',
-  '--site-indigo',
-  '--site-rose',
-  '--site-wine',
-  '--site-brown',
-  '--site-olive',
-  '--site-emerald',
-  '--site-orange',
-  '--site-sky',
-  '--site-lavender',
-  '--site-magenta',
-  '--site-copper',
-  '--site-slate',
-  '--log-command',
-  '--log-response',
-  '--log-error',
-  '--status-active',
-  '--status-success',
-  '--status-warning',
-  '--status-cancelling',
-  '--status-error',
-  '--status-neutral',
-  '--status-active-fill',
-  '--status-success-fill',
-  '--status-warning-fill',
-  '--status-cancelling-fill',
-  '--status-error-fill',
-  '--status-neutral-fill',
-  '--status-active-dim',
-  '--status-success-dim',
-  '--status-warning-dim',
-  '--status-cancelling-dim',
-  '--status-error-dim',
-  '--status-neutral-dim',
-] as const;
+type ActiveViewTransition = {
+  finished?: Promise<unknown>;
+  ready?: Promise<unknown>;
+  updateCallbackDone?: Promise<unknown>;
+  skipTransition?: () => void;
+};
 
-const APPEARANCE_COLOR_TOKEN_SET: ReadonlySet<string> = new Set(APPEARANCE_COLOR_TOKENS);
-const APPEARANCE_TRANSITION_PROPERTIES = APPEARANCE_COLOR_TOKENS.join(', ');
-const APPEARANCE_TRANSITION_CLEANUP_MS = APPEARANCE_TRANSITION_DURATION_MS + 60;
-
-let colorPropertiesRegistered = false;
 let appearanceGeneration = 0;
-let cancelPendingListeners: (() => void) | null = null;
+let activeTransition: ActiveViewTransition | null = null;
+let fallbackTimerId: number | null = null;
+let pendingAppearance: {
+  theme: 'light' | 'dark';
+  colorScheme: ColorScheme;
+  afterApply: (() => void) | undefined;
+} | null = null;
 
-function ensureColorPropertiesRegistered(root: HTMLElement, body: HTMLElement): boolean {
-  if (typeof CSS === 'undefined' || typeof CSS.registerProperty !== 'function') {
-    return false;
+function clearFallbackTimer(): void {
+  if (fallbackTimerId !== null) {
+    window.clearTimeout(fallbackTimerId);
+    fallbackTimerId = null;
   }
-  const needsInitialFlush = !colorPropertiesRegistered;
-  if (!colorPropertiesRegistered) {
-    for (const name of APPEARANCE_COLOR_TOKENS) {
-      try {
-        CSS.registerProperty({
-          name,
-          syntax: '<color>',
-          inherits: true,
-          initialValue: 'transparent',
-        });
-      } catch {
-        // Already registered (for example across HMR reloads).
-      }
-    }
-    colorPropertiesRegistered = true;
-  }
-  if (root.style.getPropertyValue('--appearance-transition-properties') === '') {
-    root.style.setProperty('--appearance-transition-properties', APPEARANCE_TRANSITION_PROPERTIES);
-  }
-  if (needsInitialFlush) {
-    // Commit concrete <color> before-change values on body before the first animated switch.
-    void body.offsetWidth;
-  }
-  return true;
-}
-
-function hasRunningAppearanceTransition(body: HTMLElement): boolean {
-  if (typeof body.getAnimations !== 'function') return false;
-  return body.getAnimations().some((animation) => {
-    if (animation.playState !== 'running') return false;
-    if (!('transitionProperty' in animation)) return false;
-    return APPEARANCE_COLOR_TOKEN_SET.has(String(animation.transitionProperty));
-  });
-}
-
-function detachTransitionListeners(): void {
-  cancelPendingListeners?.();
-  cancelPendingListeners = null;
 }
 
 /** Unknown stored schemes keep the original appearance. */
@@ -159,8 +59,9 @@ export function normalizeColorScheme(value: unknown): ColorScheme {
 
 /**
  * Applies the same CSS tokens to the main document and isolated confirmations.
- * Interactive and OS-driven switches animate registered palette <color> tokens
- * together on body while keeping the live DOM and pointer hit-testing active.
+ * Interactive and OS-driven switches use a GPU View Transition crossfade where
+ * supported and fall back to a matching timed CSS color transition on older
+ * macOS/Linux WebViews so every OS shares the same duration and curve.
  */
 export function applyAppearance(
   theme: string,
@@ -169,71 +70,116 @@ export function applyAppearance(
   animate = true,
 ): void {
   const root = document.documentElement;
-  const body = document.body;
-  const nextTheme = theme === 'light' ? 'light' : 'dark';
+  const nextTheme: 'light' | 'dark' = theme === 'light' ? 'light' : 'dark';
   const nextColorScheme = normalizeColorScheme(colorScheme);
   const previousTheme = root.dataset.theme;
   const previousColorScheme = root.dataset.colorScheme;
-  const generation = ++appearanceGeneration;
 
-  if (previousTheme === nextTheme && previousColorScheme === nextColorScheme) {
+  if (
+    pendingAppearance === null &&
+    previousTheme === nextTheme &&
+    previousColorScheme === nextColorScheme
+  ) {
     afterApply?.();
     return;
   }
 
-  const commitInstant = () => {
-    detachTransitionListeners();
-    delete root.dataset.appearanceTransitioning;
+  if (
+    animate &&
+    pendingAppearance !== null &&
+    pendingAppearance.theme === nextTheme &&
+    pendingAppearance.colorScheme === nextColorScheme
+  ) {
+    pendingAppearance.afterApply = afterApply;
+    return;
+  }
+
+  const generation = ++appearanceGeneration;
+  const commitTokens = (callback?: () => void) => {
     root.dataset.appearanceSwitching = '';
     try {
       root.dataset.theme = nextTheme;
       root.dataset.colorScheme = nextColorScheme;
       // Flush styles while transitions are paused so surfaces and controls
-      // commit the new tokens together on the next paint.
+      // commit the new tokens together before the next paint or snapshot.
       void root.offsetWidth;
-      afterApply?.();
+      callback?.();
     } finally {
       delete root.dataset.appearanceSwitching;
     }
   };
 
+  const stopActiveTransition = () => {
+    clearFallbackTimer();
+    const previous = activeTransition;
+    activeTransition = null;
+    previous?.skipTransition?.();
+  };
+
+  const commitInstant = () => {
+    pendingAppearance = null;
+    stopActiveTransition();
+    delete root.dataset.appearanceTransitioning;
+    commitTokens(afterApply);
+  };
+
   const isInitial = previousTheme === undefined || previousColorScheme === undefined;
-  if (
-    !animate ||
-    isInitial ||
-    prefersReducedMotion() ||
-    document.visibilityState === 'hidden' ||
-    !ensureColorPropertiesRegistered(root, body)
-  ) {
+  if (!animate || isInitial || prefersReducedMotion() || document.visibilityState === 'hidden') {
     commitInstant();
     return;
   }
 
-  detachTransitionListeners();
+  const startViewTransition =
+    typeof document.startViewTransition === 'function'
+      ? document.startViewTransition.bind(document)
+      : null;
+
+  stopActiveTransition();
+
+  if (startViewTransition === null) {
+    pendingAppearance = null;
+    root.dataset.appearanceTransitioning = 'fallback';
+    root.dataset.theme = nextTheme;
+    root.dataset.colorScheme = nextColorScheme;
+    afterApply?.();
+    fallbackTimerId = window.setTimeout(() => {
+      if (generation !== appearanceGeneration) return;
+      fallbackTimerId = null;
+      delete root.dataset.appearanceTransitioning;
+    }, FALLBACK_CLEANUP_MS);
+    return;
+  }
+
+  pendingAppearance = { theme: nextTheme, colorScheme: nextColorScheme, afterApply };
   root.dataset.appearanceTransitioning = '';
-  root.dataset.theme = nextTheme;
-  root.dataset.colorScheme = nextColorScheme;
-  afterApply?.();
 
-  const finish = () => {
+  let committed = false;
+  const runCommit = () => {
+    if (committed) return;
+    committed = true;
     if (generation !== appearanceGeneration) return;
-    detachTransitionListeners();
-    delete root.dataset.appearanceTransitioning;
+    const callback = pendingAppearance?.afterApply;
+    pendingAppearance = null;
+    commitTokens(callback);
   };
 
-  const onTransitionEnd = (event: TransitionEvent) => {
-    if (event.target !== body) return;
-    if (!APPEARANCE_COLOR_TOKEN_SET.has(event.propertyName)) return;
-    if (hasRunningAppearanceTransition(body)) return;
-    finish();
-  };
+  let transition: ActiveViewTransition;
+  try {
+    transition = startViewTransition(runCommit);
+  } catch {
+    commitInstant();
+    return;
+  }
 
-  body.addEventListener('transitionend', onTransitionEnd);
-  body.addEventListener('transitioncancel', onTransitionEnd);
-  const timeoutId = window.setTimeout(finish, APPEARANCE_TRANSITION_CLEANUP_MS);
-  cancelPendingListeners = () => {
-    body.removeEventListener('transitionend', onTransitionEnd);
-    body.removeEventListener('transitioncancel', onTransitionEnd);
-    window.clearTimeout(timeoutId);
-  };
+  activeTransition = transition;
+  void Promise.resolve(transition.ready).catch(() => undefined);
+  void Promise.resolve(transition.updateCallbackDone).catch(() => undefined);
+  void Promise.resolve(transition.finished)
+    .catch(() => undefined)
+    .finally(() => {
+      if (generation !== appearanceGeneration) return;
+      if (!committed) runCommit();
+      activeTransition = null;
+      delete root.dataset.appearanceTransitioning;
+    });
 }

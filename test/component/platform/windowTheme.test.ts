@@ -43,7 +43,7 @@ test.each([
   ]);
 });
 
-test('skipNativeTheme updates frame colors without re-sending native window theme', () => {
+test('borderOnly updates only the DWM border without touching native theme, background, or confirmations', () => {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows');
 
   tauriApi.app.setWindowTheme(
@@ -53,15 +53,15 @@ test('skipNativeTheme updates frame colors without re-sending native window them
       border: [110, 108, 105],
       confirmation: { light: true, colorScheme: 'peach', background: [250, 249, 247] },
     },
-    { skipNativeTheme: true },
+    { borderOnly: true },
   );
 
   expect(nativeWindow.setTheme).not.toHaveBeenCalled();
-  expect(nativeWindow.setBackgroundColor).toHaveBeenCalledExactlyOnceWith([120, 118, 115, 255]);
+  expect(nativeWindow.setBackgroundColor).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith('app_set_window_border', {
     red: 110,
     green: 108,
     blue: 105,
-    appearance: { light: true, colorScheme: 'peach', background: [250, 249, 247] },
+    appearance: null,
   });
 });

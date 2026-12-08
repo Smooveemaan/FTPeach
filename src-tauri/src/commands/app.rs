@@ -147,7 +147,7 @@ pub fn app_set_window_border(
     red: u8,
     green: u8,
     blue: u8,
-    appearance: crate::runtime::confirmation_window::Appearance,
+    appearance: Option<crate::runtime::confirmation_window::Appearance>,
 ) -> CommandResult<()> {
     if window.label() != "main" {
         return Err(CommandError::new(
@@ -155,9 +155,13 @@ pub fn app_set_window_border(
             "Main window only",
         ));
     }
-    let appearance_result =
-        crate::runtime::confirmation_window::update_appearance(&app, appearance)
-            .map_err(|error| CommandError::from(anyhow::Error::from(error)));
+    let appearance_result = match appearance {
+        Some(appearance) => {
+            crate::runtime::confirmation_window::update_appearance(&app, appearance)
+                .map_err(|error| CommandError::from(anyhow::Error::from(error)))
+        }
+        None => Ok(()),
+    };
     crate::runtime::startup_appearance::apply_window_border_color(&window, [red, green, blue]);
     appearance_result
 }

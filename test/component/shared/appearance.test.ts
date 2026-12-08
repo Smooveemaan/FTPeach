@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { applyAppearance } from '../../../src/shared/appearance.ts';
+import {
+  APPEARANCE_TRANSITION_DURATION_MS,
+  applyAppearance,
+} from '../../../src/shared/appearance.ts';
 
 function stubReducedMotion(matches: boolean): void {
   vi.stubGlobal(
@@ -10,10 +13,45 @@ function stubReducedMotion(matches: boolean): void {
   );
 }
 
-function stubRegisterProperty() {
-  const registerProperty = vi.fn();
-  vi.stubGlobal('CSS', { registerProperty });
-  return registerProperty;
+interface FakeTransitionController {
+  runUpdate: () => void;
+  finish: () => void;
+  rejectFinished: (_error: Error) => void;
+  skipTransition: ReturnType<typeof vi.fn>;
+}
+
+function stubStartViewTransition(options?: { autoRunUpdate?: boolean }) {
+  const transitions: FakeTransitionController[] = [];
+  const startViewTransition = vi.fn((callback: () => void) => {
+    let resolveFinished!: () => void;
+    let rejectFinished!: (_error: Error) => void;
+    const finished = new Promise<void>((resolve, reject) => {
+      resolveFinished = resolve;
+      rejectFinished = reject;
+    });
+    const skipTransition = vi.fn(() => {
+      resolveFinished();
+    });
+    const controller: FakeTransitionController = {
+      runUpdate: callback,
+      finish: resolveFinished,
+      rejectFinished,
+      skipTransition,
+    };
+    transitions.push(controller);
+    if (options?.autoRunUpdate) callback();
+    return {
+      ready: Promise.resolve(),
+      updateCallbackDone: Promise.resolve(),
+      finished,
+      skipTransition,
+    };
+  });
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: startViewTransition,
+  });
+  return { startViewTransition, transitions };
 }
 
 describe('applyAppearance', () => {
@@ -24,10 +62,9 @@ describe('applyAppearance', () => {
     delete root.dataset.colorScheme;
     delete root.dataset.appearanceSwitching;
     delete root.dataset.appearanceTransitioning;
-    root.style.removeProperty('--appearance-transition-properties');
     Reflect.deleteProperty(root, 'offsetWidth');
     Reflect.deleteProperty(document, 'visibilityState');
-    Reflect.deleteProperty(document.body, 'getAnimations');
+    Reflect.deleteProperty(document, 'startViewTransition');
     vi.unstubAllGlobals();
   });
 
@@ -66,12 +103,10 @@ describe('applyAppearance', () => {
     expect(afterApply).toHaveBeenCalledTimes(2);
   });
 
-  test('runs synchronized live-DOM color transitions for interactive switches, skipping initial load, hydration, and reduced motion', () => {
-    vi.useFakeTimers();
+  test('uses View Transitions for interactive switches and skips initial load, hydration, and reduced motion', async () => {
     stubReducedMotion(false);
-    const registerProperty = stubRegisterProperty();
+    const { startViewTransition, transitions } = stubStartViewTransition();
     const root = document.documentElement;
-    const body = document.body;
     const afterApply = vi.fn();
 
     // First application commits immediately so startup has no animation delay.
@@ -79,64 +114,99 @@ describe('applyAppearance', () => {
     expect(root.dataset.theme).toBe('dark');
     expect(root.dataset.colorScheme).toBe('peach');
     expect(root.dataset.appearanceTransitioning).toBeUndefined();
+    expect(startViewTransition).not.toHaveBeenCalled();
     expect(afterApply).toHaveBeenCalledTimes(1);
 
     // Startup settings hydration (animate = false) commits immediately without animating.
     applyAppearance('dark', 'nord', afterApply, false);
     expect(root.dataset.colorScheme).toBe('nord');
     expect(root.dataset.appearanceTransitioning).toBeUndefined();
+    expect(startViewTransition).not.toHaveBeenCalled();
     expect(afterApply).toHaveBeenCalledTimes(2);
 
-    // Subsequent interactive switch updates tokens immediately on :root while transitioning on body.
+    // Subsequent interactive switch starts a View Transition and clears the marker once finished.
     applyAppearance('light', 'ocean', afterApply);
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(root.dataset.appearanceTransitioning).toBe('');
+    transitions[0]!.runUpdate();
     expect(root.dataset.theme).toBe('light');
     expect(root.dataset.colorScheme).toBe('ocean');
-    expect(root.dataset.appearanceTransitioning).toBe('');
-    expect(root.style.getPropertyValue('--appearance-transition-properties')).toContain(
-      '--bg-base',
-    );
     expect(afterApply).toHaveBeenCalledTimes(3);
 
-    // Clean up when transitionend fires and no appearance animations remain running.
-    let runningAnimations: Array<{ playState: string; transitionProperty: string }> = [
-      { playState: 'running', transitionProperty: '--bg-panel' },
-    ];
-    Object.defineProperty(body, 'getAnimations', {
-      configurable: true,
-      value: () => runningAnimations,
-    });
-    const endEvent = new Event('transitionend');
-    Object.defineProperty(endEvent, 'propertyName', { value: '--bg-base' });
-    body.dispatchEvent(endEvent);
-    expect(root.dataset.appearanceTransitioning).toBe('');
-
-    runningAnimations = [];
-    body.dispatchEvent(endEvent);
+    transitions[0]!.finish();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(root.dataset.appearanceTransitioning).toBeUndefined();
 
-    // Rapid switches keep transitioning without early cutoff and fall back to the cleanup timer.
+    // Rapid switches skip the previous transition and keep transitioning until the latest finishes.
     applyAppearance('dark', 'nord', afterApply);
-    expect(root.dataset.appearanceTransitioning).toBe('');
-    vi.advanceTimersByTime(300);
+    expect(startViewTransition).toHaveBeenCalledTimes(2);
+    transitions[1]!.runUpdate();
     applyAppearance('dark', 'emerald', afterApply);
-    vi.advanceTimersByTime(200);
+    expect(transitions[1]!.skipTransition).toHaveBeenCalledTimes(1);
+    expect(startViewTransition).toHaveBeenCalledTimes(3);
+    transitions[2]!.runUpdate();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(root.dataset.appearanceTransitioning).toBe('');
     expect(root.dataset.colorScheme).toBe('emerald');
-    vi.advanceTimersByTime(300);
-    expect(root.dataset.appearanceTransitioning).toBeUndefined();
-    expect(afterApply).toHaveBeenCalledTimes(5);
 
-    // Reduced motion interrupts any active transition and commits immediately.
+    transitions[2]!.finish();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.dataset.appearanceTransitioning).toBeUndefined();
+
+    // Reduced motion interrupts an active transition and commits immediately.
     applyAppearance('light', 'nord', afterApply);
     expect(root.dataset.appearanceTransitioning).toBe('');
     stubReducedMotion(true);
     applyAppearance('light', 'peach', afterApply);
+    expect(transitions[3]!.skipTransition).toHaveBeenCalledTimes(1);
     expect(root.dataset.appearanceTransitioning).toBeUndefined();
     expect(root.dataset.colorScheme).toBe('peach');
-    expect(afterApply).toHaveBeenCalledTimes(7);
+  });
 
-    // Palette custom properties are registered only once per session (if not already registered).
-    expect(registerProperty.mock.calls.length).toBeGreaterThanOrEqual(0);
+  test('falls back to a matching timed CSS color transition when View Transitions are unavailable', () => {
+    vi.useFakeTimers();
+    stubReducedMotion(false);
+    const root = document.documentElement;
+    const afterApply = vi.fn();
+
+    applyAppearance('dark', 'peach', afterApply);
+    expect(root.dataset.appearanceTransitioning).toBeUndefined();
+
+    applyAppearance('light', 'ocean', afterApply);
+    expect(root.dataset.theme).toBe('light');
+    expect(root.dataset.colorScheme).toBe('ocean');
+    expect(root.dataset.appearanceTransitioning).toBe('fallback');
+    expect(afterApply).toHaveBeenCalledTimes(2);
+
+    // Rapid switch extends the cleanup window without dropping the marker early.
+    vi.advanceTimersByTime(100);
+    applyAppearance('dark', 'emerald', afterApply);
+    vi.advanceTimersByTime(100);
+    expect(root.dataset.appearanceTransitioning).toBe('fallback');
+    vi.advanceTimersByTime(APPEARANCE_TRANSITION_DURATION_MS);
+    expect(root.dataset.appearanceTransitioning).toBeUndefined();
+  });
+
+  test('commits tokens if a View Transition finishes without running its update callback', async () => {
+    stubReducedMotion(false);
+    const { transitions } = stubStartViewTransition();
+    const root = document.documentElement;
+    const afterApply = vi.fn();
+
+    applyAppearance('dark', 'peach');
+    applyAppearance('light', 'ocean', afterApply);
+    expect(root.dataset.theme).toBe('dark');
+
+    transitions[0]!.rejectFinished(new Error('aborted'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.dataset.theme).toBe('light');
+    expect(root.dataset.colorScheme).toBe('ocean');
+    expect(root.dataset.appearanceTransitioning).toBeUndefined();
+    expect(afterApply).toHaveBeenCalledTimes(1);
   });
 
   test('clears switching marker even if forced style flush throws', () => {

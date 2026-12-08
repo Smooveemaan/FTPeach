@@ -87,7 +87,7 @@ describe('useAppEffects appearance animation', () => {
     delete root.dataset.colorScheme;
     delete root.dataset.appearanceSwitching;
     delete root.dataset.appearanceTransitioning;
-    root.style.removeProperty('--appearance-transition-properties');
+    Reflect.deleteProperty(document, 'startViewTransition');
     vi.unstubAllGlobals();
   });
 
@@ -96,7 +96,18 @@ describe('useAppEffects appearance animation', () => {
       'matchMedia',
       vi.fn(() => ({ matches: false })),
     );
-    vi.stubGlobal('CSS', { registerProperty: vi.fn() });
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: vi.fn((callback: () => void) => {
+        callback();
+        return {
+          ready: Promise.resolve(),
+          updateCallbackDone: Promise.resolve(),
+          finished: new Promise<void>(() => {}),
+          skipTransition: vi.fn(),
+        };
+      }),
+    });
 
     const { rerender } = render(
       <Harness interfaceSettings={{ ...BASE_INTERFACE, theme: 'dark' }} settingsLoaded={false} />,

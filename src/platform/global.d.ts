@@ -108,7 +108,7 @@ declare global {
               background: [number, number, number];
             };
           },
-          options?: { skipNativeTheme?: boolean },
+          options?: { borderOnly?: boolean },
         ) => void;
         resetLayout: () => Promise<CommandResult & { settings?: AppSettings }>;
         exportSettings: (

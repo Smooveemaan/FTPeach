@@ -29,7 +29,7 @@ const FALLBACK_BORDER: Channels = [41, 38, 34];
 let preference = 'system';
 let openDialogs = 0;
 let lastPushedKey: string | null = null;
-let displayedFrame: { background: Channels; border: Channels } | null = null;
+let displayedBorder: Channels | null = null;
 let frameAnimationId: number | null = null;
 
 function cancelFrameAnimation(): void {
@@ -63,9 +63,8 @@ function channelsEqual(a: Channels, b: Channels): boolean {
  * as literals here would give each token a second definition no stylesheet
  * change could reach. A custom property reads back as authored (a hex string
  * today, a `color-mix()` tomorrow), so the values go through throwaway
- * elements appended together on `:root` (which commits target colors at once
- * while `body` smoothly transitions them): one style recalc normalizes all
- * three to rgb() or color(srgb ...) channels.
+ * elements appended together: one style recalc normalizes all three to rgb()
+ * or color(srgb ...) channels.
  */
 function resolveThemeColors(borderToken: string): {
   background: Channels;
@@ -120,12 +119,12 @@ function sendFrame(
   background: Channels,
   border: Channels,
   panel: Channels,
-  skipNativeTheme = false,
+  borderOnly = false,
 ): void {
   const key = `${preference}|${light}|${colorScheme}|${background.join(',')}|${border.join(',')}|${panel.join(',')}`;
   if (key === lastPushedKey) return;
   lastPushedKey = key;
-  displayedFrame = { background, border };
+  displayedBorder = border;
   api.app.setWindowTheme(
     preference,
     {
@@ -137,7 +136,7 @@ function sendFrame(
         background: panel,
       },
     },
-    skipNativeTheme ? { skipNativeTheme: true } : undefined,
+    borderOnly ? { borderOnly: true } : undefined,
   );
 }
 
@@ -152,30 +151,28 @@ function push(allowTransition: boolean): void {
   const light = document.documentElement.dataset.theme === 'light';
   const colorScheme = document.documentElement.dataset.colorScheme ?? 'peach';
   const { background, border, panel } = resolveThemeColors(borderToken);
-  const from = displayedFrame;
+  const fromBorder = displayedBorder;
 
   if (
-    from === null ||
+    fromBorder === null ||
     !allowTransition ||
     hostPlatform() !== 'windows' ||
     !document.documentElement.hasAttribute('data-appearance-transitioning') ||
-    (channelsEqual(from.background, background) && channelsEqual(from.border, border))
+    channelsEqual(fromBorder, border)
   ) {
     sendFrame(light, colorScheme, background, border, panel);
     return;
   }
 
-  // Keep Windows's 1px DWM border in step with the 400ms CSS color transition
-  // instead of flashing the light border while the interior is still dark.
-  sendFrame(light, colorScheme, from.background, from.border, panel);
+  // Commit the native theme, WebView2 background and confirmation palette once,
+  // then step only the 1px DWM border along the same curve as the GPU fade.
+  sendFrame(light, colorScheme, background, fromBorder, panel);
   const startTime = performance.now();
   const step = (now: number) => {
     const progress = Math.min(1, (now - startTime) / APPEARANCE_TRANSITION_DURATION_MS);
-    const eased = easeInOut(progress);
-    const nextBackground =
-      progress >= 1 ? background : lerpChannels(from.background, background, eased);
-    const nextBorder = progress >= 1 ? border : lerpChannels(from.border, border, eased);
-    sendFrame(light, colorScheme, nextBackground, nextBorder, panel, true);
+    const nextBorder =
+      progress >= 1 ? border : lerpChannels(fromBorder, border, easeInOut(progress));
+    sendFrame(light, colorScheme, background, nextBorder, panel, true);
     if (progress < 1) {
       frameAnimationId = window.requestAnimationFrame(step);
     } else {

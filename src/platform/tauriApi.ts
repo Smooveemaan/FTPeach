@@ -472,10 +472,10 @@ export const tauriApi: Window['api'] = {
         border: [number, number, number];
         confirmation: { light: boolean; colorScheme: string; background: [number, number, number] };
       },
-      options?: { skipNativeTheme?: boolean },
+      options?: { borderOnly?: boolean },
     ) => {
-      const appWindow = getCurrentWebviewWindow();
-      if (!options?.skipNativeTheme) {
+      if (!options?.borderOnly) {
+        const appWindow = getCurrentWebviewWindow();
         const native: Theme | null =
           hostPlatform() === 'linux'
             ? colors.confirmation.light
@@ -485,15 +485,15 @@ export const tauriApi: Window['api'] = {
               ? theme
               : null;
         void appWindow.setTheme(native).catch(reportAsyncFailure);
+        const alpha = hostPlatform() === 'linux' ? 0 : 255;
+        void appWindow.setBackgroundColor([...colors.background, alpha]).catch(reportAsyncFailure);
       }
-      const alpha = hostPlatform() === 'linux' ? 0 : 255;
-      void appWindow.setBackgroundColor([...colors.background, alpha]).catch(reportAsyncFailure);
       const [red, green, blue] = colors.border;
       void invoke('app_set_window_border', {
         red,
         green,
         blue,
-        appearance: colors.confirmation,
+        appearance: options?.borderOnly ? null : colors.confirmation,
       }).catch(reportAsyncFailure);
     },
     resetLayout: (): Promise<ResetLayoutResult> =>

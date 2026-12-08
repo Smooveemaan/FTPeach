@@ -129,8 +129,6 @@ async function selectScheme(page: import('@playwright/test').Page, label: string
 async function readResolvedTokens(page: import('@playwright/test').Page) {
   return page.evaluate(
     (tokens) => {
-      // Probe on :root so rapid palette sweeps read target colors immediately
-      // while body animates the live transition.
       const probe = document.documentElement.appendChild(document.createElement('span'));
       const resolved: Record<string, string> = {};
       for (const token of tokens) {
@@ -283,7 +281,7 @@ test('system mode follows OS changes without losing the palette', async ({ page 
   }
 });
 
-test('theme transition keeps controls hoverable and clickable while animating', async ({
+test('theme transition settles cleanly and leaves controls hoverable and clickable', async ({
   page,
 }) => {
   await page.goto('/test/visual/visual.html');
@@ -294,23 +292,23 @@ test('theme transition keeps controls hoverable and clickable while animating', 
       .locator('.menu-dropdown')
       .getByRole('menuitemradio', { name: 'Light Theme' })
       .click();
-    await expect(page.locator('html')).toHaveAttribute('data-appearance-transitioning', '');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
     const box = (await viewTrigger.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect(await viewTrigger.evaluate((el) => el.matches(':hover'))).toBe(true);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('.menu-dropdown')).toBeVisible();
-    await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
     return;
   }
 
-  // macOS renders the native menu bar; verify the same live interactivity in Settings.
+  // macOS renders the native menu bar; verify the same lifecycle in Settings.
   await page.locator('.view-toolbar-settings').click();
   await page.locator('.settings-nav-item[data-category="interface"]').click();
   await page.getByRole('radio', { name: 'Light', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-appearance-transitioning', '');
-  const darkRadio = page.getByRole('radio', { name: 'Dark', exact: true });
-  await darkRadio.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
+  await page.getByRole('radio', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
 });

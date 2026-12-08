@@ -66,6 +66,26 @@ const FUZZ_INPUTS = new Set([
   'src-tauri/src/local_fs/windows_names.rs',
 ]);
 
+// Shared Playwright harness files consumed by both visual-regression and i18n-audit-sample.
+const VISUAL_HARNESS = new Set([
+  'test/visual/visual.html',
+  'test/visual/main.tsx',
+  'test/visual/visualTestApi.ts',
+  'test/visual/vite.config.ts',
+  'test/visual/securityConfirmationHarness.ts',
+  'playwright.config.ts',
+]);
+
+// Files owned exclusively by the i18n layout & key-coverage audit.
+const I18N_AUDIT_FILES = new Set([
+  'test/visual/i18n-layout.audit.ts',
+  'test/visual/i18nAuditSummary.ts',
+  'test/visual/i18nAuditUnshown.json',
+  'test/visual/layoutAudit.ts',
+  'test/visual/pseudoLocale.ts',
+  'test/visual/playwright.i18n-audit.config.ts',
+]);
+
 function normalizePath(file: string): string {
   return file.replaceAll('\\', '/').replace(/^\.\//, '');
 }
@@ -166,6 +186,8 @@ export function classifyChangeSet(
           /^rust:(?:check|clippy|test|coverage)$/.test(name)
         )
           rust();
+        else if (name === 'test:visual') selected.add('visual-regression');
+        else if (name === 'i18n:audit') selected.add('i18n-audit-sample');
         else if (name === 'test:packaged-smoke') selected.add('packaged-smoke');
         else if (name === 'build:packaged-smoke') {
           both();
@@ -265,6 +287,22 @@ export function classifyChangeSet(
       (file.startsWith('scripts/packaged-smoke/') && !file.endsWith('.md'))
     ) {
       selected.add('packaged-smoke');
+    }
+    const isWebsiteVisual =
+      /^test\/visual\/(?:website-.*\.spec\.ts|playwright\.site\.config\.ts)$/.test(file);
+    if (
+      VISUAL_HARNESS.has(file) ||
+      file === 'index.html' ||
+      file.startsWith('public/') ||
+      file.startsWith('src/i18n/') ||
+      /^src\/.*\.(?:tsx|css)$/.test(file)
+    ) {
+      selected.add('visual-regression');
+      selected.add('i18n-audit-sample');
+    } else if (I18N_AUDIT_FILES.has(file)) {
+      selected.add('i18n-audit-sample');
+    } else if (file.startsWith('test/visual/') && !isWebsiteVisual && !file.endsWith('.md')) {
+      selected.add('visual-regression');
     }
   }
   const checkTooling = changedFiles.some(

@@ -23,8 +23,11 @@ const TOOLING: GateId[] = [...BASE, 'lint-test-build'];
 const RUST: GateId[] = [...BASE, 'sast', 'rust-test'];
 const RUST_UNIX: GateId[] = [...RUST, 'rust-test-unix'];
 const FRONTEND: GateId[] = [...BASE, 'lint-test-build', 'sast'];
+const FRONTEND_UI: GateId[] = [...FRONTEND, 'visual-regression', 'i18n-audit-sample'];
 const BOTH: GateId[] = [...FRONTEND, 'rust-test'];
+const BOTH_UI: GateId[] = [...BOTH, 'visual-regression', 'i18n-audit-sample'];
 const BOTH_UNIX: GateId[] = [...BOTH, 'rust-test-unix'];
+const BOTH_UNIX_UI: GateId[] = [...BOTH_UNIX, 'visual-regression', 'i18n-audit-sample'];
 const CONTEXT: ClassificationContext = { source: 'push', base: 'base-sha', head: 'head-sha' };
 
 function classify(paths: string[], context = CONTEXT) {
@@ -56,10 +59,10 @@ test('ordinary changes select the affected code without release-only suites', ()
     ['src-tauri/fuzz/README.md', BASE],
     ['src-tauri/src/protocol/README.md', BASE],
     ['test/fixtures/updater/README.md', BASE],
-    ['src/styles/layout.css', FRONTEND],
+    ['src/styles/layout.css', FRONTEND_UI],
     ['src/features/sites/useSites.ts', FRONTEND],
-    ['src/main.tsx', FRONTEND],
-    ['src/i18n/locales/de.json', FRONTEND],
+    ['src/main.tsx', FRONTEND_UI],
+    ['src/i18n/locales/de.json', FRONTEND_UI],
     ['test/component/helpers/render.tsx', FRONTEND],
     ['test/unit/tooling/classifyChanges.test.ts', TOOLING],
     ['scripts/checks/classify-changes.ts', TOOLING],
@@ -70,8 +73,10 @@ test('ordinary changes select the affected code without release-only suites', ()
     ['test/unit/tooling/siteBuild.test.ts', TOOLING],
     ['test/visual/website-guide.spec.ts', TOOLING],
     ['test/visual/playwright.site.config.ts', TOOLING],
-    ['test/visual/helpers.ts', FRONTEND],
-    ['playwright.config.ts', FRONTEND],
+    ['test/visual/i18nAuditUnshown.json', [...FRONTEND, 'i18n-audit-sample']],
+    ['test/visual/i18n-layout.audit.ts', [...FRONTEND, 'i18n-audit-sample']],
+    ['test/visual/helpers.ts', [...FRONTEND, 'visual-regression']],
+    ['playwright.config.ts', FRONTEND_UI],
     ['tsconfig.json', FRONTEND],
     ['src-tauri/src/runtime/updater.rs', RUST_UNIX],
     ['src-tauri/Cargo.toml', RUST_UNIX],
@@ -278,6 +283,8 @@ test('manifest check commands are isolated, while tests, builds, dependencies an
       'test:components': 'vitest run',
       'test:parser-regressions': 'cargo test fuzz',
       'test:updater-fixtures': 'node scripts/cargo.ts verify-updater',
+      'test:visual': 'playwright test',
+      'i18n:audit': 'playwright test --config test/visual/playwright.i18n-audit.config.ts',
       'test:packaged-smoke': 'node scripts/packaged-smoke/smoke.ts',
       'build:packaged-smoke': 'node scripts/cargo.ts smoke-build',
       'site:test': 'old',
@@ -303,6 +310,18 @@ test('manifest check commands are isolated, while tests, builds, dependencies an
     [
       { ...before, scripts: { ...before.scripts, 'test:updater-fixtures': 'new' } },
       RUST,
+      true,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'test:visual': 'new' } },
+      [...BASE, 'visual-regression'],
+      true,
+      false,
+    ],
+    [
+      { ...before, scripts: { ...before.scripts, 'i18n:audit': 'new' } },
+      [...BASE, 'i18n-audit-sample'],
       true,
       false,
     ],
@@ -378,14 +397,14 @@ test('manifest comparison reads both revisions and uses working contents locally
 test('mixed paths union their checks and normalize Windows paths without duplicates', () => {
   assert.deepEqual(
     gateIds(['README.md', './src/main.tsx', 'src-tauri\\src\\runtime\\updater.rs', 'src/main.tsx']),
-    BOTH_UNIX,
+    BOTH_UNIX_UI,
   );
   assert.deepEqual(classify(splitPaths('docs/a.md\0src/main.tsx\0')).changedFiles, [
     'docs/a.md',
     'src/main.tsx',
   ]);
   assert.deepEqual(gateIds(splitPaths('')), BASE);
-  assert.deepEqual(gateIds(splitPaths('docs/a.md\nsrc/main.tsx\n')), FRONTEND);
+  assert.deepEqual(gateIds(splitPaths('docs/a.md\nsrc/main.tsx\n')), FRONTEND_UI);
 });
 
 test('embedded files select Rust as well as their own consumers', () => {
@@ -398,7 +417,7 @@ test('embedded files select Rust as well as their own consumers', () => {
     'test/fixtures/updater/dummy-update.bin',
   ])
     assert.ok(includes.includes(file), file);
-  assert.deepEqual(gateIds(['src/i18n/locales/en.json']), BOTH);
+  assert.deepEqual(gateIds(['src/i18n/locales/en.json']), BOTH_UI);
   assert.deepEqual(gateIds(['docs/guide/protocol-reference.md']), RUST);
 
   const root = mkdtempSync(path.join(tmpdir(), 'ftpeach-includes-'));
@@ -512,7 +531,7 @@ test('working-tree collection unions staged, unstaged and untracked paths', () =
   const collected = collectChangeSet({ source: 'working-tree' }, run);
   const result = classifyChangeSet(collected.paths, collected.context, []);
   assert.deepEqual(result.changedFiles, ['docs/a.md', 'scripts/checks/new.ts', 'src/app/App.tsx']);
-  assert.deepEqual(result.requiredGates, FRONTEND);
+  assert.deepEqual(result.requiredGates, FRONTEND_UI);
   assert.equal(result.base, 'head-sha');
   assert.equal(result.head, 'head-sha');
   assert.equal(result.source, 'working-tree');
@@ -558,7 +577,7 @@ test('pull-request collection uses the supplied full base/head diff and records 
   );
   assert.deepEqual(before.context, { source: 'pull-request', base: 'base-1', head: 'head-1' });
   assert.deepEqual(after.context, { source: 'pull-request', base: 'base-2', head: 'head-2' });
-  assert.deepEqual(classifyChangeSet(after.paths, after.context, []).requiredGates, BOTH_UNIX);
+  assert.deepEqual(classifyChangeSet(after.paths, after.context, []).requiredGates, BOTH_UNIX_UI);
 });
 
 test('local and pull-request modes make the same decision for the same files', () => {
@@ -647,7 +666,7 @@ test('a first push classifies the whole tree without automatically running relea
   );
   assert.deepEqual(
     classifyChangeSet(collected.paths, collected.context, []).requiredGates,
-    BOTH_UNIX,
+    BOTH_UNIX_UI,
   );
 });
 
@@ -662,7 +681,7 @@ test('the CLI writes the selected job IDs for GitHub and supports explicit full 
     const lines = run.stdout.split(/\r?\n/);
     assert.deepEqual(
       JSON.parse(lines[0]!.replace(/^required-gates=/, '')),
-      args.includes('--force-all') ? GATES : FRONTEND,
+      args.includes('--force-all') ? GATES : FRONTEND_UI,
     );
     assert.deepEqual(
       JSON.parse(lines[1]!.replace(/^required-checks=/, '')),

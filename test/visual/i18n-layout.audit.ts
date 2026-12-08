@@ -289,6 +289,9 @@ const SCREENS: Record<
       await snap('transfer-statuses');
       await contextMenu(page, page.locator('.transfer-col-header'));
       await snap('transfer-statuses/columns-menu');
+      await page.keyboard.press('Escape');
+      await contextMenu(page, page.locator('.transfer-queue-header .transfer-queue-title'));
+      await snap('transfer-statuses/header-menu');
     },
   },
   menus: {

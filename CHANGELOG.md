@@ -4,6 +4,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The Transfers header shows overall progress while transfers are active or paused, with optional
+  Files, Size, Speed, and Remaining details in Settings > Transfers or the header context menu.
+
+### Changed
+
+- The Transfers panel hides the Transferred column by default, fits two rows at the default height
+  (matching Log), uses plain status labels, and keeps row Pause/Retry and Stop in fixed slots.
+- Toolbar retry shares the Pause/Resume button slot so Stop stays in place and repeated clicks on
+  Stop do not restart transfers.
+- Interface scale in Settings > Interface uses uniform 10% steps from 80% to 150%.
+- Switching themes or color schemes (including automatic System switches) transitions colors
+  smoothly across the interface and Windows window frame without blocking controls.
+- Checkboxes, radio buttons, number steppers, dialog headers, the Settings sidebar, and close or
+  search-clear buttons use cleaner styling with higher contrast in light themes.
+
+### Fixed
+
+- Collapsed Transfers, Log, and SSH terminal panels keep a single-pixel seam, overlay scrollbars do
+  not clip against panel edges, and open menus stay clear of the menu bar.
+- Copy, Search, dialog titles, and newer color scheme names appear translated across 24 languages.
+- Unknown or retired keys in stored settings no longer block saving unrelated settings.
+- On Windows, pinned taskbar icons refresh after an in-place update.
+
 ## [0.8.1] - 2026-12-07
 
 ### Added

@@ -3,7 +3,8 @@
 use super::app_menu;
 use super::log_emitter::LogEmitter;
 use super::{
-    app_log, notification, settings_apply, shutdown, tray, updater, vault_auto_lock, window_bounds,
+    app_log, notification, settings_apply, shutdown, startup_appearance, tray, updater,
+    vault_auto_lock, window_bounds,
 };
 #[cfg(feature = "smoke-test")]
 use crate::commands;
@@ -19,16 +20,19 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     if std::env::var_os("FTPEACH_SMOKE_TEST").is_some() {
         commands::smoke::report_phase("setup-started");
     }
-    let logs_dir = app.state::<Store>().logs_dir();
+    let store = app.state::<Store>().inner().clone();
+    let logs_dir = store.logs_dir();
     // First, so everything after it — window creation and the staged-update
     // install included — can leave a record in ftpeach-app.log.
     app_log::init(app.handle(), logs_dir.clone())?;
     app_log::record_panics();
     app_log::start(app.handle());
+    let loaded_settings = tauri::async_runtime::block_on(store.get_settings());
+    let startup_appearance = startup_appearance::StartupAppearance::from_settings(&loaded_settings);
     // Declared in tauri.conf.json with `create: false` and built here, so a
     // portable copy can keep the WebView2 profile beside the program. Left to
     // Tauri, the profile and its folder go under %LOCALAPPDATA%.
-    build_main_window(app)?;
+    build_main_window(app, &startup_appearance)?;
     #[cfg(feature = "smoke-test")]
     super::e2e_control::start(app.handle())?;
     #[cfg(feature = "smoke-test")]
@@ -78,9 +82,9 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     // The icon itself only appears while the window is hidden to the tray.
     tray::install(app.handle(), shutdown::quit, shutdown::install_update);
 
-    let store = app.state::<Store>().inner().clone();
     let main_window = app.get_webview_window("main");
     if let Some(ref main_window) = main_window {
+        startup_appearance.apply_before_show(app.handle(), main_window);
         #[cfg(target_os = "linux")]
         {
             use gtk::prelude::ApplicationWindowExt;
@@ -162,7 +166,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     let log_emitter_for_apply = app.state::<LogEmitter>().inner().clone();
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
-        let loaded_settings = store.get_settings().await;
         let monitor_count = if let Some(main_window) = main_window {
             let count = window_bounds::apply_saved_and_show(main_window, &loaded_settings);
             tray::sync_window_indicators(&app_for_apply);
@@ -204,15 +207,24 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     Ok(())
 }
 
-fn build_main_window_once(app: &tauri::App) -> Result<(), tauri::Error> {
+fn build_main_window_once(
+    app: &tauri::App,
+    appearance: &startup_appearance::StartupAppearance,
+) -> Result<(), tauri::Error> {
     let mut main_window =
         tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
-            .accept_first_mouse(true);
+            .accept_first_mouse(true)
+            .theme(appearance.native_theme())
+            .initialization_script(appearance.init_script());
     #[cfg(target_os = "linux")]
     {
         main_window = main_window
             .transparent(true)
             .background_color(tauri::utils::config::Color(0, 0, 0, 0));
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Some(bg) = appearance.background_color() {
+        main_window = main_window.background_color(bg);
     }
     if let Some(root) = local_fs::portable::root() {
         main_window = main_window.data_directory(local_fs::portable::webview_dir(root));
@@ -232,11 +244,14 @@ fn is_webview_profile_busy_message(message: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn build_main_window(app: &tauri::App) -> Result<(), tauri::Error> {
+fn build_main_window(
+    app: &tauri::App,
+    appearance: &startup_appearance::StartupAppearance,
+) -> Result<(), tauri::Error> {
     const MAX_ATTEMPTS: usize = 25;
     const RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
     for attempt in 1..=MAX_ATTEMPTS {
-        match build_main_window_once(app) {
+        match build_main_window_once(app, appearance) {
             Ok(()) => return Ok(()),
             Err(error)
                 if attempt < MAX_ATTEMPTS
@@ -257,8 +272,11 @@ fn build_main_window(app: &tauri::App) -> Result<(), tauri::Error> {
 }
 
 #[cfg(not(windows))]
-fn build_main_window(app: &tauri::App) -> Result<(), tauri::Error> {
-    if let Err(error) = build_main_window_once(app) {
+fn build_main_window(
+    app: &tauri::App,
+    appearance: &startup_appearance::StartupAppearance,
+) -> Result<(), tauri::Error> {
+    if let Err(error) = build_main_window_once(app, appearance) {
         log::error!("startup: failed to build main window: {error}");
         return Err(error);
     }

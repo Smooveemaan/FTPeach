@@ -141,7 +141,6 @@ pub async fn app_system_theme() -> Option<&'static str> {
 /// DWMWA_BORDER_COLOR is the one attribute that addresses it, so the frontend
 /// hands us the resolved --border of whichever theme it just applied.
 #[tauri::command]
-#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn app_set_window_border(
     app: AppHandle,
     window: tauri::WebviewWindow,
@@ -159,35 +158,7 @@ pub fn app_set_window_border(
     let appearance_result =
         crate::runtime::confirmation_window::update_appearance(&app, appearance)
             .map_err(|error| CommandError::from(anyhow::Error::from(error)));
-    #[cfg(windows)]
-    {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use windows::Win32::{
-            Foundation::HWND,
-            Graphics::Dwm::{DWMWA_BORDER_COLOR, DwmSetWindowAttribute},
-        };
-
-        let Some(window) = app.get_webview_window("main") else {
-            return appearance_result;
-        };
-        let Ok(handle) = window.window_handle() else {
-            return appearance_result;
-        };
-        let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-            return appearance_result;
-        };
-        // COLORREF is 0x00BBGGRR, the reverse of the RGB order it arrives in.
-        let color = u32::from(red) | (u32::from(green) << 8) | (u32::from(blue) << 16);
-        let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
-        unsafe {
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_BORDER_COLOR,
-                std::ptr::from_ref(&color).cast(),
-                std::mem::size_of_val(&color) as u32,
-            );
-        }
-    }
+    crate::runtime::startup_appearance::apply_window_border_color(&window, [red, green, blue]);
     appearance_result
 }
 

@@ -74,4 +74,16 @@ describe('pane and settings state', () => {
     });
     expect(settingsApi.set).not.toHaveBeenCalled();
   });
+
+  test('seeds initial theme and color scheme from the backend startup snapshot', () => {
+    window.__FTPEACH_INITIAL_APPEARANCE__ = { theme: 'system', colorScheme: 'ocean' };
+    try {
+      const settingsApi = { set: vi.fn(async () => ({})), get: vi.fn(async () => ({})) };
+      const { result } = renderHook(() => useSettings({ settingsApi }));
+      expect(result.current.settings.interface.theme).toBe('system');
+      expect(result.current.settings.interface.colorScheme).toBe('ocean');
+    } finally {
+      delete window.__FTPEACH_INITIAL_APPEARANCE__;
+    }
+  });
 });

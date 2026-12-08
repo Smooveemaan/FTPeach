@@ -402,6 +402,17 @@ export function normalizeSettings(settings: AppSettings): SettingsState {
 
 const INITIAL_STATE = normalizeSettings(SETTINGS_DEFAULTS);
 
+/** Seeds theme and color scheme from Rust's pre-paint snapshot so the first render never flashes dark. */
+function initialSettingsState(): SettingsState {
+  const startup = typeof window !== 'undefined' ? window.__FTPEACH_INITIAL_APPEARANCE__ : undefined;
+  if (!startup) return INITIAL_STATE;
+  return normalizeSettings({
+    ...SETTINGS_DEFAULTS,
+    theme: startup.theme,
+    colorScheme: startup.colorScheme,
+  });
+}
+
 type SettingsAction =
   | { type: 'hydrate'; settings: AppSettings }
   | { type: 'patch'; patch: SettingsPatch }
@@ -461,7 +472,7 @@ export interface SettingsModel {
 export function useSettings({
   settingsApi = api.settings,
 }: { settingsApi?: SettingsApi } = {}): SettingsModel {
-  const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
+  const [state, dispatch] = useReducer(reducer, undefined, initialSettingsState);
 
   // One updater per group, so a consumer that owns a group can change any
   // number of its fields at once and never sees the other groups.

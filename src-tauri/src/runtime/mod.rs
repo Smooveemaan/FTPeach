@@ -30,5 +30,6 @@ pub(crate) mod e2e_browser;
 pub(crate) mod e2e_control;
 pub(crate) mod file_dialog;
 pub(crate) mod startup;
+pub(crate) mod startup_appearance;
 #[cfg(target_os = "linux")]
 pub(crate) mod system_theme;

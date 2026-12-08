@@ -34,6 +34,10 @@ export {};
 
 declare global {
   interface Window {
+    __FTPEACH_INITIAL_APPEARANCE__?: {
+      theme: string;
+      colorScheme: string;
+    };
     api: {
       fsLocal: ReturnType<typeof createFilesystemApi>;
       proxy: ReturnType<typeof createProxyApi>;

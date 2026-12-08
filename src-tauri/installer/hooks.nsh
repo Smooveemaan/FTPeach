@@ -21,6 +21,13 @@
 ; signature is made over it. A failure fails the build.
 !finalize 'powershell -NoProfile -ExecutionPolicy Bypass -File "${__FILEDIR__}\version-info.ps1" "%1"' = 0
 
+!macro NSIS_HOOK_POSTINSTALL
+  ; Notify Explorer that installed shortcuts and the executable icon may have
+  ; changed so pinned taskbar buttons refresh instead of turning blank after
+  ; an in-place update.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ; An updater-driven uninstall runs while that very installer may be the
   ; file in the updates directory, and the new version clears it on launch.

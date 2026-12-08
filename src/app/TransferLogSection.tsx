@@ -44,6 +44,10 @@ interface TransferLogSectionProps {
     onHiddenColumnsChange?: TransferQueueProps['onHiddenColumnsChange'];
     columnOrder: TransferQueueProps['columnOrder'];
     onColumnOrderChange: TransferQueueProps['onColumnOrderChange'];
+    showOverallProgress?: TransferQueueProps['showOverallProgress'];
+    overallProgressDetails?: TransferQueueProps['overallProgressDetails'];
+    onShowOverallProgressChange?: TransferQueueProps['onShowOverallProgressChange'];
+    onOverallProgressDetailsChange?: TransferQueueProps['onOverallProgressDetailsChange'];
   };
   log: {
     activeConnectionIds: LogPanelProps['activeConnectionIds'];
@@ -76,6 +80,7 @@ export default function TransferLogSection({
   const { t } = useTranslation();
   const { lines: logLines, clear: clearLogLines } = useLogLines(logEnabled);
   const logEmpty = logLines.length === 0;
+  const { layoutVersion, ...transferQueueProps } = transfer;
 
   if (windowNarrow && showTransferQueue && logEnabled) {
     const narrowRowHeight = Math.max(
@@ -105,21 +110,11 @@ export default function TransferLogSection({
         >
           <ErrorBoundary local style={{ flex: `${transferLogSplitRatio} 1 0%` }}>
             <TransferQueue
-              key={transfer.layoutVersion}
-              onRetry={transfer.onRetry}
-              onPause={transfer.onPause}
-              onStop={transfer.onStop}
-              onClearCompleted={transfer.onClearCompleted}
-              connectionLabels={transfer.connectionLabels}
+              key={layoutVersion}
+              {...transferQueueProps}
               height={narrowRowHeight}
               narrow
               widthRatio={transferLogSplitRatio}
-              columnWidths={transfer.columnWidths}
-              onColumnWidthsChange={transfer.onColumnWidthsChange}
-              hiddenColumns={transfer.hiddenColumns}
-              onHiddenColumnsChange={transfer.onHiddenColumnsChange}
-              columnOrder={transfer.columnOrder}
-              onColumnOrderChange={transfer.onColumnOrderChange}
             />
           </ErrorBoundary>
           <div
@@ -164,20 +159,10 @@ export default function TransferLogSection({
             }}
           >
             <TransferQueue
-              key={transfer.layoutVersion}
-              onRetry={transfer.onRetry}
-              onPause={transfer.onPause}
-              onStop={transfer.onStop}
-              onClearCompleted={transfer.onClearCompleted}
-              connectionLabels={transfer.connectionLabels}
+              key={layoutVersion}
+              {...transferQueueProps}
               height={transferQueueHeight}
               narrow={windowNarrow}
-              columnWidths={transfer.columnWidths}
-              onColumnWidthsChange={transfer.onColumnWidthsChange}
-              hiddenColumns={transfer.hiddenColumns}
-              onHiddenColumnsChange={transfer.onHiddenColumnsChange}
-              columnOrder={transfer.columnOrder}
-              onColumnOrderChange={transfer.onColumnOrderChange}
             />
           </ErrorBoundary>
         </>

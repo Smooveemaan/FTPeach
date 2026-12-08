@@ -9,12 +9,13 @@ import {
   TERMINAL_FONT_SIZE_DEFAULT,
 } from '../shared/contentZoom.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
+import type { TransferOverallProgressDetail } from '../shared/settingsDefaults.ts';
 
 interface ApplicationSettingsOptions {
   interface?: Pick<SettingsState['interface'], 'fileListScale' | 'terminalFontSize'> | undefined;
   layout: SettingsState['layout'];
   applySettings: (settings: AppSettings) => void;
-  update: Pick<SettingsUpdaters, 'interface' | 'layout'>;
+  update: Pick<SettingsUpdaters, 'interface' | 'layout' | 'transfers'>;
   hydrateLayout: (settings: AppSettings) => void;
 }
 
@@ -30,6 +31,8 @@ export interface ApplicationSettingsResult {
   changeTransferColumnWidths: (widths: ColumnWidths) => void;
   changeTransferHiddenColumns: (columns: string[]) => void;
   changeTransferColumnOrder: (order: string[]) => void;
+  changeShowTransferOverallProgress: (show: boolean) => void;
+  changeTransferOverallProgressDetails: (details: TransferOverallProgressDetail[]) => void;
 }
 
 export function useApplicationSettings(
@@ -136,6 +139,18 @@ export function useApplicationSettings(
     persistSetting({ transferColumnOrder: order });
   };
 
+  const changeShowTransferOverallProgress = (showTransferOverallProgress: boolean) => {
+    update.transfers({ showTransferOverallProgress });
+    persistSetting({ showTransferOverallProgress });
+  };
+
+  const changeTransferOverallProgressDetails = (
+    transferOverallProgressDetails: TransferOverallProgressDetail[],
+  ) => {
+    update.transfers({ transferOverallProgressDetails });
+    persistSetting({ transferOverallProgressDetails });
+  };
+
   return {
     applySettings,
     changeTheme,
@@ -151,5 +166,7 @@ export function useApplicationSettings(
       update.layout({ transferHiddenColumns: columns });
       persistSetting({ transferHiddenColumns: columns });
     },
+    changeShowTransferOverallProgress,
+    changeTransferOverallProgressDetails,
   };
 }

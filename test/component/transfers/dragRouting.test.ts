@@ -93,3 +93,76 @@ test('folder Copy to a remote breadcrumb preserves the absolute endpoint and cop
     undefined,
   );
 });
+
+test('downloads and remote copies forward known entry sizes so queued rows know their total', async () => {
+  window.api = tauriApi;
+  const runDownload = vi.fn().mockResolvedValue({ ok: true });
+  const runRemoteCopy = vi.fn().mockResolvedValue({ ok: true });
+  const routing = createTransferRouting(
+    {
+      runLocalCopy: vi.fn(),
+      runRecursive: vi.fn(),
+      runUpload: vi.fn(),
+      runDownload,
+      runRemoteCopy,
+    },
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
+    'ask',
+    vi.fn(),
+  );
+  const remoteA = {
+    ...makePane('a', 'remote'),
+    status: 'connected' as const,
+    protocol: 'sftp' as const,
+    connectionId: 'conn-a',
+    path: '/src',
+    entries: [{ name: 'archive.zip', isDirectory: false, size: 4096 }],
+  };
+  const localB = {
+    ...makePane('b', 'local'),
+    path: 'C:\\downloads',
+    entries: [],
+  };
+  const remoteB = {
+    ...makePane('b', 'remote'),
+    status: 'connected' as const,
+    protocol: 'ftp' as const,
+    connectionId: 'conn-b',
+    path: '/dst',
+    entries: [],
+  };
+
+  await routing.copyEntries({
+    sourcePane: remoteA,
+    targetPane: localB,
+    names: ['archive.zip'],
+    move: false,
+  });
+  expect(runDownload).toHaveBeenCalledWith(
+    'conn-a',
+    'sftp',
+    '/src/archive.zip',
+    'archive.zip',
+    'C:\\downloads',
+    true,
+    false,
+    4096,
+  );
+
+  await routing.copyEntries({
+    sourcePane: remoteA,
+    targetPane: remoteB,
+    names: ['archive.zip'],
+    move: false,
+  });
+  expect(runRemoteCopy).toHaveBeenCalledWith(
+    'conn-a',
+    '/src/archive.zip',
+    'conn-b',
+    'ftp',
+    'archive.zip',
+    '/dst',
+    false,
+    4096,
+  );
+});

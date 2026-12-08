@@ -93,6 +93,10 @@ const listeners = new Set<() => void>();
 const structureListeners = new Set<() => void>();
 const rowListeners = new Map<string, Set<() => void>>();
 const progressIds = new Set<string>();
+/** Rows belonging to the active/paused run so completed files stay counted until the batch ends. */
+const batchRowIds = new Set<string>();
+/** Completed rows from the active batch already evicted by retention so long batches stay monotonic. */
+let evictedBatchProgress = { count: 0, bytes: 0 };
 let revision = 0;
 let structureRevision = 0;
 let idsCache: { revision: number; ids: string[] } | undefined;
@@ -186,6 +190,10 @@ export const getTransferRevision = (): number => revision;
 export const getTransferStructureRevision = (): number => structureRevision;
 export const getTransferRow = (id: string): TransferRow | undefined => state[id];
 export const getProgressTransferIds = (): ReadonlySet<string> => progressIds;
+export const getBatchTransferIds = (): ReadonlySet<string> => batchRowIds;
+export const getEvictedBatchProgress = (): Readonly<{ count: number; bytes: number }> =>
+  evictedBatchProgress;
+export const hasActiveOpenTransferBatch = (): boolean => hasActiveOpenBatch();
 export function getTransferIds(): readonly string[] {
   if (idsCache?.revision !== structureRevision)
     idsCache = { revision: structureRevision, ids: Object.keys(state) };
@@ -219,7 +227,16 @@ export function flushTransferUpdates(): void {
   for (const id of changed) rowListeners.get(id)?.forEach((listener) => listener());
   listeners.forEach((listener) => listener());
 }
+function pruneBatchIfIdle(): void {
+  if (counts.active === 0 && counts.paused === 0 && !hasActiveOpenBatch()) {
+    batchRowIds.clear();
+    if (evictedBatchProgress.count > 0 || evictedBatchProgress.bytes > 0) {
+      evictedBatchProgress = { count: 0, bytes: 0 };
+    }
+  }
+}
 function publish(deferred = false): void {
+  pruneBatchIfIdle();
   if (deferred) publishTimer ??= setTimeout(flushTransferUpdates, 16);
   else flushTransferUpdates();
 }
@@ -524,7 +541,22 @@ function retainNewest(next: TransferState, statuses: readonly TransferStatus[]):
   const order = (row: TransferRow) => finishOrder.get(row.id) ?? Infinity;
   finished.sort((a, b) => order(b) - order(a) || b.startedAt - a.startedAt);
   const retained = { ...next };
-  for (const row of finished.slice(COMPLETED_RETENTION)) delete retained[row.id];
+  const trackEvicted = statuses.includes('done');
+  for (const row of finished.slice(COMPLETED_RETENTION)) {
+    if (trackEvicted && batchRowIds.has(row.id)) {
+      const rowTotal =
+        typeof row.total === 'number' && Number.isFinite(row.total) && row.total > 0
+          ? row.total
+          : Number.isFinite(row.bytes) && row.bytes > 0
+            ? row.bytes
+            : 0;
+      evictedBatchProgress = {
+        count: evictedBatchProgress.count + 1,
+        bytes: evictedBatchProgress.bytes + rowTotal,
+      };
+    }
+    delete retained[row.id];
+  }
   return retained;
 }
 
@@ -562,6 +594,9 @@ function replaceRow(id: string, row: TransferRow | undefined): boolean {
         previous[key as keyof TransferRow] !== row[key as keyof TransferRow],
     );
   if (structural) {
+    if (!row) batchRowIds.delete(id);
+    else if (isActive(row) || row.status === 'paused') batchRowIds.add(id);
+    else if (row.status === 'stopped' || row.status === 'error') batchRowIds.delete(id);
     if (previous) {
       countRow(previous, -1);
       if (attempts.get(previous.attemptId || previous.id) === id)
@@ -629,6 +664,8 @@ export function resetTransfersStoreForTests(): void {
   structurePending = false;
   exposed = false;
   progressIds.clear();
+  batchRowIds.clear();
+  evictedBatchProgress = { count: 0, bytes: 0 };
   revision = 0;
   structureRevision = 0;
   idsCache = undefined;

@@ -24,6 +24,8 @@ export type SettingsDraftValues = Pick<
   | 'connectTimeout'
   | 'notifyOnTransferComplete'
   | 'overwriteAction'
+  | 'showTransferOverallProgress'
+  | 'transferOverallProgressDetails'
   | 'ftpActiveMode'
   | 'proxyEnabled'
   | 'proxyType'
@@ -122,6 +124,8 @@ interface SettingsDraft {
   timeoutValue: string;
   notifyValue: SettingsValues['notifyOnTransferComplete'];
   overwriteActionValue: SettingsValues['overwriteAction'];
+  showTransferOverallProgressValue: SettingsValues['showTransferOverallProgress'];
+  transferOverallProgressDetailsValue: SettingsValues['transferOverallProgressDetails'];
   ftpActiveModeValue: boolean;
   proxyEnabledValue: boolean;
   proxyTypeValue: SettingsValues['proxyType'];
@@ -259,6 +263,8 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     timeoutValue: settings.connectTimeout ? String(Math.round(settings.connectTimeout / 1000)) : '',
     notifyValue: settings.notifyOnTransferComplete,
     overwriteActionValue: settings.overwriteAction,
+    showTransferOverallProgressValue: settings.showTransferOverallProgress,
+    transferOverallProgressDetailsValue: settings.transferOverallProgressDetails,
     ftpActiveModeValue: !!settings.ftpActiveMode,
     proxyEnabledValue: !!settings.proxyEnabled,
     proxyTypeValue: settings.proxyType || 'socks5',
@@ -339,6 +345,8 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     connectTimeout: timeoutSec * 1000,
     notifyOnTransferComplete: draft.notifyValue,
     overwriteAction: draft.overwriteActionValue,
+    showTransferOverallProgress: draft.showTransferOverallProgressValue,
+    transferOverallProgressDetails: draft.transferOverallProgressDetailsValue,
     ftpActiveMode: draft.ftpActiveModeValue,
     proxyEnabled: draft.proxyEnabledValue,
     proxyType: draft.proxyTypeValue,
@@ -698,6 +706,8 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setTimeoutValue: setter('timeoutValue'),
     setNotifyValue: setter('notifyValue'),
     setOverwriteActionValue: setter('overwriteActionValue'),
+    setShowTransferOverallProgressValue: setter('showTransferOverallProgressValue'),
+    setTransferOverallProgressDetailsValue: setter('transferOverallProgressDetailsValue'),
     setFtpActiveModeValue: setter('ftpActiveModeValue'),
     setProxyEnabledValue: setter('proxyEnabledValue'),
     setProxyTypeValue: setter('proxyTypeValue'),

@@ -223,6 +223,12 @@ export default function SettingsDialog({
                   setNotifyValue={draft.setNotifyValue}
                   overwriteActionValue={draft.overwriteActionValue}
                   setOverwriteActionValue={draft.setOverwriteActionValue}
+                  showTransferOverallProgressValue={draft.showTransferOverallProgressValue}
+                  setShowTransferOverallProgressValue={draft.setShowTransferOverallProgressValue}
+                  transferOverallProgressDetailsValue={draft.transferOverallProgressDetailsValue}
+                  setTransferOverallProgressDetailsValue={
+                    draft.setTransferOverallProgressDetailsValue
+                  }
                   preventSleepValue={draft.preventSleepValue}
                   setPreventSleepValue={draft.setPreventSleepValue}
                   openWithAssociationRows={draft.openWithAssociationRows}

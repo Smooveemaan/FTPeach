@@ -289,6 +289,89 @@ body.column-resize-active .transfer-item.is-alt:hover {
   color: var(--status-success);
   background: var(--status-success-fill);
 }
+.p-fill.is-indeterminate {
+  width: 38%;
+  transition: none;
+  will-change: transform;
+  animation: transfer-progress-indeterminate 1.4s ease-in-out infinite;
+}
+:dir(rtl) .p-fill.is-indeterminate {
+  animation-name: transfer-progress-indeterminate-rtl;
+}
+@keyframes transfer-progress-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}
+@keyframes transfer-progress-indeterminate-rtl {
+  0% { transform: translateX(110%); }
+  100% { transform: translateX(-280%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-fill.is-indeterminate {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}
+
+.transfer-overall {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.transfer-overall-track {
+  flex: 0 1 132px;
+  min-width: 48px;
+  max-width: 150px;
+  /* Sans-serif UI digits sit slightly below geometric line-box center; nudge
+     the 4px track down so it optically centers with the percentage beside it. */
+  margin-top: 1px;
+  background: color-mix(in srgb, var(--border) 55%, transparent);
+}
+[data-theme='light'] .transfer-overall-track {
+  background: color-mix(in srgb, var(--text-faint) 28%, transparent);
+}
+.transfer-overall-pct {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.transfer-overall-stat {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.transfer-overall-sep {
+  color: var(--text-faint);
+}
+@container (max-width: 500px) {
+  .transfer-overall-stat.is-speed { display: none; }
+}
+@container (max-width: 440px) {
+  .transfer-overall-stat.is-remain { display: none; }
+}
+@container (max-width: 360px) {
+  .transfer-overall-stat.is-bytes { display: none; }
+}
+@container (max-width: 260px) {
+  .transfer-overall-stat.is-count { display: none; }
+}
+@container (max-width: 190px) {
+  .transfer-overall:not([data-indeterminate='true']) .transfer-overall-track { display: none; }
+}
 .p-pct {
   flex: 0 0 auto;
   width: 30px;
@@ -427,6 +510,14 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   height: 28px;
   padding: 0 var(--chrome-inset);
   font-size: 10px;
+}
+.transfer-queue.narrow .transfer-overall {
+  font-size: 10px;
+  gap: 5px;
+}
+.transfer-queue.narrow .transfer-overall-track {
+  flex-basis: 84px;
+  min-width: 36px;
 }
 .transfer-queue.narrow {
   --transfer-col-gap: 6px;

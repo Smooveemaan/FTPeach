@@ -23,6 +23,8 @@ function renderDialog(overrides: Partial<SettingsDialogProps> = {}) {
     connectTimeout: 0,
     notifyOnTransferComplete: false,
     overwriteAction: 'ask',
+    showTransferOverallProgress: true,
+    transferOverallProgressDetails: [],
     ftpActiveMode: false,
     proxyEnabled: false,
     proxyType: 'socks5',
@@ -1557,5 +1559,51 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(passwordInput.getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(passwordInput);
     expect(screen.getByRole('alert').textContent).toBe('settings.security.enterMasterPassword');
+  });
+
+  test('overall progress toggle and metric chips preview live, save changes, and revert on Cancel', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container, props, unmount } = renderDialog({
+      showTransferOverallProgress: true,
+      transferOverallProgressDetails: [],
+    });
+    await user.click(screen.getByRole('button', { name: 'settings.categories.transfers' }));
+
+    const speedChip = screen.getByRole('button', {
+      name: 'settings.transferOverallProgressDetailSpeed',
+    });
+    const countChip = screen.getByRole('button', {
+      name: 'settings.transferOverallProgressDetailCount',
+    });
+    expect(speedChip.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      container.querySelectorAll('.settings-overall-preview .transfer-overall-stat'),
+    ).toHaveLength(0);
+
+    // Toggling speed then count keeps canonical order ['count', 'speed'] and updates the preview.
+    await user.click(speedChip);
+    await user.click(countChip);
+    expect(speedChip.getAttribute('aria-pressed')).toBe('true');
+    expect(countChip.getAttribute('aria-pressed')).toBe('true');
+    expect(props.onPreview).toHaveBeenLastCalledWith({
+      transferOverallProgressDetails: ['count', 'speed'],
+    });
+    expect(
+      container.querySelectorAll('.settings-overall-preview .transfer-overall-stat'),
+    ).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(props.onPreview).toHaveBeenLastCalledWith({ transferOverallProgressDetails: [] });
+    expect(props.onSave).not.toHaveBeenCalled();
+
+    const showToggle = screen.getByLabelText<HTMLInputElement>(
+      'settings.transferOverallProgressShow',
+    );
+    await user.click(showToggle);
+    expect(container.querySelector('.settings-overall-preview')).toBeNull();
+    expect(props.onPreview).toHaveBeenLastCalledWith({ showTransferOverallProgress: false });
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ showTransferOverallProgress: false });
+    unmount();
   });
 });

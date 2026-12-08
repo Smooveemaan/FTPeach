@@ -163,6 +163,20 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
             return Err(format!("settings.{key}: unsupported value"));
         }
     }
+    if patch
+        .get("transferOverallProgressDetails")
+        .is_some_and(|value| {
+            !value.as_array().is_some_and(|items| {
+                items.len() <= 4
+                    && items.iter().all(|item| {
+                        item.as_str()
+                            .is_some_and(|s| matches!(s, "count" | "bytes" | "speed" | "remaining"))
+                    })
+            })
+        })
+    {
+        return Err("settings.transferOverallProgressDetails: unsupported value".into());
+    }
     for key in ["openWithAssociations", "keyboardShortcuts"] {
         if let Some(value) = patch.get(key).and_then(serde_json::Value::as_object)
             && (value.len() > 1024
@@ -282,6 +296,16 @@ mod tests {
                 let patch = serde_json::json!({"colorScheme": scheme});
                 assert!(validate_settings(patch.as_object().unwrap(), allow_secrets).is_ok());
             }
+            for valid_overall in [
+                serde_json::json!({"showTransferOverallProgress": false}),
+                serde_json::json!({"showTransferOverallProgress": true, "transferOverallProgressDetails": []}),
+                serde_json::json!({"transferOverallProgressDetails": ["count", "bytes", "speed", "remaining"]}),
+            ] {
+                assert!(
+                    validate_settings(valid_overall.as_object().unwrap(), allow_secrets).is_ok(),
+                    "{valid_overall}"
+                );
+            }
             let zeros = serde_json::json!({"concurrency":0,"connectTimeout":0});
             assert!(validate_settings(zeros.as_object().unwrap(), allow_secrets).is_ok());
             let largest =
@@ -295,6 +319,9 @@ mod tests {
                 serde_json::json!({"concurrency":129}),
                 serde_json::json!({"unknown":true}),
                 serde_json::json!({"theme":"invalid"}),
+                serde_json::json!({"showTransferOverallProgress":"yes"}),
+                serde_json::json!({"transferOverallProgressDetails":["invalid"]}),
+                serde_json::json!({"transferOverallProgressDetails":["count","bytes","speed","remaining","extra"]}),
                 serde_json::json!({"colorScheme":"invalid"}),
                 serde_json::json!({"colorScheme":"ember"}),
                 serde_json::json!({"colorScheme":"clay"}),

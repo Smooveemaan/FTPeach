@@ -49,6 +49,20 @@ export function formatBytesPair(
   };
 }
 
+/** Formats a byte pair sharing one trailing unit when both values use the same unit (e.g. `48 / 151 MB`). */
+export function formatCompactBytesPair(bytes: number, total: number): string {
+  const pair = formatBytesPair(bytes, total);
+  if (!pair.total) return pair.current;
+  const spaceIndex = pair.total.indexOf(' ');
+  if (spaceIndex > 0) {
+    const unitSuffix = pair.total.slice(spaceIndex);
+    if (pair.current.endsWith(unitSuffix)) {
+      return `${pair.current.slice(0, -unitSuffix.length)} / ${pair.total}`;
+    }
+  }
+  return `${pair.current} / ${pair.total}`;
+}
+
 export function formatSpeed(bytesPerSec: number | null | undefined): string {
   if (bytesPerSec === null || bytesPerSec === undefined || !Number.isFinite(bytesPerSec))
     return '—';

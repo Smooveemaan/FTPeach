@@ -154,6 +154,8 @@ export default function Application() {
     changeTransferColumnWidths,
     changeTransferColumnOrder,
     changeTransferHiddenColumns,
+    changeShowTransferOverallProgress,
+    changeTransferOverallProgressDetails,
   } = applicationSettings;
 
   const {
@@ -483,6 +485,10 @@ export default function Application() {
       layoutVersion: transferLayoutVersion,
       hiddenColumns: layout.transferHiddenColumns,
       onHiddenColumnsChange: changeTransferHiddenColumns,
+      showOverallProgress: settings.transfers.showTransferOverallProgress,
+      overallProgressDetails: settings.transfers.transferOverallProgressDetails,
+      onShowOverallProgressChange: changeShowTransferOverallProgress,
+      onOverallProgressDetailsChange: changeTransferOverallProgressDetails,
     },
     log: {
       activeConnectionIds: browser.openConnectionIds,

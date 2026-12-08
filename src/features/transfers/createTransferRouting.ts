@@ -1,6 +1,10 @@
 import i18n from '../../i18n/index.ts';
 import { api } from '../../platform/api/index.ts';
-import type { TransferLifecycleModel, RefreshCallback } from './useTransferLifecycle.ts';
+import type {
+  PreApprovedOverwrite,
+  TransferLifecycleModel,
+  RefreshCallback,
+} from './useTransferLifecycle.ts';
 import type { CommandResult } from '../../platform/ipcContracts.ts';
 import { mapSettled, mapWithConcurrency } from '../../shared/lang.ts';
 import { emptyBatch, failedBatch, summarizeBatch } from './transferBatchResult.ts';
@@ -105,6 +109,18 @@ export function createTransferRouting(
   overwriteAction: TransferOverwriteOptions['overwriteAction'],
   setErrorMessage: (message?: string) => unknown,
 ): TransferRoutingModel {
+  const preApprovedOverwrite = (
+    name: string,
+    approval: BatchApproval,
+    batchApproved: boolean,
+  ): PreApprovedOverwrite =>
+    approval.overwrites.includes(name) ||
+    (!approval.copies[name] && overwriteAction === 'overwrite')
+      ? true
+      : batchApproved
+        ? 'create'
+        : false;
+
   const recursiveFolder = async (
     source: TransferPane,
     target: TransferPane,
@@ -263,6 +279,7 @@ export function createTransferRouting(
       approval = { names, overwrites: [], copies: {} },
     }: CopyEntriesOptions,
     stopped: () => boolean,
+    batchApproved = false,
   ): Promise<TransferItemResult[]> => {
     if (names.length === 0) return [];
     // Every UI entry point already offers only Copy here; this keeps a caller
@@ -295,6 +312,7 @@ export function createTransferRouting(
             approval,
           },
           stopped,
+          batchApproved,
         ),
       );
       return grouped.flat();
@@ -396,6 +414,7 @@ export function createTransferRouting(
             );
             return 'moved';
           }
+          const overwrite = preApprovedOverwrite(name, approval, batchApproved);
           const copied = await runRemoteCopy(
             sourcePane.connectionId!,
             joinRemotePath(sourcePane.path, name),
@@ -403,7 +422,8 @@ export function createTransferRouting(
             targetPane.protocol!,
             approval.copies[name] ?? name,
             targetDir,
-            approval.overwrites.includes(name),
+            overwrite,
+            entry.size,
           );
           return outcomeOf(copied, 'copied');
         })),
@@ -418,7 +438,7 @@ export function createTransferRouting(
         const entry = sourceEntriesByName.get(name);
         if (!entry) return 'skipped';
         const destinationName = approval.copies[name] ?? name;
-        const overwrite = approval.overwrites.includes(name);
+        const overwrite = preApprovedOverwrite(name, approval, batchApproved);
         const report =
           targetPane.kind === 'remote'
             ? await runUpload(
@@ -438,6 +458,7 @@ export function createTransferRouting(
                 targetDir,
                 true,
                 overwrite,
+                entry.size,
               );
         return outcomeOf(report, 'copied');
       })),
@@ -454,6 +475,7 @@ export function createTransferRouting(
     targetFolder?: string | null,
     refreshTarget?: RefreshCallback,
     approval: BatchApproval = { names: [], overwrites: [], copies: {} },
+    batchApproved = false,
   ): Promise<TransferItemResult[]> => {
     const targetDir = dropDestinationPath(targetPane.kind, targetPane.path, targetFolder);
     const names = files.map((file) => file.name);
@@ -497,6 +519,7 @@ export function createTransferRouting(
             refreshTarget,
           );
         }
+        const overwrite = preApprovedOverwrite(name, approval, batchApproved);
         const report = await runUpload(
           targetPane.connectionId!,
           targetPane.protocol!,
@@ -504,7 +527,7 @@ export function createTransferRouting(
           approval.copies[name] ?? file.name,
           targetDir,
           file.size,
-          approval.overwrites.includes(name),
+          overwrite,
         );
         return outcomeOf(report, 'copied');
       },
@@ -545,6 +568,7 @@ export function createTransferRouting(
             copyEntriesUnchecked(
               { ...options, names: options.approval?.names ?? options.names },
               stopped,
+              options.approval !== undefined,
             ),
           !!options.move,
           options.settled,
@@ -558,7 +582,16 @@ export function createTransferRouting(
     settled,
   ) =>
     reportOperation(
-      (stopped) => handleOsDropFilesUnchecked(stopped, target, files, folder, refresh, approved),
+      (stopped) =>
+        handleOsDropFilesUnchecked(
+          stopped,
+          target,
+          files,
+          folder,
+          refresh,
+          approved,
+          approved !== undefined,
+        ),
       false,
       settled,
     );

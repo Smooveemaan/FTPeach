@@ -723,6 +723,54 @@
   color: var(--accent-primary);
 }
 
+/* Overall transfer progress metric toggles & miniature header preview. */
+.settings-overall-progress-config {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+}
+.settings-metric-chips-group {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+.settings-sub-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.section-panel-header.settings-overall-preview {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 28px;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.settings-overall-preview .toolbar-divider {
+  margin-inline: 0;
+}
+.settings-overall-preview .transfer-overall {
+  font-size: 10px;
+  gap: 5px;
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.settings-overall-preview .transfer-overall-stat {
+  gap: 5px;
+}
+.settings-overall-preview .transfer-overall-track {
+  flex: 0 0 48px;
+  min-width: 48px;
+}
+
 /* ---------- SettingsDialog: narrow-window layout ---------- */
 
 .modal-settings.narrow {

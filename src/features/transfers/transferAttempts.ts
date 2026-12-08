@@ -84,7 +84,7 @@ export function createTransferAttempts({
    */
   const requeueAttempt = (
     id: string,
-    { keepBytes, overwrite }: { keepBytes: boolean; overwrite?: boolean },
+    { keepBytes, overwrite, total }: { keepBytes: boolean; overwrite?: boolean; total?: number },
   ) => {
     if (!hasTransferCapacity(false))
       throw new Error(t('transferQueue.capacity', { limit: PENDING_TRANSFER_LIMIT }));
@@ -101,6 +101,7 @@ export function createTransferAttempts({
           status: 'queued',
           bytes: keepBytes ? row.bytes : 0,
           ...(overwrite === undefined ? {} : { overwrite }),
+          ...(total === undefined ? {} : { total }),
           errorMessage: undefined,
           errorCode: undefined,
         },

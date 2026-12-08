@@ -3970,3 +3970,254 @@ test('remote folder move with Keep both passes the renamed destination to recurs
     { confirmOverwrite: async () => ({ action: 'copy' }) },
   );
 });
+
+test('runDownload seeds total on queued rows from known remote size and ignores invalid sizes', async () => {
+  await withHarness(async ({ getApi, mockApi, getSnapshot }) => {
+    let firstRun!: ReturnType<TransfersApi['runDownload']>;
+    let invalidRun!: ReturnType<TransfersApi['runDownload']>;
+    await act(async () => {
+      firstRun = getApi().runDownload(
+        'c1',
+        'sftp',
+        '/remote/a.bin',
+        'a.bin',
+        'C:\\local',
+        true,
+        true,
+        8192,
+      );
+      invalidRun = getApi().runDownload(
+        'c1',
+        'sftp',
+        '/remote/b.bin',
+        'b.bin',
+        'C:\\local',
+        true,
+        true,
+        -1,
+      );
+      await Promise.resolve();
+    });
+    const rows = Object.values(getSnapshot());
+    const first = rows.find((r) => r.name === 'a.bin');
+    const invalidRow = rows.find((r) => r.name === 'b.bin');
+    assert.equal(first?.status, 'queued');
+    assert.equal(first?.total, 8192);
+    assert.equal(invalidRow?.status, 'queued');
+    assert.equal(invalidRow?.total, undefined);
+    await act(async () => {
+      mockApi._nextDownload.resolve({ ok: true });
+      await Promise.all([firstRun, invalidRun]);
+    });
+  });
+});
+
+test('reusing an earlier failed download refreshes total when the new listing knows the size', async () => {
+  await withHarness(async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
+    setSnapshot(() => ({
+      prior: makeTransferRow({
+        id: 'prior',
+        direction: 'down',
+        protocol: 'sftp',
+        name: 'a.bin',
+        bytes: 0,
+        total: undefined,
+        status: 'error',
+        connectionId: 'c1',
+        remoteFile: '/remote/a.bin',
+        localTarget: 'C:\\local\\a.bin',
+      }),
+    }));
+    let retryRun!: ReturnType<TransfersApi['runDownload']>;
+    await act(async () => {
+      retryRun = getApi().runDownload(
+        'c1',
+        'sftp',
+        '/remote/a.bin',
+        'a.bin',
+        'C:\\local',
+        true,
+        true,
+        4096,
+      );
+      await Promise.resolve();
+    });
+    const row = getSnapshot().prior;
+    assert.equal(row?.status, 'queued');
+    assert.equal(row?.total, 4096);
+    await act(async () => {
+      mockApi._nextDownload.resolve({ ok: true });
+      await retryRun;
+    });
+  });
+});
+
+test('mixed batch upload with an overwrite queues all batch files together without a second listing roundtrip', async () => {
+  await withHarness(
+    async ({ getApi, mockApi, calls, getSnapshot }) => {
+      let listCalls = 0;
+      // Leave session.list pending: if non-conflicting files still called approveTarget,
+      // small.txt would queue alone while big.bin stalled behind the listing roundtrip.
+      const pendingList = createDeferred<Awaited<ReturnType<typeof tauriApi.session.list>>>();
+      const listOverride = () => {
+        listCalls += 1;
+        return pendingList.promise;
+      };
+      mockApi.session.list = listOverride;
+      window.api.session = { ...window.api.session, list: listOverride };
+
+      let batchPromise!: ReturnType<TransfersApi['copyEntries']>;
+      await act(async () => {
+        batchPromise = getApi().copyEntries({
+          sourcePane: {
+            kind: 'local',
+            status: 'connected',
+            connectionId: null,
+            protocol: null,
+            path: 'C:\\local',
+            entries: [
+              { name: 'small.txt', isDirectory: false, size: 2048 },
+              { name: 'big.bin', isDirectory: false, size: 100_000_000 },
+            ],
+          },
+          targetPane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            path: '/upload',
+            entries: [{ name: 'small.txt', isDirectory: false, size: 2048 }],
+          },
+          names: ['small.txt', 'big.bin'],
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // approveBatch already checked targetPane.entries; non-conflicting files must not re-list
+      // while the overwriting file races ahead and skews the overall progress denominator.
+      assert.equal(listCalls, 0);
+      const rows = Object.values(getSnapshot());
+      assert.equal(rows.length, 2);
+      assert.equal(
+        rows.reduce((sum, row) => sum + (row.total ?? 0), 0),
+        100_002_048,
+      );
+      const byTarget = new Map(calls.upload.map((call) => [call.remoteTarget, call]));
+      assert.equal(byTarget.get('/upload/small.txt')?.overwrite, true);
+      assert.equal(byTarget.get('/upload/big.bin')?.overwrite, false);
+
+      await act(async () => {
+        mockApi._nextUpload.resolve({ ok: true });
+        await batchPromise;
+      });
+    },
+    { confirmOverwrite: async () => ({ action: 'overwrite' }) },
+  );
+});
+
+test('overwriteAction overwrite authorizes replacing files even when the cached target listing is stale', async () => {
+  await withHarness(
+    async ({ getApi, mockApi, calls }) => {
+      let batchPromise!: ReturnType<TransfersApi['copyEntries']>;
+      await act(async () => {
+        batchPromise = getApi().copyEntries({
+          sourcePane: {
+            kind: 'local',
+            status: 'connected',
+            connectionId: null,
+            protocol: null,
+            path: 'C:\\local',
+            entries: [{ name: 'stale.bin', isDirectory: false, size: 4096 }],
+          },
+          targetPane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            path: '/upload',
+            entries: [],
+          },
+          names: ['stale.bin'],
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      assert.equal(calls.upload.length, 1);
+      assert.equal(calls.upload[0]?.overwrite, true);
+      await act(async () => {
+        mockApi._nextUpload.resolve({ ok: true });
+        await batchPromise;
+      });
+    },
+    { overwriteAction: 'overwrite' },
+  );
+});
+
+test('re-downloading a stopped row resets bytes to 0 while a paused row keeps its partial progress', async () => {
+  await withHarness(async ({ getApi, getSnapshot, setSnapshot, mockApi }) => {
+    setSnapshot(() => ({
+      stoppedDown: makeTransferRow({
+        id: 'stoppedDown',
+        direction: 'down',
+        protocol: 'sftp',
+        name: 'archive.tar',
+        bytes: 400,
+        total: 1000,
+        status: 'stopped',
+        connectionId: 'c1',
+        remoteFile: '/remote/archive.tar',
+        localTarget: 'C:\\local\\archive.tar',
+        startedAt: 1,
+      }),
+      pausedDown: makeTransferRow({
+        id: 'pausedDown',
+        direction: 'down',
+        protocol: 'sftp',
+        name: 'video.mp4',
+        bytes: 600,
+        total: 1000,
+        status: 'paused',
+        connectionId: 'c1',
+        remoteFile: '/remote/video.mp4',
+        localTarget: 'C:\\local\\video.mp4',
+        startedAt: 2,
+      }),
+    }));
+
+    let stoppedPromise!: ReturnType<TransfersApi['runDownload']>;
+    let pausedPromise!: ReturnType<TransfersApi['runDownload']>;
+    await act(async () => {
+      stoppedPromise = getApi().runDownload(
+        'c1',
+        'sftp',
+        '/remote/archive.tar',
+        'archive.tar',
+        'C:\\local',
+        true,
+        'create',
+        1000,
+      );
+      pausedPromise = getApi().runDownload(
+        'c1',
+        'sftp',
+        '/remote/video.mp4',
+        'video.mp4',
+        'C:\\local',
+        true,
+        'create',
+        1000,
+      );
+      await Promise.resolve();
+    });
+
+    assert.equal(getSnapshot().stoppedDown?.bytes, 0);
+    assert.equal(getSnapshot().pausedDown?.bytes, 600);
+
+    await act(async () => {
+      mockApi._nextDownload.resolve({ ok: true });
+      await Promise.all([stoppedPromise, pausedPromise]);
+    });
+  });
+});

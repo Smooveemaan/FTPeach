@@ -651,3 +651,204 @@ test('keyboard navigation works for small non-virtualized queues and avoids top 
     resetTransfersStoreForTests();
   }
 });
+
+test('header overall progress supports customizable metrics, header context menu, monotonic batches, and collapsed visibility', () => {
+  resetTransfersStoreForTests();
+  vi.useFakeTimers();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  const onShowChange = vi.fn();
+  const onDetailsChange = vi.fn();
+  const { container, rerender, unmount } = render(
+    <TransferQueue
+      {...queueProps}
+      height={240}
+      onShowOverallProgressChange={onShowChange}
+      onOverallProgressDetailsChange={onDetailsChange}
+    />,
+  );
+  try {
+    expect(container.querySelector('.transfer-overall')).toBeNull();
+    expect(container.querySelector('.transfer-queue-header .toolbar-divider')).toBeNull();
+
+    // Old completed rows keep the header quiet.
+    act(() => {
+      setTransfersStore({ old: { ...queueRow('old', 1, 'done'), bytes: 500, total: 500 } });
+    });
+    expect(container.querySelector('.transfer-overall')).toBeNull();
+    expect(container.querySelector('.transfer-queue-header .toolbar-divider')).toBeNull();
+
+    // Default (no extra details) shows divider, bar and percentage only, keeping full summary in tooltip.
+    act(() => {
+      setTransfersStore({
+        old: { ...queueRow('old', 1, 'done'), bytes: 500, total: 500 },
+        a: { ...queueRow('a', 2, 'progress'), bytes: 50, total: 100 },
+        b: { ...queueRow('b', 3, 'queued'), bytes: 0, total: 100 },
+      });
+    });
+    const bar = () => container.querySelector<HTMLElement>('.transfer-overall-track');
+    expect(container.querySelector('.transfer-queue-header .toolbar-divider')).not.toBeNull();
+    expect(bar()?.getAttribute('aria-valuenow')).toBe('25');
+    expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('25%');
+    expect(container.querySelector('.transfer-overall-stat.is-count')).toBeNull();
+    expect(container.querySelector('.transfer-overall-stat.is-bytes')).toBeNull();
+    expect(container.querySelector('.transfer-overall-stat.is-speed')).toBeNull();
+    expect(container.querySelector('.transfer-overall-stat.is-remain')).toBeNull();
+    expect(container.querySelector('.transfer-overall')?.getAttribute('data-tooltip')).toBe(
+      '25% · 0/2 · 50 / 200 B',
+    );
+
+    // Right-clicking the Transfers header opens the metric menu without closing on each toggle.
+    fireEvent.contextMenu(container.querySelector('.transfer-queue-header')!, {
+      clientX: 40,
+      clientY: 40,
+    });
+    const menuItem = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('.context-menu button')].find(
+        (el) => el.querySelector('.menu-item-label')?.textContent === label,
+      )!;
+    fireEvent.click(menuItem('Files'));
+    expect(onDetailsChange).toHaveBeenLastCalledWith(['count']);
+    expect(container.querySelector('.transfer-overall-stat.is-count')?.textContent).toContain(
+      '0/2',
+    );
+    fireEvent.click(menuItem('Overall progress'));
+    expect(onShowChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelector('.transfer-overall')).toBeNull();
+    expect(container.querySelector('.transfer-queue-header .toolbar-divider')).toBeNull();
+    expect(menuItem('Files').disabled).toBe(true);
+    fireEvent.click(menuItem('Overall progress'));
+    expect(onShowChange).toHaveBeenLastCalledWith(true);
+
+    // Controlled all-metrics mode shows count, compact bytes, speed, and remaining time.
+    rerender(
+      <TransferQueue
+        {...queueProps}
+        height={240}
+        showOverallProgress
+        overallProgressDetails={['count', 'bytes', 'speed', 'remaining']}
+      />,
+    );
+    clock.mockReturnValue(1250);
+    act(() => {
+      updateTransferRow('a', (row) => ({ ...row, bytes: 60 }));
+    });
+    clock.mockReturnValue(1500);
+    act(() => {
+      updateTransferRow('a', (row) => ({ ...row, bytes: 75 }));
+    });
+    expect(bar()?.getAttribute('aria-valuenow')).toBe('37');
+    expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('37%');
+    expect(container.querySelector('.transfer-overall-stat.is-count')?.textContent).toContain(
+      '0/2',
+    );
+    expect(container.querySelector('.transfer-overall-stat.is-bytes')?.textContent).toContain(
+      '75 / 200 B',
+    );
+    expect(container.querySelector('.transfer-overall-stat.is-speed')?.textContent).toContain('/s');
+    expect(container.querySelector('.transfer-overall-stat.is-remain')?.textContent).toMatch(
+      /\d{2}:\d{2}/,
+    );
+
+    // Finishing the first file keeps overall progress monotonic instead of dropping back to 0%.
+    act(() => {
+      updateTransferRow('a', (row) => ({ ...row, status: 'done', bytes: 100 }));
+      updateTransferRow('b', (row) => ({ ...row, status: 'progress', bytes: 20 }));
+    });
+    expect(bar()?.getAttribute('aria-valuenow')).toBe('60');
+    expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('60%');
+    expect(container.querySelector('.transfer-overall-stat.is-count')?.textContent).toContain(
+      '1/2',
+    );
+
+    // Pausing preserves the overall bar in warning state, even when the panel is collapsed.
+    act(() => {
+      updateTransferRow('b', (row) => ({ ...row, status: 'paused' }));
+    });
+    rerender(
+      <TransferQueue
+        {...queueProps}
+        height={24}
+        showOverallProgress
+        overallProgressDetails={['count', 'bytes', 'speed', 'remaining']}
+      />,
+    );
+    expect(container.querySelector('.transfer-overall')?.getAttribute('data-state')).toBe('paused');
+    expect(container.querySelector('.transfer-overall-track .p-fill.status-paused')).not.toBeNull();
+    expect(bar()?.getAttribute('aria-valuenow')).toBe('60');
+
+    // Adding an unknown-size queued row switches the bar to indeterminate.
+    act(() => {
+      setTransfersStore((prev) => ({
+        ...prev,
+        c: { ...queueRow('c', 4, 'queued'), bytes: 0, total: undefined },
+      }));
+    });
+    expect(bar()?.getAttribute('aria-valuenow')).toBeNull();
+    expect(
+      container.querySelector('.transfer-overall-track .p-fill.is-indeterminate'),
+    ).not.toBeNull();
+    expect(container.querySelector('.transfer-overall-pct')).toBeNull();
+
+    // Settling the remaining transfers hides the header bar again.
+    act(() => {
+      updateTransferRow('b', (row) => ({ ...row, status: 'done', bytes: 100 }));
+      updateTransferRow('c', (row) => ({ ...row, status: 'done', bytes: 50, total: 50 }));
+    });
+    expect(container.querySelector('.transfer-overall')).toBeNull();
+    expect(container.querySelector('.transfer-queue-header .toolbar-divider')).toBeNull();
+  } finally {
+    unmount();
+    clock.mockRestore();
+    vi.useRealTimers();
+    resetTransfersStoreForTests();
+  }
+});
+
+test('header overall progress starts calmly at 0% before bytes arrive and remounts fill on indeterminate-to-determinate transitions', () => {
+  resetTransfersStoreForTests();
+  const { container, unmount } = render(<TransferQueue {...queueProps} height={240} />);
+  try {
+    // Starting a folder scan or OS drop with unknown total and 0 bytes shows 0%, not an indeterminate sweep.
+    act(() => {
+      setTransfersStore({
+        scan: { ...queueRow('scan', 1, 'progress'), bytes: 0, total: undefined },
+      });
+    });
+    const track = () => container.querySelector<HTMLElement>('.transfer-overall-track');
+    const fill = () => container.querySelector<HTMLElement>('.transfer-overall-track .p-fill');
+    expect(track()?.getAttribute('aria-valuenow')).toBe('0');
+    expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('0%');
+    expect(fill()?.classList.contains('is-indeterminate')).toBe(false);
+    expect(fill()?.style.width).toBe('0%');
+    const initialFill = fill();
+
+    // Once the scan reports total size, progress stays at 0% on the same determinate bar.
+    act(() => {
+      updateTransferRow('scan', (row) => ({ ...row, total: 1000 }));
+    });
+    expect(track()?.getAttribute('aria-valuenow')).toBe('0');
+    expect(fill()).toBe(initialFill);
+    expect(fill()?.style.width).toBe('0%');
+
+    // Streaming bytes with unknown size switches to indeterminate; learning total afterwards remounts the fill cleanly.
+    act(() => {
+      updateTransferRow('scan', (row) => ({ ...row, bytes: 200, total: undefined }));
+    });
+    const indeterminateFill = fill();
+    expect(indeterminateFill).not.toBe(initialFill);
+    expect(indeterminateFill?.classList.contains('is-indeterminate')).toBe(true);
+    expect(container.querySelector('.transfer-overall-pct')).toBeNull();
+
+    act(() => {
+      updateTransferRow('scan', (row) => ({ ...row, bytes: 200, total: 1000 }));
+    });
+    const determinateFill = fill();
+    expect(determinateFill).not.toBe(indeterminateFill);
+    expect(determinateFill?.classList.contains('is-indeterminate')).toBe(false);
+    expect(determinateFill?.style.width).toBe('20%');
+    expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('20%');
+  } finally {
+    unmount();
+    resetTransfersStoreForTests();
+  }
+});

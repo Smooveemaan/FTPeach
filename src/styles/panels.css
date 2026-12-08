@@ -77,9 +77,11 @@
 /* ---------- Transfer queue header ---------- */
 
 .transfer-queue-header-right {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-inline-start: auto;
 }
 
 /* ---------- Transfer retry ---------- */
@@ -195,21 +197,27 @@
    shrinks first, then the search field; too narrow for all of them, the
    header clips rather than spilling over. */
 .log-panel-header,
-.terminal-panel-header {
+.terminal-panel-header,
+.transfer-queue-header {
   justify-content: flex-start;
   gap: 6px;
   min-width: 0;
   overflow: hidden;
 }
+.transfer-queue-header {
+  container-type: inline-size;
+}
 .log-panel-title,
-.terminal-panel-title {
+.terminal-panel-title,
+.transfer-queue-title {
   flex: 0 0 auto;
 }
 /* The gap above is the whole spacing here — the divider's own inline margin
    would put it further from the title and the filter than the buttons at the
    header's end are from each other. */
 .log-panel-header .toolbar-divider,
-.terminal-panel-header .toolbar-divider {
+.terminal-panel-header .toolbar-divider,
+.transfer-queue-header .toolbar-divider {
   margin-inline: 0;
 }
 /* As close together as the pane toolbar's buttons, where the transfer

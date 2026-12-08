@@ -1,6 +1,9 @@
 import { QUICKLIST_LIMIT } from '../../features/sites/index.ts';
 import type { SettingsState } from '../../features/settings/index.ts';
-import { updateSpeedSample } from '../../features/transfers/index.ts';
+import {
+  computeOverallTransferProgress,
+  updateSpeedSample,
+} from '../../features/transfers/index.ts';
 import type { SpeedSamples, TransferRow, TransferSummary } from '../../features/transfers/index.ts';
 import type { TrayAppState, TrayModel } from '../../platform/api/tray.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
@@ -198,7 +201,12 @@ export function taskbarProgressPercent(
   rows: Iterable<TransferRow>,
   appState: TrayAppState,
   activeTransfersCount: number,
+  batchIds?: ReadonlySet<string>,
+  evictedDone?: { count: number; bytes: number },
 ): number | null {
+  if (batchIds && (activeTransfersCount > 0 || appState === 'paused')) {
+    return computeOverallTransferProgress(rows, { batchIds, evictedDone })?.percent ?? null;
+  }
   if (activeTransfersCount > 0) return progressPercentForStatuses(rows, RUNNING);
   if (appState === 'paused') return progressPercentForStatuses(rows, PAUSED);
   if (appState === 'error') return progressPercentForStatuses(rows, RETRYABLE);

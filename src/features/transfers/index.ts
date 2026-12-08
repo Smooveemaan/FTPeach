@@ -1,6 +1,9 @@
 export {
   adoptClosedConnections,
+  getBatchTransferIds,
+  getEvictedBatchProgress,
   getTransfersSnapshot,
+  hasActiveOpenTransferBatch,
   isConnectionDead,
   markConnectionDead,
   retainConnectionRequest,
@@ -10,6 +13,13 @@ export {
   transferTouchesConnection,
 } from './transferStore.ts';
 export type { TransferRow, TransferSummary } from './transferStore.ts';
+export { computeOverallTransferProgress, isValidTransferSize } from './transferProgress.ts';
+export type {
+  EvictedBatchProgress,
+  OverallProgressState,
+  OverallTransferProgress,
+  OverallTransferProgressOptions,
+} from './transferProgress.ts';
 export { updateSpeedSample } from './transferSpeed.ts';
 export type { SpeedSamples } from './transferSpeed.ts';
 export { useTransfers } from './useTransfers.ts';

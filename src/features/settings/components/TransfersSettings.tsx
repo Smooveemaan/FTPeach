@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 import type { OpenWithRowError } from '../hooks/useSettingsDraft.ts';
-import type { OverwriteAction } from '../useSettings.ts';
+import type { OverwriteAction, TransferOverallProgressDetail } from '../useSettings.ts';
 import NumberStepper from './NumberStepper.tsx';
 import SegmentedControl from './SegmentedControl.tsx';
 import {
@@ -10,6 +10,23 @@ import {
   MAX_TRANSFER_SPEED_LIMIT_KBPS,
 } from '../../../platform/ipcContracts.ts';
 import { handler } from '../../../shared/asyncFailure.ts';
+import { formatCompactBytesPair, formatDuration, formatSpeed } from '../../../shared/format.ts';
+import {
+  TRANSFER_OVERALL_PROGRESS_DETAILS,
+  toggleTransferOverallProgressDetail,
+} from '../../../shared/settingsDefaults.ts';
+
+const OVERALL_PROGRESS_DETAIL_KEY: Record<TransferOverallProgressDetail, string> = {
+  count: 'settings.transferOverallProgressDetailCount',
+  bytes: 'settings.transferOverallProgressDetailBytes',
+  speed: 'settings.transferOverallProgressDetailSpeed',
+  remaining: 'settings.transferOverallProgressDetailRemaining',
+};
+
+const PREVIEW_BYTES = 48 * 1024 * 1024;
+const PREVIEW_TOTAL = 151 * 1024 * 1024;
+const PREVIEW_SPEED = 490 * 1024;
+const PREVIEW_REMAINING_SEC = 292;
 
 interface OpenWithAssociationRow {
   extension: string;
@@ -27,6 +44,10 @@ interface TransfersSettingsProps {
   setNotifyValue: (value: boolean) => void;
   overwriteActionValue: OverwriteAction;
   setOverwriteActionValue: (value: OverwriteAction) => void;
+  showTransferOverallProgressValue: boolean;
+  setShowTransferOverallProgressValue: (value: boolean) => void;
+  transferOverallProgressDetailsValue: TransferOverallProgressDetail[];
+  setTransferOverallProgressDetailsValue: (value: TransferOverallProgressDetail[]) => void;
   preventSleepValue: boolean;
   setPreventSleepValue: (value: boolean) => void;
   openWithAssociationRows: OpenWithAssociationRow[];
@@ -49,6 +70,10 @@ export default function TransfersSettings({
   setNotifyValue,
   overwriteActionValue,
   setOverwriteActionValue,
+  showTransferOverallProgressValue,
+  setShowTransferOverallProgressValue,
+  transferOverallProgressDetailsValue,
+  setTransferOverallProgressDetailsValue,
   preventSleepValue,
   setPreventSleepValue,
   openWithAssociationRows,
@@ -60,6 +85,7 @@ export default function TransfersSettings({
   const concurrencyId = useId();
   const speedLimitId = useId();
   const overwriteLabelId = useId();
+  const overallProgressDetailsId = useId();
   const openWithErrorMessages = useMemo(() => {
     const rows = Object.values(openWithRowErrors);
     if (rows.length === 0) return [];
@@ -75,6 +101,23 @@ export default function TransfersSettings({
     }
     return messages;
   }, [openWithRowErrors, t]);
+
+  const previewStats: { key: TransferOverallProgressDetail; text: string }[] = [];
+  if (transferOverallProgressDetailsValue.includes('count')) {
+    previewStats.push({ key: 'count', text: '7/8' });
+  }
+  if (transferOverallProgressDetailsValue.includes('bytes')) {
+    previewStats.push({
+      key: 'bytes',
+      text: formatCompactBytesPair(PREVIEW_BYTES, PREVIEW_TOTAL),
+    });
+  }
+  if (transferOverallProgressDetailsValue.includes('speed')) {
+    previewStats.push({ key: 'speed', text: formatSpeed(PREVIEW_SPEED) });
+  }
+  if (transferOverallProgressDetailsValue.includes('remaining')) {
+    previewStats.push({ key: 'remaining', text: formatDuration(PREVIEW_REMAINING_SEC) });
+  }
 
   return (
     <div className="settings-option-list">
@@ -148,6 +191,69 @@ export default function TransfersSettings({
             ]}
           />
         </div>
+      </div>
+      <div className="settings-option-group">
+        <label className="secure-toggle settings-toggle">
+          <input
+            type="checkbox"
+            checked={showTransferOverallProgressValue}
+            onChange={(e) => setShowTransferOverallProgressValue(e.target.checked)}
+          />
+          {t('settings.transferOverallProgressShow')}
+        </label>
+        <p className="settings-hint">{t('settings.transferOverallProgressHint')}</p>
+        {showTransferOverallProgressValue && (
+          <div className="settings-overall-progress-config">
+            <div className="settings-metric-chips-group">
+              <span id={overallProgressDetailsId} className="settings-sub-label">
+                {t('settings.transferOverallProgressDetailsLabel')}
+              </span>
+              <div
+                className="btn-group settings-segmented"
+                role="group"
+                aria-labelledby={overallProgressDetailsId}
+              >
+                {TRANSFER_OVERALL_PROGRESS_DETAILS.map((detail) => {
+                  const active = transferOverallProgressDetailsValue.includes(detail);
+                  return (
+                    <button
+                      key={detail}
+                      type="button"
+                      className={active ? 'btn active' : 'btn'}
+                      aria-pressed={active}
+                      onClick={() =>
+                        setTransferOverallProgressDetailsValue(
+                          toggleTransferOverallProgressDetail(
+                            transferOverallProgressDetailsValue,
+                            detail,
+                          ),
+                        )
+                      }
+                    >
+                      {t(OVERALL_PROGRESS_DETAIL_KEY[detail])}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="section-panel-header settings-overall-preview" aria-hidden="true">
+              <span className="transfer-queue-title">{t('transferQueue.title')}</span>
+              <span className="toolbar-divider" />
+              <div className="transfer-overall">
+                <div className="p-track transfer-overall-track">
+                  <div className="p-fill status-progress" style={{ width: '31%' }} />
+                </div>
+                <span className="transfer-overall-pct">31%</span>
+                {previewStats.map(({ key, text }) => (
+                  <span key={key} className="transfer-overall-stat">
+                    <span className="transfer-overall-sep">·</span>
+                    <bdi>{text}</bdi>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

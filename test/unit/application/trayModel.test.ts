@@ -257,6 +257,19 @@ test('taskbar progress preserves paused and retryable progress when nothing is r
   assert.equal(taskbarProgressPercent([row('done', 100, 100)], 'idle', 0), null);
 });
 
+test('taskbar progress with a batch keeps completed files counted and ignores earlier runs', () => {
+  const oldDone = { ...row('done', 500, 500), id: 'old' };
+  const batchDone = { ...row('done', 100, 100), id: 'a' };
+  const batchQueued = { ...row('queued', 0, 100), id: 'b' };
+  const batchPaused = { ...row('paused', 40, 100), id: 'c' };
+  const batch = new Set(['a', 'b', 'c']);
+  assert.equal(
+    taskbarProgressPercent([oldDone, batchDone, batchQueued], 'transferring', 1, batch),
+    50,
+  );
+  assert.equal(taskbarProgressPercent([oldDone, batchDone, batchPaused], 'paused', 0, batch), 70);
+});
+
 test('the menu structure ignores changing progress numbers but detects state and update changes', () => {
   const model = buildTrayModel(input());
   const running: TrayModel = {

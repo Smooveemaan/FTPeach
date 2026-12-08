@@ -144,6 +144,10 @@
   color: var(--accent-primary);
   font-size: 11px;
 }
+.menu-item:disabled .menu-item-check {
+  color: currentColor;
+  opacity: 0.6;
+}
 
 /* Only present on items that opt in (PaneSourceSwitcher's own saved-site
    rows) — color comes from the Icon element itself (site.color), so this

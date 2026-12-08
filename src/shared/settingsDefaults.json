@@ -49,6 +49,8 @@
   "logFolder": "",
   "notifyOnTransferComplete": true,
   "overwriteAction": "ask",
+  "showTransferOverallProgress": true,
+  "transferOverallProgressDetails": [],
   "ftpActiveMode": false,
   "proxyEnabled": false,
   "proxyType": "socks5",

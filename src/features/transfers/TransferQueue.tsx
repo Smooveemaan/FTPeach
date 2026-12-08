@@ -4,6 +4,7 @@ import { measureTransferDataWidth } from './transferAutoWidth.ts';
 import { reportRejection } from '../../shared/asyncFailure.ts';
 import { transferRoutePlaces, transferDisplayName } from './transferPresentation.ts';
 import { LiveTransferItemRow as TransferItemRow } from './components/TransferItemRow.tsx';
+import TransferOverallProgress from './components/TransferOverallProgress.tsx';
 import { STATUS_TAG_KEYS } from './transferPresentation.ts';
 import {
   sanitizeColumnOrder,
@@ -49,6 +50,18 @@ import {
   TRANSFER_HEADER_HEIGHT,
   TRANSFER_HEADER_HEIGHT_NARROW,
 } from '../../shared/layoutMetrics.ts';
+import {
+  TRANSFER_OVERALL_PROGRESS_DETAILS,
+  toggleTransferOverallProgressDetail,
+} from '../../shared/settingsDefaults.ts';
+import type { TransferOverallProgressDetail } from '../../shared/settingsDefaults.ts';
+
+const OVERALL_PROGRESS_DETAIL_LABEL_KEY: Record<TransferOverallProgressDetail, string> = {
+  count: 'settings.transferOverallProgressDetailCount',
+  bytes: 'settings.transferOverallProgressDetailBytes',
+  speed: 'settings.transferOverallProgressDetailSpeed',
+  remaining: 'settings.transferOverallProgressDetailRemaining',
+};
 
 interface TransferQueueProps {
   onRetry: (id: string) => void;
@@ -66,11 +79,16 @@ interface TransferQueueProps {
   hiddenColumns?: string[] | undefined;
   onHiddenColumnsChange?: ((columns: string[]) => void) | undefined;
   onColumnOrderChange?: ((order: string[]) => void) | undefined;
+  showOverallProgress?: boolean | undefined;
+  overallProgressDetails?: readonly TransferOverallProgressDetail[] | undefined;
+  onShowOverallProgressChange?: ((show: boolean) => void) | undefined;
+  onOverallProgressDetailsChange?: ((details: TransferOverallProgressDetail[]) => void) | undefined;
 }
 
 interface TransferSpeedTracker {
   getSpeed: (id: string) => number | null;
   subscribe: (id: string, listener: () => void) => () => void;
+  subscribeAny: (listener: () => void) => () => void;
   sampleAll: () => boolean;
   snapshot: () => Map<string, number | null>;
 }
@@ -78,6 +96,7 @@ interface TransferSpeedTracker {
 function createSpeedTracker(): TransferSpeedTracker {
   const samples: SpeedSamples = {};
   const listeners = new Map<string, Set<() => void>>();
+  const anyListeners = new Set<() => void>();
 
   const notify = (id: string) => {
     listeners.get(id)?.forEach((listener) => listener());
@@ -92,6 +111,12 @@ function createSpeedTracker(): TransferSpeedTracker {
       return () => {
         group.delete(listener);
         if (!group.size) listeners.delete(id);
+      };
+    },
+    subscribeAny: (listener) => {
+      anyListeners.add(listener);
+      return () => {
+        anyListeners.delete(listener);
       };
     },
     sampleAll: () => {
@@ -113,6 +138,7 @@ function createSpeedTracker(): TransferSpeedTracker {
           changed = true;
         }
       }
+      if (changed) anyListeners.forEach((listener) => listener());
       return changed;
     },
     snapshot: () => new Map(Object.entries(samples).map(([id, sample]) => [id, sample.speed])),
@@ -243,6 +269,10 @@ function TransferQueue({
   onColumnOrderChange,
   hiddenColumns,
   onHiddenColumnsChange,
+  showOverallProgress: controlledShowOverall,
+  overallProgressDetails: controlledOverallDetails,
+  onShowOverallProgressChange,
+  onOverallProgressDetailsChange,
 }: TransferQueueProps) {
   const { t } = useTranslation();
   const [speedTick, tickStalledSpeeds] = useReducer((n: number) => n + 1, 0);
@@ -259,7 +289,16 @@ function TransferQueue({
   );
   const [localHidden, setLocalHidden] = useState<string[]>([]);
   const hidden = hiddenColumns ?? localHidden;
+  const [localShowOverall, setLocalShowOverall] = useState(true);
+  const showOverall = controlledShowOverall ?? localShowOverall;
+  const [localOverallDetails, setLocalOverallDetails] = useState<TransferOverallProgressDetail[]>(
+    [],
+  );
+  const overallDetails = controlledOverallDetails ?? localOverallDetails;
   const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number; aboveY: number } | null>(
+    null,
+  );
   const hasProgress = getProgressTransferIds().size > 0;
   const hasCompleted = getTransferSummarySnapshot().hasCompletedTransfers;
   const [speedTracker] = useState(createSpeedTracker);
@@ -717,8 +756,25 @@ function TransferQueue({
       style={rootStyle}
       data-column-reorder-scope
     >
-      <div className="section-panel-header transfer-queue-header">
-        <span>{t('transferQueue.title')}</span>
+      <div
+        className="section-panel-header transfer-queue-header"
+        onContextMenu={(event) => {
+          if ((event.target as HTMLElement).closest('button')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setColumnMenu(null);
+          const rect = event.currentTarget.getBoundingClientRect();
+          setHeaderMenu({ x: event.clientX, y: rect.bottom, aboveY: rect.top });
+        }}
+      >
+        <span className="transfer-queue-title">{t('transferQueue.title')}</span>
+        {showOverall && (
+          <TransferOverallProgress
+            details={overallDetails}
+            getSpeed={speedTracker.getSpeed}
+            subscribeSpeedChanges={speedTracker.subscribeAny}
+          />
+        )}
         <span className="transfer-queue-header-right">
           {/* Matches the log panel's own icon-only treatment (see
               LogPanel.tsx) in both narrow and full layouts now, rather than
@@ -741,6 +797,7 @@ function TransferQueue({
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            setHeaderMenu(null);
             setColumnMenu({ x: event.clientX, y: event.clientY });
           }}
           ref={colHeaderRef}
@@ -846,6 +903,37 @@ function TransferQueue({
           <div aria-hidden="true" style={{ height: (items.length - end) * rowHeight }} />
         )}
       </div>
+      {headerMenu && (
+        <ContextMenu
+          {...headerMenu}
+          minWidth={172}
+          onClose={() => setHeaderMenu(null)}
+          items={[
+            {
+              label: t('settings.transferOverallProgressLabel'),
+              checked: showOverall,
+              keepOpen: true,
+              onClick: () => {
+                const next = !showOverall;
+                setLocalShowOverall(next);
+                onShowOverallProgressChange?.(next);
+              },
+            },
+            { separator: true },
+            ...TRANSFER_OVERALL_PROGRESS_DETAILS.map((detail) => ({
+              label: t(OVERALL_PROGRESS_DETAIL_LABEL_KEY[detail]),
+              checked: overallDetails.includes(detail),
+              disabled: !showOverall,
+              keepOpen: true,
+              onClick: () => {
+                const next = toggleTransferOverallProgressDetail(overallDetails, detail);
+                setLocalOverallDetails(next);
+                onOverallProgressDetailsChange?.(next);
+              },
+            })),
+          ]}
+        />
+      )}
       {columnMenu && (
         <ContextMenu
           {...columnMenu}

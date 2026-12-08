@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { SettingsUpdaters } from '../../features/settings/index.ts';
-import { getTransfersSnapshot, subscribeTransfers } from '../../features/transfers/index.ts';
+import {
+  getBatchTransferIds,
+  getEvictedBatchProgress,
+  getTransfersSnapshot,
+  subscribeTransfers,
+} from '../../features/transfers/index.ts';
 import { api } from '../../platform/api/index.ts';
 import { persistSetting } from '../../platform/persistSetting.ts';
 import { reportRejection } from '../../shared/asyncFailure.ts';
@@ -104,6 +109,8 @@ export function useTrayBridge({
             rows,
             appState,
             input.transfers.activeTransfersCount,
+            getBatchTransferIds(),
+            getEvictedBatchProgress(),
           ),
           speedBytesPerSecond: active ? speed : null,
         });

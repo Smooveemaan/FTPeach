@@ -5,7 +5,10 @@ import { CommandFailure } from '../../platform/ipcContracts.ts';
 import type { AppSettings, SettingsSetResult } from '../../platform/api/settings.ts';
 import { normalizeColorScheme } from '../../shared/appearance.ts';
 import { clampFileListScale, clampTerminalFontSize } from '../../shared/contentZoom.ts';
-import SETTINGS_DEFAULTS from '../../shared/settingsDefaults.ts';
+import SETTINGS_DEFAULTS, {
+  normalizeTransferOverallProgressDetails,
+} from '../../shared/settingsDefaults.ts';
+import type { TransferOverallProgressDetail } from '../../shared/settingsDefaults.ts';
 import { isValidBinding } from '../../shortcuts/bindings.ts';
 import { SHORTCUT_ACTIONS } from '../../shortcuts/registry.ts';
 
@@ -15,6 +18,7 @@ export type PaneColumnWidths = Record<'a' | 'b', ColumnWidths>;
 export type ShortcutOverrides = Record<string, string>;
 export type PaneOrientation = 'horizontal' | 'vertical';
 export type OverwriteAction = 'ask' | 'skip' | 'overwrite';
+export type { TransferOverallProgressDetail };
 
 /**
  * One field per persisted setting, flat, exactly as the backend stores them
@@ -35,6 +39,8 @@ export interface SettingsValues {
   connectTimeout: number;
   notifyOnTransferComplete: boolean;
   overwriteAction: OverwriteAction;
+  showTransferOverallProgress: boolean;
+  transferOverallProgressDetails: TransferOverallProgressDetail[];
   ftpActiveMode: boolean;
   proxyEnabled: boolean;
   proxyType: string;
@@ -135,6 +141,8 @@ export const SETTING_GROUPS = {
     'concurrency',
     'notifyOnTransferComplete',
     'overwriteAction',
+    'showTransferOverallProgress',
+    'transferOverallProgressDetails',
     'preventSleepDuringTransfers',
     'transferSpeedLimitKBps',
     'openWithAssociations',
@@ -306,6 +314,9 @@ function normalizeValues(settings: AppSettings): SettingsValues {
   )
     ? (s.overwriteAction as OverwriteAction)
     : (SETTINGS_DEFAULTS.overwriteAction as OverwriteAction);
+  const transferOverallProgressDetails = normalizeTransferOverallProgressDetails(
+    s.transferOverallProgressDetails,
+  );
   return {
     theme: stringSetting(s.theme, SETTINGS_DEFAULTS.theme),
     colorScheme: normalizeColorScheme(s.colorScheme),
@@ -329,6 +340,8 @@ function normalizeValues(settings: AppSettings): SettingsValues {
       typeof s.connectTimeout === 'number' ? s.connectTimeout : SETTINGS_DEFAULTS.connectTimeout,
     notifyOnTransferComplete: s.notifyOnTransferComplete !== false,
     overwriteAction,
+    showTransferOverallProgress: s.showTransferOverallProgress !== false,
+    transferOverallProgressDetails,
     ftpActiveMode: !!s.ftpActiveMode,
     // Recover from legacy/incomplete settings which allowed the proxy toggle
     // to be persisted without an address and consequently blocked all protocols.

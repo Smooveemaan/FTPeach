@@ -81,9 +81,9 @@ body.native-confirmation-visible::after {
   cursor: pointer;
   padding: 0;
   border-radius: var(--radius-sm);
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease;
 }
-.modal-close:hover { color: var(--text-primary); background: var(--btn-ghost-hover); }
+.modal-close:hover { color: var(--text-primary); }
 
 :root[data-platform='macos'] .modal-header {
   display: grid;

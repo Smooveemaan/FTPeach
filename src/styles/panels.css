@@ -19,7 +19,7 @@
   color: var(--text-faint);
   cursor: pointer;
   border-radius: 3px;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease;
 }
 .filter-clear::after {
   content: '';
@@ -28,7 +28,6 @@
 }
 .filter-clear:hover {
   color: var(--text-primary);
-  background: var(--btn-ghost-hover);
 }
 .filter-clear:focus-visible:where(html[data-keyboard-navigation] *) {
   outline-offset: -1px;

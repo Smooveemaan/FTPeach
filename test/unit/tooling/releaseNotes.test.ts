@@ -36,7 +36,8 @@ test('Windows-only release notes pin images to GITHUB_SHA and include only Windo
     '## [0.6.1]\n\nFixed a problem.\n\n## [0.6.0]\nOld notes.',
     sha,
   );
-  assert.ok(notes.includes(`owner/app/${sha}/assets/badges/kofi-dark.png`));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/badges/kofi-button-dark.svg`));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/badges/patreon-button-dark.svg`));
   assert.ok(notes.includes(`owner/app/${sha}/assets/platforms/windows-dark.png`));
   assert.ok(
     notes.includes(
@@ -45,9 +46,12 @@ test('Windows-only release notes pin images to GITHUB_SHA and include only Windo
   );
   assert.ok(
     notes.includes(
-      '### Donate\n\nFTPeach is free to use with no paid version.\nIf it saves you time, a donation helps keep it going, or [star the repository](https://github.com/owner/app) to help others find it.',
+      '### Donate\n\nFTPeach is free to use with no paid version.<br>\nIf it saves you time, a donation helps keep it going, or [star the repository](https://github.com/owner/app) to help others find it.',
     ),
   );
+  assert.ok(notes.indexOf('### Downloads') < notes.indexOf('### Donate'));
+  assert.ok(notes.indexOf('### Donate') < notes.indexOf('### Feedback'));
+  assert.ok(!notes.includes('### Top contributors'));
   assert.ok(!notes.includes('### Support'));
   assert.ok(notes.includes('FTPeach_0.6.1_x64-setup.exe'));
   assert.ok(!notes.includes('FTPeach_0.6.1_universal.dmg'));
@@ -55,7 +59,10 @@ test('Windows-only release notes pin images to GITHUB_SHA and include only Windo
 });
 
 test('multi-platform release notes fall back to the release tag and include platform icons', () => {
-  const notes = runReleaseNotes('0.7.1', '## [0.7.1]\n\nAdded something.\n');
+  const notes = runReleaseNotes(
+    '0.7.1',
+    '## [0.7.1]\n\n### Added\n\n- Added something (thanks @alice).\n',
+  );
   for (const platform of ['windows', 'macos', 'linux']) {
     assert.ok(notes.includes(`owner/app/v0.7.1/assets/platforms/${platform}-dark.png`));
     assert.ok(notes.includes(`owner/app/v0.7.1/assets/platforms/${platform}-light.png`));
@@ -70,6 +77,21 @@ test('multi-platform release notes fall back to the release tag and include plat
     assert.ok(notes.includes(`https://github.com/owner/app/releases/download/v0.7.1/${asset}`));
   }
   assert.ok(notes.includes('Fedora'));
+  assert.ok(!notes.includes('### Top contributors'));
   assert.ok(!notes.includes('Recommended'));
   assert.ok(!notes.includes('universal.app.tar.gz'));
+});
+
+test('release notes include the pinned top contributors leaderboard from 0.9.0 onward', () => {
+  const sha = 'fedcba9876543210fedcba9876543210fedcba98';
+  const notes = runReleaseNotes(
+    '0.9.0',
+    '## [0.9.0]\n\n### Fixed\n\n- Fixed startup flash (thanks @FilipePSSouza).\n',
+    sha,
+  );
+  assert.ok(notes.includes('### Top contributors'));
+  assert.ok(notes.indexOf('### Feedback') < notes.indexOf('### Top contributors'));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/contributors-dark.svg`));
+  assert.ok(notes.includes(`owner/app/${sha}/assets/contributors-light.svg`));
+  assert.ok(notes.includes('Profiles: [@FilipePSSouza](https://github.com/FilipePSSouza)'));
 });

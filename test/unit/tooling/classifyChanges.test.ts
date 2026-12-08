@@ -224,8 +224,11 @@ test('native safety, rust-unix coverage and smoke fixes select their platform ch
 
 test('baseline quality checks follow their inputs and full runs retain every check', () => {
   const cases: Array<[string, readonly string[]]> = [
-    ['README.md', []],
-    ['CHANGELOG.md', []],
+    ['README.md', ['check:docs']],
+    ['CHANGELOG.md', ['check:docs']],
+    ['assets/contributors-dark.svg', ['check:docs']],
+    ['assets/contributors-light.svg', ['check:docs']],
+    ['assets/avatars/endlessnights.jpg', ['check:docs']],
     ['site/styles.css', []],
     ['docs/development.md', ['check:docs']],
     ['docs/ipc-permissions.md', ['check:docs']],
@@ -497,7 +500,7 @@ test('every selected gate controls its actual workflow job', () => {
   );
   assert.doesNotMatch(jobs.get('lint-test-build')!, /check:duplicates/);
   assert.doesNotMatch(jobs.get('lint-test-build')!, /continue-on-error: true/);
-  assert.match(workflow, /run: npm run coverage\r?\n\s+if: inputs.force-all/);
+  assert.match(workflow, /run: npm run coverage\r?\n\s+if: inputs\.force-all/);
   const baseline = jobs.get('supply-chain')!.replaceAll('\r\n', '\n');
   assert.match(baseline, /if: \$\{\{ !cancelled\(\) \}\}/);
   for (const check of CHECKS) {

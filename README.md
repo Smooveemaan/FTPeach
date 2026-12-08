@@ -21,7 +21,7 @@ Browse local and remote folders side by side, copy files between servers, and ke
   <img alt="FTPeach showing local and remote file panes, connection tabs, and the transfer queue." src="assets/screenshots/ftpeach-dark.png">
 </picture>
 
-Support FTPeach:&emsp;<a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/kofi-dark.png"><img src="assets/badges/kofi-light.png" alt="Support FTPeach on Ko-fi" height="24" align="absmiddle"></picture></a>&emsp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/patreon-dark.png"><img src="assets/badges/patreon-light.png" alt="Support FTPeach on Patreon" height="24" align="absmiddle"></picture></a>
+<a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/kofi-button-dark.svg"><img src="assets/badges/kofi-button-light.svg" alt="Support FTPeach on Ko-fi" height="36" align="absmiddle"></picture></a>&ensp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/patreon-button-dark.svg"><img src="assets/badges/patreon-button-light.svg" alt="Support FTPeach on Patreon" height="36" align="absmiddle"></picture></a>
 
 ## Get started
 
@@ -135,6 +135,20 @@ The [documentation index](docs/README.md) includes validation reports, IPC permi
 Found a bug, have an idea, or want to report a translation problem? [Open an issue](https://github.com/Smooveemaan/ftpeach/issues) or join the [Discord server](https://discord.gg/3AXgJH7naW). For bug reports, include your FTPeach version, operating system and version, protocol, and steps to reproduce the problem. Remove passwords and private connection details from logs and screenshots before sharing them.
 
 FTPeach does not accept pull requests: part of the tests a change has to pass are closed, so a pull request could not be checked here. See [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+
+### Top contributors
+
+Bug reports and ideas accepted into FTPeach are credited in [CHANGELOG.md](CHANGELOG.md).
+
+<!-- generated:contributors-leaderboard -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/contributors-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/contributors-light.svg">
+  <img alt="FTPeach top contributors chart showing accepted bug reports and ideas from CHANGELOG.md." src="assets/contributors-dark.svg">
+</picture>
+
+Profiles: [@endlessnights](https://github.com/endlessnights) · [@FilipePSSouza](https://github.com/FilipePSSouza) · [@goldkeyber112](https://github.com/goldkeyber112)
+<!-- /generated:contributors-leaderboard -->
 
 ## License
 

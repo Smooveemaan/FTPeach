@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  parseChangelogContributors,
+  renderContributorsMarkdown,
+} from '../checks/contributors-leaderboard.ts';
 import { isMultiPlatformVersion } from './candidate.ts';
+
+function includesContributorsLeaderboard(version: string): boolean {
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const [major, minor] = version.split('.').map(Number) as [number, number, number];
+  return major > 0 || minor >= 9;
+}
 
 const packageJson = JSON.parse(await readFile('package.json', 'utf8'));
 const version = packageJson.version;
@@ -8,7 +18,7 @@ assert.equal(typeof version, 'string', 'package.json must declare a version');
 
 const changelog = await readFile('CHANGELOG.md', 'utf8');
 const headingPattern = new RegExp(
-  `^## \\[${version.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\].*$`,
+  `^## \\[${version.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\].*$`,
   'm',
 );
 const headingMatch = changelog.match(headingPattern);
@@ -28,9 +38,9 @@ const ref = process.env.GITHUB_SHA || `v${version}`;
 const assets = `https://raw.githubusercontent.com/${repository}/${ref}/assets`;
 const download = (file: string) =>
   `https://github.com/${repository}/releases/download/v${version}/${file}`;
-// A logo for each theme: GitHub picks the one that matches the reader's.
-const logo = (href: string, name: string, alt: string, height: number) =>
-  `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${assets}/badges/${name}-dark.png"><img src="${assets}/badges/${name}-light.png" alt="${alt}" height="${height}" align="absmiddle"></picture></a>`;
+// A button or icon for each theme: GitHub picks the one that matches the reader's.
+const donateButton = (href: string, name: string, alt: string) =>
+  `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${assets}/badges/${name}-button-dark.svg"><img src="${assets}/badges/${name}-button-light.svg" alt="${alt}" height="36" align="absmiddle"></picture></a>`;
 const platformIcon = (name: string, alt: string) =>
   `<picture><source media="(prefers-color-scheme: dark)" srcset="${assets}/platforms/${name}-dark.png"><img src="${assets}/platforms/${name}-light.png" alt="${alt}" height="18" align="absmiddle"></picture>`;
 
@@ -51,22 +61,35 @@ const downloads = [
   ...downloadRows,
 ].join('\n');
 
+const donate = [
+  '### Donate',
+  '',
+  'FTPeach is free to use with no paid version.<br>',
+  `If it saves you time, a donation helps keep it going, or [star the repository](https://github.com/${repository}) to help others find it.`,
+  '',
+  `${donateButton('https://ko-fi.com/smooveemaan', 'kofi', 'Support FTPeach on Ko-fi')}&ensp;${donateButton('https://www.patreon.com/Smooveemaan', 'patreon', 'Support FTPeach on Patreon')}`,
+].join('\n');
+
 const feedback = [
   '### Feedback',
   '',
   `Questions, bugs, or ideas: [Discord](https://discord.gg/3AXgJH7naW) · [GitHub Issues](https://github.com/${repository}/issues) · [support@ftpeach.com](mailto:support@ftpeach.com)`,
 ].join('\n');
 
-const donate = [
-  '### Donate',
-  '',
-  'FTPeach is free to use with no paid version.',
-  `If it saves you time, a donation helps keep it going, or [star the repository](https://github.com/${repository}) to help others find it.`,
-  '',
-  `${logo('https://ko-fi.com/smooveemaan', 'kofi', 'Support FTPeach on Ko-fi', 20)}&emsp;${logo('https://www.patreon.com/Smooveemaan', 'patreon', 'Support FTPeach on Patreon', 18)}`,
-].join('\n');
+const sections = [notes, downloads, donate, feedback];
 
-const body = `${notes}\n\n${downloads}\n\n${feedback}\n\n${donate}`;
+if (includesContributorsLeaderboard(version)) {
+  const contributors = parseChangelogContributors(changelog);
+  if (contributors.length > 0) {
+    const leaderboard = renderContributorsMarkdown(contributors, {
+      assetsBaseUrl: assets,
+      changelogUrl: `https://github.com/${repository}/blob/${ref}/CHANGELOG.md`,
+    });
+    sections.push(['### Top contributors', '', leaderboard].join('\n'));
+  }
+}
+
+const body = sections.join('\n\n');
 
 const githubOutputPath = process.env.GITHUB_OUTPUT;
 assert.ok(

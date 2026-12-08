@@ -4,7 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { GENERATED_DOC_LINKS, generatedBlockImpacts } from './check-generated-docs.ts';
+import {
+  GENERATED_ASSET_FILES,
+  GENERATED_ASSET_PREFIXES,
+  GENERATED_DOC_LINKS,
+  generatedBlockImpacts,
+} from './check-generated-docs.ts';
 
 export const CHECKS = [
   'i18n:check',
@@ -319,7 +324,12 @@ export function classifyChangeSet(
       case 'check:docs':
         return (
           generatedBlockImpacts(changedFiles).length > 0 ||
-          changedFiles.some((file) => GENERATED_DOC_LINKS.some((link) => link.document === file))
+          changedFiles.some(
+            (file) =>
+              GENERATED_DOC_LINKS.some((link) => link.document === file) ||
+              (GENERATED_ASSET_FILES as readonly string[]).includes(file) ||
+              GENERATED_ASSET_PREFIXES.some((prefix) => file.startsWith(prefix)),
+          )
         );
       case 'check:verified-by':
         return changedFiles.some(

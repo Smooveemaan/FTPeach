@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="212" viewBox="0 0 480 212" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">FTPeach top contributors</title>
+  <desc id="desc">Top contributors credited in CHANGELOG.md: #1 @endlessnights (3 ideas); #2 @FilipePSSouza (1 bug); #3 @goldkeyber112 (1 bug).</desc>
+  <defs>
+    <clipPath id="card-clip"><rect x="0.5" y="0.5" width="479" height="211" rx="6"/></clipPath>
+    <linearGradient id="trophy-gold" x1="15%" y1="0%" x2="85%" y2="100%"><stop offset="0%" stop-color="#f1c04d"/><stop offset="52%" stop-color="#ca8f1e"/><stop offset="100%" stop-color="#92600b"/></linearGradient>
+    <linearGradient id="medal-grad-0" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#f4ce6a"/><stop offset="52%" stop-color="#c88e22"/><stop offset="100%" stop-color="#87590c"/></linearGradient>
+    <clipPath id="avatar-clip-0"><circle cx="31" cy="76" r="12.6"/></clipPath>
+    <clipPath id="bar-clip-0"><rect x="58" y="79.5" width="406" height="8" rx="2"/></clipPath>
+    <linearGradient id="medal-grad-1" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#dde3ea"/><stop offset="52%" stop-color="#97a1ae"/><stop offset="100%" stop-color="#5e6875"/></linearGradient>
+    <clipPath id="avatar-clip-1"><circle cx="31" cy="128" r="12.6"/></clipPath>
+    <clipPath id="bar-clip-1"><rect x="58" y="131.5" width="135" height="8" rx="2"/></clipPath>
+    <linearGradient id="medal-grad-2" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#dfa076"/><stop offset="52%" stop-color="#b0643b"/><stop offset="100%" stop-color="#723a1c"/></linearGradient>
+    <clipPath id="avatar-clip-2"><circle cx="31" cy="180" r="12.6"/></clipPath>
+    <clipPath id="bar-clip-2"><rect x="58" y="183.5" width="135" height="8" rx="2"/></clipPath>
+  </defs>
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="480" height="212" fill="#ffffff"/>
+    <rect x="0" y="0" width="480" height="38" fill="#f6f8fa"/>
+    <line x1="0" y1="38" x2="480" y2="38" stroke="#d0d7de" stroke-width="1"/>
+  </g>
+  <rect x="0.5" y="0.5" width="479" height="211" rx="6" fill="none" stroke="#d0d7de"/>
+  <g transform="translate(15 11.5)">
+    <path d="M4.2 3.3H2.4a1.6 1.6 0 0 0 0 3.2c.6 0 1.4-.3 2.1-.9" fill="none" stroke="url(#trophy-gold)" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M11.8 3.3h1.8a1.6 1.6 0 0 1 0 3.2c-.6 0-1.4-.3-2.1-.9" fill="none" stroke="url(#trophy-gold)" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M4 2h8v3.7c0 2.3-1.7 4-4 4s-4-1.7-4-4V2Z" fill="url(#trophy-gold)"/>
+    <path d="M5.6 3.4v2c0 .9.4 1.6 1 2.1" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" opacity="0.35"/>
+    <rect x="7" y="9.4" width="2" height="2.6" fill="url(#trophy-gold)"/>
+    <path d="M5 13.4c0-.8.7-1.4 1.5-1.4h3c.8 0 1.5.6 1.5 1.4v.5H5v-.5Z" fill="url(#trophy-gold)"/>
+  </g>
+  <text x="36" y="23.5" fill="#59636e" font-size="11.5" font-weight="700" letter-spacing="0.06em" style="font-variant-numeric:tabular-nums">TOP 5</text>
+  <rect x="375" y="16.5" width="7" height="7" rx="1.5" fill="#cf4a2b"/>
+  <text x="412" y="23.5" text-anchor="end" fill="#656d76" font-size="11">Bugs</text>
+  <rect x="424" y="16.5" width="7" height="7" rx="1.5" fill="#0969da"/>
+  <text x="464" y="23.5" text-anchor="end" fill="#656d76" font-size="11">Ideas</text>
+  <g>
+    <polygon points="23.5,55.5 28.7,55.5 31.7,61.8 27.4,61.8" fill="#3b6ea5"/>
+    <polygon points="38.5,55.5 33.3,55.5 30.3,61.8 34.6,61.8" fill="#274d78"/>
+    <rect x="27.8" y="59.3" width="6.4" height="3.1" rx="1.2" fill="url(#medal-grad-0)" stroke="#6e4708" stroke-width="0.6"/>
+    <image x="17" y="62" width="28" height="28" href="data:image/jpeg;base64,/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIAEAAQAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APVqKDTSaRRIDRUW7FRXd/bWUBmuriKCIcF5XCj8zTAsmmk1lWviPSL+bybTUrSaXsiSgk/Qd6umWgRPmlFVvN5qeNs0ASN1qM1K9RGpKM3W9Tj0fSLq/lGVgjLbc43HsPxOBXlMemX/AI0P9ravdyRo+RDHGcBV9q9M8V2Rv/DN/bjqYtwHqQQR/KuNh0u7s9NsIkeVdkS71V9oB6nsc9aicrI2ow5mcVqHgzUbK9ZrJjJCoDJJkBvp9a9B+H/iK51bTp7S+Ytd2ThGdurKc4J9+CPyqC/ee42x2/mKVUFim3nP1H8qqeCbWeLxTrEkits2ou/aQGPB/OiEm9x1qairo9FVs1ct+aoJ1rRtl4rU5idxURFTtURqWURSRLLGyOoKsMEEda5q7WRrbaEw4JVgRjocV1BIUZNY93GLlnIYjJ4NRNaGtGTTOag8z7S2+N+VC5Yg/wBa29M0/wCwxOW/1krb39jjGKqJamO9iLsT+8X+dbp+9Spx6l4ipfRAg+atOAYUVQiHzVoRHgVsco41Vnldc7F6etW8ZNVpM/hSSGykTJOCGOQe3SoWSSJRlSw9QP6VBdakbS7ljEcbLGu4nzQCo75z9f8A9VSR6tnO+0m2sSBsKueOudpPShwuOMmindo0pxGjscjoKvRSMqqJeWxyQKYmpw4YSCWIjn95EVGPr0/WrUUkUjlUkV+MHawNCjYcp8w9CCQQeKtRvxVN4DHloyQQMketSo+QDTIP/9k=" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar-clip-0)"/>
+    <circle cx="31" cy="76" r="15.2" fill="none" stroke="#6e4708" stroke-width="0.7" opacity="0.6"/>
+    <circle cx="31" cy="76" r="13.9" fill="none" stroke="url(#medal-grad-0)" stroke-width="2.5"/>
+    <circle cx="31" cy="76" r="12.55" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.75"/>
+    <text x="58" y="72.5" fill="#1f2328" font-size="13" font-weight="600">@endlessnights</text>
+    <text x="464" y="72.5" text-anchor="end" fill="#1f2328" font-size="13" font-weight="700" style="font-variant-numeric:tabular-nums">3</text>
+    <g clip-path="url(#bar-clip-0)">
+      <rect x="58" y="79.5" width="406" height="8" fill="#0969da"/>
+    </g>
+  </g>
+  <g>
+    <polygon points="23.5,107.5 28.7,107.5 31.7,113.8 27.4,113.8" fill="#3b6ea5"/>
+    <polygon points="38.5,107.5 33.3,107.5 30.3,113.8 34.6,113.8" fill="#274d78"/>
+    <rect x="27.8" y="111.3" width="6.4" height="3.1" rx="1.2" fill="url(#medal-grad-1)" stroke="#4d5661" stroke-width="0.6"/>
+    <image x="17" y="114" width="28" height="28" href="data:image/jpeg;base64,/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIAEAAQAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AFq7p+l3Gov8g2xjrIRx/wDXqOxspb2RiqMYowGkYdhnFdfDrD2sSwwWVvGiDCjaf8aQENtodtaqCIvMYfxOM1haz420vRpDAu65lHG2HGAfQmsPxx8QtQmMukWcqRoAVnaNACT/AHQeoHrXnUXmSNlslh0AHNJlHoR+JrksG0tCjdB53I+vFa2larpPiUskcDW84Gewz+XWvJHgmnuBGiPvPY9au2E19o94smXikXkZ4zSuOx6be6dNYsC3zRno46f/AFqqV0fh3UYte0aKWRQwb5JFPqOv+NZOqae2m3hi5Mbco3qP8aaZB23hjTli8J3bFR5s6eafoOQP6/jVB4c7cf3SP0x/Oup0MKsIt+Nvl7cfhXPSKYz05DDcPpyf1IqhngOrwPPr90IFJd7lwq9STuNeheG/Aup28SSSratdOM7ZW+6Pw71LofhxrX4iXRmCsqqZ42x08w8fQ9a2dW0ixs71y2n391PKwP2tJyuCT2x0ArlqTu+VHXTp8ur3NPRvBlvpsj3F2iy3TnJZR8o+lc/8R9Jgk0t7hYwstuN4YCussb9dM8PPJuuZCig4nfew+przzX/+JjBeNBqd+JWD7oZB+7YAfMB+BrNau6NJJ2d0bfgi0ax8PWxY5aY+afx6fpitvxBbC501n/jh+cfTv/n2qppQEenW0anIWJQD7ACtmUCWB4z0dSD+IrqOBl3Tr4RtFMDkMAac2ltdXE0i3UCRuxKgk5ALZ9Paub0W886xSMn54/kP07VovcSIhK5zjgVoMq28H2LxxdRs4fzbdGU/RnFdWYEdCeg74rx2fxeB4qtb6MsUiTypQVx3PHU16ZqmqX66HHc6NZrdSy4wC2AoxnJ55rknFKVjrjJyVyG6iFxbXsEO0BEJK5GfXkdqxNStYYNH82TYAIjliAOMdzXP3E3iddIvJJ7oLNLIHEQiOQAc4zjjtxzUfiPXrm58Ek3du1vcSfuNpH3uBkj2xUOOxvKVlqjb0y6hltY/IkV0UAAqcjitxpQls0hOAqFv0ry34f3DhLqMliFZcZ6Cu91O78vSlQH5pRtH07/59660eazGsLxrK5D8lDw49RXVRSG4iEkMbuh6N0FcZTkkZGXLOUGcxhyFOevHSqYla+oWXhePUNT1tJwojnk3ROpBIOScg/U1r6R4mHhll0XV1kRlJCT4+Vl7EVc0i9szMT5qxM38L8Y9q6O40vT9Uh2XcEcq4/iUEVwyk+b3kdyUUvdZzN7daJcO2oRa3Oqj5zAs3y+4A/z1rzXxd4jh1q+WBGK20A+QHgMe5rsvFPg7Q9NgMtvbsjdAPNYgk+xNcFqGg3eqaknkRCC3RAnmOMDueB1PWtKai5aE1ZSUdSx4GuFF5egDauAcZ9DXX3Fw9w4LdFGFHoKytK0e30qErFlpG+/I3U/4CtGulKxxt3P/2Q==" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar-clip-1)"/>
+    <circle cx="31" cy="128" r="15.2" fill="none" stroke="#4d5661" stroke-width="0.7" opacity="0.6"/>
+    <circle cx="31" cy="128" r="13.9" fill="none" stroke="url(#medal-grad-1)" stroke-width="2.5"/>
+    <circle cx="31" cy="128" r="12.55" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.75"/>
+    <text x="58" y="124.5" fill="#1f2328" font-size="13" font-weight="500">@FilipePSSouza</text>
+    <text x="464" y="124.5" text-anchor="end" fill="#59636e" font-size="13" font-weight="600" style="font-variant-numeric:tabular-nums">1</text>
+    <g clip-path="url(#bar-clip-1)">
+      <rect x="58" y="131.5" width="135" height="8" fill="#cf4a2b"/>
+    </g>
+  </g>
+  <g>
+    <polygon points="23.5,159.5 28.7,159.5 31.7,165.8 27.4,165.8" fill="#3b6ea5"/>
+    <polygon points="38.5,159.5 33.3,159.5 30.3,165.8 34.6,165.8" fill="#274d78"/>
+    <rect x="27.8" y="163.3" width="6.4" height="3.1" rx="1.2" fill="url(#medal-grad-2)" stroke="#592c14" stroke-width="0.6"/>
+    <image x="17" y="166" width="28" height="28" href="data:image/jpeg;base64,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" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar-clip-2)"/>
+    <circle cx="31" cy="180" r="15.2" fill="none" stroke="#592c14" stroke-width="0.7" opacity="0.6"/>
+    <circle cx="31" cy="180" r="13.9" fill="none" stroke="url(#medal-grad-2)" stroke-width="2.5"/>
+    <circle cx="31" cy="180" r="12.55" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.75"/>
+    <text x="58" y="176.5" fill="#1f2328" font-size="13" font-weight="500">@goldkeyber112</text>
+    <text x="464" y="176.5" text-anchor="end" fill="#59636e" font-size="13" font-weight="600" style="font-variant-numeric:tabular-nums">1</text>
+    <g clip-path="url(#bar-clip-2)">
+      <rect x="58" y="183.5" width="135" height="8" fill="#cf4a2b"/>
+    </g>
+  </g>
+</svg>

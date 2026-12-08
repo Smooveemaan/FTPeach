@@ -36,7 +36,7 @@ previews in diagonal strips across one window, using the website's top crop and
 fading bottom edge. They use the same artwork and palette notices as the
 application.
 
-`assets/badges/kofi-*.png` and `assets/badges/patreon-*.png` are the Ko-fi logo
+`assets/badges/kofi-*.png`, `assets/badges/patreon-*.png`, and the `*-button-*.svg` wrappers around them are the Ko-fi logo
 from Ko-fi's official press kit and the horizontal Patreon logo from Patreon's
 official brand assets, rendered for GitHub's light theme and, with the dark ink
 turned white, for its dark theme. They are Ko-fi's and Patreon's trademarks, used

@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCommandAcl, toPermission } from './command-acl-source.ts';
 import type { CommandAclSource } from './command-acl-source.ts';
+import {
+  CONTRIBUTORS_AVATARS_DIR,
+  CONTRIBUTORS_DARK_SVG,
+  CONTRIBUTORS_LIGHT_SVG,
+  LEADERBOARD_LIMIT,
+  parseChangelogContributors,
+  renderContributorsMarkdown,
+  renderContributorsSvg,
+} from './contributors-leaderboard.ts';
+import type { AvatarMap, ContributorStats } from './contributors-leaderboard.ts';
 
 interface PackageManifest {
   scripts?: Record<string, string>;
@@ -139,7 +149,15 @@ export const GENERATED_DOC_LINKS = [
     document: 'docs/ipc-permissions.md',
     block: 'ipc-command-inventory',
   },
+  {
+    code: /^CHANGELOG\.md$/,
+    document: 'README.md',
+    block: 'contributors-leaderboard',
+  },
 ] as const;
+
+export const GENERATED_ASSET_FILES = [CONTRIBUTORS_DARK_SVG, CONTRIBUTORS_LIGHT_SVG] as const;
+export const GENERATED_ASSET_PREFIXES = [`${CONTRIBUTORS_AVATARS_DIR}/`] as const;
 
 export function generatedBlockImpacts(paths: Iterable<string>) {
   const changed = [...paths].map((file) => file.replaceAll('\\', '/'));
@@ -151,6 +169,7 @@ export function generatedBlockImpacts(paths: Iterable<string>) {
 function blockFactories(
   manifest: PackageManifest,
   acl: CommandAclSource,
+  contributors: readonly ContributorStats[],
 ): Record<string, BlockFactories> {
   return {
     'docs/development.md': {
@@ -159,24 +178,137 @@ function blockFactories(
     'docs/ipc-permissions.md': {
       'ipc-command-inventory': () => ipcCommandInventory(acl),
     },
+    'README.md': {
+      'contributors-leaderboard': () => renderContributorsMarkdown(contributors),
+    },
   };
+}
+
+async function readFileIfExists(filePath: string): Promise<string | null> {
+  try {
+    return await readFile(filePath, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const AVATAR_MIME_BY_EXT: Readonly<Record<string, string>> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+function extensionForMime(contentType: string | null): { ext: string; mime: string } {
+  const base = (contentType ?? '').split(';')[0]?.trim().toLowerCase();
+  if (base === 'image/png') return { ext: '.png', mime: 'image/png' };
+  if (base === 'image/webp') return { ext: '.webp', mime: 'image/webp' };
+  return { ext: '.jpg', mime: 'image/jpeg' };
+}
+
+async function listAvatarFiles(avatarsDir: string): Promise<string[]> {
+  try {
+    return await readdir(avatarsDir);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+async function loadContributorAvatars(
+  topContributors: readonly ContributorStats[],
+  write: boolean,
+): Promise<{ avatars: AvatarMap; staleAvatars: string[] }> {
+  const avatarsDir = path.join(root, CONTRIBUTORS_AVATARS_DIR);
+  const existingFiles = await listAvatarFiles(avatarsDir);
+  const cachedByKey = new Map<string, string>();
+  for (const name of existingFiles) {
+    const ext = path.extname(name).toLowerCase();
+    if (!(ext in AVATAR_MIME_BY_EXT)) continue;
+    cachedByKey.set(path.basename(name, ext).toLowerCase(), name);
+  }
+
+  const wantedKeys = new Set(topContributors.map((entry) => entry.handle.toLowerCase()));
+  const avatars: Record<string, string> = {};
+  const staleAvatars: string[] = [];
+
+  for (const entry of topContributors) {
+    const key = entry.handle.toLowerCase();
+    const cachedName = cachedByKey.get(key);
+    if (cachedName) {
+      const ext = path.extname(cachedName).toLowerCase();
+      const mime = AVATAR_MIME_BY_EXT[ext]!;
+      const bytes = await readFile(path.join(avatarsDir, cachedName));
+      avatars[key] = `data:${mime};base64,${bytes.toString('base64')}`;
+      continue;
+    }
+
+    if (!write) {
+      staleAvatars.push(`${CONTRIBUTORS_AVATARS_DIR}/${key}.jpg`);
+      continue;
+    }
+
+    const response = await fetch(
+      `https://github.com/${encodeURIComponent(entry.handle)}.png?size=64`,
+      {
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        `Failed to fetch GitHub avatar for @${entry.handle}: HTTP ${response.status}`,
+      );
+    }
+    const { ext, mime } = extensionForMime(response.headers.get('content-type'));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const fileName = `${key}${ext}`;
+    await mkdir(avatarsDir, { recursive: true });
+    await writeFile(path.join(avatarsDir, fileName), bytes);
+    avatars[key] = `data:${mime};base64,${bytes.toString('base64')}`;
+    staleAvatars.push(`${CONTRIBUTORS_AVATARS_DIR}/${fileName}`);
+  }
+
+  for (const [key, fileName] of cachedByKey) {
+    if (wantedKeys.has(key)) continue;
+    staleAvatars.push(`${CONTRIBUTORS_AVATARS_DIR}/${fileName}`);
+    if (write) await rm(path.join(avatarsDir, fileName), { force: true });
+  }
+
+  return { avatars, staleAvatars };
 }
 
 async function main(): Promise<void> {
   const write = process.argv.includes('--write');
-  const [manifestSource, acl] = await Promise.all([
+  const [manifestSource, acl, changelogSource] = await Promise.all([
     readFile(path.join(root, 'package.json'), 'utf8'),
     loadCommandAcl(),
+    readFile(path.join(root, 'CHANGELOG.md'), 'utf8'),
   ]);
   const manifest = JSON.parse(manifestSource) as PackageManifest;
-  const stale: string[] = [];
+  const contributors = parseChangelogContributors(changelogSource);
+  const topContributors = contributors.slice(0, LEADERBOARD_LIMIT);
+  const { avatars, staleAvatars } = await loadContributorAvatars(topContributors, write);
+  const stale: string[] = [...staleAvatars];
 
-  for (const [file, factories] of Object.entries(blockFactories(manifest, acl))) {
+  for (const [file, factories] of Object.entries(blockFactories(manifest, acl, contributors))) {
     const contents = Object.fromEntries(
       Object.entries(factories).map(([id, create]) => [id, create()]),
     );
     const source = await readFile(path.join(root, file), 'utf8');
     const generated = renderGeneratedBlocks(source, contents, file);
+    if (generated === source) continue;
+    stale.push(file);
+    if (write) await writeFile(path.join(root, file), generated, 'utf8');
+  }
+
+  const assetOutputs: Readonly<Record<(typeof GENERATED_ASSET_FILES)[number], string>> = {
+    [CONTRIBUTORS_DARK_SVG]: renderContributorsSvg(contributors, 'dark', avatars),
+    [CONTRIBUTORS_LIGHT_SVG]: renderContributorsSvg(contributors, 'light', avatars),
+  };
+
+  for (const [file, generated] of Object.entries(assetOutputs)) {
+    const source = await readFileIfExists(path.join(root, file));
     if (generated === source) continue;
     stale.push(file);
     if (write) await writeFile(path.join(root, file), generated, 'utf8');

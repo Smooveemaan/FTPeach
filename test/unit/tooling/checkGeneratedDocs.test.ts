@@ -6,6 +6,11 @@ import {
   ipcCommandInventory,
   renderGeneratedBlocks,
 } from '../../../scripts/checks/check-generated-docs.ts';
+import {
+  parseChangelogContributors,
+  renderContributorsMarkdown,
+  renderContributorsSvg,
+} from '../../../scripts/checks/contributors-leaderboard.ts';
 
 const document = (body: string, newline = '\n') =>
   ['before', '<!-- generated:example -->', body, '<!-- /generated:example -->', 'after', ''].join(
@@ -137,5 +142,107 @@ test('generated block impacts follow their machine-readable sources', () => {
   assert.deepEqual(generatedBlockImpacts(['src-tauri/capabilities/default.json']), [
     { document: 'docs/ipc-permissions.md', block: 'ipc-command-inventory' },
   ]);
+  assert.deepEqual(generatedBlockImpacts(['CHANGELOG.md']), [
+    { document: 'README.md', block: 'contributors-leaderboard' },
+  ]);
   assert.deepEqual(generatedBlockImpacts(['src/features/sites/SiteEditor.tsx']), []);
+});
+
+test('changelog contributor parser classifies bugs and ideas, merges case-insensitively, and sorts deterministically', () => {
+  const changelog = [
+    '# Changelog',
+    '',
+    '## [Unreleased]',
+    '',
+    '### Fixed',
+    '',
+    '- Multi-line bug fix for startup flash',
+    '  (thanks @Alice and @bob, duplicate @alice).',
+    '- Issue reference fix (#5,',
+    '  thanks @charlie-1).',
+    '- Mentions `thanks @not-a-user` in code and mail@example.com without attribution.',
+    '',
+    '### Added',
+    '',
+    '- New keyboard shortcut (thanks @BOB).',
+    '- Another feature (reported by @dana).',
+    '',
+    '### Changed',
+    '',
+    '- Updated toolbar layout (thanks @dana).',
+  ].join('\n');
+
+  assert.deepEqual(parseChangelogContributors(changelog), [
+    { handle: 'bob', bugs: 1, ideas: 1, total: 2 },
+    { handle: 'dana', bugs: 0, ideas: 2, total: 2 },
+    { handle: 'Alice', bugs: 1, ideas: 0, total: 1 },
+    { handle: 'charlie-1', bugs: 1, ideas: 0, total: 1 },
+  ]);
+});
+
+test('leaderboard renderers emit GitHub-native plaques with sculpted medals, gold trophy, and seamless bars', () => {
+  const entries = [
+    { handle: 'top-dev', bugs: 3, ideas: 2, total: 5 },
+    { handle: 'very-long-github-username-here', bugs: 4, ideas: 0, total: 4 },
+    { handle: 'idea-person', bugs: 0, ideas: 3, total: 3 },
+    { handle: 'fourth', bugs: 2, ideas: 0, total: 2 },
+    { handle: 'fifth', bugs: 1, ideas: 1, total: 2 },
+    { handle: 'sixth', bugs: 1, ideas: 0, total: 1 },
+  ];
+  const fakeAvatar = 'data:image/png;base64,iVBORw0KGgo=';
+
+  const darkSvg = renderContributorsSvg(entries, 'dark', { 'top-dev': fakeAvatar });
+  const lightSvg = renderContributorsSvg(entries, 'light');
+  assert.match(darkSvg, /width="480"/);
+  assert.match(darkSvg, /fill="#0d1117"/);
+  assert.match(darkSvg, /fill="#161b22"/);
+  assert.match(darkSvg, /fill="#f78166"/);
+  assert.match(darkSvg, /fill="#58a6ff"/);
+  assert.match(darkSvg, /id="trophy-gold"/);
+  assert.match(darkSvg, /fill="url\(#trophy-gold\)"/);
+  assert.match(darkSvg, /<clipPath id="avatar-clip-0"><circle /);
+  assert.match(darkSvg, /id="medal-grad-0"/);
+  assert.match(darkSvg, /id="medal-grad-1"/);
+  assert.match(darkSvg, /id="medal-grad-2"/);
+  assert.match(darkSvg, /stroke="url\(#medal-grad-0\)"/);
+  assert.match(darkSvg, /stroke="#30363d" stroke-width="1"/);
+  assert.match(darkSvg, /<clipPath id="bar-clip-0"><rect [^>]*rx="2"\/><\/clipPath>/);
+  assert.match(darkSvg, /href="data:image\/png;base64,iVBORw0KGgo="/);
+  assert.match(lightSvg, /fill="#ffffff"/);
+  assert.match(lightSvg, /fill="#f6f8fa"/);
+  assert.match(lightSvg, /fill="#cf4a2b"/);
+  assert.match(lightSvg, /fill="#0969da"/);
+  assert.match(darkSvg, /TOP 5 OF 6/);
+  assert.match(darkSvg, /@top-dev/);
+  assert.match(darkSvg, /@very-long-github-user…/);
+  assert.doesNotMatch(darkSvg, /@sixth/);
+
+  const highScoreSvg = renderContributorsSvg(
+    [{ handle: 'pro', bugs: 14, ideas: 6, total: 20 }],
+    'dark',
+  );
+  assert.match(highScoreSvg, /clip-path="url\(#bar-clip-0\)"/);
+
+  const emptySvg = renderContributorsSvg([], 'dark');
+  assert.match(emptySvg, /No credited contributions yet\./);
+
+  const markdown = renderContributorsMarkdown(entries);
+  assert.match(markdown, /assets\/contributors-dark\.svg/);
+  assert.match(markdown, /assets\/contributors-light\.svg/);
+  assert.match(markdown, /Profiles: \[@top-dev\]\(https:\/\/github\.com\/top-dev\)/);
+  assert.doesNotMatch(markdown, /@sixth/);
+  assert.match(markdown, /and 1 more in \[CHANGELOG\.md\]\(CHANGELOG\.md\)/);
+
+  const pinnedMarkdown = renderContributorsMarkdown(entries, {
+    assetsBaseUrl: 'https://raw.githubusercontent.com/owner/app/v0.9.0/assets',
+    changelogUrl: 'https://github.com/owner/app/blob/v0.9.0/CHANGELOG.md',
+  });
+  assert.match(
+    pinnedMarkdown,
+    /https:\/\/raw\.githubusercontent\.com\/owner\/app\/v0\.9\.0\/assets\/contributors-dark\.svg/,
+  );
+  assert.match(
+    pinnedMarkdown,
+    /\[CHANGELOG\.md\]\(https:\/\/github\.com\/owner\/app\/blob\/v0\.9\.0\/CHANGELOG\.md\)/,
+  );
 });

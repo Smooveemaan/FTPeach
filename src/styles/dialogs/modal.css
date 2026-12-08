@@ -40,7 +40,9 @@ body.native-confirmation-visible::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px var(--modal-inset);
+  gap: 8px;
+  min-height: var(--title-bar-height);
+  padding: 0 var(--modal-inset);
   background: var(--bg-panel-alt);
   border-bottom: 1px solid var(--border-soft);
   font-weight: 600;
@@ -71,10 +73,10 @@ body.native-confirmation-visible::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-block: -2px;
-  margin-inline-end: -4px;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: -5px;
   border: none;
   background: transparent;
   color: var(--text-faint);

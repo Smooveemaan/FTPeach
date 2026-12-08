@@ -627,7 +627,6 @@
   grid-area: nav;
   display: flex;
   flex-direction: column;
-  padding: 0 8px;
   background: var(--bg-panel-alt);
   border-inline-end: 1px solid var(--border-soft);
   min-height: 0;
@@ -643,11 +642,12 @@
 
 .settings-nav-item {
   text-align: start;
-  border: 1px solid transparent;
-  border-inline-end: none;
+  border: none;
+  border-block: 1px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--text-secondary);
-  padding: 7px 10px;
+  padding: 7px var(--modal-inset);
   font-size: 12px;
   cursor: pointer;
 }
@@ -656,12 +656,7 @@
 .settings-nav-item:hover,
 .settings-nav-item.active,
 .settings-nav-item.active:hover {
-  margin-inline-start: -9px;
-  margin-inline-end: -8px;
-  padding-inline-start: 19px;
-  border: 1px solid var(--border-soft);
-  border-inline-end: none;
-  border-radius: 0;
+  border-block-color: var(--border-soft);
 }
 .settings-nav-item:hover { color: var(--text-primary); background: var(--bg-raised); }
 
@@ -713,14 +708,20 @@
   color: var(--text-secondary);
 }
 .settings-segmented > button.btn.active {
-  background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  background: var(--btn-active-bg);
   border-color: var(--control-border-active);
   color: var(--accent-primary);
 }
 .settings-segmented > button.btn.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  background: var(--btn-active-hover-bg);
   border-color: var(--control-border-active);
   color: var(--accent-primary);
+}
+[data-theme='light'] .settings-segmented > button.btn.active,
+[data-theme='light'] .settings-segmented > button.btn.active:hover:not(:disabled) {
+  /* Darken the accent slightly on light surfaces so active segments hold AA
+     contrast and stay clearly stronger than unselected neighbours. */
+  color: color-mix(in srgb, var(--accent-primary) 55%, var(--text-primary));
 }
 
 /* Overall transfer progress metric toggles & miniature header preview. */

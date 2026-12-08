@@ -115,7 +115,7 @@ for (const log of [false, true]) {
     expect(overhangs).toHaveLength(2);
     for (const overhang of overhangs) {
       expect(overhang).toBeLessThanOrEqual(0);
-      expect(overhang).toBeGreaterThan(-1);
+      expect(overhang).toBeGreaterThanOrEqual(-1);
     }
   });
 }

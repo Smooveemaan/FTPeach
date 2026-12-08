@@ -346,6 +346,77 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[tokio::test]
+    async fn stored_unknown_keys_are_dropped_while_persisted_fields_remain() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-unknown-key-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = super::super::Store::new_at(root.clone());
+        std::fs::write(
+            root.join("settings.json"),
+            serde_json::json!({
+                "transferOverallProgress": true,
+                "language": "ru",
+                "hasProxyPassword": true,
+                "proxyPasswordEnc": "opaque-enc",
+                "proxyPasswordSet": true
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let loaded = store.get_settings().await;
+        assert!(!loaded.contains_key("transferOverallProgress"));
+        assert!(!loaded.contains_key("proxyPasswordSet"));
+        assert_eq!(loaded.get("language"), Some(&serde_json::json!("ru")));
+        assert_eq!(
+            loaded.get("hasProxyPassword"),
+            Some(&serde_json::json!(true))
+        );
+        assert_eq!(
+            loaded.get("proxyPasswordEnc"),
+            Some(&serde_json::json!("opaque-enc"))
+        );
+
+        let saved = store
+            .set_settings(
+                serde_json::json!({"showHiddenFiles": true})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .await
+            .unwrap();
+        assert!(!saved.contains_key("transferOverallProgress"));
+        assert_eq!(saved.get("showHiddenFiles"), Some(&serde_json::json!(true)));
+        assert_eq!(saved.get("language"), Some(&serde_json::json!("ru")));
+        assert_eq!(
+            saved.get("hasProxyPassword"),
+            Some(&serde_json::json!(true))
+        );
+        assert_eq!(
+            saved.get("proxyPasswordEnc"),
+            Some(&serde_json::json!("opaque-enc"))
+        );
+
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("settings.json")).unwrap())
+                .unwrap();
+        assert!(on_disk["data"].get("transferOverallProgress").is_none());
+
+        let rejected = store
+            .set_settings(
+                serde_json::json!({"transferOverallProgress": true})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .await;
+        assert!(rejected.is_err());
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn extended_logging_until_accepts_null_or_non_negative_epoch_ms() {
         for allow_secrets in [false, true] {

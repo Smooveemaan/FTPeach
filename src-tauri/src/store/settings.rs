@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use base64::Engine;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::LazyLock;
 use zeroize::{Zeroize, Zeroizing};
 
 /// What a connection takes from the application's settings rather than
@@ -41,21 +42,32 @@ impl Store {
     // ---------- settings ----------
 
     pub fn default_settings() -> JsonMap {
-        let mut defaults: JsonMap =
-            serde_json::from_str(include_str!("../../../src/shared/settingsDefaults.json"))
-                .expect("shared settings defaults must be a JSON object");
-        // First-launch language detection owns `language`; proxyPasswordSet
-        // is a transient flag added by settings_get and is never persisted.
-        defaults.remove("language");
-        defaults.remove("proxyPasswordSet");
-        defaults
+        static DEFAULTS: LazyLock<JsonMap> = LazyLock::new(|| {
+            let mut defaults: JsonMap =
+                serde_json::from_str(include_str!("../../../src/shared/settingsDefaults.json"))
+                    .expect("shared settings defaults must be a JSON object");
+            // First-launch language detection owns `language`; proxyPasswordSet
+            // is a transient flag added by settings_get and is never persisted.
+            defaults.remove("language");
+            defaults.remove("proxyPasswordSet");
+            defaults
+        });
+        DEFAULTS.clone()
     }
 
     fn merge_with_defaults(stored: Option<JsonMap>) -> JsonMap {
         let mut merged = Self::default_settings();
         if let Some(stored) = stored {
             for (k, v) in stored {
-                merged.insert(k, v);
+                // Drop removed or unknown keys so saving unrelated settings
+                // does not fail merged validation after an upgrade.
+                if merged.contains_key(&k)
+                    || k == "language"
+                    || k == "hasProxyPassword"
+                    || super::PROXY_SAVED.contains(&k.as_str())
+                {
+                    merged.insert(k, v);
+                }
             }
         }
         // Normalize removed or unknown stored color schemes back to Peach so

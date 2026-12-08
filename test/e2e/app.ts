@@ -30,6 +30,11 @@ const HELD_BACK = 'desktop tests: held back';
 /** Held-back lines a test read through `heldBack`. */
 const expectedHeld = new Set<string>();
 
+const PORT_PROBE_TIMEOUT_MS = 1_000;
+const PROCESS_CMD_TIMEOUT_MS = 10_000;
+const CDP_CONNECT_TIMEOUT_MS = 30_000;
+const MAIN_WINDOW_TIMEOUT_MS = 30_000;
+
 export interface RunningApp {
   /** The main window of the current run; `relaunch` replaces it. */
   page: Page;
@@ -92,11 +97,20 @@ export function freePort(): Promise<number> {
   });
 }
 
-function portOpen(port: number): Promise<boolean> {
+export function portOpen(port: number, timeoutMs = PORT_PROBE_TIMEOUT_MS): Promise<boolean> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (open: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(open);
+    };
     const socket = connect(port, '127.0.0.1');
-    socket.once('connect', () => socket.end(() => resolve(true)));
-    socket.once('error', () => resolve(false));
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
   });
 }
 
@@ -110,31 +124,51 @@ async function waitFor<T>(what: string, probe: () => Promise<T | undefined>, sec
   throw new Error(`Timed out after ${seconds} s waiting for ${what}`);
 }
 
+function runPowerShell(
+  command: string,
+  timeoutMs = PROCESS_CMD_TIMEOUT_MS,
+): { stdout: string; error?: string } {
+  const result = spawnSync('powershell', ['-NoProfile', '-Command', command], {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+  });
+  const code = (result.error as { code?: string } | undefined)?.code;
+  if (code === 'ETIMEDOUT') {
+    return { stdout: result.stdout ?? '', error: `timed out after ${timeoutMs / 1000} s` };
+  }
+  if (result.error) {
+    return { stdout: result.stdout ?? '', error: result.error.message };
+  }
+  if (result.status !== 0) {
+    const detail = (result.stderr ?? '').trim() || `exit code ${result.status}`;
+    return { stdout: result.stdout ?? '', error: detail };
+  }
+  return { stdout: result.stdout ?? '' };
+}
+
 /**
  * What a failed launch left to go on: whether
  * the process is alive, what WebView2 was started with, and the app's log.
  */
 function diagnose(child: ChildProcess, profile: string, output: string[] = []): string {
-  const webviews = spawnSync(
-    'powershell',
-    [
-      '-NoProfile',
-      '-Command',
-      'Get-CimInstance Win32_OperatingSystem | Format-List FreePhysicalMemory,TotalVisibleMemorySize; Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | ForEach-Object { "pid=$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)" }',
-    ],
-    { encoding: 'utf8' },
-  ).stdout;
+  const webviewProbe = runPowerShell(
+    'Get-CimInstance Win32_OperatingSystem | Format-List FreePhysicalMemory,TotalVisibleMemorySize; Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | ForEach-Object { "pid=$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)" }',
+  );
+  const webviews = webviewProbe.error
+    ? `(${webviewProbe.error})`
+    : webviewProbe.stdout.trim() || '(none)';
   const stdio = output.join('').trim();
   return [
     `app process: ${child.exitCode === null ? 'running' : `exited with ${child.exitCode}`}`,
     ...(stdio ? [`app output:\n${stdio}`] : []),
-    `WebView2 processes:\n${webviews.trim() || '(none)'}`,
+    `WebView2 processes:\n${webviews}`,
     appLogs(profile, 4000),
   ].join('\n');
 }
 
 /** The tail of each of the application's own log files in the profile, or beside a portable copy. */
 function appLogs(base: string, tail: number): string {
+  if (!existsSync(base)) return '';
   return (readdirSync(base, { recursive: true }) as string[])
     .filter((file) => /ftpeach[^\\/]*\.log$/i.test(file))
     .map((file) => `--- ${file}\n${readFileSync(path.join(base, file), 'utf8').slice(-tail)}`)
@@ -143,7 +177,10 @@ function appLogs(base: string, tail: number): string {
 
 function stop(child: ChildProcess) {
   if (child.pid && child.exitCode === null) {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      timeout: PROCESS_CMD_TIMEOUT_MS,
+    });
   }
 }
 
@@ -154,10 +191,15 @@ interface ProcessInfo {
   commandLine: string;
 }
 
+interface ProcessQueryResult {
+  processes: ProcessInfo[];
+  error?: string;
+}
+
 /** Processes whose command line references any of `markers` (case-insensitive). */
-function processesUsing(markers: string[], imageName?: string): ProcessInfo[] {
+function queryProcesses(markers: string[], imageName?: string): ProcessQueryResult {
   const needles = [...new Set(markers.filter(Boolean))];
-  if (needles.length === 0) return [];
+  if (needles.length === 0) return { processes: [] };
   const encoded = Buffer.from(JSON.stringify(needles), 'utf8').toString('base64');
   const filter = imageName ? ` -Filter "name='${imageName}'"` : '';
   const script = [
@@ -169,11 +211,10 @@ function processesUsing(markers: string[], imageName?: string): ProcessInfo[] {
     '  return $false',
     '} | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$($_.Name)`t$($_.CommandLine)" }',
   ].join('\n');
-  const out = spawnSync('powershell', ['-NoProfile', '-Command', script], {
-    encoding: 'utf8',
-  }).stdout;
-  if (!out) return [];
-  return out
+  const { stdout, error } = runPowerShell(script);
+  if (error) return { processes: [], error };
+  if (!stdout) return { processes: [] };
+  const processes = stdout
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
@@ -182,13 +223,17 @@ function processesUsing(markers: string[], imageName?: string): ProcessInfo[] {
       return { pid: Number(pid), parentPid: Number(parentPid), name, commandLine: rest.join('\t') };
     })
     .filter((info) => Number.isFinite(info.pid) && info.pid > 0 && info.pid !== process.pid);
+  return { processes };
 }
 
-const webviewsUsing = (markers: string[]) => processesUsing(markers, 'msedgewebview2.exe');
+const queryWebviewsUsing = (markers: string[]) => queryProcesses(markers, 'msedgewebview2.exe');
 
 function killPids(pids: number[]) {
   for (const pid of pids) {
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      timeout: PROCESS_CMD_TIMEOUT_MS,
+    });
   }
 }
 
@@ -252,8 +297,11 @@ async function start(
 ): Promise<Page> {
   // The application is single-instance: a running copy would take the launch
   // over and the test would drive the wrong profile.
-  const running = spawnSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' });
-  if (hasRunningAppProcess(running.stdout)) {
+  const running = spawnSync('tasklist', ['/FO', 'CSV', '/NH'], {
+    encoding: 'utf8',
+    timeout: PROCESS_CMD_TIMEOUT_MS,
+  });
+  if (hasRunningAppProcess(running.stdout ?? '')) {
     throw new Error('Close every running FTPeach first: the application is single-instance');
   }
   const cdpPort = await freePort();
@@ -316,6 +364,7 @@ async function start(
     );
     await timed(timings, 'cdpConnectMs', async () => {
       run.browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`, {
+        timeout: CDP_CONNECT_TIMEOUT_MS,
         // Native notification tests need the window's real focus, not CDP focus emulation.
         noDefaults: process.env.FTPEACH_NATIVE_SCREEN === '1',
       });
@@ -364,7 +413,7 @@ async function mainWindow(browser: Browser, language = 'en'): Promise<Page> {
   await page
     .locator(`html[lang="${language}"] .pane[data-side=b] button[aria-label]`)
     .first()
-    .waitFor();
+    .waitFor({ timeout: MAIN_WINDOW_TIMEOUT_MS });
   return page;
 }
 
@@ -436,7 +485,11 @@ export async function startProgram(exe: string): Promise<StartedProgram> {
  */
 export async function attach(cdpPort: number): Promise<Page> {
   await waitFor('the debugging port', async () => (await portOpen(cdpPort)) || undefined, 60);
-  return mainWindow(await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`));
+  return mainWindow(
+    await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`, {
+      timeout: CDP_CONNECT_TIMEOUT_MS,
+    }),
+  );
 }
 
 /**
@@ -507,11 +560,18 @@ export async function launchApp(
    * can outlive `FTPeach.exe` and its DevTools port, holding `EBWebView` open
    * across a relaunch or profile cleanup.
    */
+  const closeBrowser = async (browser: Browser | undefined) => {
+    if (!browser) return;
+    await Promise.race([
+      browser.close().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 5_000)),
+    ]);
+  };
   const end = async (force: boolean, waitForWebviews = true) => {
     if (run.ended) return;
     const { child, cdpPort, browser, webviewDir } = run;
     if (force) {
-      await browser?.close().catch(() => {});
+      await closeBrowser(browser);
       delete run.browser;
       if (child) stop(child);
     }
@@ -519,50 +579,54 @@ export async function launchApp(
       await waitFor('the app to exit', async () => child.exitCode !== null || undefined, 30);
     }
     if (!force) {
-      await browser?.close().catch(() => {});
+      await closeBrowser(browser);
       delete run.browser;
     }
     child?.stdout?.destroy();
     child?.stderr?.destroy();
+    const markers = [...(webviewDir ? [webviewDir] : []), ...(force ? [base] : [])];
+    const killLingeringWebviews = async () => {
+      if (markers.length === 0) return;
+      const { processes: lingering } = queryWebviewsUsing(markers);
+      if (lingering.length > 0) {
+        killPids(lingering.map((info) => info.pid));
+        await waitFor(
+          'WebView2 processes to exit',
+          async () => {
+            const query = queryWebviewsUsing(markers);
+            return !query.error && query.processes.length === 0 ? true : undefined;
+          },
+          15,
+        );
+      }
+    };
+    if (force && waitForWebviews) {
+      await killLingeringWebviews();
+    } else if (force && cdpPort && (await portOpen(cdpPort))) {
+      // A detached WebView2 helper outlived taskkill /T and is still holding the debugging port.
+      await killLingeringWebviews();
+    }
     if (cdpPort) {
       await waitFor('the app to close', async () => !(await portOpen(cdpPort)) || undefined, 30);
     }
-    const markers = [...(webviewDir ? [webviewDir] : []), ...(force ? [base] : [])];
-    if (waitForWebviews && markers.length > 0) {
-      if (force) {
-        const lingering = webviewsUsing(markers);
-        if (lingering.length > 0) {
-          killPids(lingering.map((info) => info.pid));
-          await waitFor(
-            'WebView2 processes to exit',
-            async () => webviewsUsing(markers).length === 0 || undefined,
-            15,
-          );
-        }
-      } else {
-        try {
-          await waitFor(
-            'WebView2 processes to release the profile',
-            async () => webviewsUsing(markers).length === 0 || undefined,
-            15,
-          );
-        } catch {
-          const lingering = webviewsUsing(markers);
-          if (lingering.length > 0) {
-            killPids(lingering.map((info) => info.pid));
-            await waitFor(
-              'lingering WebView2 processes to exit',
-              async () => webviewsUsing(markers).length === 0 || undefined,
-              10,
-            );
-          }
-        }
+    if (!force && waitForWebviews && markers.length > 0) {
+      try {
+        await waitFor(
+          'WebView2 processes to release the profile',
+          async () => {
+            const query = queryWebviewsUsing(markers);
+            return !query.error && query.processes.length === 0 ? true : undefined;
+          },
+          15,
+        );
+      } catch {
+        await killLingeringWebviews();
       }
     }
     run.ended = true;
   };
-  const close = async () => {
-    await end(true, false);
+  const close = async (waitForWebviews = false) => {
+    await end(true, waitForWebviews);
     const logs = appLogs(base, 200_000);
     const markers = [...(run.webviewDir ? [run.webviewDir] : []), base];
     // WebView2 lets go of its profile a moment after the process ends.
@@ -574,15 +638,20 @@ export async function launchApp(
       } catch (error) {
         failure = error;
         if (attempt === 2 || attempt === 8 || attempt === 14) {
-          const lingering = webviewsUsing(markers);
+          const { processes: lingering } = queryWebviewsUsing(markers);
           if (lingering.length > 0) killPids(lingering.map((info) => info.pid));
         }
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
-    const holders = processesUsing(markers)
-      .map((info) => `pid=${info.pid} parent=${info.parentPid} ${info.name} ${info.commandLine}`)
-      .join('\n');
+    const holderQuery = queryProcesses(markers);
+    const holders = holderQuery.error
+      ? `(process query failed: ${holderQuery.error})`
+      : holderQuery.processes
+          .map(
+            (info) => `pid=${info.pid} parent=${info.parentPid} ${info.name} ${info.commandLine}`,
+          )
+          .join('\n');
     // A profile left behind is a leak into the next run, never a pass.
     throw new Error(
       `Could not remove the test profile ${base}; its logs are still there${holders ? `\nProcesses still referencing the profile:\n${holders}` : ''}`,
@@ -652,13 +721,15 @@ export async function launchApp(
       );
       await onStart(app.page);
     },
-    close,
+    close: () => close(false),
     detach: async () => {
       await run.browser?.close();
       delete run.browser;
     },
     reattach: async () => {
-      run.browser = await chromium.connectOverCDP(`http://127.0.0.1:${run.cdpPort}`);
+      run.browser = await chromium.connectOverCDP(`http://127.0.0.1:${run.cdpPort}`, {
+        timeout: CDP_CONNECT_TIMEOUT_MS,
+      });
       app.page = await mainWindow(run.browser);
     },
   };
@@ -678,7 +749,9 @@ export async function launchApp(
     return app;
   } catch (error) {
     // The start failing is the news; a profile it leaves is secondary.
-    await close().catch(() => {});
+    // Explicitly kill any WebView2 helpers from the failed start even if they
+    // have not locked the profile directory yet, so a retry starts clean.
+    await close(true).catch(() => {});
     throw error;
   }
 }
@@ -748,69 +821,85 @@ export const test = base.extend<{
     const timings: PhaseTimings = {};
     const trace = shouldTrace(testInfo.retry, testInfo.project.retries);
     let phase = 0;
-    const app = await launchApp(
-      appSettings,
-      appStore,
-      async (page) => {
-        testInfo.annotations.push({
-          type: 'browser-version',
-          description: page.context().browser()!.version(),
-        });
-        if (trace) {
-          await page.context().tracing.start({ screenshots: true, snapshots: true });
-        }
-      },
-      appPortable,
-      appRealDialogs,
-      async (page) => {
-        if (!trace) return;
-        await timed(timings, 'tracingStopMs', () =>
-          page.context().tracing.stop({ path: testInfo.outputPath(`trace-phase-${++phase}.zip`) }),
-        );
-      },
-      timings,
-      appEnv,
-    );
     let held: string[];
     try {
-      await timed(timings, 'scenarioMs', () => use(app));
-    } finally {
-      try {
-        const failed = testInfo.status !== testInfo.expectedStatus;
-        if (failed) {
-          await testInfo.attach('window', {
-            body: await app.page.screenshot().catch(() => Buffer.alloc(0)),
-            contentType: 'image/png',
+      const app = await launchApp(
+        appSettings,
+        appStore,
+        async (page) => {
+          testInfo.annotations.push({
+            type: 'browser-version',
+            description: page.context().browser()!.version(),
           });
-        }
-        if (trace) {
+          if (trace) {
+            await page.context().tracing.start({ screenshots: true, snapshots: true });
+          }
+        },
+        appPortable,
+        appRealDialogs,
+        async (page) => {
+          if (!trace) return;
           await timed(timings, 'tracingStopMs', () =>
-            app.page
+            page
               .context()
-              .tracing.stop({ path: testInfo.outputPath('trace.zip') })
-              .catch(() => {}),
+              .tracing.stop({ path: testInfo.outputPath(`trace-phase-${++phase}.zip`) }),
           );
-        }
-        // What the run left on disk, before close removes it.
-        if (failed) {
-          writeFileSync(testInfo.outputPath('files.txt'), inventory(path.dirname(app.profileDir)));
-          await testInfo.attach('files.txt', { path: testInfo.outputPath('files.txt') });
-        }
-        const logs = await timed(timings, 'cleanupMs', () => app.close());
-        // A file, so the CI artifact of test results carries it too.
-        if (failed) {
-          writeFileSync(testInfo.outputPath('app.log'), logs);
-          await testInfo.attach('app.log', { path: testInfo.outputPath('app.log') });
+        },
+        timings,
+        appEnv,
+      );
+      try {
+        await timed(timings, 'scenarioMs', () => use(app));
+      } finally {
+        const failed = testInfo.status !== testInfo.expectedStatus;
+        let logs = '';
+        try {
+          if (failed) {
+            await testInfo.attach('window', {
+              body: await app.page.screenshot({ timeout: 5_000 }).catch(() => Buffer.alloc(0)),
+              contentType: 'image/png',
+            });
+          }
+          if (trace) {
+            await timed(timings, 'tracingStopMs', () =>
+              Promise.race([
+                app.page
+                  .context()
+                  .tracing.stop({ path: testInfo.outputPath('trace.zip') })
+                  .catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 10_000)),
+              ]),
+            );
+          }
+          // What the run left on disk, before close removes it.
+          if (failed) {
+            writeFileSync(
+              testInfo.outputPath('files.txt'),
+              inventory(path.dirname(app.profileDir)),
+            );
+            await testInfo.attach('files.txt', { path: testInfo.outputPath('files.txt') });
+          }
+        } finally {
+          try {
+            logs = await timed(timings, 'cleanupMs', () => app.close());
+          } finally {
+            // A file, so the CI artifact of test results carries it too — even if close threw.
+            if (failed) {
+              const finalLogs = logs || app.log();
+              writeFileSync(testInfo.outputPath('app.log'), finalLogs);
+              await testInfo.attach('app.log', { path: testInfo.outputPath('app.log') });
+            }
+          }
         }
         held = logs
           .split('\n')
           .filter((line) => line.includes(HELD_BACK) && !expectedHeld.has(line));
-      } finally {
-        writeFileSync(
-          testInfo.outputPath('timings.json'),
-          JSON.stringify({ test: testInfo.title, ...timings }, null, 2),
-        );
       }
+    } finally {
+      writeFileSync(
+        testInfo.outputPath('timings.json'),
+        JSON.stringify({ test: testInfo.title, ...timings }, null, 2),
+      );
     }
     // The test build holds back a program, Explorer or Windows' Open with
     // chooser that would come up on the screen; a test that set one off, say

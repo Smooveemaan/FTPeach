@@ -17,12 +17,14 @@ export interface NativeWindow {
 }
 
 const script = path.join(import.meta.dirname, 'windows.ps1');
+const WINDOW_CMD_TIMEOUT_MS = 10_000;
 const run = (...args: string[]) =>
   execFileSync(
     'powershell',
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args],
     {
       encoding: 'utf8',
+      timeout: WINDOW_CMD_TIMEOUT_MS,
     },
   );
 

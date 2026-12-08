@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
 import { test } from 'node:test';
-import { hasRunningAppProcess, shouldTrace } from '../../e2e/app.ts';
+import { freePort, hasRunningAppProcess, portOpen, shouldTrace } from '../../e2e/app.ts';
 
 test('e2e tracing skips first CI attempt when retries exist and records retries, local runs and overrides', () => {
   assert.equal(shouldTrace(0, 1, { CI: 'true' }), false);
@@ -24,4 +25,21 @@ test('hasRunningAppProcess detects app.exe and FTPeach.exe in CSV tasklist outpu
   );
   assert.equal(hasRunningAppProcess('"FTPeach.exe","5678","Console","1","50 K"\r\n'), true);
   assert.equal(hasRunningAppProcess('"ftpeach.exe","5678","Console","1","50 K"\r\n'), true);
+});
+
+test('portOpen reports listening ports as true and closed ports as false within its timeout', async () => {
+  const closedPort = await freePort();
+  assert.equal(await portOpen(closedPort, 500), false);
+
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  try {
+    const { port } = server.address() as { port: number };
+    assert.equal(await portOpen(port, 500), true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

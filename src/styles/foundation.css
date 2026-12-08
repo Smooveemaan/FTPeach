@@ -134,6 +134,16 @@ button, input, select, textarea {
   color: inherit;
 }
 
+/* Match the accent glyph tone used by checkboxes, radios and selection while
+   keeping >= 3:1 contrast in every dark and light palette. */
+input,
+textarea {
+  caret-color: var(--accent-primary);
+}
+[data-theme='light'] :is(input, textarea) {
+  caret-color: color-mix(in srgb, var(--accent-primary) 55%, var(--text-primary));
+}
+
 /* Numeric fields either provide NumberStepper or represent ports/limits where
    OS spin buttons break the compact 26px geometry. */
 input[type='number'] {

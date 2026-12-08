@@ -1,32 +1,44 @@
 /* ---------- Number stepper (SettingsDialog's custom up/down, replacing the
    OS-native spin button — see NumberStepper in SettingsDialog.jsx) ---------- */
 .number-stepper {
-  position: relative;
   display: inline-flex;
-}
-.number-stepper input {
-  /* Fits up to 10-digit limits (e.g. 1,000,000,000 KB/s) plus the 22px reserved
-     for the stepper button column. */
+  /* Fits up to 10-digit limits (e.g. 1,000,000,000 KB/s) plus the 19px stepper column. */
   width: 116px;
-  padding-inline-end: 22px;
+  height: var(--control-height);
+  border: var(--control-border);
+  border-radius: var(--control-radius);
+  overflow: hidden;
+  transition: var(--control-transition);
 }
-.number-stepper.is-compact input {
+.number-stepper.is-compact {
   /* Fits 3–4 digit bounds (e.g. 120, 128, 1440) without wasting horizontal space. */
   width: 76px;
 }
+.number-stepper:focus-within {
+  border-color: var(--control-border-active);
+}
+.number-stepper:has(input[aria-invalid='true']) {
+  border-color: color-mix(in srgb, var(--status-error) 50%, var(--bg-panel));
+}
+.number-stepper:has(input[aria-invalid='true']:focus) {
+  border-color: color-mix(in srgb, var(--status-error) 68%, var(--bg-panel));
+}
+.number-stepper input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  padding-inline: var(--control-padding-inline) 4px;
+}
 
 .number-stepper-btns {
-  position: absolute;
-  top: 1px;
-  inset-inline-end: 1px;
-  bottom: 1px;
+  flex: 0 0 19px;
   width: 19px;
   display: flex;
   flex-direction: column;
-  border-inline-start: 1px solid var(--border-soft);
-  border-start-end-radius: var(--radius-sm);
-  border-end-end-radius: var(--radius-sm);
-  overflow: hidden;
+  border-inline-start: 1px solid var(--btn-border);
 }
 .number-stepper-btns button {
   flex: 1 1 50%;
@@ -34,21 +46,23 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  background: transparent;
+  background: var(--btn-bg);
   border: none;
-  color: var(--text-faint);
+  color: var(--text-secondary);
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .number-stepper-btns button:first-child {
   /* Hairline divider between the two buttons — not an outer border. */
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--btn-border);
 }
 .number-stepper-btns button:hover {
   background: var(--bg-raised);
   color: var(--text-primary);
 }
 .number-stepper-btns button:active {
-  color: var(--accent-primary);
+  background: color-mix(in srgb, var(--bg-raised) 78%, var(--bg-base));
+  color: var(--text-primary);
 }
 .settings-hint {
   color: var(--text-faint);

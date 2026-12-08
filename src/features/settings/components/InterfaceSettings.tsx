@@ -20,7 +20,7 @@ import StepSlider from './StepSlider.tsx';
 import { handler } from '../../../shared/asyncFailure.ts';
 import { hostPlatform } from '../../../platform/os.ts';
 
-const INTERFACE_SCALE_OPTIONS = [80, 90, 100, 110, 125, 150] as const;
+const INTERFACE_SCALE_OPTIONS = [80, 90, 100, 110, 120, 130, 140, 150] as const;
 const INTERFACE_SCALE_DEFAULT = 100;
 
 interface InterfaceSettingsProps {

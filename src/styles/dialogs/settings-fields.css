@@ -222,20 +222,23 @@
   color: var(--text-secondary);
 }
 
+/* Compact radio matching the checkbox / .btn-icon.active surface, border and soft accent tint. */
 .security-mode-option input[type='radio'] {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--btn-border);
   border-radius: 50%;
-  background: var(--bg-base);
+  background: var(--btn-bg);
+  color: var(--accent-primary);
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .security-mode-option input[type='radio']:disabled {
@@ -243,26 +246,44 @@
   opacity: 0.45;
 }
 
+.security-mode-option:hover input[type='radio']:not(:checked):not(:disabled) {
+  background: var(--bg-raised);
+  border-color: var(--border);
+}
+
+.security-mode-option:active input[type='radio']:not(:checked):not(:disabled) {
+  background: color-mix(in srgb, var(--bg-raised) 78%, var(--bg-base));
+}
+
 .security-mode-option input[type='radio']:checked {
-  border-color: var(--accent-primary);
-  background: var(--accent-primary);
+  background: var(--btn-active-bg);
+  border-color: var(--control-border-active);
+  color: var(--accent-primary);
+}
+
+.security-mode-option:hover input[type='radio']:checked:not(:disabled) {
+  background: var(--btn-active-hover-bg);
+  border-color: var(--control-border-active);
+}
+
+[data-theme='light'] .security-mode-option input[type='radio']:checked {
+  color: color-mix(in srgb, var(--accent-primary) 55%, var(--text-primary));
 }
 
 .security-mode-option input[type='radio']:checked::after {
   content: '';
   position: absolute;
-  inset: 3px;
+  inset: 0;
+  margin: auto;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--accent-fill-text);
-}
-
-.security-mode-option:hover input[type='radio']:not(:disabled) {
-  border-color: var(--control-border-active);
+  background: currentColor;
 }
 
 .security-mode-option input[type='radio']:focus-visible:where(html[data-keyboard-navigation] *) {
   outline: 1.5px solid var(--accent-primary);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .password-strength.tooShort {
@@ -484,7 +505,7 @@
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
+  color: var(--text-faint);
   white-space: nowrap;
 }
 

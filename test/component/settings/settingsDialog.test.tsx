@@ -770,7 +770,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith({
       language: 'de',
-      interfaceScale: 125,
+      interfaceScale: 120,
       fileListScale: 130,
       terminalFontSize: 16,
     });

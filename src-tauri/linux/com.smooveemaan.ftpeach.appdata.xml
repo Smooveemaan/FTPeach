@@ -11,13 +11,10 @@
   <description>
     <p>FTPeach is a lightweight desktop file transfer client supporting FTP, FTPS, SFTP, and WebDAV across Windows, macOS, and Linux.</p>
   </description>
-  <developer id="com.smooveemaan">
-    <name>Leonid Lozovskii</name>
-  </developer>
+  <developer_name>Leonid Lozovskii</developer_name>
   <launchable type="desktop-id">FTPeach.desktop</launchable>
   <url type="homepage">https://ftpeach.com</url>
   <url type="bugtracker">https://github.com/Smooveemaan/FTPeach/issues</url>
-  <url type="vcs-browser">https://github.com/Smooveemaan/FTPeach</url>
   <screenshots>
     <screenshot type="default">
       <caption>Local and remote file panes, connection tabs and the transfer queue</caption>

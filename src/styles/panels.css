@@ -83,76 +83,84 @@
   margin-inline-start: auto;
 }
 
-/* ---------- Transfer retry ---------- */
+/* ---------- Transfer row actions ---------- */
 
+/* Fixed two-slot grid keeps Stop anchored to the trailing slot even when
+   Pause/Retry is absent or disabled, so controls never shift under the pointer. */
+.transfer-action-slots {
+  display: grid;
+  grid-template-columns: 20px 20px;
+  gap: 2px;
+  align-items: center;
+  justify-items: center;
+}
+.transfer-action-slots:empty {
+  display: none;
+}
+.transfer-queue.narrow .transfer-action-slots {
+  grid-template-columns: 17px 17px;
+  gap: 2px;
+}
+.transfer-action-slots > .retry-btn,
+.transfer-action-slots > .pause-btn {
+  grid-column: 1;
+}
+.transfer-action-slots > .stop-btn {
+  grid-column: 2;
+}
 .transfer-item .retry-btn,
 .transfer-item .pause-btn,
 .transfer-item .stop-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--btn-bg);
-  border: 1px solid var(--btn-border);
-  color: var(--text-secondary);
-  border-radius: 3px;
+  background: transparent;
+  border: none;
+  color: var(--text-faint);
+  border-radius: 4px;
   width: 20px;
   height: 20px;
   padding: 0;
   cursor: pointer;
   flex: 0 0 auto;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
-.transfer-actions .btn-group > button {
-  border-radius: 0;
+.transfer-item:hover .retry-btn:not(:disabled),
+.transfer-item:hover .pause-btn:not(:disabled),
+.transfer-item:hover .stop-btn {
+  color: var(--text-secondary);
 }
-/* Re-declare border-inline-start-width here so it outranks .transfer-item .stop-btn's
-   border shorthand and keeps a single 1px shared seam between grouped row actions. */
-.transfer-actions .btn-group > button + button {
-  width: 19px;
-  border-inline-start-width: 0;
+.transfer-item .retry-btn:focus-visible:where(html[data-keyboard-navigation] *),
+.transfer-item .pause-btn:focus-visible:where(html[data-keyboard-navigation] *),
+.transfer-item .stop-btn:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -1.5px;
 }
-.transfer-queue.narrow .transfer-actions .btn-group > button + button {
-  width: 16px;
-}
-.transfer-actions .btn-group > button:first-child {
-  border-start-start-radius: 3px;
-  border-end-start-radius: 3px;
-}
-.transfer-actions .btn-group > button:last-child {
-  border-start-end-radius: 3px;
-  border-end-end-radius: 3px;
-}
-.transfer-actions .btn-group > button:has(+ .retry-btn:hover:not(:disabled)) {
-  border-inline-end-color: var(--control-border-active);
-}
-.transfer-actions .btn-group > button:has(+ .pause-btn:hover:not(:disabled)) {
-  border-inline-end-color: var(--status-warning);
-}
-.transfer-actions .btn-group > button:has(+ .stop-btn:hover) {
-  border-inline-end-color: var(--status-error);
-}
-/* A disabled action keeps its slot, so Stop never slides under the pointer
-   where Pause or Retry sits on the neighbouring rows, and its tooltip still
-   says why. It must not light up on hover, or it reads as clickable. Dim only
-   the icon so shared .btn-group borders keep uniform contrast. */
+/* A disabled action keeps its slot and tooltip, and must not light up on hover. */
 .transfer-item .retry-btn:disabled,
 .transfer-item .pause-btn:disabled { cursor: not-allowed; }
 .transfer-item .retry-btn:disabled > *,
 .transfer-item .pause-btn:disabled > * { opacity: 0.35; }
 .transfer-item .retry-btn:hover:not(:disabled) {
-  background: var(--bg-raised);
-  border-color: var(--control-border-active);
+  background: var(--btn-ghost-hover);
   color: var(--accent-primary);
 }
-.transfer-item .pause-btn:hover:not(:disabled) {
+.transfer-item .retry-btn:active:not(:disabled) {
   background: var(--bg-raised);
-  border-color: var(--status-warning);
+}
+.transfer-item .pause-btn:hover:not(:disabled) {
+  background: var(--btn-ghost-hover);
   color: var(--status-warning);
+}
+.transfer-item .pause-btn:active:not(:disabled) {
+  background: var(--bg-raised);
 }
 .transfer-item .stop-btn:hover {
   background: var(--status-error-dim);
-  border-color: var(--status-error);
   color: var(--status-error);
+}
+.transfer-item .stop-btn:active {
+  background: color-mix(in srgb, var(--status-error) 22%, transparent);
 }
 
 /* ---------- Log panel ---------- */

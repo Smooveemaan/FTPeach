@@ -2,6 +2,7 @@ import { inflateSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import en from '../../src/i18n/locales/en.json' with { type: 'json' };
+import SETTINGS_DEFAULTS from '../../src/shared/settingsDefaults.ts';
 
 type Rgb = [number, number, number];
 
@@ -885,4 +886,73 @@ test.describe('150% Windows DPI scaling', () => {
   }) => {
     await runTopCollapseAndAllSeams(page, '1.5x DPR');
   });
+});
+
+test('reset layout fits exactly two transfers flush on a 1px seam with equal log height', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 740 });
+  await page.goto('/test/visual/visual.html');
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+  await expect(page.locator('.log-panel')).toBeVisible();
+
+  // Disturb both section heights first, then run Reset Layout and Cache.
+  await dragResizerTo(page, '.section-resizer:has(+ .log-panel)', 520);
+  await dragResizerTo(page, '.section-resizer:has(+ .transfer-queue)', 360);
+  await triggerMenuAction(page, 'edit', 'reset-layout');
+  const confirmDialog = page.getByRole('alertdialog');
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole('button', { name: en.common.reset }).click();
+  await expect(confirmDialog).toHaveCount(0);
+
+  for (const platform of ['windows', 'linux'] as const) {
+    await page.evaluate((plat) => {
+      document.documentElement.dataset.platform = plat;
+    }, platform);
+    await page.evaluate(() => document.fonts.ready);
+
+    const metrics = await page.evaluate(() => {
+      const transfers = document
+        .querySelector<HTMLElement>('.transfer-queue')!
+        .getBoundingClientRect();
+      const log = document.querySelector<HTMLElement>('.log-panel')!.getBoundingClientRect();
+      const list = document.querySelector<HTMLElement>('.transfer-list')!.getBoundingClientRect();
+      const items = Array.from(document.querySelectorAll<HTMLElement>('.transfer-item')).map((el) =>
+        el.getBoundingClientRect(),
+      );
+      const resizer = document
+        .querySelector<HTMLElement>('.section-resizer:has(+ .log-panel)')!
+        .getBoundingClientRect();
+      return {
+        transfersHeight: transfers.height,
+        logHeight: log.height,
+        listTop: list.top,
+        listBottom: list.bottom,
+        firstTop: items[0]?.top ?? -1,
+        secondBottom: items[1]?.bottom ?? -1,
+        thirdTop: items[2]?.top ?? -1,
+        resizerTop: resizer.top,
+        resizerHeight: resizer.height,
+      };
+    });
+
+    expect(metrics.transfersHeight).toBe(SETTINGS_DEFAULTS.transferQueueHeight);
+    expect(metrics.logHeight).toBe(SETTINGS_DEFAULTS.logPanelHeight);
+    expect(metrics.logHeight).toBe(metrics.transfersHeight);
+    expect(metrics.firstTop).toBe(metrics.listTop);
+    // Row 2 clips only its 1px inset bottom shadow so the 1px section resizer forms a single seam.
+    expect(metrics.secondBottom - metrics.listBottom).toBe(1);
+    expect(metrics.thirdTop).toBeGreaterThan(metrics.listBottom);
+    expect(metrics.resizerTop).toBe(metrics.listBottom);
+    expect(metrics.resizerHeight).toBe(1);
+
+    await assertNoDoubleBorderSeams(
+      page,
+      `reset layout transfers/log seam (${platform})`,
+      await collectWorkspaceSeams(page),
+    );
+  }
 });

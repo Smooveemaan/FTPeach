@@ -174,7 +174,7 @@ function measureStatusColumnMinWidth(t: (key: string) => string, scale: number):
   const letterSpacing = sampleCs?.letterSpacing || '0.05em';
   const paddingX = sampleCs
     ? parseFloat(sampleCs.paddingLeft) + parseFloat(sampleCs.paddingRight)
-    : 12;
+    : 0;
 
   let maxTextWidth = 0;
   for (const key of STATUS_TAG_KEYS) {

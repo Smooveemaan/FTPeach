@@ -25,7 +25,7 @@
     "b": {}
   },
   "transferColumnWidths": {},
-  "transferHiddenColumns": [],
+  "transferHiddenColumns": ["transferred"],
   "transferColumnOrder": [
     "file",
     "route",
@@ -69,8 +69,8 @@
   "transferSpeedLimitKBps": 0,
   "openWithAssociations": {},
   "keyboardShortcuts": {},
-  "transferQueueHeight": 116,
-  "logPanelHeight": 116,
+  "transferQueueHeight": 118,
+  "logPanelHeight": 118,
   "splitRatio": 0.5,
   "paneOrientation": "horizontal",
   "transferLogSplitRatio": 0.5,

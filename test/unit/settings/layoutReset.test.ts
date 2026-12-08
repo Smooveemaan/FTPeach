@@ -87,7 +87,7 @@ test('reset layout falls back to frontend defaults for missing layout fields', a
   assert.deepEqual(recorded.layout.remoteColumnWidths, SETTINGS_DEFAULTS.remoteColumnWidths);
   assert.deepEqual(recorded.layout.transferColumnWidths, SETTINGS_DEFAULTS.transferColumnWidths);
   assert.deepEqual(recorded.layout.transferColumnOrder, SETTINGS_DEFAULTS.transferColumnOrder);
-  assert.deepEqual(recorded.layout.transferHiddenColumns, []);
+  assert.deepEqual(recorded.layout.transferHiddenColumns, SETTINGS_DEFAULTS.transferHiddenColumns);
   assert.equal(recorded.layout.showLocalPane, true);
   assert.equal(recorded.layout.showRemotePane, true);
   assert.equal(recorded.layout.showTransferQueue, true);

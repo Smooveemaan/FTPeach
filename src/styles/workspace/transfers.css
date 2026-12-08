@@ -71,6 +71,9 @@
   flex-shrink: 0;
   color: var(--text-faint);
   font-size: 10px;
+  /* Pin line-height so the header stays 22px across platform monospace fonts,
+     fitting two 34px rows flush on the 1px divider at the 118px default. */
+  line-height: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -459,21 +462,21 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 2px 6px;
-  border-radius: 3px;
+  padding: 0;
+  border-radius: 0;
   white-space: nowrap;
 }
 :is(.transfer-col-header, .transfer-item .status-tag):is(:dir(rtl), :lang(ar)) {
   letter-spacing: normal;
 }
 
-.status-tag.queued { color: var(--status-neutral); background: var(--status-neutral-dim); }
-.status-tag.progress { color: var(--status-active); background: var(--status-active-dim); }
-.status-tag.done { color: var(--status-success); background: var(--status-success-dim); }
-.status-tag.error { color: var(--status-error); background: var(--status-error-dim); }
-.status-tag.paused { color: var(--status-warning); background: var(--status-warning-dim); }
-.status-tag.cancelling { color: var(--status-cancelling); background: var(--status-cancelling-dim); }
-.status-tag.stopped { color: var(--status-neutral); background: var(--status-neutral-dim); }
+.status-tag.queued { color: var(--status-neutral); }
+.status-tag.progress { color: var(--status-active); }
+.status-tag.done { color: var(--status-success); }
+.status-tag.error { color: var(--status-error); }
+.status-tag.paused { color: var(--status-warning); }
+.status-tag.cancelling { color: var(--status-cancelling); }
+.status-tag.stopped { color: var(--status-neutral); }
 
 .transfer-actions {
   position: sticky;
@@ -526,6 +529,7 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   padding-block: 0;
   padding-inline: var(--chrome-inset) 0;
   font-size: 9px;
+  line-height: normal;
 }
 .transfer-queue.narrow .transfer-col-header .transfer-resizable-header {
   padding-block: 3px;
@@ -557,7 +561,6 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 }
 .transfer-queue.narrow .status-tag {
   font-size: 10px;
-  padding: 1px 5px;
 }
 .transfer-queue.narrow .retry-btn,
 .transfer-queue.narrow .pause-btn,

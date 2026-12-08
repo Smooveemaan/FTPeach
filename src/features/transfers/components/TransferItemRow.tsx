@@ -282,7 +282,7 @@ function TransferItemRow({
       {columnOrder.map((key) => renderCell(key))}
       <div className="transfer-actions">
         {item.status !== 'done' && !(item.direction === 'local' && item.status === 'progress') && (
-          <div className="btn-group">
+          <div className="transfer-action-slots">
             {item.status === 'paused' && (
               <button
                 type="button"

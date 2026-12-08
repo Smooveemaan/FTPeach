@@ -173,6 +173,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* The bottom divider lives on the body below so the header stays an even 28px
+     box (4px around 20px buttons) and clips cleanly when collapsed without
+     doubling the status bar or resizer border underneath. */
   height: 28px;
   padding: 0 var(--chrome-inset);
   font-size: 11px;
@@ -181,7 +184,6 @@
   text-transform: uppercase;
   color: var(--text-secondary);
   background: var(--bg-panel-alt);
-  border-bottom: 1px solid var(--border-soft);
 }
 .section-panel-header:is(:dir(rtl), :lang(ar)) {
   letter-spacing: normal;
@@ -267,11 +269,11 @@
   overflow-y: auto;
 
   overflow-anchor: none;
-  /* Opaque surface + 1px top border instead of clip-path: hides any 1px sliver
-     of scrolled text above the sticky fade without forcing a non-opaque
-     render surface that flips DirectWrite ClearType to grayscale AA on scroll. */
+  /* Opaque surface + 1px top border: doubles as the header divider (clipped
+     when collapsed) and hides any 1px sliver of scrolled text above the sticky
+     fade without forcing a non-opaque surface that drops DirectWrite ClearType. */
   background: var(--bg-panel);
-  border-top: 1px solid var(--bg-panel);
+  border-top: 1px solid var(--border-soft);
   /* The top gap is the strip below rather than padding. */
   padding: 0 var(--chrome-inset) 6px;
   font-family: var(--font-mono);
@@ -590,9 +592,6 @@ body.resize-active :is(.pane-resizer, .section-resizer).dragging {
 .terminal-panel.is-collapsed {
   flex: 0 0 auto;
 }
-.terminal-panel.is-collapsed .terminal-panel-header {
-  border-bottom: none;
-}
 .terminal-panel.is-collapsed .terminal-panel-body {
   display: none;
 }
@@ -640,6 +639,7 @@ body.resize-active :is(.pane-resizer, .section-resizer).dragging {
   overflow: hidden;
   position: relative;
   background: var(--bg-base);
+  border-top: 1px solid var(--border-soft);
 }
 .terminal-panel-viewport {
   flex: 1 1 0%;

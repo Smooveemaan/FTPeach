@@ -132,4 +132,158 @@ describe('installScrollActivity', () => {
       dispose();
     }
   });
+
+  test('reuses cached scrollable bounds during pointermove and invalidates on window resize', () => {
+    const dispose = installScrollActivity();
+    const { container, child } = makeScrollable('ltr');
+    const rectSpy = vi.mocked(container.getBoundingClientRect);
+    try {
+      child.dispatchEvent(pointerEvent('pointerover', 180, 100));
+      const callsAfterEnter = rectSpy.mock.calls.length;
+      expect(callsAfterEnter).toBeGreaterThan(0);
+
+      for (let x = 185; x <= 220; x += 5) {
+        child.dispatchEvent(pointerEvent('pointermove', x, 100));
+      }
+      expect(rectSpy.mock.calls.length).toBe(callsAfterEnter);
+
+      window.dispatchEvent(new Event('resize'));
+      child.dispatchEvent(pointerEvent('pointermove', 225, 100));
+      expect(rectSpy.mock.calls.length).toBeGreaterThan(callsAfterEnter);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('ignores scroll events from containers clipped away by a collapsed overflow-hidden ancestor', () => {
+    const dispose = installScrollActivity();
+    const visible = makeScrollable();
+
+    // Models a collapsed log panel: the body retains padding-bottom (6px) and
+    // scrollHeight > clientHeight, but sits strictly below its clipped parent.
+    const collapsedPanel = document.createElement('div');
+    collapsedPanel.style.overflow = 'hidden';
+    vi.spyOn(collapsedPanel, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 600,
+      top: 846,
+      bottom: 874,
+      width: 600,
+      height: 28,
+      x: 0,
+      y: 846,
+      toJSON: () => ({}),
+    });
+    const clippedBody = document.createElement('div');
+    clippedBody.style.overflowY = 'auto';
+    Object.defineProperty(clippedBody, 'scrollHeight', { value: 500, configurable: true });
+    Object.defineProperty(clippedBody, 'clientHeight', { value: 6, configurable: true });
+    Object.defineProperty(clippedBody, 'clientTop', { value: 1, configurable: true });
+    Object.defineProperty(clippedBody, 'scrollWidth', { value: 600, configurable: true });
+    Object.defineProperty(clippedBody, 'clientWidth', { value: 600, configurable: true });
+    vi.spyOn(clippedBody, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 600,
+      top: 874,
+      bottom: 881,
+      width: 600,
+      height: 7,
+      x: 0,
+      y: 874,
+      toJSON: () => ({}),
+    });
+    collapsedPanel.appendChild(clippedBody);
+    document.body.appendChild(collapsedPanel);
+
+    try {
+      clippedBody.dispatchEvent(new Event('scroll'));
+      expect(document.querySelector('.app-scrollbar.is-visible')).toBeNull();
+
+      // A background scroll inside the collapsed panel must not steal or hide
+      // an active scrollbar on another visible pane.
+      visible.container.dispatchEvent(new Event('scroll'));
+      const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(vertical.style.top).toBe('54px');
+
+      clippedBody.dispatchEvent(new Event('scroll'));
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(vertical.style.top).toBe('54px');
+    } finally {
+      dispose();
+    }
+  });
+
+  test('clamps thumb size to the available track on short containers without overflowing', () => {
+    const dispose = installScrollActivity();
+    const { container } = makeScrollable();
+    Object.defineProperty(container, 'clientHeight', { value: 16, configurable: true });
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 300,
+      top: 50,
+      bottom: 66,
+      width: 200,
+      height: 16,
+      x: 100,
+      y: 50,
+      toJSON: () => ({}),
+    });
+    try {
+      container.dispatchEvent(new Event('scroll'));
+      const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
+      const thumb = vertical.querySelector<HTMLElement>('.app-scrollbar-thumb')!;
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(vertical.style.height).toBe('8px');
+      expect(thumb.style.height).toBe('8px');
+    } finally {
+      dispose();
+    }
+  });
+
+  test('does not clip position-fixed scrollables against overflow-hidden ancestors', () => {
+    const dispose = installScrollActivity();
+    const host = document.createElement('div');
+    host.style.overflow = 'hidden';
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 200,
+      top: 0,
+      bottom: 28,
+      width: 200,
+      height: 28,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const popup = document.createElement('div');
+    popup.style.position = 'fixed';
+    popup.style.overflowY = 'auto';
+    Object.defineProperty(popup, 'scrollHeight', { value: 300, configurable: true });
+    Object.defineProperty(popup, 'clientHeight', { value: 100, configurable: true });
+    Object.defineProperty(popup, 'scrollWidth', { value: 180, configurable: true });
+    Object.defineProperty(popup, 'clientWidth', { value: 180, configurable: true });
+    vi.spyOn(popup, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      right: 190,
+      top: 40,
+      bottom: 140,
+      width: 180,
+      height: 100,
+      x: 10,
+      y: 40,
+      toJSON: () => ({}),
+    });
+    host.appendChild(popup);
+    document.body.appendChild(host);
+    try {
+      popup.dispatchEvent(new Event('scroll'));
+      const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      expect(vertical.style.top).toBe('44px');
+      expect(vertical.style.height).toBe('92px');
+    } finally {
+      dispose();
+    }
+  });
 });

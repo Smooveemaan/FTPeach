@@ -44,7 +44,13 @@ export default function MenuBar({ menus }: MenuBarProps) {
   rovingIndexRef.current = rovingIndex;
 
   activeTriggerRef.current = openIndex === null ? null : (triggerRefs.current[openIndex] ?? null);
-  const panelPos = useAnchoredOverlay(openIndex !== null, activeTriggerRef, panelRef, openIndex);
+  const panelPos = useAnchoredOverlay(
+    openIndex !== null,
+    activeTriggerRef,
+    panelRef,
+    openIndex,
+    rootRef,
+  );
 
   const restoreWorkspaceFocus = useCallback(() => {
     const saved = returnFocusRef.current;

@@ -8,8 +8,8 @@
 }
 .panes.vertical {
   flex-direction: column;
-  /* Two 66px pane floors plus the 1px vertical resizer between them. */
-  min-height: 133px;
+  /* Two 66px pane floors; the vertical resizer adds its own snapped border height. */
+  min-height: 132px;
 }
 
 

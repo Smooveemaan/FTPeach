@@ -8,16 +8,74 @@ const TRACK_SIZE_PX = 8;
 const TRACK_END_INSET_PX = 4;
 const EDGE_HIT_PX = 12;
 const MIN_THUMB_PX = 20;
+const MIN_TRACK_PX = 4;
 const IDLE_HIDE_MS = 700;
+
+interface ScrollBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 interface ScrollMetrics {
   canScrollY: boolean;
   canScrollX: boolean;
   rtl: boolean;
+  box: ScrollBox;
+  scale: number;
 }
 
 function isScrollableOverflow(value: string): boolean {
   return value === 'auto' || value === 'scroll';
+}
+
+function isClippingOverflow(value: string): boolean {
+  return value === 'hidden' || value === 'clip' || value === 'auto' || value === 'scroll';
+}
+
+// Intersects the element's inner box with clipping ancestors so fixed overlay
+// tracks stay inside collapsed or overflow-clipped panels instead of spilling
+// over neighbouring chrome such as the status bar.
+function visibleScrollBox(element: Element, scale: number): ScrollBox {
+  const rect = element.getBoundingClientRect();
+  let left = rect.left / scale + element.clientLeft;
+  let top = rect.top / scale + element.clientTop;
+  let right = left + (element.clientWidth || rect.width / scale);
+  let bottom = top + (element.clientHeight || rect.height / scale);
+
+  let current: Element = element;
+  while (current !== document.body && current !== document.documentElement) {
+    if (getComputedStyle(current).position === 'fixed') break;
+    const ancestor: HTMLElement | null = current.parentElement;
+    if (!ancestor || ancestor === document.body || ancestor === document.documentElement) break;
+    const style = getComputedStyle(ancestor);
+    const clipX = isClippingOverflow(style.overflowX);
+    const clipY = isClippingOverflow(style.overflowY);
+    if (clipX || clipY) {
+      const ancestorRect = ancestor.getBoundingClientRect();
+      if (clipX) {
+        const aLeft = ancestorRect.left / scale + ancestor.clientLeft;
+        const aRight = ancestorRect.right / scale - (parseFloat(style.borderRightWidth) || 0);
+        left = Math.max(left, aLeft);
+        right = Math.min(right, aRight);
+      }
+      if (clipY) {
+        const aTop = ancestorRect.top / scale + ancestor.clientTop;
+        const aBottom = ancestorRect.bottom / scale - (parseFloat(style.borderBottomWidth) || 0);
+        top = Math.max(top, aTop);
+        bottom = Math.min(bottom, aBottom);
+      }
+    }
+    current = ancestor;
+  }
+
+  return {
+    left,
+    top,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  };
 }
 
 function measureScrollable(element: Element): ScrollMetrics | null {
@@ -25,14 +83,29 @@ function measureScrollable(element: Element): ScrollMetrics | null {
   if (element.classList.contains('tab-strip-scroll') || element.hasAttribute('data-no-scrollbar')) {
     return null;
   }
-  const overflowsY = element.scrollHeight - element.clientHeight > 1;
-  const overflowsX = element.scrollWidth - element.clientWidth > 1;
+  const overflowsY = element.clientHeight > 0 && element.scrollHeight - element.clientHeight > 1;
+  const overflowsX = element.clientWidth > 0 && element.scrollWidth - element.clientWidth > 1;
   if (!overflowsY && !overflowsX) return null;
   const style = getComputedStyle(element);
-  const canScrollY = overflowsY && isScrollableOverflow(style.overflowY);
-  const canScrollX = overflowsX && isScrollableOverflow(style.overflowX);
+  let canScrollY = overflowsY && isScrollableOverflow(style.overflowY);
+  let canScrollX = overflowsX && isScrollableOverflow(style.overflowX);
   if (!canScrollY && !canScrollX) return null;
-  return { canScrollY, canScrollX, rtl: style.direction === 'rtl' };
+  const scale = getInterfaceScale();
+  const box = visibleScrollBox(element, scale);
+  if (canScrollY) {
+    const endInset = canScrollX ? TRACK_SIZE_PX : TRACK_END_INSET_PX;
+    if (box.height - TRACK_END_INSET_PX - endInset < MIN_TRACK_PX || box.width < TRACK_SIZE_PX) {
+      canScrollY = false;
+    }
+  }
+  if (canScrollX) {
+    const endInset = canScrollY ? TRACK_SIZE_PX : TRACK_END_INSET_PX;
+    if (box.width - TRACK_END_INSET_PX - endInset < MIN_TRACK_PX || box.height < TRACK_SIZE_PX) {
+      canScrollX = false;
+    }
+  }
+  if (!canScrollY && !canScrollX) return null;
+  return { canScrollY, canScrollX, rtl: style.direction === 'rtl', box, scale };
 }
 
 function findScrollable(
@@ -48,19 +121,22 @@ function findScrollable(
 }
 
 function hitAxis(
-  element: Element,
   metrics: ScrollMetrics,
   clientX: number,
   clientY: number,
 ): { y: boolean; x: boolean } {
-  const rect = element.getBoundingClientRect();
-  if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+  const { box, scale } = metrics;
+  const xPos = clientX / scale;
+  const yPos = clientY / scale;
+  const right = box.left + box.width;
+  const bottom = box.top + box.height;
+  if (xPos < box.left || xPos > right || yPos < box.top || yPos > bottom) {
     return { y: false, x: false };
   }
   const y =
     metrics.canScrollY &&
-    (metrics.rtl ? clientX <= rect.left + EDGE_HIT_PX : clientX >= rect.right - EDGE_HIT_PX);
-  const x = metrics.canScrollX && clientY >= rect.bottom - EDGE_HIT_PX;
+    (metrics.rtl ? xPos <= box.left + EDGE_HIT_PX : xPos >= right - EDGE_HIT_PX);
+  const x = metrics.canScrollX && yPos >= bottom - EDGE_HIT_PX;
   return { y, x };
 }
 
@@ -156,7 +232,7 @@ export function installScrollActivity() {
     horizontal.track.classList.remove('is-visible', 'is-dragging');
   };
 
-  const render = () => {
+  const render = (premeasured?: ScrollMetrics) => {
     if (!activeEl || !activeEl.isConnected) {
       resizeObserver?.disconnect();
       activeEl = null;
@@ -169,8 +245,9 @@ export function installScrollActivity() {
       return;
     }
 
-    const metrics = measureScrollable(activeEl);
+    const metrics = premeasured ?? measureScrollable(activeEl);
     activeMetrics = metrics;
+    if (trackedEl === activeEl) trackedMetrics = metrics;
     if (!metrics) {
       hideTracks();
       return;
@@ -187,12 +264,7 @@ export function installScrollActivity() {
     }
 
     ensureMounted();
-    const scale = getInterfaceScale();
-    const rect = activeEl.getBoundingClientRect();
-    const left = rect.left / scale + activeEl.clientLeft;
-    const top = rect.top / scale + activeEl.clientTop;
-    const width = activeEl.clientWidth || rect.width / scale;
-    const height = activeEl.clientHeight || rect.height / scale;
+    const { left, top, width, height } = metrics.box;
     const right = left + width;
     const bottom = top + height;
 
@@ -201,9 +273,9 @@ export function installScrollActivity() {
       const trackHeight = Math.max(0, height - TRACK_END_INSET_PX - endInset);
       const maxScroll = Math.max(1, activeEl.scrollHeight - activeEl.clientHeight);
       const ratio = activeEl.clientHeight / activeEl.scrollHeight;
-      const thumbHeight = Math.max(
-        MIN_THUMB_PX,
-        Math.min(trackHeight, Math.round(trackHeight * ratio)),
+      const thumbHeight = Math.min(
+        trackHeight,
+        Math.max(MIN_THUMB_PX, Math.round(trackHeight * ratio)),
       );
       const travel = Math.max(0, trackHeight - thumbHeight);
       const offset = Math.round(Math.min(1, Math.max(0, activeEl.scrollTop / maxScroll)) * travel);
@@ -225,9 +297,9 @@ export function installScrollActivity() {
       const trackWidth = Math.max(0, width - startInset - endInset);
       const maxScroll = Math.max(1, activeEl.scrollWidth - activeEl.clientWidth);
       const ratio = activeEl.clientWidth / activeEl.scrollWidth;
-      const thumbWidth = Math.max(
-        MIN_THUMB_PX,
-        Math.min(trackWidth, Math.round(trackWidth * ratio)),
+      const thumbWidth = Math.min(
+        trackWidth,
+        Math.max(MIN_THUMB_PX, Math.round(trackWidth * ratio)),
       );
       const travel = Math.max(0, trackWidth - thumbWidth);
       const scrollFraction = Math.min(1, Math.max(0, Math.abs(activeEl.scrollLeft) / maxScroll));
@@ -253,7 +325,7 @@ export function installScrollActivity() {
       activeEl = element;
       activeMetrics = metrics;
       if (activeEl && typeof ResizeObserver !== 'undefined') {
-        resizeObserver ??= new ResizeObserver(render);
+        resizeObserver ??= new ResizeObserver(() => render());
         resizeObserver.observe(activeEl);
       }
     } else {
@@ -275,13 +347,16 @@ export function installScrollActivity() {
     if (!(target instanceof Element)) return;
     const metrics = measureScrollable(target);
     if (!metrics) return;
+    if (trackedEl && target !== trackedEl && target.contains(trackedEl)) {
+      trackedMetrics = null;
+    }
     if (activeEl !== target) {
       hoverY = false;
       hoverX = false;
     }
     setActive(target, metrics);
     scrolling = true;
-    render();
+    render(metrics);
     scheduleScrollHide();
   };
 
@@ -297,7 +372,11 @@ export function installScrollActivity() {
       }
       return;
     }
+    if (trackedMetrics && trackedMetrics.scale !== getInterfaceScale()) {
+      trackedMetrics = null;
+    }
     const metrics = trackedMetrics ?? measureScrollable(trackedEl);
+    trackedMetrics = metrics;
     if (!metrics) {
       if (hoverY || hoverX) {
         hoverY = false;
@@ -306,7 +385,7 @@ export function installScrollActivity() {
       }
       return;
     }
-    const hit = hitAxis(trackedEl, metrics, clientX, clientY);
+    const hit = hitAxis(metrics, clientX, clientY);
     if (hit.y || hit.x) {
       if (activeEl !== trackedEl) scrolling = false;
       setActive(trackedEl, metrics);
@@ -468,7 +547,10 @@ export function installScrollActivity() {
     render();
   };
 
-  const onWindowResize = () => render();
+  const onWindowResize = () => {
+    trackedMetrics = null;
+    render();
+  };
 
   document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   document.addEventListener('pointerover', onPointerOver, { capture: true, passive: true });

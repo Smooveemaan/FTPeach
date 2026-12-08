@@ -80,6 +80,7 @@ export function useAnchoredOverlay(
   trigger: RefObject<HTMLElement | null>,
   panel: RefObject<HTMLElement | null>,
   placementKey?: unknown,
+  verticalAnchor?: RefObject<HTMLElement | null>,
 ): OverlayPlacement | null {
   const [placement, setPlacement] = useState<OverlayPlacement | null>(null);
   const placed = placement !== null;
@@ -91,20 +92,31 @@ export function useAnchoredOverlay(
     const update = () => {
       if (!trigger.current) return;
       const viewport = readOverlayViewport();
+      const triggerRect = trigger.current.getBoundingClientRect();
+      // Keep bar-hosted dropdowns clear of their host bar's bottom border.
+      const verticalBottom = verticalAnchor?.current?.getBoundingClientRect().bottom ?? 0;
       const size = panel.current?.getBoundingClientRect();
       setPlacement(
-        placeBelowAnchor(trigger.current.getBoundingClientRect(), viewport, {
-          width: size && size.width / viewport.scale,
-          height: size && size.height / viewport.scale,
-          gap: 2,
-          margin: 8,
-        }),
+        placeBelowAnchor(
+          {
+            left: triggerRect.left,
+            right: triggerRect.right,
+            bottom: Math.max(triggerRect.bottom, verticalBottom),
+          },
+          viewport,
+          {
+            width: size && size.width / viewport.scale,
+            height: size && size.height / viewport.scale,
+            gap: 2,
+            margin: 8,
+          },
+        ),
       );
     };
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, [open, placed, trigger, panel, placementKey]);
+  }, [open, placed, trigger, panel, placementKey, verticalAnchor]);
   return open ? placement : null;
 }
 

@@ -136,13 +136,48 @@ function box(className: string, top: number, height: number) {
   return el;
 }
 
-test.each([false, true])(
-  'transfer queue dragged to the top stops at the pane headers (log shown: %s)',
-  (logEnabled) => {
-    // Below the 28.8px title bar the panes start on a fraction of a pixel.
-    box('app-shell', 0, 900);
-    box('status-bar', 874, 26);
-    const panes = box('panes', 136.8, 600);
+test.each([
+  {
+    logEnabled: false,
+    section: 'transfers' as const,
+    panesTop: 136.8,
+    shellBottom: 900,
+    statusHeight: 26,
+    resizerHeight: 1,
+  },
+  {
+    logEnabled: true,
+    section: 'transfers' as const,
+    panesTop: 136.8,
+    shellBottom: 900,
+    statusHeight: 26,
+    resizerHeight: 1,
+  },
+  // 125% Windows DPI: 0.8px snapped borders + fractional shell height must still
+  // keep .panes <= 66px so .row-header (starting at 66.4px) stays clipped.
+  {
+    logEnabled: true,
+    section: 'log' as const,
+    panesTop: 136,
+    shellBottom: 896.4,
+    statusHeight: 25.8,
+    resizerHeight: 0.8,
+  },
+  {
+    logEnabled: true,
+    section: 'transfers' as const,
+    panesTop: 136,
+    shellBottom: 896.4,
+    statusHeight: 25.8,
+    resizerHeight: 0.8,
+  },
+])(
+  '$section dragged to the top clips .row-header (log: $logEnabled, resizer: $resizerHeight)',
+  ({ logEnabled, section, panesTop, shellBottom, statusHeight, resizerHeight }) => {
+    box('app-shell', 0, shellBottom);
+    box('status-bar', shellBottom - statusHeight, statusHeight);
+    box('section-resizer', 0, resizerHeight);
+    const panes = box('panes', panesTop, 600);
     const { result } = renderHook(() =>
       useSectionResize({
         showTransferQueue: true,
@@ -152,17 +187,20 @@ test.each([false, true])(
       }),
     );
     result.current.panesRef.current = panes;
-    act(() => result.current.startSectionResize('transfers')(down(panes)));
+    act(() => result.current.startSectionResize(section)(down(panes)));
     fireEvent.mouseMove(document, { clientY: 0, buttons: 1 });
     fireEvent.mouseUp(document);
     const { transferQueueHeight, logPanelHeight } = result.current;
-    const sections = transferQueueHeight + 1 + (logEnabled ? logPanelHeight + 1 : 0);
-    const paneHeight = 874 - sections - 136.8;
-    // Title and path rows are 67px together. A fraction short of that clips
-    // the path row's empty bottom edge; a fraction over shows the column
-    // header, and the CSS floor (66px) must not stop the pane short of it.
-    expect(paneHeight).toBeGreaterThan(66);
-    expect(paneHeight).toBeLessThanOrEqual(67);
+    expect(Number.isInteger(transferQueueHeight)).toBe(true);
+    expect(Number.isInteger(logPanelHeight)).toBe(true);
+    const resizers = logEnabled ? 2 : 1;
+    const sections =
+      transferQueueHeight + (logEnabled ? logPanelHeight : 0) + resizers * resizerHeight;
+    const remaining = shellBottom - statusHeight - sections - panesTop;
+    // Remaining space sits in (65, 66] so CSS min-height: 66px holds .panes at
+    // exactly 66px, safely under .pane-titlebar + .pane-path across all DPIs.
+    expect(remaining).toBeGreaterThan(65);
+    expect(remaining).toBeLessThanOrEqual(66);
   },
 );
 

@@ -22,9 +22,11 @@ interface SectionResizeOptions {
   windowNarrow: boolean;
 }
 
-// .pane-titlebar (39px) + .pane-path (28px) — any taller and the top of the
-// column header shows above whatever section was dragged up against it.
-const PANE_MIN_HEIGHT = 67;
+// One pixel under .pane-titlebar (38px + 1px border) + .pane-path (28px): at
+// fractional DPIs the border snaps below 1 CSS px (66.4px at 125%, 66.67px at
+// 150%), so keeping collapsed panes at 66px clips the column header's top
+// border cleanly instead of doubling the resizer directly below it.
+const PANE_MIN_HEIGHT = 66;
 const PANE_DIVIDER_HEIGHT = 1;
 const SECTION_RESIZER_HEIGHT = 1;
 const PANE_RESIZER_WIDTH = 1;
@@ -119,16 +121,23 @@ export function useSectionResize({
           let ratio: number;
           if (vertical) {
             const metrics = getLayoutMetrics();
-            const totalPanesHeight = Math.round(rect.height);
+            const rawDivider =
+              panesRef.current
+                .querySelector<HTMLElement>('.pane-resizer.vertical')
+                ?.getBoundingClientRect().height ?? 0;
+            const dividerHeight = rawDivider > 0 ? rawDivider / scale : PANE_DIVIDER_HEIGHT;
+            const totalPanesHeight = rect.height;
             // Desired local (top) pane height, straight from the cursor.
             let localHeight = Math.max(
               PANE_MIN_HEIGHT,
               Math.round(clientY - (metrics?.panesTop ?? rect.top)),
             );
-            let remoteHeight = totalPanesHeight - PANE_DIVIDER_HEIGHT - localHeight;
+            let remoteHeight = totalPanesHeight - dividerHeight - localHeight;
             if (remoteHeight < PANE_MIN_HEIGHT && metrics) {
               remoteHeight = PANE_MIN_HEIGHT;
-              let deficit = localHeight + PANE_DIVIDER_HEIGHT + remoteHeight - totalPanesHeight;
+              let deficit = Math.ceil(
+                localHeight + dividerHeight + remoteHeight - totalPanesHeight,
+              );
               if (windowNarrow && showTransferQueue && logEnabled) {
                 const sharedFloor = Math.max(
                   TRANSFER_HEADER_HEIGHT_NARROW,
@@ -322,8 +331,20 @@ export function useSectionResize({
   const dragStartSplitRatioRef = useRef(SETTINGS_DEFAULTS.splitRatio);
   // The same with the log shown or not: dragging a section up collapses the
   // panes down to their title and path rows either way.
-  const panesFloor =
-    paneOrientation === 'vertical' ? PANE_MIN_HEIGHT * 2 + PANE_DIVIDER_HEIGHT : PANE_MIN_HEIGHT;
+  const getPanesFloor = (dividerHeight: number) =>
+    paneOrientation === 'vertical' ? PANE_MIN_HEIGHT * 2 + dividerHeight : PANE_MIN_HEIGHT;
+  // Ceiling the integer section budget keeps .panes at or under PANE_MIN_HEIGHT
+  // across fractional DPIs and window heights (CSS min-height holds it at 66px),
+  // so .row-header's top border stays clipped instead of doubling the resizer.
+  const maxSectionsHeight = (
+    metrics: { totalAvailable: number; resizerHeight: number },
+    resizerCount: number,
+  ) =>
+    Math.ceil(
+      metrics.totalAvailable -
+        metrics.resizerHeight * resizerCount -
+        getPanesFloor(metrics.resizerHeight),
+    );
 
   const startSectionResize = (section: ResizableSection) => (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -385,27 +406,27 @@ export function useSectionResize({
   const getLayoutMetrics = () => {
     if (!panesRef.current) return null;
     const scale = getInterfaceScale();
-    // Rounded down: the panes start on a fraction of a pixel below the 28.8px
-    // title bar, and section heights are whole numbers. Down leaves a collapsed
-    // pane that fraction short of its path row's bottom; to nearest could leave
-    // it that fraction over, on the top edge of the column header.
-    const panesTop = Math.floor(panesRef.current.getBoundingClientRect().top / scale);
-    const statusBarHeight = Math.round(
+    // Keep exact DOM heights unrounded so subpixel borders (0.8px at 125% DPI,
+    // 0.67px at 150% DPI) and fractional window heights cannot accumulate into
+    // extra pixels on .panes; integer rounding happens once on section heights.
+    const panesTop = panesRef.current.getBoundingClientRect().top / scale;
+    const statusBarHeight =
       (document.querySelector<HTMLElement>('.status-bar')?.getBoundingClientRect().height ??
-        26 * scale) / scale,
-    );
-    const bannersHeight = Math.round(
+        26 * scale) / scale;
+    const bannersHeight =
       (document.querySelector<HTMLElement>('.app-banners')?.getBoundingClientRect().height ?? 0) /
-        scale,
-    );
+      scale;
     const bottomChrome = statusBarHeight + bannersHeight;
-    const shellBottom = Math.round(
+    const shellBottom =
       (document.querySelector<HTMLElement>('.app-shell')?.getBoundingClientRect().bottom ??
-        window.innerHeight) / scale,
-    );
+        window.innerHeight) / scale;
+    const rawResizerHeight =
+      document.querySelector<HTMLElement>('.section-resizer')?.getBoundingClientRect().height ?? 0;
+    const resizerHeight = rawResizerHeight > 0 ? rawResizerHeight / scale : SECTION_RESIZER_HEIGHT;
     return {
       panesTop,
       bannersHeight,
+      resizerHeight,
       logBottom: shellBottom - bottomChrome,
       totalAvailable: shellBottom - panesTop - bottomChrome,
     };
@@ -441,13 +462,10 @@ export function useSectionResize({
 
       if (source === 'banner' && bannerDelta !== 0) {
         if (extendOnBannerShrinkRef.current) {
-          const adjust = -bannerDelta;
+          const adjust = Math.round(-bannerDelta);
           if (windowNarrow && showTransferQueue && logEnabled) {
             const minRow = Math.max(TRANSFER_HEADER_HEIGHT_NARROW, LOG_HEADER_HEIGHT_NARROW);
-            const maxRow = Math.max(
-              minRow,
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
-            );
+            const maxRow = Math.max(minRow, maxSectionsHeight(metrics, 1));
             const nextRow = Math.min(
               maxRow,
               Math.max(minRow, Math.max(curTransfer, curLog) + adjust),
@@ -458,19 +476,13 @@ export function useSectionResize({
             (curLog > minLog || !showTransferQueue || curTransfer <= minTransfer)
           ) {
             const maxLog = showTransferQueue
-              ? Math.max(
-                  minLog,
-                  metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor - curTransfer,
-                )
-              : Math.max(minLog, metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor);
+              ? Math.max(minLog, maxSectionsHeight(metrics, 2) - curTransfer)
+              : Math.max(minLog, maxSectionsHeight(metrics, 1));
             commitHeights(curTransfer, Math.min(maxLog, Math.max(minLog, curLog + adjust)));
           } else if (showTransferQueue) {
             const maxTransfer = logEnabled
-              ? Math.max(
-                  minTransfer,
-                  metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor - curLog,
-                )
-              : Math.max(minTransfer, metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor);
+              ? Math.max(minTransfer, maxSectionsHeight(metrics, 2) - curLog)
+              : Math.max(minTransfer, maxSectionsHeight(metrics, 1));
             commitHeights(
               Math.min(maxTransfer, Math.max(minTransfer, curTransfer + adjust)),
               curLog,
@@ -480,16 +492,13 @@ export function useSectionResize({
         } else if (bannerDelta < 0 && bannerClampedRef.current !== null) {
           const desired = bannerClampedRef.current;
           if (windowNarrow && showTransferQueue && logEnabled) {
-            const maxRow = Math.max(
-              TRANSFER_HEADER_HEIGHT_NARROW,
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
-            );
+            const maxRow = Math.max(TRANSFER_HEADER_HEIGHT_NARROW, maxSectionsHeight(metrics, 1));
             commitHeights(Math.min(desired.transfer, maxRow), Math.min(desired.log, maxRow));
           } else if (showTransferQueue && logEnabled) {
             const desiredPool = desired.transfer + desired.log;
             const maxPool = Math.max(
               TRANSFER_HEADER_HEIGHT + LOG_HEADER_HEIGHT,
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor,
+              maxSectionsHeight(metrics, 2),
             );
             if (desiredPool <= maxPool) {
               commitHeights(desired.transfer, desired.log);
@@ -502,7 +511,7 @@ export function useSectionResize({
               commitHeights(nextTransfer, nextLog);
             }
           } else {
-            const availableForSingle = metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor;
+            const availableForSingle = maxSectionsHeight(metrics, 1);
             const maxTransfer = Math.max(minTransfer, availableForSingle);
             const maxLog = Math.max(minLog, availableForSingle);
             commitHeights(
@@ -533,10 +542,7 @@ export function useSectionResize({
       };
 
       if (windowNarrow && showTransferQueue && logEnabled) {
-        const maxRow = Math.max(
-          TRANSFER_HEADER_HEIGHT_NARROW,
-          metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor,
-        );
+        const maxRow = Math.max(TRANSFER_HEADER_HEIGHT_NARROW, maxSectionsHeight(metrics, 1));
         if (activeTransfer > maxRow || activeLog > maxRow) {
           recordClamp();
           commitHeights(Math.min(activeTransfer, maxRow), Math.min(activeLog, maxRow));
@@ -547,7 +553,7 @@ export function useSectionResize({
         const pool = activeTransfer + activeLog;
         const maxPool = Math.max(
           TRANSFER_HEADER_HEIGHT + LOG_HEADER_HEIGHT,
-          metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesFloor,
+          maxSectionsHeight(metrics, 2),
         );
         if (pool > maxPool) {
           recordClamp();
@@ -562,7 +568,7 @@ export function useSectionResize({
         }
         return;
       }
-      const availableForSingle = metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesFloor;
+      const availableForSingle = maxSectionsHeight(metrics, 1);
       const maxTransfer = Math.max(minTransfer, availableForSingle);
       const maxLog = Math.max(minLog, availableForSingle);
       if (showTransferQueue && activeTransfer > maxTransfer) {
@@ -589,7 +595,9 @@ export function useSectionResize({
       window.removeEventListener('resize', onWindowResize);
       bannersObserver?.disconnect();
     };
-  }, [panesFloor, showTransferQueue, logEnabled, windowNarrow]);
+    // getPanesFloor/maxSectionsHeight only depend on paneOrientation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paneOrientation, showTransferQueue, logEnabled, windowNarrow]);
 
   useDragSession({
     active: resizingSection !== null,
@@ -605,20 +613,20 @@ export function useSectionResize({
           const metrics = getLayoutMetrics() ?? {
             panesTop: 0,
             bannersHeight: 0,
+            resizerHeight: SECTION_RESIZER_HEIGHT,
             logBottom: 480,
             totalAvailable: 480,
           };
           if (resizingSection === 'log' && tradesWithTransfers.current) {
-            const maxLog =
-              metrics.totalAvailable -
-              SECTION_RESIZER_HEIGHT * 2 -
-              panesFloor -
-              TRANSFER_HEADER_HEIGHT;
-            let nextLog = Math.max(LOG_HEADER_HEIGHT, metrics.logBottom - clientY);
+            const maxLog = Math.max(
+              LOG_HEADER_HEIGHT,
+              maxSectionsHeight(metrics, 2) - TRANSFER_HEADER_HEIGHT,
+            );
+            let nextLog = Math.max(LOG_HEADER_HEIGHT, Math.round(metrics.logBottom - clientY));
             nextLog = Math.min(nextLog, maxLog);
             const pool = Math.max(dragStartPoolRef.current, nextLog + TRANSFER_HEADER_HEIGHT);
             const nextTransfer = pool - nextLog;
-            const panesHeight = metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - pool;
+            const panesHeight = metrics.totalAvailable - metrics.resizerHeight * 2 - pool;
             latestSectionHeight.current = nextLog;
             latestCascadedTransferHeight.current = nextTransfer;
             setLogPanelHeight(nextLog);
@@ -630,28 +638,33 @@ export function useSectionResize({
             windowNarrow &&
             showTransferQueue
           ) {
-            const panesHeight = Math.max(panesFloor, clientY - metrics.panesTop);
-            const rowHeight = Math.max(
-              TRANSFER_HEADER_HEIGHT_NARROW,
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesHeight,
+            const maxRow = Math.max(TRANSFER_HEADER_HEIGHT_NARROW, maxSectionsHeight(metrics, 1));
+            const rowHeight = Math.min(
+              maxRow,
+              Math.max(
+                TRANSFER_HEADER_HEIGHT_NARROW,
+                Math.round(
+                  metrics.totalAvailable - metrics.resizerHeight - (clientY - metrics.panesTop),
+                ),
+              ),
             );
             latestSectionHeight.current = rowHeight;
             latestCascadedLogHeight.current = rowHeight;
             setTransferQueueHeight(rowHeight);
             setLogPanelHeight(rowHeight);
-            applyPanesHeight(metrics.totalAvailable - SECTION_RESIZER_HEIGHT - rowHeight);
+            applyPanesHeight(metrics.totalAvailable - metrics.resizerHeight - rowHeight);
           } else if (resizingSection === 'transfers' && logEnabled) {
-            const maxPanesHeightForSections =
-              metrics.totalAvailable -
-              SECTION_RESIZER_HEIGHT * 2 -
-              TRANSFER_HEADER_HEIGHT -
-              LOG_HEADER_HEIGHT;
-            const panesHeight = Math.min(
-              maxPanesHeightForSections,
-              Math.max(panesFloor, clientY - metrics.panesTop),
+            const minPool = TRANSFER_HEADER_HEIGHT + LOG_HEADER_HEIGHT;
+            const maxPool = Math.max(minPool, maxSectionsHeight(metrics, 2));
+            const remainingForTransferAndLog = Math.min(
+              maxPool,
+              Math.max(
+                minPool,
+                Math.round(
+                  metrics.totalAvailable - metrics.resizerHeight * 2 - (clientY - metrics.panesTop),
+                ),
+              ),
             );
-            const remainingForTransferAndLog =
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT * 2 - panesHeight;
             const nextLog = Math.max(
               LOG_HEADER_HEIGHT,
               Math.min(
@@ -667,9 +680,10 @@ export function useSectionResize({
             latestCascadedLogHeight.current = nextLog;
             setTransferQueueHeight(nextTransfer);
             setLogPanelHeight(nextLog);
-            applyPanesHeight(panesHeight);
+            applyPanesHeight(
+              metrics.totalAvailable - metrics.resizerHeight * 2 - (nextTransfer + nextLog),
+            );
           } else {
-            const panesHeight = Math.max(panesFloor, clientY - metrics.panesTop);
             const sectionMin =
               resizingSection === 'transfers'
                 ? windowNarrow
@@ -678,13 +692,19 @@ export function useSectionResize({
                 : windowNarrow
                   ? LOG_HEADER_HEIGHT_NARROW
                   : LOG_HEADER_HEIGHT;
-            const next = Math.max(
-              sectionMin,
-              metrics.totalAvailable - SECTION_RESIZER_HEIGHT - panesHeight,
+            const maxSection = Math.max(sectionMin, maxSectionsHeight(metrics, 1));
+            const next = Math.min(
+              maxSection,
+              Math.max(
+                sectionMin,
+                Math.round(
+                  metrics.totalAvailable - metrics.resizerHeight - (clientY - metrics.panesTop),
+                ),
+              ),
             );
             latestSectionHeight.current = next;
             (resizingSection === 'transfers' ? setTransferQueueHeight : setLogPanelHeight)(next);
-            applyPanesHeight(metrics.totalAvailable - SECTION_RESIZER_HEIGHT - next);
+            applyPanesHeight(metrics.totalAvailable - metrics.resizerHeight - next);
           }
         },
         onEnd: () => {

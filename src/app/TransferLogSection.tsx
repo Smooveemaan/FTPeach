@@ -111,6 +111,7 @@ export default function TransferLogSection({
               onStop={transfer.onStop}
               onClearCompleted={transfer.onClearCompleted}
               connectionLabels={transfer.connectionLabels}
+              height={narrowRowHeight}
               narrow
               widthRatio={transferLogSplitRatio}
               columnWidths={transfer.columnWidths}

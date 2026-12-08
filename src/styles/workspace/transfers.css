@@ -26,6 +26,10 @@
   position: relative;
 }
 
+.transfer-queue-header + * {
+  border-top: 1px solid var(--border-soft);
+}
+
 .transfer-list {
   flex: 1 1 auto;
 

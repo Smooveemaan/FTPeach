@@ -180,6 +180,30 @@ describe('application menu bar', () => {
       '192px',
     );
   });
+
+  test('opens the dropdown below the menu bar bottom border rather than on top of it', () => {
+    render(<MenuBar menus={[{ label: 'Help', items: [{ label: 'About' }] }]} />);
+    const bar = screen.getByRole('menubar');
+    const trigger = screen.getByRole('menuitem', { name: 'Help' });
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 800,
+      bottom: 28,
+    } as DOMRect);
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      left: 160,
+      right: 200,
+      bottom: 25,
+    } as DOMRect);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 180,
+      height: 120,
+    } as DOMRect);
+    vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('innerHeight', 600);
+    fireEvent.click(trigger);
+    expect(document.querySelector<HTMLElement>('.menu-dropdown')?.style.top).toBe('30px');
+  });
 });
 describe('MenuItems submenu keyboard navigation and viewport clamping', () => {
   test('ArrowDown in a parent menu ignores items inside an open submenu and reaches scrollable items', () => {

@@ -737,6 +737,7 @@
     'panel';
 }
 .modal-settings.narrow .settings-nav {
+  position: relative;
   display: grid;
   /* Reserve controls even when hidden so measuring cannot toggle overflow. */
   grid-template-columns: 16px minmax(0, 1fr) 16px;
@@ -745,13 +746,22 @@
   padding: 8px 5px 0;
   border-inline-end: none;
   border-bottom: none;
-  background-image: linear-gradient(
-    to bottom,
-    transparent calc(100% - 1px),
-    var(--border-soft) calc(100% - 1px)
-  );
+}
+/* 1px border on a 0-height box snaps to 1 device pixel across fractional DPIs
+   while the active tab above covers it with --bg-panel (same pattern as .tab-strip). */
+.modal-settings.narrow .settings-nav::before {
+  content: '';
+  box-sizing: content-box;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 0;
+  border-top: 1px solid var(--border-soft);
+  pointer-events: none;
 }
 .modal-settings.narrow .settings-nav-window {
+  position: relative;
+  z-index: 1;
   display: flex;
   justify-content: center;
   min-width: 0;

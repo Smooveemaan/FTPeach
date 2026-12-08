@@ -96,10 +96,11 @@ export default function ViewToolbar({
     // the group box and its row gap together.
     { key: 'paneLeft', width: ITEM_WIDTH },
   ];
-  // Pinned: pause/resume + stop/retry glued in a .btn-group (26 + 25 + 6 gap),
+  // Pinned: pause/play + stop glued in a .btn-group (26 + 25 + 6 gap),
   // .toolbar-spacer's own 6px flex gap, plus the settings button when provided.
   const baseWidth = ITEM_WIDTH + GROUP_ITEM_WIDTH + 6 + (openSettings ? ITEM_WIDTH : 0);
   const { foldedKeys, hasOverflow } = useOverflowFold({ containerRef, baseWidth, foldOrder });
+  const canRetryAllTransfers = !hasActiveTransfers && !hasPausedTransfers && hasRetryableTransfers;
 
   const refreshShortcut = formatBinding(effectiveBinding('refresh', keyboardShortcuts));
   const refreshPanesTooltip = refreshShortcut
@@ -248,7 +249,27 @@ export default function ViewToolbar({
         )}
       </div>
       <div className="btn-group">
-        {!canResumeAllTransfers ? (
+        {canResumeAllTransfers ? (
+          <button
+            type="button"
+            className="btn btn-icon armed"
+            data-tooltip={t('viewToolbar.resumeAllPaused')}
+            aria-label={t('viewToolbar.resumeAllPaused')}
+            onClick={() => resumeAllTransfers(refreshBothPanes)}
+          >
+            <Icon name="play" />
+          </button>
+        ) : canRetryAllTransfers ? (
+          <button
+            type="button"
+            className="btn btn-icon armed"
+            data-tooltip={t('viewToolbar.retryAllStopped')}
+            aria-label={t('viewToolbar.retryAllStopped')}
+            onClick={() => retryAllTransfers(refreshBothPanes)}
+          >
+            <Icon name="play" />
+          </button>
+        ) : (
           <button
             type="button"
             className={`btn btn-icon ${hasActiveTransfers && hasPausableTransfers ? 'armed' : ''}`}
@@ -267,39 +288,17 @@ export default function ViewToolbar({
           >
             <Icon name="pause" />
           </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-icon armed"
-            data-tooltip={t('viewToolbar.resumeAllPaused')}
-            aria-label={t('viewToolbar.resumeAllPaused')}
-            onClick={() => resumeAllTransfers(refreshBothPanes)}
-          >
-            <Icon name="play" />
-          </button>
         )}
-        {hasActiveTransfers || hasPausedTransfers || !hasRetryableTransfers ? (
-          <button
-            type="button"
-            className={`btn btn-icon ${hasActiveTransfers || hasPausedTransfers ? 'armed' : ''}`}
-            data-tooltip={t('viewToolbar.stopActive')}
-            aria-label={t('viewToolbar.stopActive')}
-            onClick={stopAllTransfers}
-            disabled={!hasActiveTransfers && !hasPausedTransfers}
-          >
-            <Icon name="stop" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-icon armed"
-            data-tooltip={t('viewToolbar.retryAllStopped')}
-            aria-label={t('viewToolbar.retryAllStopped')}
-            onClick={() => retryAllTransfers(refreshBothPanes)}
-          >
-            <Icon name="play" />
-          </button>
-        )}
+        <button
+          type="button"
+          className={`btn btn-icon ${hasActiveTransfers || hasPausedTransfers ? 'armed' : ''}`}
+          data-tooltip={t('viewToolbar.stopActive')}
+          aria-label={t('viewToolbar.stopActive')}
+          onClick={stopAllTransfers}
+          disabled={!hasActiveTransfers && !hasPausedTransfers}
+        >
+          <Icon name="stop" />
+        </button>
         {!foldedKeys.has('refresh') && (
           <button
             type="button"

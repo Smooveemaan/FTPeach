@@ -333,9 +333,11 @@ body.column-resize-active .transfer-item.is-alt:hover {
   color: var(--text-secondary);
 }
 .transfer-overall-track {
-  flex: 0 1 132px;
+  /* Matches the default table bar width: 150px progress column minus 8px end
+     padding, 7px gap, and 30px .p-pct label. */
+  flex: 0 1 105px;
   min-width: 48px;
-  max-width: 150px;
+  max-width: 105px;
   /* Sans-serif UI digits sit slightly below geometric line-box center; nudge
      the 4px track down so it optically centers with the percentage beside it. */
   margin-top: 1px;
@@ -519,7 +521,6 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   gap: 5px;
 }
 .transfer-queue.narrow .transfer-overall-track {
-  flex-basis: 84px;
   min-width: 36px;
 }
 .transfer-queue.narrow {

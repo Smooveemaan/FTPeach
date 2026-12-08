@@ -32,6 +32,11 @@ test('large queue fits offscreen names and supports keyboard navigation at RTL z
     );
   });
   await expect(page.locator('.transfer-item').first()).toContainText('large-0');
+  const [overallWidth, rowTrackWidth] = await page.evaluate(() => [
+    document.querySelector('.transfer-overall-track')!.getBoundingClientRect().width,
+    document.querySelector('.transfer-item .t-progress .p-track')!.getBoundingClientRect().width,
+  ]);
+  expect(overallWidth).toBe(rowTrackWidth);
   expect(await page.locator('.transfer-item').count()).toBeLessThan(100);
   await page.locator('[data-column-key="file"] .col-resize-handle').dblclick();
   await expect

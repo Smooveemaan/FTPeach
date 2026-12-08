@@ -146,8 +146,8 @@ fn detect_system_light() -> Option<bool> {
 fn normalize_theme_pref(value: Option<&str>) -> &'static str {
     match value {
         Some("light") => "light",
-        Some("system") => "system",
-        _ => "dark",
+        Some("dark") => "dark",
+        _ => "system",
     }
 }
 
@@ -348,10 +348,18 @@ mod tests {
         assert_eq!(appearance.resolved_light, Some(true));
         assert_eq!(appearance.native_theme(), Some(Theme::Light));
 
-        let mut system_settings = JsonMap::new();
-        system_settings.insert("theme".into(), Value::String("system".into()));
-        system_settings.insert("colorScheme".into(), Value::String("unknown-scheme".into()));
-        let appearance = StartupAppearance::from_settings_with(&system_settings, || Some(true));
+        let mut dark_settings = JsonMap::new();
+        dark_settings.insert("theme".into(), Value::String("dark".into()));
+        let appearance = StartupAppearance::from_settings_with(&dark_settings, || {
+            panic!("explicit dark theme must not query OS theme")
+        });
+        assert_eq!(appearance.theme_pref, "dark");
+        assert_eq!(appearance.resolved_light, Some(false));
+        assert_eq!(appearance.native_theme(), Some(Theme::Dark));
+
+        let mut default_settings = JsonMap::new();
+        default_settings.insert("colorScheme".into(), Value::String("unknown-scheme".into()));
+        let appearance = StartupAppearance::from_settings_with(&default_settings, || Some(true));
         assert_eq!(appearance.theme_pref, "system");
         assert_eq!(appearance.color_scheme, "peach");
         assert_eq!(appearance.resolved_light, Some(true));

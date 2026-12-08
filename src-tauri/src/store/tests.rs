@@ -1405,7 +1405,10 @@ async fn corrupt_settings_are_backed_up_before_falling_back_to_defaults() {
 
     let settings = store.get_settings().await;
 
-    assert_eq!(settings.get("theme").and_then(Value::as_str), Some("dark"));
+    assert_eq!(
+        settings.get("theme").and_then(Value::as_str),
+        Some("system")
+    );
     let mut entries = tokio::fs::read_dir(&dir).await.unwrap();
     let mut backups = Vec::new();
     while let Some(entry) = entries.next_entry().await.unwrap() {

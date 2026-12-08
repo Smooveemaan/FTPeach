@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- New profiles start in the System theme so FTPeach follows the operating system's light or dark
+  appearance.
+
 ### Fixed
 
 - The window opens directly in the saved Light or System theme and color scheme without flashing

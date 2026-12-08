@@ -262,9 +262,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(page.locator('.modal-settings')).toHaveScreenshot(
         'palette-' + scheme + '-' + theme + '.png',
       );
-      if (scheme !== 'peach' || theme !== 'dark') {
-        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      }
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('data-color-scheme', 'peach');
     });
   }

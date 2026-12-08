@@ -180,7 +180,19 @@ async function authorizeSensitive(operation: string, target: string): Promise<st
   return grant.token;
 }
 
+const STORE_MUTATING_COMMANDS = new Set([
+  'app_import_apply',
+  'app_reset_layout',
+  'vault_reset',
+  'vault_use_system_protection',
+  'vault_unlock',
+  'vault_unlock_system',
+]);
+let storeEpoch = 0;
+
 async function invoke<T = unknown>(command: string, args?: InvokeArgs): Promise<InvokeResult<T>> {
+  const mutatesStore = STORE_MUTATING_COMMANDS.has(command);
+  if (mutatesStore) storeEpoch += 1;
   let startedAt = performance.now();
   try {
     const sensitiveTarget = (() => {
@@ -277,6 +289,8 @@ async function invoke<T = unknown>(command: string, args?: InvokeArgs): Promise<
       errorCode: error.code,
       diagnosticDetails: error.details,
     };
+  } finally {
+    if (mutatesStore) storeEpoch += 1;
   }
 }
 
@@ -325,10 +339,10 @@ export const tauriApi: Window['api'] = {
   session: createSessionApi(invoke),
   transfer: createTransferApi(invoke, onEvent),
   fsLocal: createFilesystemApi(invoke, onEvent),
-  sites: createSitesApi(invoke),
+  sites: createSitesApi(invoke, () => storeEpoch),
   tabs: createTabsApi(invoke),
   terminal: createTerminalApi(invoke, () => new Channel<TerminalEvent>()),
-  settings: createSettingsApi(invoke, authorizeSensitive, onEvent),
+  settings: createSettingsApi(invoke, authorizeSensitive, onEvent, () => storeEpoch),
   proxy: createProxyApi(invoke),
   updater: createUpdaterApi(invoke, onEvent),
   openWith: {
@@ -458,17 +472,20 @@ export const tauriApi: Window['api'] = {
         border: [number, number, number];
         confirmation: { light: boolean; colorScheme: string; background: [number, number, number] };
       },
+      options?: { skipNativeTheme?: boolean },
     ) => {
-      const native: Theme | null =
-        hostPlatform() === 'linux'
-          ? colors.confirmation.light
-            ? 'light'
-            : 'dark'
-          : theme === 'dark' || theme === 'light'
-            ? theme
-            : null;
       const appWindow = getCurrentWebviewWindow();
-      void appWindow.setTheme(native).catch(reportAsyncFailure);
+      if (!options?.skipNativeTheme) {
+        const native: Theme | null =
+          hostPlatform() === 'linux'
+            ? colors.confirmation.light
+              ? 'light'
+              : 'dark'
+            : theme === 'dark' || theme === 'light'
+              ? theme
+              : null;
+        void appWindow.setTheme(native).catch(reportAsyncFailure);
+      }
       const alpha = hostPlatform() === 'linux' ? 0 : 255;
       void appWindow.setBackgroundColor([...colors.background, alpha]).catch(reportAsyncFailure);
       const [red, green, blue] = colors.border;

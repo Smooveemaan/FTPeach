@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { SettingsState } from '../features/settings/index.ts';
 import { setDateFormatPreference } from '../features/settings/index.ts';
 import { setDoubleClickMs } from '../features/file-browser/index.ts';
@@ -14,6 +14,7 @@ import { installVaultActivityReporting } from './vaultAutoLock.ts';
 
 interface AppEffectsOptions {
   interface: SettingsState['interface'];
+  settingsLoaded?: boolean;
   onExtendedLoggingExpired?: (() => void) | undefined;
 }
 
@@ -27,22 +28,38 @@ export function useAppEffects({
     terminalFontSize,
     dateFormat,
   },
+  settingsLoaded = true,
   onExtendedLoggingExpired,
 }: AppEffectsOptions): void {
+  const animateAppearanceRef = useRef(false);
+
   useEffect(() => {
     void api.app.doubleClickTime().then(setDoubleClickMs, reportAsyncFailure);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Keep both initial mount and the first hydrated settings apply instant;
+    // subsequent interactive or automatic OS-driven switches animate smoothly.
+    const animateInitial = animateAppearanceRef.current;
+    if (settingsLoaded) animateAppearanceRef.current = true;
+    let firstApply = true;
     const applyResolvedTheme = (resolved: string) => {
-      applyAppearance(resolved, colorScheme);
-      applyWindowTheme(theme);
-      terminalStore.updateTheme();
+      const animate = firstApply ? animateInitial : animateAppearanceRef.current;
+      firstApply = false;
+      applyAppearance(
+        resolved,
+        colorScheme,
+        () => {
+          applyWindowTheme(theme);
+          terminalStore.updateTheme();
+        },
+        animate,
+      );
     };
     if (theme === 'system') return observeSystemTheme(applyResolvedTheme);
     applyResolvedTheme(theme);
     return undefined;
-  }, [theme, colorScheme]);
+  }, [theme, colorScheme, settingsLoaded]);
 
   useEffect(() => {
     // The latest language wins inside changeLanguage, which also sets the

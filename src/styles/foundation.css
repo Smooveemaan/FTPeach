@@ -27,22 +27,9 @@
   --control-height-lg: 28px;
   --control-radius: var(--radius-sm);
   --control-padding-inline: 9px;
-  --control-border: 1px solid var(--border);
-  /* Unified calm accent border shared by active buttons, focused inputs and
-     selected/highlighted regions so chrome speaks one visual language. */
-  --control-border-active: var(--accent-primary-border);
-  --control-background: var(--bg-base);
   --control-transition: border-color 0.15s ease;
-  /* Shared neutral button surface and border tokens consumed by .btn,
-     .pane-source, and compact row action buttons. */
-  --btn-bg: color-mix(in srgb, var(--bg-raised) 52%, var(--bg-panel));
-  --btn-border: color-mix(in srgb, var(--border) 70%, var(--border-soft));
-  --btn-ghost-hover: color-mix(in srgb, var(--bg-raised) 75%, transparent);
-  --btn-active-bg: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
-  --btn-active-hover-bg: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
-  /* Architectural 1px structural divider between major workspace regions,
-     distinct from softer internal --border-soft table and header rules. */
-  --divider-color: color-mix(in srgb, var(--border) 70%, var(--border-soft));
+  --appearance-transition-duration: 400ms;
+  --appearance-transition-easing: cubic-bezier(0.42, 0, 0.58, 1);
   --modal-scrim: rgba(0, 0, 0, 0.45);
 
   /* Shared by popup outlines and the 1px border Windows paints outside the
@@ -66,6 +53,54 @@
 
 
   color-scheme: dark;
+}
+
+/* Derived surface and border tokens are evaluated on both :root and body so
+   :root exposes final target colors immediately while body re-evaluates them
+   live against its smoothly transitioning palette properties. */
+:root,
+body {
+  --control-border: 1px solid var(--border);
+  /* Unified calm accent border shared by active buttons, focused inputs and
+     selected/highlighted regions so chrome speaks one visual language. */
+  --control-border-active: var(--accent-primary-border);
+  --control-background: var(--bg-base);
+  /* Shared neutral button surface and border tokens consumed by .btn,
+     .pane-source, and compact row action buttons. */
+  --btn-bg: color-mix(in srgb, var(--bg-raised) 52%, var(--bg-panel));
+  --btn-border: color-mix(in srgb, var(--border) 70%, var(--border-soft));
+  --btn-ghost-hover: color-mix(in srgb, var(--bg-raised) 75%, transparent);
+  --btn-active-bg: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
+  --btn-active-hover-bg: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
+  /* Architectural 1px structural divider between major workspace regions,
+     distinct from softer internal --border-soft table and header rules. */
+  --divider-color: color-mix(in srgb, var(--border) 70%, var(--border-soft));
+}
+
+/* Pause CSS transitions for the single style flush that switches theme or
+   color scheme without animation (startup, hydration, reduced motion). */
+:root[data-appearance-switching],
+:root[data-appearance-switching] *,
+:root[data-appearance-switching] *::before,
+:root[data-appearance-switching] *::after {
+  transition: none !important;
+}
+
+/* Synchronized live-DOM color transition for light/dark and color-scheme
+   switches. Registered palette <color> properties animate together on body
+   while descendant transitions pause, so every surface, border, icon and
+   label glides on one clock without blocking pointer events or :hover. */
+:root[data-appearance-transitioning] body {
+  transition-property: var(--appearance-transition-properties);
+  transition-duration: var(--appearance-transition-duration);
+  transition-timing-function: var(--appearance-transition-easing);
+  transition-delay: 0s;
+}
+
+:root[data-appearance-transitioning] body *,
+:root[data-appearance-transitioning] body *::before,
+:root[data-appearance-transitioning] body *::after {
+  transition: none !important;
 }
 
 /* Linux has neither Segoe UI nor SF, and its usual fallbacks (DejaVu on many

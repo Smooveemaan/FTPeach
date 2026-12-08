@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { SupportedLanguage } from '../../../i18n/index.ts';
 import { matchSupportedLanguage } from '../../../i18n/index.ts';
 import { api } from '../../../platform/api/index.ts';
@@ -522,7 +522,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
       dispatch({ field, value } as DraftAction);
     };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const patch = buildPatch(draft);
     for (const key of Object.keys(changedSettings(patch, baseline.patch))) {
       previewedRef.current.add(key);

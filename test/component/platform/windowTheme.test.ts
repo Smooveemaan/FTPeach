@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import { tauriApi } from '../../../src/platform/tauriApi.ts';
 
 const nativeWindow = vi.hoisted(() => ({
@@ -40,4 +41,27 @@ test.each([
     18,
     agent === 'Linux' ? 0 : 255,
   ]);
+});
+
+test('skipNativeTheme updates frame colors without re-sending native window theme', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows');
+
+  tauriApi.app.setWindowTheme(
+    'light',
+    {
+      background: [120, 118, 115],
+      border: [110, 108, 105],
+      confirmation: { light: true, colorScheme: 'peach', background: [250, 249, 247] },
+    },
+    { skipNativeTheme: true },
+  );
+
+  expect(nativeWindow.setTheme).not.toHaveBeenCalled();
+  expect(nativeWindow.setBackgroundColor).toHaveBeenCalledExactlyOnceWith([120, 118, 115, 255]);
+  expect(invoke).toHaveBeenCalledWith('app_set_window_border', {
+    red: 110,
+    green: 108,
+    blue: 105,
+    appearance: { light: true, colorScheme: 'peach', background: [250, 249, 247] },
+  });
 });

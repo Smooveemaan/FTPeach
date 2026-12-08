@@ -129,8 +129,9 @@ async function selectScheme(page: import('@playwright/test').Page, label: string
 async function readResolvedTokens(page: import('@playwright/test').Page) {
   return page.evaluate(
     (tokens) => {
-      // The browser resolves the token, whatever form the stylesheet spells it in.
-      const probe = document.body.appendChild(document.createElement('span'));
+      // Probe on :root so rapid palette sweeps read target colors immediately
+      // while body animates the live transition.
+      const probe = document.documentElement.appendChild(document.createElement('span'));
       const resolved: Record<string, string> = {};
       for (const token of tokens) {
         probe.style.color = `var(${token})`;
@@ -280,6 +281,38 @@ test('system mode follows OS changes without losing the palette', async ({ page 
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
     await expect(page.locator('html')).toHaveAttribute('data-color-scheme', 'ocean');
   }
+});
+
+test('theme transition keeps controls hoverable and clickable while animating', async ({
+  page,
+}) => {
+  await page.goto('/test/visual/visual.html');
+  const viewTrigger = page.locator('.menu-bar-trigger[data-menu="view"]');
+  if (await viewTrigger.isVisible()) {
+    await viewTrigger.click();
+    await page
+      .locator('.menu-dropdown')
+      .getByRole('menuitemradio', { name: 'Light Theme' })
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('data-appearance-transitioning', '');
+    const box = (await viewTrigger.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await viewTrigger.evaluate((el) => el.matches(':hover'))).toBe(true);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('.menu-dropdown')).toBeVisible();
+    await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
+    return;
+  }
+
+  // macOS renders the native menu bar; verify the same live interactivity in Settings.
+  await page.locator('.view-toolbar-settings').click();
+  await page.locator('.settings-nav-item[data-category="interface"]').click();
+  await page.getByRole('radio', { name: 'Light', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-appearance-transitioning', '');
+  const darkRadio = page.getByRole('radio', { name: 'Dark', exact: true });
+  await darkRadio.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', '');
 });
 
 test('color scheme dropdown keeps full swatch width without clipping option labels', async ({

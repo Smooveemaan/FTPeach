@@ -1,4 +1,6 @@
+import { APPEARANCE_TRANSITION_DURATION_MS } from '../shared/appearance.ts';
 import { api } from './api/index.ts';
+import { hostPlatform } from './os.ts';
 
 /**
  * The native window frame: one owner for every color Windows paints outside
@@ -14,7 +16,7 @@ import { api } from './api/index.ts';
  * the way `interfaceScale.ts` owns the write and the read of its one property.
  *
  * The colors themselves stay in palettes.css and are read back through
- * `resolveThemeColor`, so a token edit still reaches the frame.
+ * `resolveThemeColors`, so a token edit still reaches the frame.
  */
 
 type Channels = [number, number, number];
@@ -26,25 +28,71 @@ const FALLBACK_BORDER: Channels = [41, 38, 34];
 
 let preference = 'system';
 let openDialogs = 0;
+let lastPushedKey: string | null = null;
+let displayedFrame: { background: Channels; border: Channels } | null = null;
+let frameAnimationId: number | null = null;
+
+function cancelFrameAnimation(): void {
+  if (frameAnimationId !== null) {
+    window.cancelAnimationFrame(frameAnimationId);
+    frameAnimationId = null;
+  }
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+}
+
+function lerpChannels(from: Channels, to: Channels, t: number): Channels {
+  return [
+    Math.round(from[0] + (to[0] - from[0]) * t),
+    Math.round(from[1] + (to[1] - from[1]) * t),
+    Math.round(from[2] + (to[2] - from[2]) * t),
+  ];
+}
+
+function channelsEqual(a: Channels, b: Channels): boolean {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
 
 /**
- * Resolves a CSS color expression against the theme now on the document.
+ * Resolves the frame's CSS color tokens in one DOM batch against the theme
+ * now on the document.
  *
  * The frame's colors have to cross into Rust as numbers, but restating them
  * as literals here would give each token a second definition no stylesheet
  * change could reach. A custom property reads back as authored (a hex string
- * today, a `color-mix()` tomorrow), so the value goes through a throwaway
- * element instead: the browser resolves the `var()` and normalizes whatever
- * it finds to rgb() or color(srgb ...) channels.
+ * today, a `color-mix()` tomorrow), so the values go through throwaway
+ * elements appended together on `:root` (which commits target colors at once
+ * while `body` smoothly transitions them): one style recalc normalizes all
+ * three to rgb() or color(srgb ...) channels.
  */
-function resolveThemeColor(value: string, fallback: Channels): Channels {
-  const probe = document.createElement('span');
-  probe.style.display = 'none';
-  probe.style.color = value;
-  document.body.appendChild(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return parseThemeColor(color, fallback);
+function resolveThemeColors(borderToken: string): {
+  background: Channels;
+  border: Channels;
+  panel: Channels;
+} {
+  const createProbe = (value: string) => {
+    const probe = document.createElement('span');
+    probe.style.display = 'none';
+    probe.style.color = value;
+    return probe;
+  };
+  const baseProbe = createProbe('var(--bg-base)');
+  const borderProbe = createProbe(borderToken);
+  const panelProbe = createProbe('var(--bg-panel)');
+  document.documentElement.append(baseProbe, borderProbe, panelProbe);
+  const baseColor = getComputedStyle(baseProbe).color;
+  const borderColor = getComputedStyle(borderProbe).color;
+  const panelColor = getComputedStyle(panelProbe).color;
+  baseProbe.remove();
+  borderProbe.remove();
+  panelProbe.remove();
+  return {
+    background: parseThemeColor(baseColor, FALLBACK_BASE),
+    border: parseThemeColor(borderColor, FALLBACK_BORDER),
+    panel: parseThemeColor(panelColor, FALLBACK_BASE),
+  };
 }
 
 /** Parse browser-normalized RGB and sRGB independently of DOM and IPC. */
@@ -66,22 +114,75 @@ export function parseThemeColor(color: string, fallback: Channels): Channels {
   return [channel(0), channel(1), channel(2)];
 }
 
-function push(): void {
+function sendFrame(
+  light: boolean,
+  colorScheme: string,
+  background: Channels,
+  border: Channels,
+  panel: Channels,
+  skipNativeTheme = false,
+): void {
+  const key = `${preference}|${light}|${colorScheme}|${background.join(',')}|${border.join(',')}|${panel.join(',')}`;
+  if (key === lastPushedKey) return;
+  lastPushedKey = key;
+  displayedFrame = { background, border };
+  api.app.setWindowTheme(
+    preference,
+    {
+      background,
+      border,
+      confirmation: {
+        light,
+        colorScheme,
+        background: panel,
+      },
+    },
+    skipNativeTheme ? { skipNativeTheme: true } : undefined,
+  );
+}
+
+function push(allowTransition: boolean): void {
   // Outside Tauri there is no native frame to color: the visual-test renderer
   // and the component tests both mount this UI in a plain browser, where
   // `window.api` was never installed. Same guard, same reason, as the zoom
   // call in interfaceScale.ts.
   if (!('__TAURI_INTERNALS__' in window)) return;
-  const border = openDialogs > 0 ? 'var(--window-border-dimmed)' : 'var(--window-border)';
-  api.app.setWindowTheme(preference, {
-    background: resolveThemeColor('var(--bg-base)', FALLBACK_BASE),
-    border: resolveThemeColor(border, FALLBACK_BORDER),
-    confirmation: {
-      light: document.documentElement.dataset.theme === 'light',
-      colorScheme: document.documentElement.dataset.colorScheme ?? 'peach',
-      background: resolveThemeColor('var(--bg-panel)', FALLBACK_BASE),
-    },
-  });
+  cancelFrameAnimation();
+  const borderToken = openDialogs > 0 ? 'var(--window-border-dimmed)' : 'var(--window-border)';
+  const light = document.documentElement.dataset.theme === 'light';
+  const colorScheme = document.documentElement.dataset.colorScheme ?? 'peach';
+  const { background, border, panel } = resolveThemeColors(borderToken);
+  const from = displayedFrame;
+
+  if (
+    from === null ||
+    !allowTransition ||
+    hostPlatform() !== 'windows' ||
+    !document.documentElement.hasAttribute('data-appearance-transitioning') ||
+    (channelsEqual(from.background, background) && channelsEqual(from.border, border))
+  ) {
+    sendFrame(light, colorScheme, background, border, panel);
+    return;
+  }
+
+  // Keep Windows's 1px DWM border in step with the 400ms CSS color transition
+  // instead of flashing the light border while the interior is still dark.
+  sendFrame(light, colorScheme, from.background, from.border, panel);
+  const startTime = performance.now();
+  const step = (now: number) => {
+    const progress = Math.min(1, (now - startTime) / APPEARANCE_TRANSITION_DURATION_MS);
+    const eased = easeInOut(progress);
+    const nextBackground =
+      progress >= 1 ? background : lerpChannels(from.background, background, eased);
+    const nextBorder = progress >= 1 ? border : lerpChannels(from.border, border, eased);
+    sendFrame(light, colorScheme, nextBackground, nextBorder, panel, true);
+    if (progress < 1) {
+      frameAnimationId = window.requestAnimationFrame(step);
+    } else {
+      frameAnimationId = null;
+    }
+  };
+  frameAnimationId = window.requestAnimationFrame(step);
 }
 
 /**
@@ -92,7 +193,7 @@ function push(): void {
  */
 export function applyWindowTheme(themePreference: string): void {
   preference = themePreference;
-  push();
+  push(true);
 }
 
 /**
@@ -103,12 +204,12 @@ export function applyWindowTheme(themePreference: string): void {
  */
 export function holdDialogScrim(): () => void {
   openDialogs += 1;
-  if (openDialogs === 1) push();
+  if (openDialogs === 1) push(false);
   let released = false;
   return () => {
     if (released) return;
     released = true;
     openDialogs -= 1;
-    if (openDialogs === 0) push();
+    if (openDialogs === 0) push(false);
   };
 }

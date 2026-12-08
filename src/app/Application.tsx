@@ -159,6 +159,7 @@ export default function Application() {
   } = applicationSettings;
 
   const {
+    settingsLoaded,
     sites,
     refreshSites,
     legacyPasswordNotice,
@@ -175,6 +176,7 @@ export default function Application() {
 
   useAppEffects({
     interface: settings.interface,
+    settingsLoaded,
     onExtendedLoggingExpired: handleExtendedLoggingExpired,
   });
 

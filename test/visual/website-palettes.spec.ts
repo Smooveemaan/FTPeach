@@ -831,6 +831,56 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
   }
 });
 
+test('the hero demo keeps playing one anchor down and stops once scrolled to Themes', async ({
+  page,
+}) => {
+  const site = await serveSite();
+  try {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(site.origin);
+    await page.getByRole('button', { name: 'Watch demo' }).click();
+    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+    await expect
+      .poll(() =>
+        page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => v.readyState >= 2 && !v.paused),
+      )
+      .toBe(true);
+
+    // One anchor below the hero (#features) keeps playback running for quick scroll-backs.
+    await page.locator('.site-header .jump a[href="#features"]').click();
+    await expect(page.locator('.site-header .jump a[href="#features"]')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+    expect(
+      await page
+        .locator('.demo')
+        .first()
+        .evaluate((v: HTMLVideoElement) => v.paused),
+    ).toBe(false);
+
+    // Moving further down to #themes stops the demo and pauses both videos.
+    await page.locator('.site-header .jump a[href="#themes"]').click();
+    await expect(page.locator('.stage')).not.toHaveAttribute('data-demo', '');
+    await expect(page.getByRole('button', { name: 'Watch demo' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(
+      await page
+        .locator('.demo')
+        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+    ).toBe(true);
+  } finally {
+    site.close();
+  }
+});
+
 test('download platform tabs switch operating systems and degrade without JavaScript', async ({
   page,
   browser,

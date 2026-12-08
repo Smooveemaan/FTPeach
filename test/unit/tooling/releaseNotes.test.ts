@@ -40,9 +40,15 @@ test('Windows-only release notes pin images to GITHUB_SHA and include only Windo
   assert.ok(notes.includes(`owner/app/${sha}/assets/platforms/windows-dark.png`));
   assert.ok(
     notes.includes(
-      '### Support\n\nFTPeach is free to use with no paid version.\nIf it saves you time, a donation helps keep it going.',
+      '### Feedback\n\nQuestions, bugs, or ideas: [Discord](https://discord.gg/3AXgJH7naW) · [GitHub Issues](https://github.com/owner/app/issues) · [support@ftpeach.com](mailto:support@ftpeach.com)',
     ),
   );
+  assert.ok(
+    notes.includes(
+      '### Donate\n\nFTPeach is free to use with no paid version.\nIf it saves you time, a donation helps keep it going, or [star the repository](https://github.com/owner/app) to help others find it.',
+    ),
+  );
+  assert.ok(!notes.includes('### Support'));
   assert.ok(notes.includes('FTPeach_0.6.1_x64-setup.exe'));
   assert.ok(!notes.includes('FTPeach_0.6.1_universal.dmg'));
   assert.ok(!notes.includes('Old notes'));

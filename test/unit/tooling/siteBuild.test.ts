@@ -6,6 +6,7 @@ import { renderGuide } from '../../../scripts/site/guide.ts';
 import {
   countDownloads,
   DOWNLOADS_SHOWN_FROM,
+  fetchAllReleases,
   fillPage,
   resolveSiteSource,
   type Release,
@@ -181,6 +182,49 @@ test('downloads count installers and platform packages, not updater checks', () 
     { tag_name: 'v1.2.2', assets: [asset('FTPeach_1.2.2_x64-setup.exe', 10)] },
   ];
   assert.equal(countDownloads(releases), 57);
+});
+
+test('fetchAllReleases follows Link rel="next" across every page', async () => {
+  const page1 = 'https://api.github.com/repos/Smooveemaan/ftpeach/releases?per_page=100';
+  const page2 = 'https://api.github.com/repositories/1/releases?per_page=100&page=2';
+  const page3 = 'https://api.github.com/repositories/1/releases?per_page=100&page=3';
+  const pages = new Map<string, { body: Release[]; link?: string }>([
+    [
+      page1,
+      {
+        body: [{ tag_name: 'v3', assets: [] }],
+        link: `<${page2}>; rel="next", <${page3}>; rel="last"`,
+      },
+    ],
+    [
+      page2,
+      {
+        body: [{ tag_name: 'v2', assets: [] }],
+        link: `<${page1}>; rel="prev", <${page3}>; rel="next", <${page3}>; rel="last", <${page1}>; rel="first"`,
+      },
+    ],
+    [
+      page3,
+      {
+        body: [{ tag_name: 'v1', assets: [] }],
+        link: `<${page2}>; rel="prev", <${page1}>; rel="first"`,
+      },
+    ],
+  ]);
+  const visited: string[] = [];
+  const releases = await fetchAllReleases(async (url) => {
+    visited.push(url);
+    const entry = pages.get(url);
+    assert.ok(entry, `unexpected url ${url}`);
+    return new Response(JSON.stringify(entry.body), {
+      headers: entry.link ? { link: entry.link } : {},
+    });
+  });
+  assert.deepEqual(visited, [page1, page2, page3]);
+  assert.deepEqual(
+    releases.map((r) => r.tag_name),
+    ['v3', 'v2', 'v1'],
+  );
 });
 
 test('palette swatches are generated from palettes/index.json in the same order as palette-data', () => {

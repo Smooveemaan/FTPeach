@@ -51,16 +51,22 @@ const downloads = [
   ...downloadRows,
 ].join('\n');
 
-const support = [
-  '### Support',
+const feedback = [
+  '### Feedback',
+  '',
+  `Questions, bugs, or ideas: [Discord](https://discord.gg/3AXgJH7naW) · [GitHub Issues](https://github.com/${repository}/issues) · [support@ftpeach.com](mailto:support@ftpeach.com)`,
+].join('\n');
+
+const donate = [
+  '### Donate',
   '',
   'FTPeach is free to use with no paid version.',
-  'If it saves you time, a donation helps keep it going.',
+  `If it saves you time, a donation helps keep it going, or [star the repository](https://github.com/${repository}) to help others find it.`,
   '',
   `${logo('https://ko-fi.com/smooveemaan', 'kofi', 'Support FTPeach on Ko-fi', 20)}&emsp;${logo('https://www.patreon.com/Smooveemaan', 'patreon', 'Support FTPeach on Patreon', 18)}`,
 ].join('\n');
 
-const body = `${notes}\n\n${downloads}\n\n${support}`;
+const body = `${notes}\n\n${downloads}\n\n${feedback}\n\n${donate}`;
 
 const githubOutputPath = process.env.GITHUB_OUTPUT;
 assert.ok(

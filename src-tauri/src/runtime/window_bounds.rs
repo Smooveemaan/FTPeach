@@ -375,16 +375,24 @@ impl BoundsPersister {
         }
     }
 
-    pub fn schedule<R: tauri::Runtime>(&self, window: WebviewWindow<R>) {
-        let r#gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let this = self.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(this.debounce).await;
-            if this.generation.load(Ordering::SeqCst) != r#gen {
-                return; // superseded by a later move/resize
-            }
-            this.persist_now(&window).await;
-        });
+    pub fn schedule<R: tauri::Runtime>(
+        &self,
+        window: WebviewWindow<R>,
+    ) -> tauri::async_runtime::JoinHandle<()> {
+        let r#gen = self.next_generation();
+        tauri::async_runtime::spawn(self.clone().run_scheduled(r#gen, window))
+    }
+
+    fn next_generation(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    async fn run_scheduled<R: tauri::Runtime>(self, r#gen: u64, window: WebviewWindow<R>) {
+        tokio::time::sleep(self.debounce).await;
+        if self.generation.load(Ordering::SeqCst) != r#gen {
+            return; // superseded by a later move/resize
+        }
+        self.persist_now(&window).await;
     }
 
     pub async fn persist_now<R: tauri::Runtime>(&self, window: &WebviewWindow<R>) {
@@ -694,15 +702,14 @@ mod tests {
             default_persister.debounce,
             Duration::from_millis(DEBOUNCE_MS)
         );
-        let debounce = Duration::from_millis(600);
-        let persister = BoundsPersister::with_debounce(store.clone(), debounce);
+        let persister = BoundsPersister::with_debounce(store.clone(), Duration::ZERO);
         let app = tauri::test::mock_app();
         let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .unwrap();
 
         // Pre-seed windowMaximized=true so the unmaximized mock window flipping it to false
-        // is observable only after the debounce timer completes.
+        // is observable only when a non-superseded generation persists.
         store
             .set_settings(JsonMap::from_iter([(
                 "windowMaximized".into(),
@@ -711,24 +718,22 @@ mod tests {
             .await
             .unwrap();
 
-        // Rapid schedules supersede earlier generations so nothing writes before debounce.
-        // t=0: schedule #1 (fires at t=600ms) -> t=400ms: schedule #2 (fires at t=1000ms) ->
-        // t=750ms: 150ms past #1 deadline, 250ms before #2 deadline -> t=1200ms: settled.
-        persister.schedule(window.clone());
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(
-            store.get_settings().await.get("windowMaximized"),
-            Some(&Value::Bool(true))
-        );
-        persister.schedule(window.clone());
-        tokio::time::sleep(Duration::from_millis(350)).await;
-        // Past the first schedule's deadline, still suppressed because the second reset the window.
+        // A superseded generation exits after debounce without writing to the store.
+        let superseded = persister.next_generation();
+        let _newer = persister.next_generation();
+        persister
+            .clone()
+            .run_scheduled(superseded, window.clone())
+            .await;
         assert_eq!(
             store.get_settings().await.get("windowMaximized"),
             Some(&Value::Bool(true)),
-            "superseded schedule must not persist early"
+            "superseded schedule must not persist"
         );
-        tokio::time::sleep(Duration::from_millis(450)).await;
+
+        // The latest schedule() persists once its debounce elapses, awaited via JoinHandle
+        // so the test never depends on wall-clock sleeps under slow instrumented runs.
+        persister.schedule(window.clone()).await.unwrap();
         let after_debounce = store.get_settings().await;
         assert_eq!(
             after_debounce.get("windowMaximized"),

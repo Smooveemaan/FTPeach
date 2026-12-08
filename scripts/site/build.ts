@@ -26,6 +26,8 @@ export interface Stats {
 /** A download count says something good about the app only from here on. */
 export const DOWNLOADS_SHOWN_FROM = 1000;
 
+const GITHUB_API = 'https://api.github.com';
+const REPO_API = `${GITHUB_API}/repos/Smooveemaan/ftpeach`;
 const SETUP = '_x64-setup.exe';
 const PORTABLE = '_x64-portable.zip';
 const MACOS = '_universal.dmg';
@@ -145,13 +147,31 @@ export function countDownloads(releases: Release[]): number {
     .reduce((sum, a) => sum + (a.download_count ?? 0), 0);
 }
 
-async function github<T>(endpoint: string): Promise<T> {
+async function githubFetch(url: string): Promise<Response> {
+  if (new URL(url).origin !== GITHUB_API) throw new Error(`Refusing non-GitHub URL: ${url}`);
   const headers: Record<string, string> = { accept: 'application/vnd.github+json' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const url = `https://api.github.com/repos/Smooveemaan/ftpeach${endpoint}`;
   const response = await fetch(url, { headers });
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return (await response.json()) as T;
+  return response;
+}
+
+async function github<T>(endpoint: string): Promise<T> {
+  return (await (await githubFetch(`${REPO_API}${endpoint}`)).json()) as T;
+}
+
+/** Fetches every page of GitHub releases so download totals keep older versions. */
+export async function fetchAllReleases(
+  fetchPage: typeof githubFetch = githubFetch,
+): Promise<Release[]> {
+  const releases: Release[] = [];
+  let url: string | null = `${REPO_API}/releases?per_page=100`;
+  while (url) {
+    const response = await fetchPage(url);
+    releases.push(...((await response.json()) as Release[]));
+    url = response.headers.get('link')?.match(/<([^>]+)>;\s*rel="next"/)?.[1] ?? null;
+  }
+  return releases;
 }
 
 async function main() {
@@ -160,8 +180,7 @@ async function main() {
   const html = await readFile(path.join(root, 'site/index.html'), 'utf8');
   const [release, releases, repo] = await Promise.all([
     github<Release>('/releases/latest'),
-    // ponytail: newest 100 releases only; page through them if there are ever more
-    github<Release[]>('/releases?per_page=100'),
+    fetchAllReleases(),
     github<{ stargazers_count: number }>(''),
   ]);
   const stats = { stars: repo.stargazers_count, downloads: countDownloads(releases) };

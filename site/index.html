@@ -645,6 +645,10 @@
           });
           if (current >= 0 && sections[current].getBoundingClientRect().bottom < top.offsetHeight) current = -1;
           links.forEach((a, i) => a.setAttribute('aria-current', String(i === current)));
+          // Stop the demo once the reader moves past the first section below it, leaving a one-anchor buffer for quick scroll-backs.
+          if (frame.hasAttribute('data-demo') && demoView.getBoundingClientRect().bottom <= headerHeight && sections[1]?.getBoundingClientRect().top <= line) {
+            stopDemo();
+          }
         };
         const queueMark = () => queued || ((queued = true), requestAnimationFrame(mark));
         addEventListener('scroll', queueMark, { passive: true });

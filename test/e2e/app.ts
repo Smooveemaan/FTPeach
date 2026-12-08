@@ -152,7 +152,7 @@ function runPowerShell(
  */
 function diagnose(child: ChildProcess, profile: string, output: string[] = []): string {
   const webviewProbe = runPowerShell(
-    'Get-CimInstance Win32_OperatingSystem | Format-List FreePhysicalMemory,TotalVisibleMemorySize; Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | ForEach-Object { "pid=$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)" }',
+    'Get-CimInstance Win32_OperatingSystem | Format-List FreePhysicalMemory,TotalVisibleMemorySize; Get-Process | Sort-Object CPU -Descending | Select-Object -First 8 | ForEach-Object { "top pid=$($_.Id) name=$($_.ProcessName) cpu=$([math]::Round($_.CPU,1))s ws=$([math]::Round($_.WorkingSet64/1MB,0))MB" }; Get-CimInstance Win32_Process -Filter "name=\'msedgewebview2.exe\'" | ForEach-Object { "pid=$($_.ProcessId) parent=$($_.ParentProcessId) $($_.CommandLine)" }',
   );
   const webviews = webviewProbe.error
     ? `(${webviewProbe.error})`

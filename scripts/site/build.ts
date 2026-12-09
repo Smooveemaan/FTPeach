@@ -41,10 +41,8 @@ const SITE_ASSETS = [
   'ftpeach-dark.png',
   'ftpeach-light.png',
   'ftpeach-dark.mp4',
-  'ftpeach-dark-h264.mp4',
   'ftpeach-dark-poster.webp',
   'ftpeach-light.mp4',
-  'ftpeach-light-h264.mp4',
   'ftpeach-light-poster.webp',
   'icon.png',
   'og.jpg',
@@ -60,7 +58,7 @@ export function resolveSiteSource(name: string): string {
   if (name === 'ftpeach-dark.png' || name === 'ftpeach-light.png') {
     return `assets/screenshots/${name}`;
   }
-  if (/^ftpeach-(?:dark|light)(?:-h264\.mp4|\.mp4|-poster\.webp)$/.test(name)) {
+  if (/^ftpeach-(?:dark|light)(?:\.mp4|-poster\.webp)$/.test(name)) {
     return `site/video/${name}`;
   }
   if (name.startsWith('palettes/')) return `site/images/${name}`;

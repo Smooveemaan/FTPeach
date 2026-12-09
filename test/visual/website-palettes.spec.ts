@@ -688,9 +688,7 @@ test('after a reload the page stays where it was read', async ({ page }) => {
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(2400);
 });
 
-test('the hero demo loads AV1 or H.264 fallback on play and hides controls when neither plays', async ({
-  page,
-}) => {
+test('the hero demo loads H.264 on play and hides controls when unsupported', async ({ page }) => {
   // Real loopback HTTP so WebKit's media pipeline (which bypasses page.route) fetches the MP4 too.
   const mp4Requests: string[] = [];
   const site = await serveSite((pathname) => {
@@ -720,6 +718,20 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
     }
     await page.setViewportSize({ width: 1280, height: 900 });
 
+    // workaround: Windows Playwright WebKit (MediaFoundation) replaces videoWidth/videoHeight
+    // with the CSS box size once H.264 playback starts, so read the stream's intrinsic size on loadedmetadata.
+    const metaSize = page
+      .locator('.demo')
+      .first()
+      .evaluate(
+        (v: HTMLVideoElement) =>
+          new Promise<[number, number]>((resolve) =>
+            v.addEventListener('loadedmetadata', () => resolve([v.videoWidth, v.videoHeight]), {
+              once: true,
+            }),
+          ),
+      );
+
     // Clicking a chapter starts playback and jumps directly to that chapter's timestamp.
     const terminalStep = page.getByRole('button', { name: 'SSH terminal', exact: true });
     const terminalAt = Number(await terminalStep.getAttribute('data-at'));
@@ -746,12 +758,7 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
           .evaluate((v: HTMLVideoElement) => v.currentTime),
       )
       .toBeGreaterThanOrEqual(Math.max(0, terminalAt - 0.5));
-    expect(
-      await page
-        .locator('.demo')
-        .first()
-        .evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight]),
-    ).toEqual([2364, 1484]);
+    expect(await metaSize).toEqual([2364, 1484]);
 
     await page.getByRole('button', { name: 'Stop demo' }).click();
     await expect(page.locator('.stage')).not.toHaveAttribute('data-demo', '');
@@ -761,20 +768,13 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
     );
     await expect(terminalStep).toHaveAttribute('aria-pressed', 'false');
 
-    // Safari on M1/M2/Intel Macs lacks AV1 decoding and must fall back to H.264 with controls visible.
-    await page.addInitScript(() => {
-      const nativeCanPlayType = HTMLMediaElement.prototype.canPlayType;
-      HTMLMediaElement.prototype.canPlayType = function (type: string) {
-        if (type.includes('av01')) return '';
-        return nativeCanPlayType.call(this, type);
-      };
-    });
+    // Watch demo loads the Constrained Baseline H.264 recording even on browsers without AV1.
     await page.goto(site.origin);
     await expect(page.locator('.play')).toBeVisible();
     await expect(page.locator('.demo-steps')).toBeVisible();
     await expect(page.locator('.demo-caption')).toBeHidden();
     await page.getByRole('button', { name: 'Watch demo' }).click();
-    await expect(page.locator('.demo').first()).toHaveAttribute('src', 'ftpeach-dark-h264.mp4');
+    await expect(page.locator('.demo').first()).toHaveAttribute('src', 'ftpeach-dark.mp4');
     await expect
       .poll(() =>
         page
@@ -818,7 +818,7 @@ test('the hero demo loads AV1 or H.264 fallback on play and hides controls when 
         .toBeLessThan(2);
     }
 
-    // Browsers without AV1 or H.264 keep the static screenshot and caption with demo controls hidden.
+    // Browsers without H.264 keep the static screenshot and caption with demo controls hidden.
     await page.addInitScript(() => {
       HTMLMediaElement.prototype.canPlayType = () => '';
     });

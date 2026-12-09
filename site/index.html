@@ -157,7 +157,7 @@
               </div>
             </div>
             <div class="stage">
-              <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" data-src-h264="ftpeach-dark-h264.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" data-src-h264="ftpeach-light-h264.mp4" aria-hidden="true"></video></div>
+              <div class="crop" role="img" aria-label="FTPeach showing a local folder and a remote server side by side, with a transfer queue, built-in SSH terminal and connection log."><video class="demo" muted loop playsinline preload="none" poster="ftpeach-dark-poster.webp" data-src="ftpeach-dark.mp4" aria-hidden="true"></video><video class="demo demo-light" muted loop playsinline preload="none" poster="ftpeach-light-poster.webp" data-src="ftpeach-light.mp4" aria-hidden="true"></video></div>
             </div>
           </div>
         </div>
@@ -459,16 +459,12 @@
           { once: true },
         );
       }
-      const demoSrcKey = demos[0].canPlayType('video/mp4; codecs="av01.0.12M.08"')
-        ? 'src'
-        : demos[0].canPlayType('video/mp4; codecs="avc1.42E032"')
-          ? 'srcH264'
-          : '';
+      const canPlayDemo = Boolean(demos[0].canPlayType('video/mp4; codecs="avc1.42E032"'));
       function run(demo, at = 0) {
         const fresh = !demo.hasAttribute('src');
-        if (fresh && demoSrcKey) {
+        if (fresh && canPlayDemo) {
           if (at > 0.01) demo.preload = 'metadata';
-          demo.src = demo.dataset[demoSrcKey];
+          demo.src = demo.dataset.src;
         }
         if (fresh && at <= 0.01) {
           pendingSeek.delete(demo);
@@ -600,7 +596,7 @@
           setTimeout(resolve, 1500);
         });
       }
-      if (demoSrcKey) {
+      if (canPlayDemo) {
         play.hidden = false;
         demoSteps.hidden = false;
         demoCaption.hidden = true;

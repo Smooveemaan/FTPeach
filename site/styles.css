@@ -569,7 +569,7 @@ section[id] {
   z-index: 2;
 }
 /* Trim 3 px per side on both the 200%-DPI screenshot (window 2364x1484) and the
-   200%-DPI video to match .palette-preview and keep the baked-in window frame out of the corners. */
+   200%-DPI video using one shared box so they pixel-snap identically at every DPI. */
 .crop {
   --iw: 2364;
   --ih: 1484;
@@ -581,20 +581,24 @@ section[id] {
   border-radius: inherit;
   overflow: hidden;
   aspect-ratio: var(--w) / var(--h);
-  background: var(--shot) no-repeat;
-  background-size: calc(var(--iw) / var(--w) * 100%) auto;
-  background-position: calc(var(--x) / (var(--iw) - var(--w)) * 100%) calc(var(--y) / (var(--ih) - var(--h)) * 100%);
+}
+.crop::before,
+.demo {
+  position: absolute;
+  top: calc(-100% * var(--y) / var(--h));
+  left: calc(-100% * var(--x) / var(--w));
+  width: calc(100% * var(--iw) / var(--w));
+  height: calc(100% * var(--ih) / var(--h));
+}
+.crop::before {
+  content: '';
+  background: var(--shot) 0 0 / 100% 100% no-repeat;
 }
 /* The demo is downloaded only when its button is pressed and fades in over the screenshot;
-   both theme videos play in step and only the current theme's one is opaque.
-   Bleed 3 px of the 2364x1484 recording past .crop so its outer frame and rounded corners stay clipped. */
+   both theme videos play in step and only the current theme's one is opaque. */
 .demo {
   display: block;
-  position: absolute;
-  inset: calc(-300% / 1478) calc(-300% / 2358);
-  width: calc(100% + 600% / 2358);
-  height: calc(100% + 600% / 1478);
-  object-fit: cover;
+  object-fit: fill;
   opacity: 0;
   transition: opacity 0.35s;
 }

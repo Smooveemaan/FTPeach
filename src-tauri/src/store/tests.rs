@@ -2065,6 +2065,18 @@ async fn a_saved_secret_that_cannot_be_opened_refuses_the_connect_that_needs_it(
     std::fs::remove_dir_all(root).unwrap();
 }
 
+fn corrupt_copies(dir: &std::path::Path, stem: &str) -> Vec<std::path::PathBuf> {
+    let prefix = format!("{stem}.corrupt-");
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name.starts_with(&prefix) && name.ends_with(".bak")).then(|| entry.path())
+        })
+        .collect()
+}
+
 #[tokio::test]
 async fn an_unreadable_store_with_no_backup_is_kept_as_a_copy_and_saved_over() {
     let root =
@@ -2083,18 +2095,9 @@ async fn an_unreadable_store_with_no_backup_is_kept_as_a_copy_and_saved_over() {
             code: crate::store::StorageIssue::Replaced,
         }]
     );
-    let copies: Vec<_> = std::fs::read_dir(&root)
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("settings.corrupt-")
-        })
-        .collect();
+    let copies = corrupt_copies(&root, "settings");
     assert_eq!(copies.len(), 1);
-    assert_eq!(std::fs::read(copies[0].path()).unwrap(), broken);
+    assert_eq!(std::fs::read(&copies[0]).unwrap(), broken);
 
     store
         .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
@@ -2736,6 +2739,63 @@ async fn concurrent_replace_never_exposes_partial_json() {
         Some(&json!(1020))
     );
     assert!(store.storage_warnings().is_empty());
+    assert_eq!(tmp_leftovers(&root), 0);
+    let _ = tokio::fs::remove_dir_all(root).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_reads_of_a_corrupt_store_keep_one_copy_and_stay_writable() {
+    let root = std::env::temp_dir().join(format!(
+        "ftpeach-concurrent-corrupt-{}",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let broken: &[u8] = b"{ not json";
+    std::fs::write(root.join("settings.json"), broken).unwrap();
+    let other_pid = std::process::id().wrapping_add(1);
+    let stale_tmp = root.join(format!(
+        "settings.corrupt-0123456789abcdef.{other_pid}.0.tmp"
+    ));
+    std::fs::write(&stale_tmp, b"partial").unwrap();
+
+    // Exercise both shared-handle serialization (`corrupt_archive_lock`) and
+    // independent handles racing with unique temp filenames (`CORRUPT_TMP_SEQ`).
+    let shared = Store::new_at(root.clone());
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(12));
+    let mut handles = Vec::new();
+    for index in 0..12 {
+        let store = if index < 8 {
+            shared.clone()
+        } else {
+            Store::new_at(root.clone())
+        };
+        let barrier = std::sync::Arc::clone(&barrier);
+        handles.push(tokio::spawn(async move {
+            barrier.wait().await;
+            let _ = store.get_settings().await;
+            store.storage_warnings()
+        }));
+    }
+    for handle in handles {
+        assert_eq!(
+            handle.await.unwrap(),
+            [crate::store::StorageWarning {
+                file: "settings.json".into(),
+                code: crate::store::StorageIssue::Replaced,
+            }]
+        );
+    }
+
+    let copies = corrupt_copies(&root, "settings");
+    assert_eq!(copies.len(), 1);
+    assert_eq!(std::fs::read(&copies[0]).unwrap(), broken);
+
+    shared
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .await
+        .unwrap();
+    shared.scrub_secret_backups().await;
+    assert!(!stale_tmp.exists());
     assert_eq!(tmp_leftovers(&root), 0);
     let _ = tokio::fs::remove_dir_all(root).await;
 }

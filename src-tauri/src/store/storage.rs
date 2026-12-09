@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -322,12 +323,16 @@ async fn write_backup(path: &Path, backup: Value) -> Result<()> {
 /// Corrupt copies kept per store; older ones are deleted.
 const CORRUPT_COPIES_KEPT: usize = 5;
 
+/// Monotonic suffix so concurrent corrupt-archive temp files within one
+/// process never share the same path even across separate `Store` handles.
+static CORRUPT_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
 /// Keeps `raw`, the unreadable contents of `path`, as
 /// `<store>.corrupt-<hash>.bak`. The name follows the content, so reading
 /// the same broken file again adds nothing, and only the newest
 /// [`CORRUPT_COPIES_KEPT`] copies of a store are kept. Ok only once a file of
 /// that name holds exactly `raw`: the store may then be written over.
-async fn archive_corrupt(path: &Path, raw: &[u8]) -> Result<()> {
+async fn archive_corrupt_inner(path: &Path, raw: &[u8]) -> Result<()> {
     use sha2::{Digest, Sha256};
     let hash: String = Sha256::digest(raw)[..8]
         .iter()
@@ -337,21 +342,51 @@ async fn archive_corrupt(path: &Path, raw: &[u8]) -> Result<()> {
     if tokio::fs::read(&target).await.is_ok_and(|kept| kept == raw) {
         return Ok(());
     }
-    let tmp = path.with_extension(format!("corrupt-{hash}.{}.tmp", std::process::id()));
+    let seq = CORRUPT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("corrupt-{hash}.{}.{seq}.tmp", std::process::id()));
     publish(&tmp, &target, raw).await?;
 
+    // The copy is safely on disk; pruning older copies is best-effort and
+    // never deletes `target` itself even on coarse or skewed clocks.
     let prefix = format!("{}.corrupt-", store_name(path));
-    let mut copies = Vec::new();
-    let mut entries = tokio::fs::read_dir(path.parent().unwrap_or(Path::new("."))).await?;
-    while let Some(entry) = entries.next_entry().await? {
+    let mut others = Vec::new();
+    let mut entries = match tokio::fs::read_dir(path.parent().unwrap_or(Path::new("."))).await {
+        Ok(entries) => entries,
+        Err(error) => {
+            log::warn!(
+                "Could not list stale corrupt copies for {}: {error}",
+                path.display()
+            );
+            return Ok(());
+        }
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(&prefix) && name.ends_with(".bak") {
-            copies.push((entry.metadata().await?.modified()?, entry.path()));
+        let entry_path = entry.path();
+        if entry_path != target && name.starts_with(&prefix) && name.ends_with(".bak") {
+            match entry.metadata().await.and_then(|meta| meta.modified()) {
+                Ok(modified) => others.push((modified, entry_path)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => log::warn!(
+                    "Could not inspect stale corrupt copy {}: {error}",
+                    entry_path.display()
+                ),
+            }
         }
     }
-    copies.sort_by_key(|copy| std::cmp::Reverse(copy.0));
-    for (_, stale) in copies.into_iter().skip(CORRUPT_COPIES_KEPT) {
-        tokio::fs::remove_file(stale).await?;
+    others.sort_by_key(|copy| std::cmp::Reverse(copy.0));
+    for (_, stale) in others
+        .into_iter()
+        .skip(CORRUPT_COPIES_KEPT.saturating_sub(1))
+    {
+        if let Err(error) = tokio::fs::remove_file(&stale).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!(
+                "Could not remove stale corrupt copy {}: {error}",
+                stale.display()
+            );
+        }
     }
     Ok(())
 }
@@ -363,8 +398,8 @@ fn store_name(path: &Path) -> &str {
 }
 
 /// Temporary files this module names `<store>.<pid>.<millis>.tmp`,
-/// `<store>.last-good.<pid>.tmp` or `<store>.corrupt-<hash>.<pid>.tmp`, with
-/// the pid that wrote them.
+/// `<store>.last-good.<pid>.tmp`, `<store>.corrupt-<hash>.<pid>.<seq>.tmp`
+/// or legacy `<store>.corrupt-<hash>.<pid>.tmp`, with the pid that wrote them.
 fn store_tmp_pid(name: &str) -> Option<u32> {
     let stem = name.strip_suffix(".tmp")?;
     let mut parts = stem.split('.');
@@ -377,9 +412,18 @@ fn store_tmp_pid(name: &str) -> Option<u32> {
     }
     let rest: Vec<&str> = parts.collect();
     match rest.as_slice() {
-        [pid, millis] if millis.bytes().all(|b| b.is_ascii_digit()) => pid.parse().ok(),
+        [pid, millis] if !millis.is_empty() && millis.bytes().all(|b| b.is_ascii_digit()) => {
+            pid.parse().ok()
+        }
         ["last-good", pid] => pid.parse().ok(),
         [copy, pid] if copy.starts_with("corrupt-") => pid.parse().ok(),
+        [copy, pid, seq]
+            if copy.starts_with("corrupt-")
+                && !seq.is_empty()
+                && seq.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            pid.parse().ok()
+        }
         _ => None,
     }
 }
@@ -553,7 +597,7 @@ impl Store {
                         if is_newer(&error) {
                             return Err(error);
                         }
-                        if let Err(kept) = archive_corrupt(path, &raw).await {
+                        if let Err(kept) = self.archive_corrupt(path, &raw).await {
                             anyhow::bail!(CommandError::new(
                                 ErrorCode::StoreUnreadable,
                                 format!(
@@ -618,7 +662,7 @@ impl Store {
                     }
                     // With a copy of its bytes kept, nothing is lost by
                     // saving over it; without one, it stays as it is.
-                    let issue = match archive_corrupt(path, &raw).await {
+                    let issue = match self.archive_corrupt(path, &raw).await {
                         Ok(()) => StorageIssue::Replaced,
                         Err(kept) => {
                             log::warn!(
@@ -628,24 +672,27 @@ impl Store {
                             StorageIssue::Unreadable
                         }
                     };
-                    self.storage_issue(path, issue, format!("{error:#}"));
                     let last_good = path.with_extension("last-good.bak");
-                    match read_to_string_with_retry(&last_good).await {
-                        Ok(raw) => Ok(serde_json::from_str::<Value>(&raw)
+                    let recovered = match read_to_string_with_retry(&last_good).await {
+                        Ok(raw) => serde_json::from_str::<Value>(&raw)
                             .context("parsing last-good JSON")
                             .and_then(|value| decode_versioned_store(&last_good, value))
                             .and_then(|value| {
                                 serde_json::from_value(value).context("decoding last-good payload")
                             })
-                            .inspect(|_| {
-                                self.storage_issue(
-                                    path,
-                                    StorageIssue::Recovered,
-                                    format!("{error:#}; recovered from last-good backup"),
-                                );
-                            })
-                            .ok()),
-                        Err(_) => Ok(None),
+                            .ok(),
+                        Err(_) => None,
+                    };
+                    if let Some(value) = recovered {
+                        self.storage_issue(
+                            path,
+                            StorageIssue::Recovered,
+                            format!("{error:#}; recovered from last-good backup"),
+                        );
+                        Ok(Some(value))
+                    } else {
+                        self.storage_issue(path, issue, format!("{error:#}"));
+                        Ok(None)
                     }
                 }
             },
@@ -766,6 +813,11 @@ impl Store {
             return Err(error).context("renaming tmp file into place");
         }
         Ok(())
+    }
+
+    async fn archive_corrupt(&self, path: &Path, raw: &[u8]) -> Result<()> {
+        let _guard = self.corrupt_archive_lock.lock().await;
+        archive_corrupt_inner(path, raw).await
     }
 
     pub(super) async fn lock_for(&self, path: &Path) -> Arc<AsyncMutex<()>> {

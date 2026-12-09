@@ -29,6 +29,7 @@ pub type JsonMap = Map<String, serde_json::Value>;
 pub struct Store {
     dir: PathBuf,
     vault_updates: Arc<AsyncMutex<()>>,
+    corrupt_archive_lock: Arc<AsyncMutex<()>>,
     storage_issues: Arc<std::sync::Mutex<HashMap<PathBuf, (StorageIssue, String)>>>,
     write_locks: Arc<std::sync::Mutex<HashMap<PathBuf, Arc<AsyncMutex<()>>>>>,
 }
@@ -61,6 +62,7 @@ impl Store {
         Self {
             dir,
             vault_updates: Arc::default(),
+            corrupt_archive_lock: Arc::default(),
             storage_issues: Arc::default(),
             write_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }

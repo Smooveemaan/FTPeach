@@ -733,15 +733,22 @@ test('the hero demo loads H.264 on play and hides controls when unsupported', as
       );
 
     // Clicking a chapter starts playback and jumps directly to that chapter's timestamp.
+    const stepsLeftBefore = await page
+      .locator('.demo-steps')
+      .evaluate((el) => el.getBoundingClientRect().left);
     const terminalStep = page.getByRole('button', { name: 'SSH terminal', exact: true });
     const terminalAt = Number(await terminalStep.getAttribute('data-at'));
     await terminalStep.click();
     await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Stop demo' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
+    const stepsLeftPlaying = await page
+      .locator('.demo-steps')
+      .evaluate((el) => el.getBoundingClientRect().left);
+    expect(Math.abs(stepsLeftPlaying - stepsLeftBefore)).toBeLessThan(1);
     await expect
       .poll(() =>
         page
@@ -760,15 +767,71 @@ test('the hero demo loads H.264 on play and hides controls when unsupported', as
       .toBeGreaterThanOrEqual(Math.max(0, terminalAt - 0.5));
     expect(await metaSize).toEqual([2364, 1484]);
 
-    await page.getByRole('button', { name: 'Stop demo' }).click();
-    await expect(page.locator('.stage')).not.toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Watch demo' })).toHaveAttribute(
+    // Pause freezes the current frame without shifting the chapter strip or clearing the active chapter.
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
-    await expect(terminalStep).toHaveAttribute('aria-pressed', 'false');
+    await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
+    const stepsLeftPaused = await page
+      .locator('.demo-steps')
+      .evaluate((el) => el.getBoundingClientRect().left);
+    expect(Math.abs(stepsLeftPaused - stepsLeftBefore)).toBeLessThan(1);
+    expect(
+      await page
+        .locator('.demo')
+        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+    ).toBe(true);
+
+    // Arrow keys step while paused without resuming, and clicking the video toggles playback.
+    const pausedAt = await page
+      .locator('.demo')
+      .first()
+      .evaluate((v: HTMLVideoElement) => v.currentTime);
+    await page.locator('.stage').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect
+      .poll(() =>
+        page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => v.currentTime),
+      )
+      .toBeLessThan(pausedAt - 0.5);
+    expect(
+      await page
+        .locator('.demo')
+        .first()
+        .evaluate((v: HTMLVideoElement) => v.paused),
+    ).toBe(true);
+    await page.locator('.stage').click();
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.locator('.stage').click();
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // Switching themes while paused keeps the demo paused instead of unexpectedly playing.
+    await page.locator('#theme').click();
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(
+      await page
+        .locator('.demo')
+        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+    ).toBe(true);
 
     // Watch demo loads the Constrained Baseline H.264 recording even on browsers without AV1.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.evaluate(() => localStorage.removeItem('theme'));
     await page.goto(site.origin);
     await expect(page.locator('.play')).toBeVisible();
     await expect(page.locator('.demo-steps')).toBeVisible();
@@ -795,10 +858,9 @@ test('the hero demo loads H.264 on play and hides controls when unsupported', as
       [1280, 540, 'reduce'],
       [390, 740, 'reduce'],
     ] as const) {
-      await page.getByRole('button', { name: 'Stop demo' }).click();
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion });
-      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.goto(site.origin);
       const scroll = await clickAndInspectScroll(page.getByRole('button', { name: 'Watch demo' }));
       expect(scroll.scrollBehavior).toBe(reducedMotion === 'reduce' ? 'auto' : 'smooth');
       expect(scroll.behaviors.length).toBeGreaterThan(0);
@@ -831,7 +893,7 @@ test('the hero demo loads H.264 on play and hides controls when unsupported', as
   }
 });
 
-test('the hero demo keeps playing one anchor down and stops once scrolled to Themes', async ({
+test('the hero demo pauses offscreen and resumes on scroll-back unless paused manually', async ({
   page,
 }) => {
   const site = await serveSite();
@@ -850,24 +912,43 @@ test('the hero demo keeps playing one anchor down and stops once scrolled to The
       )
       .toBe(true);
 
-    // One anchor below the hero (#features) keeps playback running for quick scroll-backs.
+    // Scrolling past the hero pauses playback while keeping the demo active.
     await page.locator('.site-header .jump a[href="#features"]').click();
-    await expect(page.locator('.site-header .jump a[href="#features"]')).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
     await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     expect(
       await page
         .locator('.demo')
-        .first()
-        .evaluate((v: HTMLVideoElement) => v.paused),
-    ).toBe(false);
+        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+    ).toBe(true);
 
-    // Moving further down to #themes stops the demo and pauses both videos.
-    await page.locator('.site-header .jump a[href="#themes"]').click();
-    await expect(page.locator('.stage')).not.toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Watch demo' })).toHaveAttribute(
+    // Returning to the hero resumes playback automatically because scroll paused it.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect
+      .poll(() =>
+        page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => !v.paused),
+      )
+      .toBe(true);
+
+    // A manual pause stays paused across scrolling away and back.
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await page.locator('.site-header .jump a[href="#features"]').click();
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
       'aria-pressed',
       'false',
     );

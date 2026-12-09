@@ -602,6 +602,9 @@ section[id] {
   opacity: 0;
   transition: opacity 0.35s;
 }
+.stage[data-demo] {
+  cursor: pointer;
+}
 .stage[data-demo] .demo {
   opacity: calc(1 - var(--demo-light));
 }
@@ -682,9 +685,11 @@ section[id] {
 .demo-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 118px;
   height: 30px;
-  padding: 0 11px 0 9px;
+  padding: 0 11px;
   border: 1px solid var(--edge-control);
   border-radius: 7px;
   background: var(--raise);
@@ -728,13 +733,13 @@ section[id] {
   color: var(--peach-ink);
   flex-shrink: 0;
 }
-.demo-toggle .i-stop {
+.demo-toggle .i-pause {
   display: none;
 }
 .demo-toggle[aria-pressed='true'] .i-play {
   display: none;
 }
-.demo-toggle[aria-pressed='true'] .i-stop {
+.demo-toggle[aria-pressed='true'] .i-pause {
   display: block;
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  ApiHttpError,
   checkTitle,
   assertCurrentSuccess,
   findOrDispatch,
@@ -116,6 +117,70 @@ test('first dispatch pins private source and uses the exact returned child ID', 
   };
   assert.equal((await findOrDispatch(api, parent, 'checks.yml', 'main')).head_sha, run.head_sha);
   assert.equal(calls.length, 4);
+});
+test('first dispatch waits for a newly created run when GET returns 404 before propagation', async () => {
+  let dispatches = 0;
+  let runGets = 0;
+  const delays: number[] = [];
+  const api: Api = async (route) => {
+    if (route.includes('/runs?')) return { workflow_runs: [] };
+    if (route.startsWith('commits/')) return { sha: run.head_sha };
+    if (route.endsWith('/dispatches')) {
+      dispatches++;
+      return { workflow_run_id: 456 };
+    }
+    assert.equal(route, 'actions/runs/456');
+    runGets++;
+    if (runGets <= 2) throw new ApiHttpError(404);
+    return run;
+  };
+  const found = await findOrDispatch(api, parent, 'checks.yml', 'main', {
+    pollDelaysMs: [100, 200, 300],
+    sleep: async (ms) => {
+      delays.push(ms);
+    },
+  });
+  assert.equal(found.id, 456);
+  assert.equal(dispatches, 1);
+  assert.equal(runGets, 3);
+  assert.deepEqual(delays, [100, 200]);
+});
+test('persistent 404 or non-404 errors after dispatch fail without re-dispatching', async () => {
+  const sleptPersistent: number[] = [];
+  const always404: Api = async (route) => {
+    if (route.includes('/runs?')) return { workflow_runs: [] };
+    if (route.startsWith('commits/')) return { sha: run.head_sha };
+    if (route.endsWith('/dispatches')) return { workflow_run_id: 456 };
+    throw new ApiHttpError(404);
+  };
+  await assert.rejects(
+    findOrDispatch(always404, parent, 'checks.yml', 'main', {
+      pollDelaysMs: [100, 200],
+      sleep: async (ms) => {
+        sleptPersistent.push(ms);
+      },
+    }),
+    (error: unknown) => error instanceof ApiHttpError && error.status === 404,
+  );
+  assert.deepEqual(sleptPersistent, [100, 200]);
+
+  const slept403: number[] = [];
+  const denied: Api = async (route) => {
+    if (route.includes('/runs?')) return { workflow_runs: [] };
+    if (route.startsWith('commits/')) return { sha: run.head_sha };
+    if (route.endsWith('/dispatches')) return { workflow_run_id: 456 };
+    throw new ApiHttpError(403);
+  };
+  await assert.rejects(
+    findOrDispatch(denied, parent, 'checks.yml', 'main', {
+      pollDelaysMs: [100, 200],
+      sleep: async (ms) => {
+        slept403.push(ms);
+      },
+    }),
+    (error: unknown) => error instanceof ApiHttpError && error.status === 403,
+  );
+  assert.deepEqual(slept403, []);
 });
 test('ambiguous duplicate children and a ref moving during dispatch fail closed', async () => {
   await assert.rejects(

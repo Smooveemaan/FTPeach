@@ -48,6 +48,19 @@ export interface PrivateEvidence {
 export type Api = (_route: string, _body?: unknown) => Promise<unknown>;
 export type ReceiptLoader = (_run: CheckRun) => Promise<Receipt | undefined>;
 
+export class ApiHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Closed check API failed (HTTP ${status})`);
+    this.status = status;
+  }
+}
+
+const DEFAULT_DISPATCH_POLL_DELAYS_MS = [
+  1_000, 2_000, 3_000, 5_000, 5_000, 10_000, 10_000, 10_000, 14_000,
+];
+
 export function assertCurrentSuccess(
   current: Pick<CheckRun, 'id' | 'run_attempt' | 'head_sha' | 'status' | 'conclusion'>,
   selected: Pick<CheckRun, 'id' | 'run_attempt' | 'head_sha'>,
@@ -229,11 +242,33 @@ export async function findExistingParentRun(
   return matches[0];
 }
 
+// GitHub returns workflow_run_id from POST /dispatches before GET /actions/runs/{id} propagates.
+async function waitForDispatchedRun(
+  api: Api,
+  runId: number,
+  options: { sleep?: (_ms: number) => Promise<void>; pollDelaysMs?: readonly number[] } = {},
+): Promise<CheckRun> {
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const delays = options.pollDelaysMs ?? DEFAULT_DISPATCH_POLL_DELAYS_MS;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await api(`actions/runs/${runId}`)) as CheckRun;
+    } catch (error) {
+      if (!(error instanceof ApiHttpError) || error.status !== 404 || attempt >= delays.length) {
+        throw error;
+      }
+      await sleep(delays[attempt]!);
+    }
+  }
+}
+
 export async function findOrDispatch(
   api: Api,
   parent: ParentCheck,
   workflow: string,
   ref: string,
+  options: { sleep?: (_ms: number) => Promise<void>; pollDelaysMs?: readonly number[] } = {},
 ): Promise<CheckRun> {
   const existing = await findExistingParentRun(api, parent, workflow);
   if (existing) return existing;
@@ -247,7 +282,7 @@ export async function findOrDispatch(
     Number.isSafeInteger(dispatched.workflow_run_id),
     'Dispatch did not return an exact run ID; do not dispatch again blindly',
   );
-  const run = (await api(`actions/runs/${dispatched.workflow_run_id}`)) as CheckRun;
+  const run = await waitForDispatchedRun(api, dispatched.workflow_run_id, options);
   assert.equal(run.head_sha, commit.sha, 'Closed workflow changed during dispatch');
   return run;
 }
@@ -327,7 +362,7 @@ export async function runPrivateCheck(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(30_000),
     });
-    assert.ok(response.ok, `Closed check API failed (HTTP ${response.status})`);
+    if (!response.ok) throw new ApiHttpError(response.status);
     return response.json();
   };
   const workflow = (await api(`actions/workflows/${config.workflow}`)) as { id: number };

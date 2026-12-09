@@ -21,6 +21,11 @@ Browse local and remote folders side by side, copy files between servers, and ke
   <img alt="FTPeach showing local and remote file panes, connection tabs, and the transfer queue." src="assets/screenshots/ftpeach-dark.png">
 </picture>
 
+## Donate
+FTPeach is free to use with no paid version.
+
+If it saves you time, a donation helps keep it going, or star the repository to help others find it.
+
 <a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/kofi-button-dark.svg"><img src="assets/badges/kofi-button-light.svg" alt="Support FTPeach on Ko-fi" height="36" align="absmiddle"></picture></a>&ensp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/patreon-button-dark.svg"><img src="assets/badges/patreon-button-light.svg" alt="Support FTPeach on Patreon" height="36" align="absmiddle"></picture></a>
 
 ## Get started

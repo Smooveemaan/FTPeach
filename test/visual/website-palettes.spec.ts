@@ -622,6 +622,10 @@ for (const source of ['#hero-download', '.top .header-dl']) {
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await openSite(page);
+    await page.locator('.hero .row').evaluate(async (row) => {
+      await document.fonts.ready;
+      await Promise.all(row.getAnimations().map((animation) => animation.finished));
+    });
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     const header = page.locator('.top');
     await expect(header).not.toHaveClass(/\bscrolled\b/);
@@ -688,278 +692,295 @@ test('after a reload the page stays where it was read', async ({ page }) => {
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(2400);
 });
 
-test('the hero demo loads H.264 on play and hides controls when unsupported', async ({ page }) => {
-  // Real loopback HTTP so WebKit's media pipeline (which bypasses page.route) fetches the MP4 too.
-  const mp4Requests: string[] = [];
-  const site = await serveSite((pathname) => {
-    if (pathname.endsWith('.mp4')) mp4Requests.push(pathname.slice(1));
-  });
-  try {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto(site.origin);
-    expect(mp4Requests).toEqual([]);
-    await expect(page.locator('.demo-steps')).toBeVisible();
-    await expect(page.locator('.demo-caption')).toBeHidden();
-    for (const width of [320, 390, 768, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      const stripBounds = await page.locator('.demo-step, .demo-toggle').evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const r = node.getBoundingClientRect();
-          return { left: r.left, right: r.right };
-        }),
-      );
-      for (const r of stripBounds) {
-        expect(r.left, `demo strip at ${width}px`).toBeGreaterThanOrEqual(0);
-        expect(r.right, `demo strip at ${width}px`).toBeLessThanOrEqual(width);
+test.describe('hero demo playback', () => {
+  // Native H.264 pipelines compete for decoders when several pages play both theme videos at once.
+  test.describe.configure({ mode: 'default' });
+
+  test('the hero demo loads H.264 on play and hides controls when unsupported', async ({
+    page,
+  }) => {
+    // Real loopback HTTP so WebKit's media pipeline (which bypasses page.route) fetches the MP4 too.
+    const mp4Requests: string[] = [];
+    const site = await serveSite((pathname) => {
+      if (pathname.endsWith('.mp4')) mp4Requests.push(pathname.slice(1));
+    });
+    try {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto(site.origin);
+      expect(mp4Requests).toEqual([]);
+      await expect(page.locator('.demo-steps')).toBeVisible();
+      await expect(page.locator('.demo-caption')).toBeHidden();
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const stripBounds = await page.locator('.demo-step, .demo-toggle').evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const r = node.getBoundingClientRect();
+            return { left: r.left, right: r.right };
+          }),
+        );
+        for (const r of stripBounds) {
+          expect(r.left, `demo strip at ${width}px`).toBeGreaterThanOrEqual(0);
+          expect(r.right, `demo strip at ${width}px`).toBeLessThanOrEqual(width);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
       }
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        width,
-      );
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
+      await page.setViewportSize({ width: 1280, height: 900 });
 
-    // workaround: Windows Playwright WebKit (MediaFoundation) replaces videoWidth/videoHeight
-    // with the CSS box size once H.264 playback starts, so read the stream's intrinsic size on loadedmetadata.
-    const metaSize = page
-      .locator('.demo')
-      .first()
-      .evaluate(
-        (v: HTMLVideoElement) =>
-          new Promise<[number, number]>((resolve) =>
-            v.addEventListener('loadedmetadata', () => resolve([v.videoWidth, v.videoHeight]), {
-              once: true,
-            }),
-          ),
-      );
-
-    // Clicking a chapter starts playback and jumps directly to that chapter's timestamp.
-    const stepsLeftBefore = await page
-      .locator('.demo-steps')
-      .evaluate((el) => el.getBoundingClientRect().left);
-    const terminalStep = page.getByRole('button', { name: 'SSH terminal', exact: true });
-    const terminalAt = Number(await terminalStep.getAttribute('data-at'));
-    await terminalStep.click();
-    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
-    const stepsLeftPlaying = await page
-      .locator('.demo-steps')
-      .evaluate((el) => el.getBoundingClientRect().left);
-    expect(Math.abs(stepsLeftPlaying - stepsLeftBefore)).toBeLessThan(1);
-    await expect
-      .poll(() =>
-        page
-          .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => v.readyState),
-      )
-      .toBeGreaterThanOrEqual(2);
-    await expect
-      .poll(() =>
-        page
-          .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => v.currentTime),
-      )
-      .toBeGreaterThanOrEqual(Math.max(0, terminalAt - 0.5));
-    expect(await metaSize).toEqual([2364, 1484]);
-
-    // Pause freezes the current frame without shifting the chapter strip or clearing the active chapter.
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
-    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
-    const stepsLeftPaused = await page
-      .locator('.demo-steps')
-      .evaluate((el) => el.getBoundingClientRect().left);
-    expect(Math.abs(stepsLeftPaused - stepsLeftBefore)).toBeLessThan(1);
-    expect(
-      await page
-        .locator('.demo')
-        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
-    ).toBe(true);
-
-    // Arrow keys step while paused without resuming, and clicking the video toggles playback.
-    const pausedAt = await page
-      .locator('.demo')
-      .first()
-      .evaluate((v: HTMLVideoElement) => v.currentTime);
-    await page.locator('.stage').focus();
-    await page.keyboard.press('ArrowLeft');
-    await expect
-      .poll(() =>
-        page
-          .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => v.currentTime),
-      )
-      .toBeLessThan(pausedAt - 0.5);
-    expect(
-      await page
+      // workaround: Windows Playwright WebKit (MediaFoundation) replaces videoWidth/videoHeight
+      // with the CSS box size once H.264 playback starts, so read the stream's intrinsic size on loadedmetadata.
+      const metaSize = page
         .locator('.demo')
         .first()
-        .evaluate((v: HTMLVideoElement) => v.paused),
-    ).toBe(true);
-    await page.locator('.stage').click();
-    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page.locator('.stage').click();
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+        .evaluate(
+          (v: HTMLVideoElement) =>
+            new Promise<[number, number]>((resolve) =>
+              v.addEventListener('loadedmetadata', () => resolve([v.videoWidth, v.videoHeight]), {
+                once: true,
+              }),
+            ),
+        );
 
-    // Switching themes while paused keeps the demo paused instead of unexpectedly playing.
-    await page.locator('#theme').click();
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(
-      await page
-        .locator('.demo')
-        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
-    ).toBe(true);
-
-    // Watch demo loads the Constrained Baseline H.264 recording even on browsers without AV1.
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.evaluate(() => localStorage.removeItem('theme'));
-    await page.goto(site.origin);
-    await expect(page.locator('.play')).toBeVisible();
-    await expect(page.locator('.demo-steps')).toBeVisible();
-    await expect(page.locator('.demo-caption')).toBeHidden();
-    await page.getByRole('button', { name: 'Watch demo' }).click();
-    await expect(page.locator('.demo').first()).toHaveAttribute('src', 'ftpeach-dark.mp4');
-    await expect
-      .poll(() =>
-        page
-          .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => ({
-            ready: v.readyState >= 2,
-            readyState: v.readyState,
-            networkState: v.networkState,
-            error: v.error?.code ?? null,
-          })),
-      )
-      .toMatchObject({ ready: true, error: null });
-
-    // Fit the controls and video together, or keep the controls below the header in a short window.
-    for (const [width, height, reducedMotion] of [
-      [1280, 900, 'no-preference'],
-      [1280, 540, 'reduce'],
-      [390, 740, 'reduce'],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      await page.emulateMedia({ reducedMotion });
-      await page.goto(site.origin);
-      const scroll = await clickAndInspectScroll(page.getByRole('button', { name: 'Watch demo' }));
-      expect(scroll.scrollBehavior).toBe(reducedMotion === 'reduce' ? 'auto' : 'smooth');
-      expect(scroll.behaviors.length).toBeGreaterThan(0);
-      expect(scroll.behaviors).not.toContain('instant');
-      if (reducedMotion === 'reduce') expect(scroll.movedImmediately).toBe(true);
+      // Clicking a chapter starts playback and jumps directly to that chapter's timestamp.
+      const stepsLeftBefore = await page
+        .locator('.demo-steps')
+        .evaluate((el) => el.getBoundingClientRect().left);
+      const terminalStep = page.getByRole('button', { name: 'SSH terminal', exact: true });
+      const terminalAt = Number(await terminalStep.getAttribute('data-at'));
+      await terminalStep.click();
+      await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
+      const stepsLeftPlaying = await page
+        .locator('.demo-steps')
+        .evaluate((el) => el.getBoundingClientRect().left);
+      expect(Math.abs(stepsLeftPlaying - stepsLeftBefore)).toBeLessThan(1);
       await expect
         .poll(() =>
-          page.evaluate(() => {
-            const header = document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom;
-            const controls = document.querySelector('.demo-strip')!.getBoundingClientRect();
-            const video = document.querySelector('.stage')!.getBoundingClientRect();
-            const above = controls.top - header;
-            const below = innerHeight - video.bottom;
-            return Math.abs(above - Math.max(0, below));
-          }),
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => v.readyState),
         )
-        .toBeLessThan(2);
+        .toBeGreaterThanOrEqual(2);
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => v.currentTime),
+        )
+        .toBeGreaterThanOrEqual(Math.max(0, terminalAt - 0.5));
+      expect(await metaSize).toEqual([2364, 1484]);
+
+      // Pause freezes the current frame without shifting the chapter strip or clearing the active chapter.
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+      await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
+      const stepsLeftPaused = await page
+        .locator('.demo-steps')
+        .evaluate((el) => el.getBoundingClientRect().left);
+      expect(Math.abs(stepsLeftPaused - stepsLeftBefore)).toBeLessThan(1);
+      expect(
+        await page
+          .locator('.demo')
+          .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+      ).toBe(true);
+
+      // Arrow keys step while paused without resuming, and clicking the video toggles playback.
+      const pausedAt = await page
+        .locator('.demo')
+        .first()
+        .evaluate((v: HTMLVideoElement) => v.currentTime);
+      await page.locator('.stage').focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => v.currentTime),
+        )
+        .toBeLessThan(pausedAt - 0.5);
+      expect(
+        await page
+          .locator('.demo')
+          .first()
+          .evaluate((v: HTMLVideoElement) => v.paused),
+      ).toBe(true);
+      await page.locator('.stage').click();
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await page.locator('.stage').click();
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+
+      // Switching themes while paused keeps the demo paused instead of unexpectedly playing.
+      await page.locator('#theme').click();
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      expect(
+        await page
+          .locator('.demo')
+          .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+      ).toBe(true);
+
+      // Watch demo loads the Constrained Baseline H.264 recording even on browsers without AV1.
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.evaluate(() => localStorage.removeItem('theme'));
+      await page.goto(site.origin);
+      await expect(page.locator('.play')).toBeVisible();
+      await expect(page.locator('.demo-steps')).toBeVisible();
+      await expect(page.locator('.demo-caption')).toBeHidden();
+      await page.getByRole('button', { name: 'Watch demo' }).click();
+      await expect(page.locator('.demo').first()).toHaveAttribute('src', 'ftpeach-dark.mp4');
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => ({
+              ready: v.readyState >= 2,
+              readyState: v.readyState,
+              networkState: v.networkState,
+              error: v.error?.code ?? null,
+            })),
+        )
+        .toMatchObject({ ready: true, error: null });
+
+      // Browsers without H.264 keep the static screenshot and caption with demo controls hidden.
+      await page.addInitScript(() => {
+        HTMLMediaElement.prototype.canPlayType = () => '';
+      });
+      await page.goto(site.origin);
+      await expect(page.locator('.play')).toBeHidden();
+      await expect(page.locator('.demo-steps')).toBeHidden();
+      await expect(page.locator('.demo-caption')).toBeVisible();
+    } finally {
+      site.close();
     }
+  });
 
-    // Browsers without H.264 keep the static screenshot and caption with demo controls hidden.
-    await page.addInitScript(() => {
-      HTMLMediaElement.prototype.canPlayType = () => '';
-    });
-    await page.goto(site.origin);
-    await expect(page.locator('.play')).toBeHidden();
-    await expect(page.locator('.demo-steps')).toBeHidden();
-    await expect(page.locator('.demo-caption')).toBeVisible();
-  } finally {
-    site.close();
-  }
-});
+  test('the hero demo scrolls the controls and recording into view', async ({ page }) => {
+    const site = await serveSite();
+    try {
+      // Fit the controls and video together, or keep the controls below the header in a short window.
+      for (const [width, height, reducedMotion] of [
+        [1280, 900, 'no-preference'],
+        [1280, 540, 'reduce'],
+        [390, 740, 'reduce'],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(site.origin);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const scroll = await clickAndInspectScroll(
+          page.getByRole('button', { name: 'Watch demo' }),
+        );
+        expect(scroll.scrollBehavior).toBe(reducedMotion === 'reduce' ? 'auto' : 'smooth');
+        expect(scroll.behaviors.length).toBeGreaterThan(0);
+        expect(scroll.behaviors).not.toContain('instant');
+        if (reducedMotion === 'reduce') expect(scroll.movedImmediately).toBe(true);
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const header = document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom;
+              const controls = document.querySelector('.demo-strip')!.getBoundingClientRect();
+              const video = document.querySelector('.stage')!.getBoundingClientRect();
+              const above = controls.top - header;
+              const below = innerHeight - video.bottom;
+              return Math.abs(above - Math.max(0, below));
+            }),
+          )
+          .toBeLessThan(2);
+      }
+    } finally {
+      site.close();
+    }
+  });
 
-test('the hero demo pauses offscreen and resumes on scroll-back unless paused manually', async ({
-  page,
-}) => {
-  const site = await serveSite();
-  try {
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(site.origin);
-    await page.getByRole('button', { name: 'Watch demo' }).click();
-    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
-    await expect
-      .poll(() =>
-        page
+  test('the hero demo pauses offscreen and resumes on scroll-back unless paused manually', async ({
+    page,
+  }) => {
+    const site = await serveSite();
+    try {
+      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(site.origin);
+      await page.getByRole('button', { name: 'Watch demo' }).click();
+      await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => v.readyState >= 2 && !v.paused),
+        )
+        .toBe(true);
+
+      // Scrolling past the hero pauses playback while keeping the demo active.
+      await page.locator('.site-header .jump a[href="#features"]').click();
+      await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      expect(
+        await page
           .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => v.readyState >= 2 && !v.paused),
-      )
-      .toBe(true);
+          .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+      ).toBe(true);
 
-    // Scrolling past the hero pauses playback while keeping the demo active.
-    await page.locator('.site-header .jump a[href="#features"]').click();
-    await expect(page.locator('.stage')).toHaveAttribute('data-demo', '');
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(
-      await page
-        .locator('.demo')
-        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
-    ).toBe(true);
+      // Returning to the hero resumes playback automatically because scroll paused it.
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo')
+            .first()
+            .evaluate((v: HTMLVideoElement) => !v.paused),
+        )
+        .toBe(true);
 
-    // Returning to the hero resumes playback automatically because scroll paused it.
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect
-      .poll(() =>
-        page
+      // A manual pause stays paused across scrolling away and back.
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await page.locator('.site-header .jump a[href="#features"]').click();
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      expect(
+        await page
           .locator('.demo')
-          .first()
-          .evaluate((v: HTMLVideoElement) => !v.paused),
-      )
-      .toBe(true);
-
-    // A manual pause stays paused across scrolling away and back.
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    await page.locator('.site-header .jump a[href="#features"]').click();
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(
-      await page
-        .locator('.demo')
-        .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
-    ).toBe(true);
-  } finally {
-    site.close();
-  }
+          .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
+      ).toBe(true);
+    } finally {
+      site.close();
+    }
+  });
 });
 
 test('download platform tabs switch operating systems and degrade without JavaScript', async ({

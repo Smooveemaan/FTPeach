@@ -453,7 +453,7 @@
         if (needsSeek) demo.currentTime = at;
       }
       function seekDemo(demo, at) {
-        if (demo.readyState >= 1) {
+        if (demo.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
           pendingSeek.delete(demo);
           applySeek(demo, at);
           return;
@@ -462,7 +462,7 @@
         pendingSeek.set(demo, at);
         if (hadPending) return;
         demo.addEventListener(
-          'loadedmetadata',
+          'canplay',
           () => {
             const next = pendingSeek.get(demo);
             if (next === undefined) return;
@@ -474,7 +474,7 @@
       }
       const canPlayDemo = Boolean(demos[0].canPlayType('video/mp4; codecs="avc1.42E032"'));
       function run(demo, at = 0) {
-        const fresh = ensureSrc(demo, at > 0.01 ? 'metadata' : '');
+        const fresh = ensureSrc(demo, at > 0.01 ? 'auto' : '');
         if (fresh && at <= 0.01) {
           pendingSeek.delete(demo);
           pendingPlay.delete(demo);
@@ -647,7 +647,13 @@
         if (Math.abs(lag) > 0.5) other.currentTime = lead.currentTime;
         else other.playbackRate = Math.min(1.25, Math.max(0.75, 1 + lag * 2));
       }
-      for (const demo of demos) demo.addEventListener('timeupdate', follow);
+      for (const demo of demos) {
+        demo.addEventListener('timeupdate', follow);
+        // workaround: WebKit can restart playback after a buffered seek completes during a pause.
+        demo.addEventListener('play', () => {
+          if (demoState === 'paused') demo.pause();
+        });
+      }
       // On a theme switch during the demo, the video coming into view matches the frame the other one shows.
       function demoInStep() {
         if (demoState === 'idle') return;

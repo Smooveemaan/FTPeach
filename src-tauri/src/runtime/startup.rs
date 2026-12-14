@@ -22,12 +22,21 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     }
     let store = app.state::<Store>().inner().clone();
     let logs_dir = store.logs_dir();
-    // First, so everything after it — window creation and the staged-update
-    // install included — can leave a record in ftpeach-app.log.
+    // First, so everything after it — the staged-update install and window
+    // creation included — can leave a record in ftpeach-app.log.
     app_log::init(app.handle(), logs_dir.clone())?;
     app_log::record_panics();
-    app_log::start(app.handle());
+    // Windows installs ahead of WebView2, settings and the tray so a staged
+    // update launches the installer without spinning up the browser engine.
+    // Unix checks the saved update asynchronously so an unavailable server
+    // cannot block startup.
+    #[cfg(windows)]
+    {
+        log::debug!("startup: checking staged update");
+        updater::install_staged_at_startup(app.handle());
+    }
     let loaded_settings = tauri::async_runtime::block_on(store.get_settings());
+    app_log::start(app.handle(), &loaded_settings);
     let startup_appearance = startup_appearance::StartupAppearance::from_settings(&loaded_settings);
     // Declared in tauri.conf.json with `create: false` and built here, so a
     // portable copy can keep the WebView2 profile beside the program. Left to
@@ -52,12 +61,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     }
     #[cfg(target_os = "linux")]
     super::system_theme::start(app.handle().clone());
-    // Windows installs ahead of the tray and visible window. Unix checks the
-    // saved update asynchronously so an unavailable server cannot block startup.
-    #[cfg(windows)]
-    log::debug!("startup: checking staged update");
-    #[cfg(windows)]
-    updater::install_staged_at_startup(app.handle());
     // Before anything can finish and ask for a toast. Re-registered every
     // launch so a moved or reinstalled FTPeach still points Windows at an
     // icon that exists.
@@ -165,6 +168,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         });
     }
 
+    updater::check_at_startup(app.handle(), &loaded_settings);
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let monitor_count = if let Some(main_window) = main_window {
@@ -195,7 +199,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     // The vault's own protection, so it survives a renderer that stops
     // running its timers or never finishes loading.
     vault_auto_lock::start(app.handle());
-    updater::check_at_startup(app.handle());
 
     log::debug!("startup: setup complete");
 

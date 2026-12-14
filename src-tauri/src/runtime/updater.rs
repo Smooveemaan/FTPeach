@@ -4,7 +4,7 @@
 //! downloads at once, and the installer then waits in `update_staging` until
 //! the next launch installs it -- or until the user asks for it sooner.
 
-use super::shutdown::{self, ShutdownCoordinator};
+use super::shutdown;
 use super::update_staging::{self, Package, StagedUpdate};
 use crate::local_fs::portable;
 use crate::store::Store;
@@ -226,18 +226,62 @@ fn release_pubkey(app: &AppHandle) -> Option<String> {
 
 /// The "Update automatically" setting: check at startup and once a day, and
 /// download whatever is found without waiting for a click.
-async fn auto_update_enabled(app: &AppHandle) -> bool {
-    app.state::<Store>()
-        .get_settings()
-        .await
+fn auto_update_enabled_in(settings: &crate::store::JsonMap) -> bool {
+    settings
         .get("autoCheckUpdates")
         .and_then(|value| value.as_bool())
         .unwrap_or(true)
 }
 
+async fn auto_update_enabled(app: &AppHandle) -> bool {
+    auto_update_enabled_in(&app.state::<Store>().get_settings().await)
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+enum StagedStartupOutcome {
+    NothingReady,
+    SkippedPreviouslyFailed(String),
+    StartedInstaller(String),
+    StartFailed(String),
+}
+
+#[cfg(any(windows, test))]
+fn install_staged_at_startup_with<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    dir: &Path,
+    current: &semver::Version,
+    pubkey: &str,
+    pkg: Package,
+    start: impl FnOnce(&Path, &semver::Version, &str) -> anyhow::Result<String>,
+) -> StagedStartupOutcome {
+    let Some(staged) = update_staging::ready_to_install(dir, current, pubkey, pkg) else {
+        return StagedStartupOutcome::NothingReady;
+    };
+    // Downloaded again by hand; it installs from the status bar, not here.
+    // Still mark it downloaded in UpdaterState so the status bar offers
+    // "Update ready" instead of re-downloading the same version.
+    if update_staging::failed_version(dir, current)
+        .is_some_and(|failed| failed.to_string() == staged.version)
+    {
+        report_staged_download(app, staged.version.clone());
+        return StagedStartupOutcome::SkippedPreviouslyFailed(staged.version);
+    }
+    match start(dir, current, pubkey) {
+        Ok(version) => StagedStartupOutcome::StartedInstaller(version),
+        Err(error) => {
+            log::warn!(
+                "could not start the installer for {}: {error:#}",
+                staged.version
+            );
+            StagedStartupOutcome::StartFailed(staged.version)
+        }
+    }
+}
+
 /// Runs the installer a previous session downloaded, before this session
-/// shows anything. When it starts, this process ends here and the installer
-/// launches the new version once it is done.
+/// builds WebView2 or shows anything. When it starts, this process flushes the
+/// log and ends here and the installer launches the new version once it is done.
 #[cfg(windows)]
 pub fn install_staged_at_startup(app: &AppHandle) {
     if !updates_enabled() {
@@ -252,32 +296,30 @@ pub fn install_staged_at_startup(app: &AppHandle) {
         return;
     };
     let current = &app.package_info().version;
-    let Some(staged) = update_staging::ready_to_install(&dir, current, &pubkey, package()) else {
-        return;
-    };
-    // Downloaded again by hand; it installs from the status bar, not here.
-    // Still mark it downloaded in UpdaterState so the status bar offers
-    // "Update ready" instead of re-downloading the same version.
-    if update_staging::failed_version(&dir, current)
-        .is_some_and(|failed| failed.to_string() == staged.version)
-    {
-        report_staged_download(app, staged.version);
-        return;
-    }
-    match start_staged(app, &dir, current, &pubkey) {
-        // Nothing needs an orderly shutdown yet: there is no tray icon, no
-        // visible window and no connection.
-        Ok(_) => std::process::exit(0),
-        Err(error) => log::warn!(
-            "could not start the installer for {}: {error:#}",
-            staged.version
-        ),
+    if let StagedStartupOutcome::StartedInstaller(_) = install_staged_at_startup_with(
+        app,
+        &dir,
+        current,
+        &pubkey,
+        package(),
+        |dir, current, pubkey| start_staged(app, dir, current, pubkey),
+    ) {
+        // Flush `ftpeach-app.log` before leaving so the startup trace is not
+        // truncated by `process::exit(0)`. Nothing else needs an orderly
+        // shutdown yet: there is no WebView2, no tray icon and no connection.
+        log::logger().flush();
+        std::process::exit(0);
     }
 }
 
 /// Starts the startup check without holding up the window.
-pub fn check_at_startup(app: &AppHandle) {
+pub fn check_at_startup(app: &AppHandle, initial_settings: &crate::store::JsonMap) {
     if !updates_enabled() {
+        return;
+    }
+    let auto_update = auto_update_enabled_in(initial_settings);
+    #[cfg(not(unix))]
+    if !auto_update {
         return;
     }
     let app = app.clone();
@@ -291,9 +333,7 @@ pub fn check_at_startup(app: &AppHandle) {
                 return;
             }
         }
-        if auto_update_enabled(&app).await
-            && let Err(error) = check(&app).await
-        {
+        if auto_update && let Err(error) = check(&app).await {
             log::warn!("background update check failed: {error:#}");
         }
     });
@@ -483,11 +523,14 @@ async fn install_windows_now(app: &AppHandle) -> anyhow::Result<()> {
             std::io::Error::new(std::io::ErrorKind::NotFound, "No downloaded update").into(),
         );
     };
-    if !app.state::<ShutdownCoordinator>().begin() {
+    if !shutdown::begin_shutdown(app) {
         // Already closing; the next launch installs it.
         return Ok(());
     }
     if let Some(window) = app.get_webview_window("main") {
+        if let Some(persister) = app.try_state::<super::window_bounds::BoundsPersister>() {
+            persister.cancel();
+        }
         let snapshot = super::window_bounds::capture_window_snapshot(&window);
         let _ = window.hide();
         shutdown::wind_down_with_snapshot(app.clone(), window, snapshot).await;
@@ -631,6 +674,22 @@ mod serde_field_casing {
     }
 
     #[test]
+    fn auto_update_enabled_in_reads_setting_and_defaults_to_true() {
+        let map =
+            |v: serde_json::Value| serde_json::from_value::<crate::store::JsonMap>(v).unwrap();
+        assert!(auto_update_enabled_in(&crate::store::JsonMap::new()));
+        assert!(auto_update_enabled_in(&map(
+            serde_json::json!({ "autoCheckUpdates": true })
+        )));
+        assert!(!auto_update_enabled_in(&map(
+            serde_json::json!({ "autoCheckUpdates": false })
+        )));
+        assert!(auto_update_enabled_in(&map(
+            serde_json::json!({ "autoCheckUpdates": "no" })
+        )));
+    }
+
+    #[test]
     fn parse_parent_pid_rejects_missing_zero_invalid_and_self() {
         assert_eq!(parse_parent_pid(None, 42), None);
         assert_eq!(parse_parent_pid(Some(""), 42), None);
@@ -650,6 +709,97 @@ mod serde_field_casing {
         let status = serde_json::to_value(state.status().unwrap()).unwrap();
         assert_eq!(status["state"], "downloaded");
         assert_eq!(status["version"], "0.7.1");
+    }
+
+    #[test]
+    fn startup_staged_install_starts_ready_update_skips_failed_version_and_handles_launch_error() {
+        const PUBKEY: &str = include_str!("../../../test/fixtures/updater/unix/test.key.pub");
+        const FIXTURE: &[u8] = include_bytes!("../../../test/fixtures/updater/unix/linux.deb");
+        const SIGNATURE: &str = include_str!("../../../test/fixtures/updater/unix/linux.deb.sig");
+
+        let root = std::env::temp_dir().join(format!("ftpeach-updater-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("updates");
+        let current = semver::Version::new(0, 1, 1);
+
+        // 1. Nothing staged yet: startup proceeds without launching anything.
+        let app = tauri::test::mock_app();
+        app.manage(UpdaterState::default());
+        assert_eq!(
+            install_staged_at_startup_with(
+                app.handle(),
+                &dir,
+                &current,
+                PUBKEY,
+                Package::Deb,
+                |_, _, _| panic!("must not launch when nothing is staged"),
+            ),
+            StagedStartupOutcome::NothingReady
+        );
+
+        // 2. Valid staged update: starts installer so process can flush log and exit early.
+        update_staging::stage(&dir, "0.2.0", SIGNATURE, FIXTURE, Package::Deb).unwrap();
+        let mut launched = false;
+        assert_eq!(
+            install_staged_at_startup_with(
+                app.handle(),
+                &dir,
+                &current,
+                PUBKEY,
+                Package::Deb,
+                |passed_dir, passed_current, passed_key| {
+                    assert_eq!(passed_dir, dir);
+                    assert_eq!(passed_current, &current);
+                    assert_eq!(passed_key, PUBKEY);
+                    launched = true;
+                    Ok("0.2.0".into())
+                },
+            ),
+            StagedStartupOutcome::StartedInstaller("0.2.0".into())
+        );
+        assert!(launched);
+
+        // 3. Previously failed version: skips auto-install and reports Downloaded in UpdaterState.
+        let app_failed = tauri::test::mock_app();
+        app_failed.manage(UpdaterState::default());
+        assert!(update_staging::remember_failed(
+            &dir,
+            &semver::Version::new(0, 2, 0)
+        ));
+        assert_eq!(
+            install_staged_at_startup_with(
+                app_failed.handle(),
+                &dir,
+                &current,
+                PUBKEY,
+                Package::Deb,
+                |_, _, _| panic!("must not auto-launch a version that failed before"),
+            ),
+            StagedStartupOutcome::SkippedPreviouslyFailed("0.2.0".into())
+        );
+        let state = app_failed.state::<UpdaterState>();
+        assert_eq!(state.downloaded().as_deref(), Some("0.2.0"));
+        let status = serde_json::to_value(state.status().unwrap()).unwrap();
+        assert_eq!(status["state"], "downloaded");
+        assert_eq!(status["version"], "0.2.0");
+
+        // 4. Launch failure when no prior failure is recorded: logs and continues startup.
+        let _ = std::fs::remove_file(dir.with_file_name("update-failed"));
+        let app_err = tauri::test::mock_app();
+        app_err.manage(UpdaterState::default());
+        assert_eq!(
+            install_staged_at_startup_with(
+                app_err.handle(),
+                &dir,
+                &current,
+                PUBKEY,
+                Package::Deb,
+                |_, _, _| anyhow::bail!("spawn denied"),
+            ),
+            StagedStartupOutcome::StartFailed("0.2.0".into())
+        );
+        assert_eq!(app_err.state::<UpdaterState>().downloaded(), None);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(windows)]

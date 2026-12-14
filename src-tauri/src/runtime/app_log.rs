@@ -215,18 +215,26 @@ pub fn apply_settings(
                     handle.spawn(async move {
                         persist_extended_expired(&store, app.as_ref()).await;
                     });
+                } else if app.is_some() {
+                    tauri::async_runtime::spawn(async move {
+                        persist_extended_expired(&store, app.as_ref()).await;
+                    });
                 }
             } else if let Some(app) = app {
                 let _ = app.emit(EXTENDED_EXPIRED_EVENT, ());
             }
         }
         ExtendedResolution::MigrateFreshDeadline { until_ms } => {
-            if let Some(store) = store.cloned()
-                && let Ok(handle) = tokio::runtime::Handle::try_current()
-            {
-                handle.spawn(async move {
-                    persist_extended_migration(&store, until_ms).await;
-                });
+            if let Some(store) = store.cloned() {
+                if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                    handle.spawn(async move {
+                        persist_extended_migration(&store, until_ms).await;
+                    });
+                } else if app.is_some() {
+                    tauri::async_runtime::spawn(async move {
+                        persist_extended_migration(&store, until_ms).await;
+                    });
+                }
             }
         }
         ExtendedResolution::Disabled | ExtendedResolution::Active { .. } => {}
@@ -238,12 +246,12 @@ pub fn apply_settings(
 /// The probe runs unconditionally every 10 seconds with zero disk I/O when
 /// healthy (<250 ms), logs slow replies in debug/flight-recorder, and dumps
 /// the flight recorder if the main thread stays unresponsive past 2 seconds.
-pub fn start(app: &AppHandle) {
+pub fn start(app: &AppHandle, initial_settings: &crate::store::JsonMap) {
+    let store = app.state::<crate::store::Store>().inner().clone();
+    apply_settings(initial_settings, Some(&store), Some(app));
+    log::debug!("startup: application logger ready");
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let store = app.state::<crate::store::Store>().inner().clone();
-        apply_settings(&store.get_settings().await, Some(&store), Some(&app));
-        log::debug!("startup: application logger ready");
         loop {
             tokio::time::sleep(PROBE_INTERVAL).await;
             flush_expired_rate_limit_summaries();

@@ -28,6 +28,7 @@ pub enum SensitiveOperation {
     SettingsRevealProxyPassword,
     VaultReset,
     FsDelete,
+    FsDeleteBatch,
     FsRevealPath,
     FsOpenDocument,
     FsExecutePath,
@@ -54,11 +55,12 @@ use self::plans::{confirmation_prompt, open_with_prompt};
 pub use self::plans::{host_key_from_request, security_patch_from_request, site_save_transfer_for};
 
 impl SensitiveOperation {
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Op::SitesRevealSecret,
         Op::SettingsRevealProxyPassword,
         Op::VaultReset,
         Op::FsDelete,
+        Op::FsDeleteBatch,
         Op::FsRevealPath,
         Op::FsOpenDocument,
         Op::FsExecutePath,
@@ -81,6 +83,7 @@ impl SensitiveOperation {
             Op::SettingsRevealProxyPassword => "settings_reveal_proxy_password",
             Op::VaultReset => "vault_reset",
             Op::FsDelete => "fs_delete",
+            Op::FsDeleteBatch => "fs_delete_batch",
             Op::FsRevealPath => "fs_reveal_path",
             Op::FsOpenDocument => "fs_open_document",
             Op::FsExecutePath => "fs_execute_path",
@@ -268,7 +271,44 @@ fn denied(message: &str) -> CommandError {
     CommandError::new(ErrorCode::PermissionDenied, message)
 }
 
+fn normalize_batch_delete_target(target: &str) -> CommandResult<String> {
+    let paths: Vec<String> =
+        serde_json::from_str(target).map_err(|_| denied("Invalid delete batch request"))?;
+    if paths.is_empty() {
+        return Err(denied("The selected path is unavailable"));
+    }
+    let mut normalized = Vec::with_capacity(paths.len());
+    for raw in &paths {
+        let path = Path::new(raw);
+        let is_link = std::fs::symlink_metadata(path)
+            .map(|meta| crate::local_fs::filesystem_safety::is_reparse_point(&meta))
+            .unwrap_or(false);
+        let canonical = if !is_link {
+            match std::fs::canonicalize(path) {
+                Ok(p) => p,
+                Err(_) => canonicalize_parent_with_name(path)?,
+            }
+        } else {
+            canonicalize_parent_with_name(path)?
+        };
+        normalized.push(canonical.to_string_lossy().into_owned());
+    }
+    serde_json::to_string(&normalized).map_err(|_| denied("Invalid delete batch request"))
+}
+
+fn canonicalize_parent_with_name(path: &Path) -> CommandResult<std::path::PathBuf> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(denied("The selected path is unavailable"));
+    };
+    std::fs::canonicalize(parent)
+        .map(|p| p.join(name))
+        .map_err(|_| denied("The selected path is unavailable"))
+}
+
 fn normalized_target(operation: SensitiveOperation, target: &str) -> CommandResult<String> {
+    if operation == Op::FsDeleteBatch {
+        return normalize_batch_delete_target(target);
+    }
     if matches!(
         operation,
         Op::FsDelete | Op::FsRevealPath | Op::FsOpenDocument | Op::FsExecutePath
@@ -662,6 +702,13 @@ pub async fn authorize_sensitive(
     let operation = SensitiveOperation::parse(&operation)
         .filter(|_| window.label() == "main")
         .ok_or_else(|| denied("Sensitive operation is not permitted for this window"))?;
+    if operation == Op::FsDeleteBatch {
+        let paths: Vec<String> =
+            serde_json::from_str(&target).map_err(|_| denied("Invalid delete batch request"))?;
+        for path in &paths {
+            approved_paths.preflight(Path::new(path))?;
+        }
+    }
     let settings = store.get_settings().await;
     let confirmations_enabled = settings
         .get(security_policy::CONFIRMATIONS)

@@ -192,22 +192,25 @@ impl StagedMove {
             }
             anyhow::ensure!(count == metadata.len(), "Source changed during Move");
             let copied: (u64, [u8; 32]) = (count, digest.finalize().into());
-            output.sync_all()?;
-            before_verify(&input, &mut output)?;
-            anyhow::ensure!(
-                hash(&mut output)? == copied,
-                "Destination verification failed; source retained"
-            );
-            anyhow::ensure!(
-                hash(&mut input)? == copied,
-                "Source changed; source retained"
-            );
             if let Ok(modified) = metadata.modified() {
                 output.set_modified(modified)?;
             }
             #[cfg(unix)]
             output.set_permissions(metadata.permissions())?;
             output.sync_all()?;
+            before_verify(&input, &mut output)?;
+            anyhow::ensure!(
+                hash(&mut output)? == copied,
+                "Destination verification failed; source retained"
+            );
+            // Windows holds `input` with `FILE_SHARE_READ` only (no write/delete sharing),
+            // so external writers cannot mutate it mid-move. Unix has no mandatory sharing
+            // lock and must re-hash `input` before deleting the source.
+            #[cfg(not(windows))]
+            anyhow::ensure!(
+                hash(&mut input)? == copied,
+                "Source changed; source retained"
+            );
             Ok(copied)
         })();
         match copy_result {
@@ -431,6 +434,24 @@ mod tests {
         copy_verify_delete(&source, &target, true).unwrap();
         assert!(!source.exists());
         assert_eq!(std::fs::read(&target).unwrap(), b"source");
+        cleanup(&root);
+    }
+
+    #[test]
+    fn write_error_or_disk_full_preserves_source_and_cleans_up_staging() {
+        let (root, source, target) = fixture();
+        std::fs::write(&source, b"precious-data").unwrap();
+        std::fs::write(&target, b"existing-target").unwrap();
+
+        let err = copy_with_hook(&source, &target, true, |_, _| {
+            Err(std::io::Error::new(std::io::ErrorKind::StorageFull, "disk full").into())
+        })
+        .expect_err("simulated storage full must abort move");
+        assert!(err.to_string().contains("disk full"));
+        assert_eq!(std::fs::read(&source).unwrap(), b"precious-data");
+        assert_eq!(std::fs::read(&target).unwrap(), b"existing-target");
+        // No leftover `.ftpeach-move-*.part` staging file.
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
         cleanup(&root);
     }
 

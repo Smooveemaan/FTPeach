@@ -248,7 +248,7 @@ impl Mounted {
             fuser::MountOption::FSName("FTPeach drag".into()),
         ];
         mounted.session = Some(fuser::spawn_mount(
-            View(mounted.tree.clone()),
+            View::new(mounted.tree.clone()),
             mounted.base.join("mount"),
             &config,
         )?);
@@ -343,10 +343,69 @@ impl Drop for Mounted {
     }
 }
 
-struct View(Arc<Mutex<Tree>>);
+/// Caps cached open file descriptors in FUSE handles to prevent `EMFILE`
+/// under typical `RLIMIT_NOFILE = 1024` limits while keeping active reads fast.
+const MAX_CACHED_OPEN_FILES: usize = 64;
+
+struct OpenFileTable {
+    next_fh: u64,
+    max_cached: usize,
+    handles: HashMap<u64, Arc<fs::File>>,
+}
+
+impl OpenFileTable {
+    fn new(max_cached: usize) -> Self {
+        Self {
+            next_fh: 1,
+            max_cached,
+            handles: HashMap::new(),
+        }
+    }
+
+    fn insert(&mut self, file: fs::File) -> FileHandle {
+        if self.handles.len() >= self.max_cached {
+            // Fall back to uncached one-shot `open(O_NOFOLLOW)` in `read()`.
+            return FileHandle(0);
+        }
+        let mut fh = self.next_fh;
+        while fh == 0 || self.handles.contains_key(&fh) {
+            fh = fh.wrapping_add(1);
+        }
+        self.next_fh = fh.wrapping_add(1).max(1);
+        self.handles.insert(fh, Arc::new(file));
+        FileHandle(fh)
+    }
+
+    fn get(&self, fh: FileHandle) -> Option<Arc<fs::File>> {
+        if fh.0 == 0 {
+            return None;
+        }
+        self.handles.get(&fh.0).cloned()
+    }
+
+    fn remove(&mut self, fh: FileHandle) -> bool {
+        if fh.0 == 0 {
+            return false;
+        }
+        self.handles.remove(&fh.0).is_some()
+    }
+}
+
+#[derive(Clone)]
+struct View {
+    tree: Arc<Mutex<Tree>>,
+    open_files: Arc<Mutex<OpenFileTable>>,
+}
+
 impl View {
+    fn new(tree: Arc<Mutex<Tree>>) -> Self {
+        Self {
+            tree,
+            open_files: Arc::new(Mutex::new(OpenFileTable::new(MAX_CACHED_OPEN_FILES))),
+        }
+    }
     fn node(&self, ino: INodeNo) -> Result<Node, Errno> {
-        self.0.lock().unwrap().node(ino).ok_or(Errno::ENOENT)
+        self.tree.lock().unwrap().node(ino).ok_or(Errno::ENOENT)
     }
     fn path(&self, ino: INodeNo) -> Result<PathBuf, Errno> {
         self.node(ino)?.path().map_err(transfer_errno)
@@ -357,24 +416,25 @@ impl View {
             return;
         }
         let node = self.node(ino);
+        let open_files = self.open_files.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let result = node
                 .and_then(|node| node.path().map_err(transfer_errno))
                 .and_then(|path| {
                     if directory {
-                        fs::read_dir(path).map(drop)
+                        fs::read_dir(path).map(|_| FileHandle(0))
                     } else {
                         fs::OpenOptions::new()
                             .read(true)
                             .custom_flags(libc::O_NOFOLLOW)
                             .open(path)
-                            .map(drop)
+                            .map(|file| open_files.lock().unwrap().insert(file))
                     }
                     .map_err(Errno::from)
                 });
             match result {
-                Ok(()) => reply.opened(
-                    FileHandle(0),
+                Ok(fh) => reply.opened(
+                    fh,
                     if directory {
                         fuser::FopenFlags::empty()
                     } else {
@@ -445,7 +505,7 @@ impl View {
     }
     fn child(&self, parent: INodeNo, name: &OsStr) -> Result<INodeNo, Errno> {
         if let Some(ino) = self
-            .0
+            .tree
             .lock()
             .unwrap()
             .children
@@ -464,7 +524,7 @@ impl View {
         }
         fs::symlink_metadata(node.path().map_err(transfer_errno)?.join(name))
             .map_err(Errno::from)?;
-        Ok(self.0.lock().unwrap().insert(
+        Ok(self.tree.lock().unwrap().insert(
             parent,
             name,
             Node {
@@ -512,7 +572,7 @@ impl Filesystem for View {
         }
     }
     fn lookup(&self, _: &Request, parent: INodeNo, name: &OsStr, reply: ReplyEntry) {
-        let view = View(self.0.clone());
+        let view = self.clone();
         let name = name.to_owned();
         tauri::async_runtime::spawn_blocking(move || {
             match view.child(parent, &name).and_then(|ino| view.attr(ino)) {
@@ -537,28 +597,52 @@ impl Filesystem for View {
         &self,
         _: &Request,
         ino: INodeNo,
-        _: FileHandle,
+        fh: FileHandle,
         offset: u64,
         size: u32,
         _: OpenFlags,
         _: Option<fuser::LockOwner>,
         reply: ReplyData,
     ) {
-        let result = self.path(ino).and_then(|path| {
-            let file = fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(path)
-                .map_err(Errno::from)?;
+        let cached = self.open_files.lock().unwrap().get(fh);
+        let result = if let Some(file) = cached {
             let mut bytes = vec![0; size as usize];
-            let count = file.read_at(&mut bytes, offset).map_err(Errno::from)?;
-            bytes.truncate(count);
-            Ok(bytes)
-        });
+            file.read_at(&mut bytes, offset)
+                .map(|count| {
+                    bytes.truncate(count);
+                    bytes
+                })
+                .map_err(Errno::from)
+        } else {
+            self.path(ino).and_then(|path| {
+                let file = fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(path)
+                    .map_err(Errno::from)?;
+                let mut bytes = vec![0; size as usize];
+                let count = file.read_at(&mut bytes, offset).map_err(Errno::from)?;
+                bytes.truncate(count);
+                Ok(bytes)
+            })
+        };
         match result {
             Ok(bytes) => reply.data(&bytes),
             Err(error) => reply.error(error),
         }
+    }
+    fn release(
+        &self,
+        _: &Request,
+        _: INodeNo,
+        fh: FileHandle,
+        _: OpenFlags,
+        _: Option<fuser::LockOwner>,
+        _: bool,
+        reply: ReplyEmpty,
+    ) {
+        self.open_files.lock().unwrap().remove(fh);
+        reply.ok();
     }
     fn readdir(
         &self,
@@ -568,7 +652,7 @@ impl Filesystem for View {
         offset: u64,
         mut reply: ReplyDirectory,
     ) {
-        let view = View(self.0.clone());
+        let view = self.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let result = (|| -> Result<_, Errno> {
                 let node = view.node(ino)?;
@@ -580,7 +664,7 @@ impl Filesystem for View {
                     let entry = entry.map_err(Errno::from)?;
                     if node.relative.as_os_str().is_empty()
                         && !view
-                            .0
+                            .tree
                             .lock()
                             .unwrap()
                             .children
@@ -998,5 +1082,40 @@ else:
             fs::metadata(&paths[0]).unwrap_err().raw_os_error(),
             Some(libc::EIO)
         );
+    }
+
+    #[test]
+    fn open_file_table_enforces_descriptor_cap_and_releases_slots() {
+        let root = std::env::temp_dir().join(format!("ftpeach-fh-cap-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let file_path = root.join("sample.bin");
+        fs::write(&file_path, b"0123456789").unwrap();
+
+        let mut table = OpenFileTable::new(2);
+        let fh1 = table.insert(fs::File::open(&file_path).unwrap());
+        let fh2 = table.insert(fs::File::open(&file_path).unwrap());
+        assert_ne!(fh1.0, 0);
+        assert_ne!(fh2.0, 0);
+        assert_ne!(fh1.0, fh2.0);
+        assert!(table.get(fh1).is_some());
+        assert!(table.get(fh2).is_some());
+
+        // Reaching the cap falls back to FileHandle(0) instead of caching more FDs.
+        let overflow = table.insert(fs::File::open(&file_path).unwrap());
+        assert_eq!(overflow.0, 0);
+        assert!(table.get(overflow).is_none());
+        assert_eq!(table.handles.len(), 2);
+
+        // Releasing a handle frees its slot so a new open can be cached again.
+        assert!(table.remove(fh1));
+        assert!(table.get(fh1).is_none());
+        assert!(!table.remove(overflow));
+        let fh3 = table.insert(fs::File::open(&file_path).unwrap());
+        assert_ne!(fh3.0, 0);
+        let mut buf = [0u8; 4];
+        table.get(fh3).unwrap().read_at(&mut buf, 3).unwrap();
+        assert_eq!(&buf, b"3456");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

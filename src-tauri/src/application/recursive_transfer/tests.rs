@@ -2668,3 +2668,257 @@ async fn remote_scan_leaves_browse_client_free_and_does_not_starve_run_pair() {
     assert_eq!(manifest.entries.len(), 5);
     pair_res.expect("run_pair must not be starved by a concurrent remote scan");
 }
+
+#[tokio::test]
+async fn invalid_intent_id_is_rejected_and_remote_move_uses_direct_rename() {
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([("/src/a.txt".into(), b"hello".to_vec())]),
+        ..Server::default()
+    });
+    server
+        .written
+        .lock()
+        .unwrap()
+        .insert("/src".into(), b"dir".to_vec());
+    let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
+
+    // Non-UUID intent id is rejected immediately without running the walk.
+    let bad = Intent {
+        id: "not-a-uuid".into(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id: connection_id.clone(),
+        },
+        target: Endpoint::Remote {
+            path: "/dst".into(),
+            connection_id: connection_id.clone(),
+        },
+        moving: true,
+        overwrite: false,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let bad_report = run(&sessions, None, bad).await;
+    assert!(!bad_report.ok);
+    assert_eq!(bad_report.errors[0].code, ErrorCode::InvalidInput);
+
+    // Remote-to-remote folder Move on the same connection executes direct rename.
+    for overwrite in [false, true] {
+        let intent = Intent {
+            id: uuid::Uuid::new_v4().to_string(),
+            source: Endpoint::Remote {
+                path: if overwrite { "/moved" } else { "/src" }.into(),
+                connection_id: connection_id.clone(),
+            },
+            target: Endpoint::Remote {
+                path: if overwrite { "/moved2" } else { "/moved" }.into(),
+                connection_id: connection_id.clone(),
+            },
+            moving: true,
+            overwrite,
+            skip_existing: false,
+            resume_from: None,
+        };
+        let report = run(&sessions, None, intent).await;
+        assert!(report.ok, "overwrite={overwrite}: {:?}", report.errors);
+        assert_eq!(report.completed, 1);
+    }
+}
+
+#[tokio::test]
+async fn same_connection_remote_copy_and_observer_error_cancel_remaining_in_flight() {
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 1024]),
+            ("/src/b.bin".into(), vec![b'b'; 1024]),
+        ]),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 4, Arc::default()).await;
+
+    // Same-connection remote-to-remote copy exercises half-pool concurrency sizing.
+    let copy_intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id: connection_id.clone(),
+        },
+        target: Endpoint::Remote {
+            path: "/dst".into(),
+            connection_id: connection_id.clone(),
+        },
+        moving: false,
+        overwrite: true,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let report = run(&sessions, Some(&progress), copy_intent).await;
+    assert!(report.ok, "{:?}", report.errors);
+    assert_eq!(report.completed, 2);
+
+    // Observer error during parallel download aborts the walk and cancels sibling in-flight work.
+    let root = std::env::temp_dir().join(format!("ftpeach-obs-err-{}", uuid::Uuid::new_v4()));
+    let dl_server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 2048]),
+            ("/src/b.bin".into(), vec![b'b'; 2048]),
+            ("/src/c.bin".into(), vec![b'c'; 2048]),
+        ]),
+        ..Server::default()
+    });
+    let (dl_sessions, dl_conn) = serve_pool(&dl_server, 2, Arc::default()).await;
+    let dl_intent = remote_download_intent(dl_conn, &root, false);
+    let obs_report = run_observed(
+        &dl_sessions,
+        Some(&progress),
+        dl_intent,
+        Some(Arc::new(|delivery| match delivery {
+            Delivery::File(_) => anyhow::bail!("observer rejected delivered file"),
+            Delivery::Listed(_) => Ok(()),
+        })),
+    )
+    .await;
+    assert!(!obs_report.ok);
+    assert!(
+        obs_report.errors.iter().any(|e| {
+            e.details
+                .as_deref()
+                .is_some_and(|d| d.contains("observer rejected delivered file"))
+        }),
+        "{:?}",
+        obs_report.errors
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn stages_source_receipt_verification_and_missing_source_paths() {
+    let root = std::env::temp_dir().join(format!("ftpeach-stages-cov-{}", uuid::Uuid::new_v4()));
+    let src = root.join("src");
+    let dst = root.join("dst");
+    std::fs::create_dir_all(&src).unwrap();
+    let file_a = src.join("a.txt");
+    let file_b = src.join("b.txt");
+    std::fs::write(&file_a, b"alpha").unwrap();
+    std::fs::write(&file_b, b"bravo-longer").unwrap();
+
+    // Pure receipt verification: unchanged, changed (IntegrityMismatch), and I/O error.
+    let receipt_a = identity::capture(&file_a).unwrap();
+    let receipt_b = identity::capture(&file_b).unwrap();
+    assert_eq!(
+        stages::verify_local_source_receipt(receipt_a.clone(), Ok(receipt_a.clone())).unwrap(),
+        receipt_a
+    );
+    let mismatch = stages::verify_local_source_receipt(receipt_a.clone(), Ok(receipt_b))
+        .expect_err("changed source must fail with IntegrityMismatch");
+    assert_eq!(
+        CommandError::from_anyhow(&mismatch).code,
+        ErrorCode::IntegrityMismatch
+    );
+    assert!(
+        stages::verify_local_source_receipt(
+            receipt_a.clone(),
+            Err(anyhow::anyhow!("source vanished"))
+        )
+        .is_err()
+    );
+
+    // Local source deleted between scan and copy_files aborts cleanly.
+    let sessions = Sessions::default();
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Local {
+            path: src.to_string_lossy().into_owned(),
+        },
+        target: Endpoint::Local {
+            path: dst.to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: true,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let delete_target = file_a.clone();
+    let report = run_observed(
+        &sessions,
+        Some(&progress),
+        intent.clone(),
+        Some(Arc::new(move |delivery| {
+            if matches!(delivery, Delivery::Listed(_)) {
+                let _ = std::fs::remove_file(&delete_target);
+            }
+            Ok(())
+        })),
+    )
+    .await;
+    assert!(!report.ok);
+
+    // Target deleted inside Delivery::File causes stamp_local to fail and abort the walk.
+    std::fs::write(&file_a, b"alpha").unwrap();
+    let dst_file_a = dst.join("a.txt");
+    let stamp_err_report = run_observed(
+        &sessions,
+        Some(&progress),
+        Intent {
+            id: uuid::Uuid::new_v4().to_string(),
+            ..intent.clone()
+        },
+        Some(Arc::new(move |delivery| {
+            if matches!(delivery, Delivery::File("a.txt")) {
+                let _ = std::fs::remove_file(&dst_file_a);
+            }
+            Ok(())
+        })),
+    )
+    .await;
+    assert!(!stamp_err_report.ok);
+
+    // Local-to-local resume with in_flight entry exercises the wildcard resumable_len arm
+    // and fails cleanly when a previously delivered source vanished before resume.
+    let mut journal = Journal::default();
+    journal.in_flight.insert("b.txt".into());
+    journal.done.insert("a.txt".into(), (5, None));
+    journal.sources.insert("a.txt".into(), receipt_a);
+    let _ = std::fs::remove_file(&file_a);
+    let mut manifest = manifest::Manifest::default();
+    manifest.entries = vec![
+        manifest::Entry {
+            relative: "a.txt".into(),
+            directory: false,
+            size: 5,
+            modified: None,
+        },
+        manifest::Entry {
+            relative: "b.txt".into(),
+            directory: false,
+            size: 12,
+            modified: None,
+        },
+    ];
+    let token = CancellationToken::new();
+    let walk = super::Walk {
+        sessions: &sessions,
+        progress: Some(&progress),
+        intent: &intent,
+        token: &token,
+        observer: None,
+    };
+    let mut resume_report = Report::default();
+    let res = stages::copy_files(
+        &walk,
+        &manifest,
+        2,
+        &HashSet::new(),
+        &mut journal,
+        &mut resume_report,
+    )
+    .await;
+    assert!(res.is_err());
+
+    let _ = std::fs::remove_dir_all(root);
+}

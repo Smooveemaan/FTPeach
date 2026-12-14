@@ -8,7 +8,7 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncWrite, DuplexStream};
 use tokio::sync::oneshot;
 
-pub const RELAY_BUF_SIZE: usize = 64 * 1024;
+pub const RELAY_BUF_SIZE: usize = 512 * 1024;
 
 struct CountingWriter {
     inner: DuplexStream,
@@ -231,28 +231,36 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn relays_bytes_end_to_end() {
-        let source_data = Arc::new(StdMutex::new(b"hello relay world".to_vec()));
+    async fn run_relay(
+        payload: Vec<u8>,
+        truncate_upload_at: Option<usize>,
+    ) -> (BackendResult<()>, BackendResult<()>, Vec<u8>) {
         let target_data = Arc::new(StdMutex::new(Vec::new()));
-        let mut source = boxed(source_data.clone(), None);
-        let mut target = boxed(target_data.clone(), None);
-
+        let mut source = boxed(Arc::new(StdMutex::new(payload)), None);
+        let mut target = boxed(target_data.clone(), truncate_upload_at);
         let (writer, reader) = tokio::io::duplex(RELAY_BUF_SIZE);
         let (total_tx, total_rx) = oneshot::channel();
         let progress: ProgressSink = Arc::new(|_| {});
+        let (dl, ul) = tokio::join!(
+            relay_download(&mut source, "/src", writer, total_tx, progress),
+            relay_upload(&mut target, "/dst", reader, total_rx),
+        );
+        let written = target_data.lock().unwrap().clone();
+        (dl, ul, written)
+    }
 
-        let (dl, ul) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            tokio::join!(
-                relay_download(&mut source, "/src", writer, total_tx, progress),
-                relay_upload(&mut target, "/dst", reader, total_rx),
-            )
-        })
+    #[tokio::test]
+    async fn relays_bytes_end_to_end() {
+        let payload = b"hello relay world".to_vec();
+        let (dl, ul, written) = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            run_relay(payload.clone(), None),
+        )
         .await
         .expect("the target half must not be charged the speed limit again");
         dl.expect("download half should succeed");
         ul.expect("upload half should succeed");
-        assert_eq!(*target_data.lock().unwrap(), *source_data.lock().unwrap());
+        assert_eq!(written, payload);
     }
 
     #[tokio::test]
@@ -283,25 +291,63 @@ mod tests {
 
     #[tokio::test]
     async fn detects_truncated_upload_via_size_check() {
-        let source_data = Arc::new(StdMutex::new(b"a file longer than three bytes".to_vec()));
-        let target_data = Arc::new(StdMutex::new(Vec::new()));
-        let mut source = boxed(source_data, None);
-        let mut target = boxed(target_data, Some(3));
-
-        let (writer, reader) = tokio::io::duplex(RELAY_BUF_SIZE);
-        let (total_tx, total_rx) = oneshot::channel();
-        let progress: ProgressSink = Arc::new(|_| {});
-
-        let (dl, ul) = tokio::join!(
-            relay_download(&mut source, "/src", writer, total_tx, progress),
-            relay_upload(&mut target, "/dst", reader, total_rx),
-        );
+        let (dl, ul, _) = run_relay(b"a file longer than three bytes".to_vec(), Some(3)).await;
         dl.expect("download half should succeed");
         let err =
             ul.expect_err("a truncated upload must be caught by the post-transfer size check");
         assert!(
             err.to_string().contains("copied incompletely"),
             "unexpected error: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn relays_files_smaller_and_larger_than_buffer_size() {
+        for size in [0usize, 1024, RELAY_BUF_SIZE, RELAY_BUF_SIZE + 131_073] {
+            let payload: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+            let (dl, ul, written) = run_relay(payload.clone(), None).await;
+            dl.unwrap_or_else(|e| panic!("download failed for size {size}: {e}"));
+            ul.unwrap_or_else(|e| panic!("upload failed for size {size}: {e}"));
+            assert_eq!(written, payload, "size={size}");
+        }
+    }
+
+    #[tokio::test]
+    async fn target_disconnect_marks_source_failure_as_partner_gone() {
+        let payload = vec![0xABu8; RELAY_BUF_SIZE + 65_536];
+        let source_data = Arc::new(StdMutex::new(payload));
+        let mut source = boxed(source_data, None);
+
+        let (writer, reader) = tokio::io::duplex(RELAY_BUF_SIZE);
+        let (total_tx, _total_rx) = oneshot::channel();
+        let progress: ProgressSink = Arc::new(|_| {});
+        drop(reader);
+
+        let err = relay_download(&mut source, "/src", writer, total_tx, progress)
+            .await
+            .expect_err("writing to a dropped relay reader must fail");
+        assert!(
+            err.is::<PartnerGone>(),
+            "expected PartnerGone in error chain, got: {err:#}"
+        );
+    }
+
+    #[tokio::test]
+    async fn source_cancellation_reports_cancelled_on_target_half() {
+        let target_data = Arc::new(StdMutex::new(Vec::new()));
+        let mut target = boxed(target_data, None);
+        let (writer, reader) = tokio::io::duplex(RELAY_BUF_SIZE);
+        let (total_tx, total_rx) = oneshot::channel();
+        // Drop both writer and metadata sender as if the source task was cancelled.
+        drop(writer);
+        drop(total_tx);
+
+        let err = relay_upload(&mut target, "/dst", reader, total_rx)
+            .await
+            .expect_err("missing source metadata must fail target half");
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&err).code,
+            crate::ipc::ErrorCode::Cancelled
         );
     }
 }

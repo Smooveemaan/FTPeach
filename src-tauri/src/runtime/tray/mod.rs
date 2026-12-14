@@ -397,10 +397,38 @@ pub fn ask_to_install_update(app: &AppHandle, unsynced_edits: usize) {
     send_action(app, &TrayAction::InstallUpdate { unsynced_edits });
 }
 
+#[cfg(windows)]
+fn set_webview_memory_usage_low(window: &WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        ICoreWebView2_19,
+    };
+    use windows::core::Interface;
+
+    let level = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    let _ = window.with_webview(move |webview| unsafe {
+        let Ok(core) = webview.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(core19) = core.cast::<ICoreWebView2_19>() else {
+            return;
+        };
+        if let Err(error) = core19.SetMemoryUsageTargetLevel(level) {
+            log::debug!("could not set WebView2 memory usage target level (low={low}): {error}");
+        }
+    });
+}
+
 fn show_and_focus(app: &AppHandle) {
     log::debug!("window: restore started");
     crate::runtime::confirmation_window::ensure_main_enabled_if_idle(app);
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(windows)]
+        set_webview_memory_usage_low(&window, false);
         let mut api_failed = false;
         if let Err(error) = window.unminimize() {
             api_failed = true;
@@ -534,6 +562,8 @@ pub fn hide_to_tray(window: WebviewWindow) {
             inner.hidden = true;
             // Hiding removes the Windows taskbar button; reset the cache so restoring re-applies progress.
             inner.applied_progress_bar = TaskbarProgress::NONE;
+            #[cfg(windows)]
+            set_webview_memory_usage_low(&window, true);
             log::info!("window: hidden to tray");
             app_log::record_event("tray", "window: hidden to tray");
         }

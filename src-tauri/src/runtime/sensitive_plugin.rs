@@ -20,6 +20,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             crate::commands::vault::vault_reset,
             crate::commands::vault::vault_use_system_protection,
             crate::commands::fs::fs_delete,
+            crate::commands::fs::fs_delete_batch,
             crate::commands::fs::fs_reveal_path,
             crate::commands::fs::fs_open_document,
             crate::commands::fs::fs_execute_path,

@@ -78,7 +78,7 @@ use self::stream::VirtualFileStream;
 mod report;
 pub(crate) use self::report::{DragOutBatchGuard, TransferReporter};
 
-const CHUNK_BUF: usize = 64 * 1024;
+const CHUNK_BUF: usize = 512 * 1024;
 
 /// `HRESULT_FROM_WIN32(ERROR_CANCELLED)`. This crate version has no
 /// `HRESULT::from_win32`, and the SDK macro is just a bit pattern: the

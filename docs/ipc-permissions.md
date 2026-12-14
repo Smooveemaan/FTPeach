@@ -67,6 +67,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `fs_copy_file` | app | Yes | No |
 | `fs_create_file` | app | Yes | No |
 | `fs_delete` | sensitive | Yes | No |
+| `fs_delete_batch` | sensitive | Yes | No |
 | `fs_drives` | app | Yes | No |
 | `fs_execute_path` | sensitive | Yes | No |
 | `fs_homedir` | app | Yes | No |

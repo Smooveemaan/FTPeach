@@ -290,12 +290,33 @@ pub fn apply_settings(
     }
 }
 
+async fn run_maintenance_tick(
+    store: &crate::store::Store,
+    app: Option<&AppHandle>,
+    should_probe: bool,
+) -> bool {
+    flush_expired_rate_limit_summaries();
+    let until_ms = EXTENDED_UNTIL_MS.load(Ordering::Relaxed);
+    if until_ms > 0 && now_epoch_ms() >= until_ms && EXTENDED_LOGGING.swap(false, Ordering::Relaxed)
+    {
+        EXTENDED_UNTIL_MS.store(0, Ordering::Relaxed);
+        persist_extended_expired(store, app).await;
+    }
+    should_probe
+}
+
 /// Loads the saved diagnostic mode and monitors the native event loop.
 ///
-/// The probe runs unconditionally every 10 seconds with zero disk I/O when
-/// healthy (<250 ms), logs slow replies in debug/flight-recorder, and dumps
-/// the flight recorder if the main thread stays unresponsive past 2 seconds.
-pub fn start(app: &AppHandle, initial_settings: &crate::store::JsonMap) {
+/// The maintenance tick runs every 10 seconds to flush rate-limit summaries and
+/// enforce the 24-hour `extendedLogging` TTL. When `should_probe_ui` returns
+/// `false` (hidden to the tray with no active transfers), only the
+/// `run_on_main_thread` UI probe is skipped so an idle hidden window does not
+/// wake the UI thread unnecessarily.
+pub fn start(
+    app: &AppHandle,
+    initial_settings: &crate::store::JsonMap,
+    should_probe_ui: impl Fn(&AppHandle) -> bool + Send + 'static,
+) {
     let store = app.state::<crate::store::Store>().inner().clone();
     apply_settings(initial_settings, Some(&store), Some(app));
     log::debug!("startup: application logger ready");
@@ -303,14 +324,8 @@ pub fn start(app: &AppHandle, initial_settings: &crate::store::JsonMap) {
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(PROBE_INTERVAL).await;
-            flush_expired_rate_limit_summaries();
-            let until_ms = EXTENDED_UNTIL_MS.load(Ordering::Relaxed);
-            if until_ms > 0
-                && now_epoch_ms() >= until_ms
-                && EXTENDED_LOGGING.swap(false, Ordering::Relaxed)
-            {
-                EXTENDED_UNTIL_MS.store(0, Ordering::Relaxed);
-                persist_extended_expired(&store, Some(&app)).await;
+            if !run_maintenance_tick(&store, Some(&app), should_probe_ui(&app)).await {
+                continue;
             }
             let started = Instant::now();
             let (reply, mut response) = tokio::sync::oneshot::channel();
@@ -1247,6 +1262,36 @@ mod tests {
             reset.get("extendedLoggingUntil"),
             Some(&serde_json::Value::Null)
         );
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn hidden_tray_skips_ui_probe_when_idle_but_still_expires_extended_logging() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-tray-log-{}", uuid::Uuid::new_v4()));
+        let store = crate::store::Store::new_at(dir.clone());
+
+        // Set up an already-expired extendedLogging deadline in both store and atomics.
+        let mut settings = crate::store::JsonMap::new();
+        settings.insert("extendedLogging".into(), serde_json::Value::Bool(true));
+        settings.insert("extendedLoggingUntil".into(), serde_json::json!(1_000));
+        store.set_settings(settings).await.unwrap();
+        EXTENDED_LOGGING.store(true, Ordering::Relaxed);
+        EXTENDED_UNTIL_MS.store(1_000, Ordering::Relaxed);
+
+        // Hidden in tray with 0 active transfers: UI probe is skipped,
+        // yet extendedLogging still expires and persists.
+        let probe_idle_hidden = run_maintenance_tick(&store, None, false).await;
+        assert!(!probe_idle_hidden);
+        assert!(!is_extended_enabled());
+        let saved = store.get_settings().await;
+        assert_eq!(
+            saved.get("extendedLogging"),
+            Some(&serde_json::Value::Bool(false))
+        );
+
+        // Active transfers in tray or restored window: UI probe runs.
+        assert!(run_maintenance_tick(&store, None, true).await);
 
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -213,6 +213,8 @@ async function invoke<T = unknown>(command: string, args?: InvokeArgs): Promise<
         case 'fs_open_document':
         case 'fs_execute_path':
           return typeof args?.localPath === 'string' ? args.localPath : '';
+        case 'fs_delete_batch':
+          return Array.isArray(args?.localPaths) ? JSON.stringify(args.localPaths) : '[]';
         case 'open_with_start':
           // The grant covers the whole request: which server, which file and
           // which program. The backend resolves the rest itself.

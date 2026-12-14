@@ -23,6 +23,7 @@
     "sensitive:allow-settings-reveal-proxy-password",
     "sensitive:allow-vault-reset",
     "sensitive:allow-fs-delete",
+    "sensitive:allow-fs-delete-batch",
     "sensitive:allow-fs-reveal-path",
     "sensitive:allow-fs-open-document",
     "sensitive:allow-fs-execute-path",

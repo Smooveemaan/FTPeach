@@ -148,6 +148,8 @@ pub struct Vault {
     state: Arc<Mutex<Option<UnlockedVault>>>,
     /// Advances on every lock, setup, or password change so stale prompts expire.
     lock_epoch: Arc<AtomicU64>,
+    /// Wakes watchers (such as `vault_auto_lock`) when the vault becomes unlocked.
+    unlocked_notify: Arc<tokio::sync::Notify>,
     keys: Arc<dyn Keys>,
 }
 
@@ -205,8 +207,13 @@ impl Vault {
             metadata_lock: Arc::new(Mutex::new(())),
             state: Arc::new(Mutex::new(None)),
             lock_epoch: Arc::default(),
+            unlocked_notify: Arc::new(tokio::sync::Notify::new()),
             keys,
         }
+    }
+
+    pub(crate) fn unlocked_notified(&self) -> tokio::sync::futures::Notified<'_> {
+        self.unlocked_notify.notified()
     }
 
     /// How many times the vault has been locked since start.
@@ -603,6 +610,8 @@ impl Vault {
         let mut state = self.state.lock().await;
         self.lock_epoch.fetch_add(1, Ordering::SeqCst);
         *state = Some(UnlockedVault { secrets, data_key });
+        drop(state);
+        self.unlocked_notify.notify_waiters();
         Ok(())
     }
 
@@ -611,6 +620,7 @@ impl Vault {
         let data_key = Self::unwrap_data_key(password, &metadata).await?;
         let secrets = self.load(&data_key).await?;
         *self.state.lock().await = Some(UnlockedVault { secrets, data_key });
+        self.unlocked_notify.notify_waiters();
         Ok(())
     }
 
@@ -631,6 +641,7 @@ impl Vault {
             .await
             .context("system credential changed or vault is damaged; use the master password")?;
         *self.state.lock().await = Some(UnlockedVault { secrets, data_key });
+        self.unlocked_notify.notify_waiters();
         Ok(())
     }
 

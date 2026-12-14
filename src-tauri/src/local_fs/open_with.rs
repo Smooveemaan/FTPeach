@@ -10,7 +10,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -147,7 +146,7 @@ impl CopyRecord {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Manifest {
     pub(crate) copies: BTreeMap<String, CopyRecord>,
@@ -167,21 +166,31 @@ impl Manifest {
     }
 }
 
+type ChangeEmitter = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
 /// A copy being watched, and the server account its file lives on.
-struct Poll {
-    stop: Arc<AtomicBool>,
+struct WatchedEntry {
     server: String,
+    local_path: PathBuf,
+    last: Option<Signature>,
+    emit: ChangeEmitter,
 }
 
 struct State {
     dir: PathBuf,
     manifest: Manifest,
-    polls: HashMap<String, Poll>,
+    polls: HashMap<String, WatchedEntry>,
+    ticker_running: bool,
 }
 
 #[derive(Clone)]
 pub struct OpenWithWatchers {
     inner: Arc<Mutex<State>>,
+    /// Serializes `copies.json` writes outside `inner` so disk I/O never holds
+    /// the state mutex and a slower write can never overwrite a newer manifest.
+    persist_lock: Arc<Mutex<()>>,
+    wake_ticker: Arc<tokio::sync::Notify>,
+    poll_interval: Duration,
 }
 
 impl OpenWithWatchers {
@@ -191,29 +200,47 @@ impl OpenWithWatchers {
 
     /// Read the files, rather than the last poll, so a save just before exit counts.
     pub fn unsynced_count(&self) -> usize {
-        self.inner
+        let copies: Vec<CopyRecord> = self
+            .inner
             .lock()
             .unwrap()
             .manifest
             .copies
             .values()
+            .cloned()
+            .collect();
+        copies
+            .iter()
             .filter(|copy| copy.has_unsynced_edits())
             .count()
     }
 
     /// `dir` is this process's open-with session directory.
     pub fn new(dir: PathBuf) -> Self {
+        Self::with_poll_interval(dir, POLL_INTERVAL)
+    }
+
+    fn with_poll_interval(dir: PathBuf, poll_interval: Duration) -> Self {
         Self {
             inner: Arc::new(Mutex::new(State {
                 dir,
                 manifest: Manifest::default(),
                 polls: HashMap::new(),
+                ticker_running: false,
             })),
+            persist_lock: Arc::new(Mutex::new(())),
+            wake_ticker: Arc::new(tokio::sync::Notify::new()),
+            poll_interval,
         }
     }
 
-    fn persist(state: &State) {
-        if let Err(error) = state.manifest.write(&state.dir) {
+    fn persist(&self) {
+        let _write_guard = self.persist_lock.lock().unwrap();
+        let (dir, snapshot) = {
+            let state = self.inner.lock().unwrap();
+            (state.dir.clone(), state.manifest.clone())
+        };
+        if let Err(error) = snapshot.write(&dir) {
             log::warn!("could not record the open-with copies: {error}");
         }
     }
@@ -222,23 +249,28 @@ impl OpenWithWatchers {
     /// first save after opening differs from the recorded signature.
     pub fn register(&self, id: &str, local_path: PathBuf, remote_path: String) {
         let synced = Signature::of(&local_path);
-        let mut state = self.inner.lock().unwrap();
-        state.manifest.copies.insert(
-            id.to_string(),
-            CopyRecord {
-                local_path,
-                remote_path,
-                synced,
-            },
-        );
-        Self::persist(&state);
+        {
+            let mut state = self.inner.lock().unwrap();
+            state.manifest.copies.insert(
+                id.to_string(),
+                CopyRecord {
+                    local_path,
+                    remote_path,
+                    synced,
+                },
+            );
+        }
+        self.persist();
     }
 
     /// Drops a copy that never reached an editor.
     pub fn forget(&self, id: &str) {
-        let mut state = self.inner.lock().unwrap();
-        if state.manifest.copies.remove(id).is_some() {
-            Self::persist(&state);
+        let removed = {
+            let mut state = self.inner.lock().unwrap();
+            state.manifest.copies.remove(id).is_some()
+        };
+        if removed {
+            self.persist();
         }
     }
 
@@ -246,46 +278,93 @@ impl OpenWithWatchers {
     /// recorded signature. `server` is the account the file was downloaded
     /// from, as [`crate::session::Sessions::server_for`] names it.
     pub fn start<R: Runtime>(&self, app: AppHandle<R>, id: String, server: String) {
-        let stop = Arc::new(AtomicBool::new(false));
-        let (local_path, mut last) = {
+        let emit: ChangeEmitter = Arc::new(move |copy_id: &str, revision: &str| {
+            let _ = app.emit(
+                "openWith:changed",
+                serde_json::json!({ "id": copy_id, "revision": revision }),
+            );
+        });
+        let should_spawn = {
             let mut state = self.inner.lock().unwrap();
             let Some(record) = state.manifest.copies.get(&id) else {
                 return;
             };
-            let watched = (record.local_path.clone(), record.synced);
-            let poll = Poll {
-                stop: stop.clone(),
+            let entry = WatchedEntry {
                 server,
+                local_path: record.local_path.clone(),
+                last: record.synced,
+                emit,
             };
-            if let Some(previous) = state.polls.insert(id.clone(), poll) {
-                previous.stop.store(true, Ordering::Relaxed);
+            state.polls.insert(id, entry);
+            if state.ticker_running {
+                false
+            } else {
+                state.ticker_running = true;
+                true
             }
-            watched
         };
 
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(POLL_INTERVAL);
-            loop {
-                interval.tick().await;
-                if stop.load(Ordering::Relaxed) {
-                    break;
+        if should_spawn {
+            let inner = Arc::clone(&self.inner);
+            let wake_ticker = Arc::clone(&self.wake_ticker);
+            let poll_interval = self.poll_interval;
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(poll_interval);
+                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    tokio::select! {
+                        _ = interval.tick() => {}
+                        _ = wake_ticker.notified() => {}
+                    }
+                    let batch: Vec<(String, PathBuf, Option<Signature>)> = {
+                        let mut state = inner.lock().unwrap();
+                        if state.polls.is_empty() {
+                            state.ticker_running = false;
+                            break;
+                        }
+                        state
+                            .polls
+                            .iter()
+                            .map(|(id, entry)| (id.clone(), entry.local_path.clone(), entry.last))
+                            .collect()
+                    };
+                    let changed: Vec<(String, Signature)> =
+                        tokio::task::spawn_blocking(move || {
+                            let mut out = Vec::new();
+                            for (id, path, last) in batch {
+                                if let Some(current) = Signature::of(&path)
+                                    && last != Some(current)
+                                {
+                                    out.push((id, current));
+                                }
+                            }
+                            out
+                        })
+                        .await
+                        .unwrap_or_default();
+
+                    if changed.is_empty() {
+                        continue;
+                    }
+
+                    let mut to_emit = Vec::with_capacity(changed.len());
+                    {
+                        let mut state = inner.lock().unwrap();
+                        for (id, current) in changed {
+                            if let Some(entry) = state.polls.get_mut(&id)
+                                && entry.last != Some(current)
+                            {
+                                entry.last = Some(current);
+                                to_emit.push((id, current.revision(), Arc::clone(&entry.emit)));
+                            }
+                        }
+                    }
+                    for (id, revision, emit) in to_emit {
+                        emit(&id, &revision);
+                    }
                 }
-                let path = local_path.clone();
-                let current = tokio::task::spawn_blocking(move || Signature::of(&path))
-                    .await
-                    .ok()
-                    .flatten();
-                let Some(current) = current else { continue };
-                if last == Some(current) {
-                    continue;
-                }
-                last = Some(current);
-                let _ = app.emit(
-                    "openWith:changed",
-                    serde_json::json!({ "id": id, "revision": current.revision() }),
-                );
-            }
-        });
+            });
+        }
     }
 
     /// Records that `revision` of the copy is now on the server. A later
@@ -294,29 +373,38 @@ impl OpenWithWatchers {
         let Some(signature) = Signature::parse(revision) else {
             return false;
         };
-        let mut state = self.inner.lock().unwrap();
-        let Some(record) = state.manifest.copies.get_mut(id) else {
-            return false;
+        let updated = {
+            let mut state = self.inner.lock().unwrap();
+            let Some(record) = state.manifest.copies.get_mut(id) else {
+                return false;
+            };
+            record.synced = Some(signature);
+            true
         };
-        record.synced = Some(signature);
-        Self::persist(&state);
-        true
+        if updated {
+            self.persist();
+        }
+        updated
     }
 
     /// Stops watching. The copy and its record stay: the external app may
     /// still hold it open, and unsynced edits in it must outlive the watch.
     pub fn stop(&self, id: &str) {
-        if let Some(poll) = self.inner.lock().unwrap().polls.remove(id) {
-            poll.stop.store(true, Ordering::Relaxed);
+        let empty = {
+            let mut state = self.inner.lock().unwrap();
+            state.polls.remove(id);
+            state.polls.is_empty()
+        };
+        if empty {
+            self.wake_ticker.notify_one();
         }
     }
 
     /// Stops every watcher during application shutdown. The coordinator then
     /// hands the session directory to [`super::edit_recovery`].
     pub fn stop_all(&self) {
-        for (_, poll) in self.inner.lock().unwrap().polls.drain() {
-            poll.stop.store(true, Ordering::Relaxed);
-        }
+        self.inner.lock().unwrap().polls.clear();
+        self.wake_ticker.notify_one();
     }
 
     /// The watched copy of `remote_path` on `server`, whichever pane opened
@@ -487,5 +575,99 @@ mod tests {
         watchers.forget("a");
         assert!(Manifest::read(&dir).unwrap().copies.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn single_ticker_detects_multiple_edits_atomic_save_and_stops_cleanly() {
+        use tauri::Listener;
+        let dir = std::env::temp_dir().join(format!("ftpeach-ow-multi-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let watchers = OpenWithWatchers::with_poll_interval(dir.clone(), Duration::from_millis(20));
+
+        let file_a = dir.join("a.txt");
+        let file_b = dir.join("b.txt");
+        std::fs::write(&file_a, b"init-a").unwrap();
+        std::fs::write(&file_b, b"init-b").unwrap();
+        watchers.register("a", file_a.clone(), "/a.txt".into());
+        watchers.register("b", file_b.clone(), "/b.txt".into());
+
+        let app = tauri::test::mock_app();
+        let seen = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+        let heard = seen.clone();
+        app.listen("openWith:changed", move |event| {
+            let value: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            heard.lock().unwrap().push(value);
+        });
+
+        watchers.start(app.handle().clone(), "a".into(), "srv".into());
+        watchers.start(app.handle().clone(), "b".into(), "srv".into());
+        assert_eq!(watchers.watcher_count(), 2);
+        assert!(watchers.inner.lock().unwrap().ticker_running);
+
+        // Concurrent edits: in-place write on `a` and atomic temp+rename save on `b`.
+        std::fs::write(&file_a, b"updated-a-content").unwrap();
+        let tmp_b = dir.join("b.txt.tmp");
+        std::fs::write(&tmp_b, b"atomically-replaced-b-content").unwrap();
+        std::fs::rename(&tmp_b, &file_b).unwrap();
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let ids: std::collections::HashSet<String> = seen
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|v| v.get("id").and_then(|s| s.as_str()).map(str::to_owned))
+                    .collect();
+                if ids.contains("a") && ids.contains("b") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("single ticker should report both concurrent edits");
+
+        // Stopping all watchers exits the ticker cleanly.
+        watchers.stop_all();
+        assert_eq!(watchers.watcher_count(), 0);
+        tokio::time::timeout(Duration::from_secs(1), async {
+            while watchers.inner.lock().unwrap().ticker_running {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("shared ticker should stop when no watchers remain");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn concurrent_manifest_updates_never_overwrite_newer_state_with_older_snapshot() {
+        let (dir, watchers) = session();
+        let count = 16usize;
+        let files: Vec<PathBuf> = (0..count)
+            .map(|i| {
+                let p = dir.join(format!("file-{i}.txt"));
+                std::fs::write(&p, format!("content-{i}")).unwrap();
+                p
+            })
+            .collect();
+
+        std::thread::scope(|scope| {
+            for (i, path) in files.iter().enumerate() {
+                let watchers = watchers.clone();
+                let path = path.clone();
+                scope.spawn(move || {
+                    watchers.register(&format!("id-{i}"), path, format!("/file-{i}.txt"));
+                });
+            }
+        });
+
+        let manifest = Manifest::read(&dir).expect("manifest should be valid JSON");
+        assert_eq!(manifest.copies.len(), count);
+        for i in 0..count {
+            assert!(manifest.copies.contains_key(&format!("id-{i}")));
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

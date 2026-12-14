@@ -140,14 +140,22 @@ mod macos {
 #[cfg(target_os = "linux")]
 mod linux;
 
-#[cfg(target_os = "linux")]
-pub fn session_locked() -> Option<bool> {
-    linux::session_locked()
-}
-
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn session_locked() -> Option<bool> {
     None
+}
+
+/// Async-safe session lock query: on Linux runs the blocking D-Bus probe off
+/// the Tokio worker pool on a reused system bus connection.
+pub async fn session_locked_async() -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::session_locked_async().await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        session_locked()
+    }
 }
 
 #[cfg(test)]

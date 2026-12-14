@@ -59,14 +59,41 @@ fn effective_idle_timeout(configured: Option<Duration>) -> Option<Duration> {
 
 pub fn start(app: &tauri::AppHandle) {
     let app = app.clone();
+    let vault = app.state::<Vault>().inner().clone();
     tauri::async_runtime::spawn(async move {
-        let mut ticker = tokio::time::interval(TICK);
+        run_watch_loop(vault, TICK, || enforce(&app)).await;
+    });
+}
+
+/// Sleeps with zero wakeups while the vault is unconfigured or locked, and
+/// polls at `tick` only while unlocked. Registers `Notified` before checking
+/// `is_unlocked` so a concurrent unlock can never be missed.
+async fn run_watch_loop<F, Fut>(vault: Vault, tick: Duration, mut check: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    loop {
+        let notified = vault.unlocked_notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !vault.is_unlocked().await {
+            notified.await;
+            continue;
+        }
+        let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             ticker.tick().await;
-            enforce(&app).await;
+            if !vault.is_unlocked().await {
+                break;
+            }
+            check().await;
+            if !vault.is_unlocked().await {
+                break;
+            }
         }
-    });
+    }
 }
 
 /// Applies the policy at once, for a window that was just minimized or hidden.
@@ -76,13 +103,15 @@ pub fn enforce_now(app: &tauri::AppHandle) {
 }
 
 async fn enforce(app: &tauri::AppHandle) {
-    // Check in-memory unlock state directly so the 1s tick never touches disk
+    // Check in-memory unlock state directly so this never touches disk
     // or OS biometric/TPM APIs while the vault is unconfigured or locked.
     if !app.state::<Vault>().is_unlocked().await {
         return;
     }
     let presence = Presence {
-        session_locked: super::session_lock::session_locked().unwrap_or(false),
+        session_locked: super::session_lock::session_locked_async()
+            .await
+            .unwrap_or(false),
         window_hidden: main_window_hidden(app),
     };
     let auto_lock = app.state::<AutoLock>();
@@ -315,5 +344,108 @@ mod tests {
             ),
             Some(LockReason::SessionLocked)
         );
+    }
+
+    #[tokio::test]
+    async fn watch_loop_sleeps_while_locked_and_handles_unlock_lock_unlock_cycle() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        const PASSWORD: &str = "correct horse battery staple";
+        let (root, vault) = open_vault().await;
+        vault.lock().await;
+
+        let ticks = Arc::new(AtomicUsize::new(0));
+        let session_locked = Arc::new(AtomicBool::new(false));
+        let idle_timeout_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let locked_reasons = Arc::new(std::sync::Mutex::new(Vec::<LockReason>::new()));
+        let auto_lock = Arc::new(AutoLock::default());
+
+        let task = tokio::spawn({
+            let vault = vault.clone();
+            let ticks = ticks.clone();
+            let session_locked = session_locked.clone();
+            let idle_timeout_ms = idle_timeout_ms.clone();
+            let locked_reasons = locked_reasons.clone();
+            let auto_lock = auto_lock.clone();
+            async move {
+                run_watch_loop(vault.clone(), Duration::from_millis(10), move || {
+                    let vault = vault.clone();
+                    let ticks = ticks.clone();
+                    let session_locked = session_locked.clone();
+                    let idle_timeout_ms = idle_timeout_ms.clone();
+                    let locked_reasons = locked_reasons.clone();
+                    let auto_lock = auto_lock.clone();
+                    async move {
+                        ticks.fetch_add(1, Ordering::SeqCst);
+                        let timeout = match idle_timeout_ms.load(Ordering::SeqCst) {
+                            0 => None,
+                            ms => Some(Duration::from_millis(ms)),
+                        };
+                        let presence = Presence {
+                            session_locked: session_locked.load(Ordering::SeqCst),
+                            window_hidden: false,
+                        };
+                        if let Some(reason) = crate::security::auto_lock::lock_reason(
+                            auto_lock.idle_for(),
+                            timeout,
+                            presence,
+                        ) {
+                            vault.lock().await;
+                            locked_reasons.lock().unwrap().push(reason);
+                        }
+                    }
+                })
+                .await;
+            }
+        });
+
+        // While locked, zero ticks occur.
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        assert_eq!(ticks.load(Ordering::SeqCst), 0);
+
+        let wait_locked = |vault: &Vault, msg: &'static str| {
+            let vault = vault.clone();
+            async move {
+                tokio::time::timeout(Duration::from_secs(2), async {
+                    while vault.is_unlocked().await {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .expect(msg);
+            }
+        };
+
+        // Cycle 1: unlock with a short idle timeout -> auto-locks with LockReason::Idle.
+        auto_lock.note_activity();
+        idle_timeout_ms.store(30, Ordering::SeqCst);
+        vault.unlock(PASSWORD).await.unwrap();
+        wait_locked(&vault, "vault should auto-lock on idle timeout").await;
+        assert_eq!(*locked_reasons.lock().unwrap(), vec![LockReason::Idle]);
+
+        // Once locked again, ticks stop completely.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let ticks_after_lock = ticks.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        assert_eq!(ticks.load(Ordering::SeqCst), ticks_after_lock);
+
+        // Cycle 2: unlock again with OS session locked -> wakes without lost wakeup
+        // and locks immediately with LockReason::SessionLocked.
+        idle_timeout_ms.store(0, Ordering::SeqCst);
+        session_locked.store(true, Ordering::SeqCst);
+        vault.unlock(PASSWORD).await.unwrap();
+        wait_locked(
+            &vault,
+            "vault should auto-lock on OS session lock after re-unlock",
+        )
+        .await;
+        assert_eq!(
+            *locked_reasons.lock().unwrap(),
+            vec![LockReason::Idle, LockReason::SessionLocked]
+        );
+
+        task.abort();
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

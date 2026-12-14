@@ -325,6 +325,114 @@ async fn fs_delete_authorized(local_path: String, permanent: bool) -> CommandRes
     crate::local_fs::recycle_bin::fs_move_to_recycle_bin(local_path).await
 }
 
+/// Per-item result of a batch local delete (`fs_delete_batch`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FsDeleteBatchItem {
+    pub path: String,
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<ErrorCode>,
+}
+
+#[tauri::command]
+pub async fn fs_delete_batch<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    authorization: tauri::State<'_, crate::security::sensitive::AuthorizationState>,
+    approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    authorization_token: String,
+    local_paths: Vec<String>,
+    permanent: bool,
+) -> CommandResult<Vec<FsDeleteBatchItem>> {
+    for path in &local_paths {
+        approved_paths.preflight(Path::new(path))?;
+    }
+    let raw_target = serde_json::to_string(&local_paths)
+        .map_err(|error| CommandError::new(ErrorCode::InvalidInput, error.to_string()))?;
+    crate::security::sensitive::consume(
+        &window,
+        &authorization,
+        &authorization_token,
+        crate::security::sensitive::SensitiveOperation::FsDeleteBatch,
+        &raw_target,
+    )?;
+    Ok(fs_delete_batch_authorized(local_paths, permanent).await)
+}
+
+async fn fs_delete_batch_authorized(
+    local_paths: Vec<String>,
+    permanent: bool,
+) -> Vec<FsDeleteBatchItem> {
+    let mut outcomes: Vec<CommandResult<()>> = (0..local_paths.len()).map(|_| Ok(())).collect();
+    let mut leases = Vec::with_capacity(local_paths.len());
+    let mut reserved_keys = std::collections::HashSet::with_capacity(local_paths.len());
+    let mut failed_keys: std::collections::HashMap<String, CommandError> =
+        std::collections::HashMap::new();
+    let mut runnable: Vec<(usize, String)> = Vec::with_capacity(local_paths.len());
+
+    for (idx, path) in local_paths.iter().enumerate() {
+        let key = crate::local_fs::target_reservation::key(None, path);
+        if let Some(error) = failed_keys.get(&key) {
+            outcomes[idx] = Err(error.clone());
+            continue;
+        }
+        if !reserved_keys.contains(&key) {
+            match crate::local_fs::target_reservation::Reservation::acquire(path) {
+                Ok(lease) => {
+                    reserved_keys.insert(key);
+                    leases.push(lease);
+                }
+                Err(error) => {
+                    let err: CommandError = error.into();
+                    failed_keys.insert(key, err.clone());
+                    outcomes[idx] = Err(err);
+                    continue;
+                }
+            }
+        }
+        runnable.push((idx, path.clone()));
+    }
+
+    if !runnable.is_empty() {
+        let _mutation = mutation_guard().write().await;
+        if permanent {
+            for (idx, path) in runnable {
+                outcomes[idx] = crate::local_fs::fs_delete::fs_delete_permanently(path).await;
+            }
+        } else {
+            let paths: Vec<String> = runnable.iter().map(|(_, p)| p.clone()).collect();
+            let batch_results =
+                crate::local_fs::recycle_bin::fs_move_batch_to_recycle_bin(paths).await;
+            for ((idx, _), res) in runnable.into_iter().zip(batch_results) {
+                outcomes[idx] = res;
+            }
+        }
+    }
+
+    drop(leases);
+
+    local_paths
+        .into_iter()
+        .zip(outcomes)
+        .map(|(path, outcome)| match outcome {
+            Ok(()) => FsDeleteBatchItem {
+                path,
+                ok: true,
+                error: None,
+                error_code: None,
+            },
+            Err(err) => FsDeleteBatchItem {
+                path,
+                ok: false,
+                error: Some(err.message),
+                error_code: Some(err.code),
+            },
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -654,6 +762,35 @@ mod tests {
 
         assert!(result.is_ok(), "{result:?}");
         assert!(!file.exists());
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
+
+    #[tokio::test]
+    async fn batch_delete_isolates_busy_items_and_deletes_the_rest() {
+        let root = std::env::temp_dir().join(format!("ftpeach-fs-batch-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let busy = root.join("busy.txt");
+        let free = root.join("free.txt");
+        tokio::fs::write(&busy, b"busy").await.unwrap();
+        tokio::fs::write(&free, b"free").await.unwrap();
+        let busy_path = busy.to_string_lossy().into_owned();
+        let free_path = free.to_string_lossy().into_owned();
+
+        let _held = crate::local_fs::target_reservation::Reservation::acquire(&busy_path).unwrap();
+        let items = fs_delete_batch_authorized(
+            vec![busy_path.clone(), busy_path.clone(), free_path.clone()],
+            true,
+        )
+        .await;
+
+        assert_eq!(items.len(), 3);
+        assert!(!items[0].ok);
+        assert_eq!(items[0].error_code, Some(ErrorCode::Busy));
+        assert!(!items[1].ok);
+        assert_eq!(items[1].error_code, Some(ErrorCode::Busy));
+        assert!(items[2].ok);
+        assert!(busy.exists());
+        assert!(!free.exists());
         let _ = tokio::fs::remove_dir_all(root).await;
     }
 

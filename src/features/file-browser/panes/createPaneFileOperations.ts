@@ -11,8 +11,6 @@ import type { PaneId, PaneState } from './paneModel.ts';
 import { api } from '../../../platform/api/index.ts';
 import { hostPlatform } from '../../../platform/os.ts';
 
-const DELETE_CONCURRENCY_LIMIT = 8;
-
 interface PaneFileOperationsOptions {
   client?: Pick<Window['api'], 'fsLocal' | 'session'>;
   panes: Record<PaneId, PaneState>;
@@ -56,15 +54,31 @@ export function createPaneFileOperations({
     entries: FileEntry[],
     permanent: boolean,
   ) => {
-    const backend = backendFor(pane, client);
     const unrecyclable: FileEntry[] = [];
     let failedCount = 0;
-    // The browse connection runs one command at a time. Serial admission also
-    // keeps case-only siblings from colliding in the conservative path leases.
-    await mapWithConcurrency(
-      entries,
-      pane.kind === 'remote' ? 1 : DELETE_CONCURRENCY_LIMIT,
-      async (entry) => {
+    if (pane.kind === 'local' && entries.length > 1) {
+      const paths = entries.map((entry) => paneJoin(pane, entry.name));
+      const batch = await client.fsLocal.deleteBatch(paths, permanent);
+      if (!batch.ok) {
+        failedCount += 1;
+        reportError(commandResultError(batch), id, tabId);
+      } else {
+        for (let i = 0; i < entries.length; i += 1) {
+          const entry = entries[i]!;
+          const item = batch.items[i];
+          if (!item || item.ok) continue;
+          if (item.errorCode === 'noRecycleBin') unrecyclable.push(entry);
+          else {
+            failedCount += 1;
+            reportError(commandResultError(item), id, tabId);
+          }
+        }
+      }
+    } else {
+      const backend = backendFor(pane, client);
+      // The browse connection runs one command at a time. Serial admission also
+      // keeps case-only siblings from colliding in the conservative path leases.
+      await mapWithConcurrency(entries, 1, async (entry) => {
         const res = await backend.remove(paneJoin(pane, entry.name), entry.isDirectory, permanent);
         if (res.ok) return;
         if (res.errorCode === 'noRecycleBin') unrecyclable.push(entry);
@@ -72,8 +86,8 @@ export function createPaneFileOperations({
           failedCount += 1;
           reportError(commandResultError(res), id, tabId);
         }
-      },
-    );
+      });
+    }
     if (failedCount === 0 && unrecyclable.length === 0) clearOperationError?.(id, tabId);
     refreshPane(id, pane.path, undefined, tabId);
     if (unrecyclable.length > 0) {

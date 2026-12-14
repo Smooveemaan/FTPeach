@@ -91,6 +91,7 @@ fn main() {
         "settings_reveal_proxy_password",
         "vault_reset",
         "fs_delete",
+        "fs_delete_batch",
         "fs_reveal_path",
         "fs_open_document",
         "fs_execute_path",

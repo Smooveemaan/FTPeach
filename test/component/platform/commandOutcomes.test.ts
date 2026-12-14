@@ -132,6 +132,28 @@ const cases: Case[] = [
   ),
   voidCase('fsLocal.createFile', 'fs_create_file', () => api.fsLocal.createFile('C:\\a')),
   sensitiveVoid('fsLocal.delete', 'fs_delete', () => api.fsLocal.delete('C:\\a')),
+  {
+    name: 'fsLocal.deleteBatch',
+    command: 'fs_delete_batch',
+    sensitive: true,
+    call: () => api.fsLocal.deleteBatch(['C:\\a', 'C:\\b']),
+    success: [
+      {
+        wire: resolve([
+          { path: 'C:\\a', ok: true },
+          { path: 'C:\\b', ok: false, error: 'in use', errorCode: 'fileInUse' },
+        ]),
+        seen: {
+          ok: true,
+          items: [
+            { path: 'C:\\a', ok: true },
+            { path: 'C:\\b', ok: false, error: 'in use', errorCode: 'fileInUse' },
+          ],
+        },
+      },
+    ],
+    failedExtra: { items: [] },
+  },
   sensitiveVoid('fsLocal.revealPath', 'fs_reveal_path', () => api.fsLocal.revealPath('C:\\a')),
   sensitiveVoid('fsLocal.openWith', 'fs_open_with', () =>
     api.fsLocal.openWith('C:\\notes.txt', 'C:\\editor.exe'),

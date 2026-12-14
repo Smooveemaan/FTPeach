@@ -959,4 +959,25 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[tokio::test]
+    async fn startup_reveal_mark_revealed_wakes_done_notifier_and_blocks_later_reveals() {
+        let reveal = StartupReveal::default();
+        assert!(!reveal.is_revealed());
+        let done = reveal.done_notifier();
+        let notified = done.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+
+        reveal.mark_revealed();
+        assert!(reveal.is_revealed());
+        tokio::time::timeout(Duration::from_millis(100), notified)
+            .await
+            .expect("mark_revealed must notify done_notifier");
+
+        // Once revealed, neither bounds, UI readiness, nor fallback may reveal again.
+        assert_eq!(reveal.mark_bounds_ready(true), None);
+        assert_eq!(reveal.mark_ui_ready(), None);
+        assert_eq!(reveal.claim_fallback(), None);
+    }
 }

@@ -1078,3 +1078,91 @@ async fn reauth_prompt_checks_vault_system_unlock_only_when_reauthentication_is_
 
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn batch_delete_grant_binds_strictly_to_canonical_requested_list() {
+    let root = std::env::temp_dir().join(format!("ftpeach-batch-grant-{}", uuid::Uuid::new_v4()));
+    let nested = root.join("nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    let a = root.join("a.txt");
+    let b = root.join("b.txt");
+    let c = root.join("c.txt");
+    for f in [&a, &b, &c] {
+        std::fs::write(f, b"data").unwrap();
+    }
+
+    let req_ab = serde_json::to_string(&vec![
+        a.to_string_lossy().into_owned(),
+        b.to_string_lossy().into_owned(),
+    ])
+    .unwrap();
+    let req_ab_dotdot = serde_json::to_string(&vec![
+        nested
+            .join("..")
+            .join("a.txt")
+            .to_string_lossy()
+            .into_owned(),
+        b.to_string_lossy().into_owned(),
+    ])
+    .unwrap();
+    let req_ac = serde_json::to_string(&vec![
+        a.to_string_lossy().into_owned(),
+        c.to_string_lossy().into_owned(),
+    ])
+    .unwrap();
+    let req_ba = serde_json::to_string(&vec![
+        b.to_string_lossy().into_owned(),
+        a.to_string_lossy().into_owned(),
+    ])
+    .unwrap();
+
+    let plan =
+        plan_operation(Op::FsDeleteBatch, &req_ab, false, false, false, "en".into()).unwrap();
+    assert!(!plan.required);
+    assert!(plan.prompt.is_none());
+
+    // Empty or malformed batch requests are rejected.
+    assert!(plan_operation(Op::FsDeleteBatch, "[]", false, false, false, "en".into()).is_err());
+    assert!(
+        plan_operation(
+            Op::FsDeleteBatch,
+            "not-json",
+            false,
+            false,
+            false,
+            "en".into()
+        )
+        .is_err()
+    );
+
+    // Grant cannot be consumed for a substituted or reordered list.
+    for other in [&req_ac, &req_ba] {
+        let state = AuthorizationState::default();
+        grant(
+            &state,
+            "tok",
+            Op::FsDeleteBatch,
+            &plan.target,
+            Instant::now() + TOKEN_TTL,
+        );
+        assert!(
+            consume_for_label("main", &state, "tok", Op::FsDeleteBatch, other).is_err(),
+            "should reject {other}"
+        );
+    }
+
+    // Equivalent uncanonicalized path (`nested/../a.txt`) resolves to the same canonical target.
+    let state = AuthorizationState::default();
+    grant(
+        &state,
+        "tok",
+        Op::FsDeleteBatch,
+        &plan.target,
+        Instant::now() + TOKEN_TTL,
+    );
+    assert!(consume_for_label("main", &state, "tok", Op::FsDeleteBatch, &req_ab_dotdot).is_ok());
+    // One-time use.
+    assert!(consume_for_label("main", &state, "tok", Op::FsDeleteBatch, &req_ab).is_err());
+
+    let _ = std::fs::remove_dir_all(root);
+}

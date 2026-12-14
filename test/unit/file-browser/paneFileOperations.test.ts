@@ -96,11 +96,17 @@ test('recycling confirmations use the host bin name, including the permanent-del
 });
 
 test('what has no Recycle Bin is offered for a permanent delete, the rest goes to the bin', async () => {
-  const h = harness((_command, args) =>
-    String(args?.localPath).endsWith('share') && !args?.permanent
-      ? { ok: false, error: 'no bin', errorCode: 'noRecycleBin' }
-      : { ok: true },
-  );
+  const h = harness((command, args) => {
+    if (command === 'fs_delete_batch') {
+      const paths = args?.localPaths as string[];
+      return paths.map((path) =>
+        path.endsWith('share') && !args?.permanent
+          ? { path, ok: false, error: 'no bin', errorCode: 'noRecycleBin' }
+          : { path, ok: true },
+      );
+    }
+    return { ok: true };
+  });
   h.panes.a.entries = [
     { name: 'share', isDirectory: false },
     { name: 'local', isDirectory: false },
@@ -110,10 +116,53 @@ test('what has no Recycle Bin is offered for a permanent delete, the rest goes t
   await h.confirmations[0]!.run();
   assert.deepEqual(h.errors, []);
   assert.equal(h.confirmations[1]!.key, 'confirm.noRecycleBin');
-  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0]!.command, 'fs_delete_batch');
+  assert.deepEqual(h.calls[0]!.args, {
+    localPaths: ['C:\\root\\share', 'C:\\root\\local'],
+    permanent: false,
+  });
   await h.confirmations[1]!.run();
-  assert.deepEqual(h.calls[2]!.args, { localPath: 'C:\\root\\share', permanent: true });
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1]!.command, 'fs_delete');
+  assert.deepEqual(h.calls[1]!.args, { localPath: 'C:\\root\\share', permanent: true });
   assert.equal(h.confirmations.length, 2);
+});
+
+test('batch local deletion reports per-item failures while recycling unaffected siblings', async () => {
+  const h = harness((command, args) => {
+    if (command === 'fs_delete_batch') {
+      const paths = args?.localPaths as string[];
+      return paths.map((path) => {
+        if (path.endsWith('locked.txt')) {
+          return { path, ok: false, error: 'in use', errorCode: 'fileInUse' };
+        }
+        if (path.endsWith('link')) {
+          return { path, ok: false, error: 'symlink', errorCode: 'linkNotFollowed' };
+        }
+        if (path.endsWith('usb.txt')) {
+          return { path, ok: false, error: 'no bin', errorCode: 'noRecycleBin' };
+        }
+        return { path, ok: true };
+      });
+    }
+    return { ok: true };
+  });
+  h.panes.a.entries = [
+    { name: 'ok.txt', isDirectory: false },
+    { name: 'locked.txt', isDirectory: false },
+    { name: 'link', isDirectory: false },
+    { name: 'usb.txt', isDirectory: false },
+  ];
+  h.panes.a.selected = new Set(['ok.txt', 'locked.txt', 'link', 'usb.txt']);
+  h.operations.deletePaneSelected('a');
+  await h.confirmations[0]!.run();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0]!.command, 'fs_delete_batch');
+  assert.equal(h.errors.length, 2);
+  assert.equal(h.confirmations.length, 2);
+  assert.equal(h.confirmations[1]!.key, 'confirm.noRecycleBin');
+  assert.equal(h.refreshes.length, 1);
 });
 
 test('remote file creation refuses overwrite without IPC; failed mutations still refresh', async () => {

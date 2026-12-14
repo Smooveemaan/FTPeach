@@ -36,7 +36,9 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         updater::install_staged_at_startup(app.handle());
     }
     let loaded_settings = tauri::async_runtime::block_on(store.get_settings());
-    app_log::start(app.handle(), &loaded_settings);
+    app_log::start(app.handle(), &loaded_settings, |handle| {
+        !tray::is_hidden(handle) || tray::active_transfers(handle) > 0
+    });
     let startup_appearance = startup_appearance::StartupAppearance::from_settings(&loaded_settings);
     // Declared in tauri.conf.json with `create: false` and built here, so a
     // portable copy can keep the WebView2 profile beside the program. Left to

@@ -20,9 +20,33 @@ pub(crate) async fn fs_move_to_recycle_bin(local_path: String) -> CommandResult<
     }
 }
 
+pub(crate) async fn fs_move_batch_to_recycle_bin(
+    local_paths: Vec<String>,
+) -> Vec<CommandResult<()>> {
+    let mut results: Vec<CommandResult<()>> = (0..local_paths.len()).map(|_| Ok(())).collect();
+    let mut candidates = Vec::with_capacity(local_paths.len());
+    for (idx, local_path) in local_paths.iter().enumerate() {
+        match validated_delete_target(Path::new(local_path)).await {
+            Ok(Some((target, _))) => candidates.push((idx, target)),
+            Ok(None) => {}
+            Err(error) => results[idx] = Err(error.into()),
+        }
+    }
+    if candidates.is_empty() {
+        return results;
+    }
+    move_batch_to_bin(candidates, &mut results).await;
+    results
+}
+
 #[cfg(windows)]
 async fn move_to_bin(target: PathBuf) -> CommandResult<()> {
     windows_bin::move_to_bin(target).await
+}
+
+#[cfg(windows)]
+async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [CommandResult<()>]) {
+    windows_bin::move_batch_to_bin(candidates, results).await
 }
 
 #[cfg(windows)]
@@ -52,9 +76,9 @@ mod windows_bin {
         COPYENGINE_E_RECYCLE_UNKNOWN_ERROR, COPYENGINE_E_REQUIRES_ELEVATION,
         COPYENGINE_E_SHARING_VIOLATION_DEST, COPYENGINE_E_SHARING_VIOLATION_SRC,
         COPYENGINE_E_USER_CANCELLED, COPYENGINE_S_USER_IGNORED, FOF_ALLOWUNDO, FOF_NO_UI,
-        FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FileOperation, IFileOperation,
-        IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
-        SHCreateItemFromParsingName, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+        FOFX_RECYCLEONDELETE, FileOperation, IFileOperation, IFileOperationProgressSink,
+        IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName,
+        TSF_DELETE_RECYCLE_IF_POSSIBLE,
     };
     use windows::core::{ComObject, HRESULT, PCWSTR, Ref, implement};
 
@@ -70,18 +94,6 @@ mod windows_bin {
         }
     }
 
-    struct AdviseGuard<'a> {
-        operation: &'a IFileOperation,
-        cookie: u32,
-    }
-
-    impl Drop for AdviseGuard<'_> {
-        fn drop(&mut self) {
-            // SAFETY: `cookie` came from `operation.Advise` and has not been unadvised yet.
-            let _ = unsafe { self.operation.Unadvise(self.cookie) };
-        }
-    }
-
     /// Enforces recycle-only deletion and captures the first per-item failure
     /// `HRESULT` from `IFileOperation`.
     ///
@@ -93,6 +105,7 @@ mod windows_bin {
     #[implement(IFileOperationProgressSink, Agile = false)]
     pub(super) struct DeleteProgressSink {
         pub(super) first_failure: Cell<Option<HRESULT>>,
+        pub(super) completed: Cell<bool>,
         #[cfg(test)]
         pub(super) recycled_item: std::cell::RefCell<Option<IShellItem>>,
     }
@@ -101,6 +114,7 @@ mod windows_bin {
         pub(super) fn new() -> Self {
             Self {
                 first_failure: Cell::new(None),
+                completed: Cell::new(false),
                 #[cfg(test)]
                 recycled_item: std::cell::RefCell::new(None),
             }
@@ -199,6 +213,8 @@ mod windows_bin {
         ) -> windows::core::Result<()> {
             if hrdelete.is_err() || hrdelete == COPYENGINE_S_USER_IGNORED {
                 self.record_failure(hrdelete);
+            } else {
+                self.completed.set(true);
             }
             #[cfg(test)]
             if hrdelete.is_ok()
@@ -261,110 +277,200 @@ mod windows_bin {
         target: PathBuf,
         purge_recycled_copy: bool,
     ) -> CommandResult<()> {
+        let mut results = vec![Ok(())];
+        move_batch_on_sta_thread(vec![(0, target)], &mut results, purge_recycled_copy).await;
+        results.pop().unwrap_or(Ok(()))
+    }
+
+    pub(super) async fn move_batch_to_bin(
+        candidates: Vec<(usize, PathBuf)>,
+        results: &mut [CommandResult<()>],
+    ) {
+        move_batch_on_sta_thread(candidates, results, false).await;
+    }
+
+    pub(super) async fn move_batch_on_sta_thread(
+        candidates: Vec<(usize, PathBuf)>,
+        results: &mut [CommandResult<()>],
+        purge_recycled_copy: bool,
+    ) {
         let (tx, rx) = oneshot::channel();
-        std::thread::Builder::new()
+        let fallback_indices: Vec<usize> = candidates.iter().map(|(idx, _)| *idx).collect();
+        let spawned = std::thread::Builder::new()
             .name("ftpeach-recycle-bin".into())
             .spawn(move || {
-                let _ = tx.send(move_to_bin_sync(&target, purge_recycled_copy));
-            })
-            .map_err(|error| {
-                CommandError::new(
-                    ErrorCode::Internal,
-                    format!("Could not start Windows Recycle Bin thread: {error}"),
-                )
-            })?;
-        match rx.await {
-            Ok(result) => result,
-            Err(_) => Err(CommandError::new(
+                let _ = tx.send(move_batch_to_bin_sync(candidates, purge_recycled_copy));
+            });
+        if let Err(error) = spawned {
+            let err = CommandError::new(
                 ErrorCode::Internal,
-                "Windows Recycle Bin operation terminated unexpectedly",
-            )),
+                format!("Could not start Windows Recycle Bin thread: {error}"),
+            );
+            for idx in fallback_indices {
+                results[idx] = Err(err.clone());
+            }
+            return;
+        }
+        match rx.await {
+            Ok(outcomes) => {
+                for (idx, outcome) in outcomes {
+                    results[idx] = outcome;
+                }
+            }
+            Err(_) => {
+                let err = CommandError::new(
+                    ErrorCode::Internal,
+                    "Windows Recycle Bin operation terminated unexpectedly",
+                );
+                for idx in fallback_indices {
+                    results[idx] = Err(err.clone());
+                }
+            }
         }
     }
 
-    fn move_to_bin_sync(target: &Path, purge_recycled_copy: bool) -> CommandResult<()> {
-        ensure_path_no_reparse_points_now(target).map_err(CommandError::from)?;
-        let raw_wide = encode_wide_nul(target);
-        if !has_recycle_bin(&raw_wide) {
-            return Err(CommandError::new(
-                ErrorCode::NoRecycleBin,
-                NO_RECYCLE_BIN_MESSAGE,
-            ));
+    fn move_batch_to_bin_sync(
+        candidates: Vec<(usize, PathBuf)>,
+        purge_recycled_copy: bool,
+    ) -> Vec<(usize, CommandResult<()>)> {
+        let mut outcomes = Vec::with_capacity(candidates.len());
+        let mut queued = Vec::with_capacity(candidates.len());
+        for (idx, target) in candidates {
+            if let Err(error) = ensure_path_no_reparse_points_now(&target) {
+                outcomes.push((idx, Err(CommandError::from(error))));
+                continue;
+            }
+            let raw_wide = encode_wide_nul(&target);
+            if !has_recycle_bin(&raw_wide) {
+                outcomes.push((
+                    idx,
+                    Err(CommandError::new(
+                        ErrorCode::NoRecycleBin,
+                        NO_RECYCLE_BIN_MESSAGE,
+                    )),
+                ));
+                continue;
+            }
+            queued.push((idx, raw_wide));
+        }
+        if queued.is_empty() {
+            return outcomes;
         }
         // SAFETY: Dedicated thread with no prior COM apartment; `_com` calls
-        // `CoUninitialize` only after `recycle_with_file_operation` returns and
-        // drops all COM interfaces.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
-            .ok()
-            .map_err(|error| classify_hresult(error.code()))?;
+        // `CoUninitialize` only after `recycle_batch_with_file_operation` returns
+        // and drops all COM interfaces.
+        if let Err(error) =
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.ok()
+        {
+            let err = classify_hresult(error.code());
+            for (idx, _) in queued {
+                outcomes.push((idx, Err(err.clone())));
+            }
+            return outcomes;
+        }
         let _com = ComGuard;
-        recycle_with_file_operation(&raw_wide, purge_recycled_copy)
+        recycle_batch_with_file_operation(&queued, purge_recycled_copy, &mut outcomes);
+        outcomes
     }
 
-    fn recycle_with_file_operation(
-        raw_wide: &[u16],
+    fn recycle_batch_with_file_operation(
+        queued: &[(usize, Vec<u16>)],
         purge_recycled_copy: bool,
-    ) -> CommandResult<()> {
+        outcomes: &mut Vec<(usize, CommandResult<()>)>,
+    ) {
         // SAFETY: COM STA is active for the lifetime of this function.
         let operation: IFileOperation =
-            unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) }
-                .map_err(|error| classify_hresult(error.code()))?;
+            match unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER) } {
+                Ok(op) => op,
+                Err(error) => {
+                    let err = classify_hresult(error.code());
+                    for (idx, _) in queued {
+                        outcomes.push((*idx, Err(err.clone())));
+                    }
+                    return;
+                }
+            };
         // `FOF_NO_UI` suppresses every dialog; `FOF_WANTNUKEWARNING` is omitted
         // because it partially overrides `FOF_NOCONFIRMATION` and can show an
-        // unowned modal dialog. `PreDeleteItem` enforces recycle-only deletion
-        // by refusing any item lacking `TSF_DELETE_RECYCLE_IF_POSSIBLE`.
-        unsafe {
-            operation.SetOperationFlags(
-                FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_NO_UI | FOFX_EARLYFAILURE,
-            )
+        // unowned modal dialog. `FOFX_EARLYFAILURE` is intentionally omitted so
+        // one locked item does not abort the rest of the batch. `PreDeleteItem`
+        // enforces recycle-only deletion by refusing any item lacking
+        // `TSF_DELETE_RECYCLE_IF_POSSIBLE`.
+        if let Err(error) =
+            unsafe { operation.SetOperationFlags(FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOF_NO_UI) }
+        {
+            let err = classify_hresult(error.code());
+            for (idx, _) in queued {
+                outcomes.push((*idx, Err(err.clone())));
+            }
+            return;
         }
-        .map_err(|error| classify_hresult(error.code()))?;
 
-        let item = create_shell_item(raw_wide).map_err(|error| classify_hresult(error.code()))?;
-        let sink = ComObject::new(DeleteProgressSink::new());
-        let sink_interface: IFileOperationProgressSink = sink.to_interface();
-        // SAFETY: `AdviseGuard` unadvises before returning; `operation` drops
-        // after `advise_guard` releases its sink reference.
-        let cookie = unsafe { operation.Advise(&sink_interface) }
-            .map_err(|error| classify_hresult(error.code()))?;
-        let advise_guard = AdviseGuard {
-            operation: &operation,
-            cookie,
-        };
+        let mut submitted: Vec<(usize, ComObject<DeleteProgressSink>)> =
+            Vec::with_capacity(queued.len());
+        for (idx, raw_wide) in queued {
+            let item = match create_shell_item(raw_wide) {
+                Ok(item) => item,
+                Err(error) => {
+                    outcomes.push((*idx, Err(classify_hresult(error.code()))));
+                    continue;
+                }
+            };
+            let sink = ComObject::new(DeleteProgressSink::new());
+            let sink_interface: IFileOperationProgressSink = sink.to_interface();
+            // SAFETY: `item` and `sink_interface` are valid STA COM objects.
+            if let Err(error) = unsafe { operation.DeleteItem(&item, Some(&sink_interface)) } {
+                outcomes.push((*idx, Err(classify_hresult(error.code()))));
+                continue;
+            }
+            submitted.push((*idx, sink));
+        }
 
-        // SAFETY: `item` is a valid `IShellItem` on this STA thread.
-        unsafe { operation.DeleteItem(&item, None) }
-            .map_err(|error| classify_hresult(error.code()))?;
+        if submitted.is_empty() {
+            return;
+        }
+
         let perform_hr = match unsafe { operation.PerformOperations() } {
             Ok(()) => HRESULT(0),
             Err(error) => error.code(),
         };
         let aborted = unsafe { operation.GetAnyOperationsAborted() }.map(|flag| flag.as_bool());
-        drop(advise_guard);
 
-        let outcome = classify_file_operation_outcome(
-            sink.first_failure.get(),
-            perform_hr,
-            aborted.as_ref().copied().unwrap_or(false),
-        );
-        let outcome = match (outcome, aborted) {
-            (Err(err), _) => Err(err),
-            (Ok(()), Err(error)) => Err(classify_hresult(error.code())),
-            (Ok(()), Ok(_)) => Ok(()),
-        };
+        for (idx, sink) in submitted {
+            let item_failure = sink.first_failure.get();
+            let outcome = if item_failure.is_some() {
+                classify_file_operation_outcome(
+                    item_failure,
+                    perform_hr,
+                    aborted.as_ref().copied().unwrap_or(false),
+                )
+            } else if sink.completed.get() {
+                Ok(())
+            } else {
+                let base = classify_file_operation_outcome(
+                    None,
+                    perform_hr,
+                    aborted.as_ref().copied().unwrap_or(false),
+                );
+                match (base, &aborted) {
+                    (Err(err), _) => Err(err),
+                    (Ok(()), Err(error)) => Err(classify_hresult(error.code())),
+                    (Ok(()), Ok(_)) => Ok(()),
+                }
+            };
 
-        #[cfg(test)]
-        if purge_recycled_copy && outcome.is_ok() {
-            let recycled =
-                sink.recycled_item.borrow_mut().take().expect(
+            #[cfg(test)]
+            if purge_recycled_copy && outcome.is_ok() {
+                let recycled = sink.recycled_item.borrow_mut().take().expect(
                     "item should land in the Recycle Bin rather than be permanently deleted",
                 );
-            purge_test_item_from_bin(&recycled);
-        }
-        #[cfg(not(test))]
-        let _ = purge_recycled_copy;
+                purge_test_item_from_bin(&recycled);
+            }
+            #[cfg(not(test))]
+            let _ = purge_recycled_copy;
 
-        outcome
+            outcomes.push((idx, outcome));
+        }
     }
 
     #[cfg(test)]
@@ -541,46 +647,97 @@ mod windows_bin {
 
 #[cfg(not(windows))]
 async fn move_to_bin(target: PathBuf) -> CommandResult<()> {
-    let result = tokio::task::spawn_blocking(move || {
-        ensure_path_no_reparse_points_now(&target)?;
+    let mut results = vec![Ok(())];
+    move_batch_to_bin(vec![(0, target)], &mut results).await;
+    results.pop().unwrap_or(Ok(()))
+}
+
+#[cfg(not(windows))]
+async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [CommandResult<()>]) {
+    let fallback_indices: Vec<usize> = candidates.iter().map(|(idx, _)| *idx).collect();
+    let task = tokio::task::spawn_blocking(move || {
         let no_bin = || {
-            anyhow::Error::from(CommandError::new(
+            CommandError::new(
                 ErrorCode::NoRecycleBin,
                 "This location has no Recycle Bin; nothing was deleted",
-            ))
+            )
         };
-        if !has_trash(&target) {
-            return Err(no_bin());
+        let mut outcomes: Vec<(usize, CommandResult<()>)> = Vec::with_capacity(candidates.len());
+        let mut queued: Vec<(usize, PathBuf)> = Vec::with_capacity(candidates.len());
+        for (idx, target) in candidates {
+            if let Err(error) = ensure_path_no_reparse_points_now(&target) {
+                outcomes.push((idx, Err(CommandError::from(error))));
+                continue;
+            }
+            if !has_trash(&target) {
+                outcomes.push((idx, Err(no_bin())));
+                continue;
+            }
+            queued.push((idx, target));
+        }
+        if queued.is_empty() {
+            return outcomes;
         }
         // The crate never deletes for good: a failure leaves the item where it
         // was. On macOS it goes through Finder, which keeps Put Back.
         #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
         let mut context = trash::TrashContext::default();
+        let paths: Vec<&Path> = queued.iter().map(|(_, p)| p.as_path()).collect();
         #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-        let mut outcome = context.delete(&target);
+        let mut outcome = context.delete_all(&paths);
         #[cfg(target_os = "macos")]
         if let Err(error) = &outcome {
             // Most often Finder access denied: the bin without Put Back then.
-            log::info!(
-                "Finder could not move {} to the Trash: {error}",
-                target.display()
-            );
+            log::info!("Finder could not move items to the Trash: {error}");
             trash::macos::TrashContextExtMacos::set_delete_method(
                 &mut context,
                 trash::macos::DeleteMethod::NsFileManager,
             );
-            outcome = context.delete(&target);
+            outcome = context.delete_all(&paths);
         }
-        outcome.map_err(|error| {
-            log::warn!("could not move {} to the Trash: {error}", target.display());
-            no_bin()
-        })
+        match outcome {
+            Ok(()) => {
+                for (idx, _) in queued {
+                    outcomes.push((idx, Ok(())));
+                }
+            }
+            Err(error) => {
+                log::warn!("batch move to Trash failed ({error}); retrying per item");
+                for (idx, target) in queued {
+                    if matches!(
+                        std::fs::symlink_metadata(&target),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+                    ) {
+                        outcomes.push((idx, Ok(())));
+                        continue;
+                    }
+                    let item_result = context.delete(&target).map_err(|item_err| {
+                        log::warn!(
+                            "could not move {} to the Trash: {item_err}",
+                            target.display()
+                        );
+                        no_bin()
+                    });
+                    outcomes.push((idx, item_result));
+                }
+            }
+        }
+        outcomes
     })
     .await;
 
-    match result {
-        Ok(result) => Ok(result?),
-        Err(error) => Err(anyhow::anyhow!("Trash task failed: {error}").into()),
+    match task {
+        Ok(outcomes) => {
+            for (idx, outcome) in outcomes {
+                results[idx] = outcome;
+            }
+        }
+        Err(error) => {
+            let err = CommandError::from_anyhow(&anyhow::anyhow!("Trash task failed: {error}"));
+            for idx in fallback_indices {
+                results[idx] = Err(err.clone());
+            }
+        }
     }
 }
 
@@ -1102,6 +1259,99 @@ mod tests {
 
             assert!(result.is_ok(), "long path recycle result: {result:?}");
             assert!(!exists_after);
+        }
+
+        #[tokio::test]
+        async fn batch_recycle_handles_locked_unrecyclable_and_normal_items_in_one_pass() {
+            let root =
+                std::env::temp_dir().join(format!("ftpeach-bin-batch-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&root).unwrap();
+            let ok1 = root.join("ok1.txt");
+            let locked = root.join("locked.txt");
+            let ok2 = root.join("ok2.txt");
+            std::fs::write(&ok1, b"first").unwrap();
+            std::fs::write(&locked, b"held").unwrap();
+            std::fs::write(&ok2, b"second").unwrap();
+
+            let _lock = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&locked)
+                .unwrap();
+
+            let candidates = vec![
+                (0, std::fs::canonicalize(&ok1).unwrap()),
+                (1, std::fs::canonicalize(&locked).unwrap()),
+                (2, PathBuf::from(r"\\no-such-host.invalid\share\file.txt")),
+                (3, std::fs::canonicalize(&ok2).unwrap()),
+            ];
+            let mut results: Vec<CommandResult<()>> = (0..4).map(|_| Ok(())).collect();
+            move_batch_on_sta_thread(candidates, &mut results, true).await;
+            drop(_lock);
+
+            let ok1_exists = ok1.exists();
+            let locked_content = std::fs::read(&locked).ok();
+            let ok2_exists = ok2.exists();
+            let _ = std::fs::remove_dir_all(&root);
+
+            assert!(results[0].is_ok(), "ok1 should succeed: {:?}", results[0]);
+            assert_eq!(results[1].as_ref().unwrap_err().code, ErrorCode::FileInUse);
+            assert_eq!(
+                results[2].as_ref().unwrap_err().code,
+                ErrorCode::NoRecycleBin
+            );
+            assert!(results[3].is_ok(), "ok2 should succeed: {:?}", results[3]);
+            assert!(!ok1_exists, "ok1 should be recycled");
+            assert_eq!(locked_content.as_deref(), Some(b"held".as_slice()));
+            assert!(!ok2_exists, "ok2 should be recycled");
+        }
+
+        #[tokio::test]
+        async fn batch_recycle_rejects_junction_without_blocking_siblings() {
+            let root = std::env::temp_dir()
+                .join(format!("ftpeach-bin-batch-link-{}", uuid::Uuid::new_v4()));
+            let external = root.join("external");
+            let work = root.join("work");
+            std::fs::create_dir_all(&external).unwrap();
+            std::fs::create_dir_all(&work).unwrap();
+            let keep = external.join("keep.txt");
+            let junction = work.join("link");
+            let sibling = work.join("sibling.txt");
+            std::fs::write(&keep, b"external-data").unwrap();
+            std::fs::write(&sibling, b"bye").unwrap();
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junction)
+                .arg(&external)
+                .output()
+                .unwrap();
+            assert!(status.status.success());
+
+            let results = fs_move_batch_to_recycle_bin(vec![
+                junction.to_string_lossy().into_owned(),
+                sibling.to_string_lossy().into_owned(),
+            ])
+            .await;
+
+            let keep_content = std::fs::read(&keep).ok();
+            let junction_exists = std::fs::symlink_metadata(&junction).is_ok();
+            let sibling_exists = sibling.exists();
+            let _ = std::fs::remove_dir(&junction);
+            let _ = std::fs::remove_dir_all(&root);
+
+            assert_eq!(
+                results[0].as_ref().unwrap_err().code,
+                ErrorCode::LinkNotFollowed
+            );
+            assert!(
+                results[1].is_ok(),
+                "sibling should be recycled: {:?}",
+                results[1]
+            );
+            assert!(junction_exists, "junction should stay intact");
+            assert_eq!(keep_content.as_deref(), Some(b"external-data".as_slice()));
+            assert!(!sibling_exists, "sibling should be removed");
         }
     }
 }

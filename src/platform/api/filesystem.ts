@@ -30,6 +30,22 @@ export interface SelectedSshKey {
   path: string;
   isRsa: boolean;
 }
+export interface FsDeleteBatchItem extends CommandResult {
+  path: string;
+}
+export interface FsDeleteBatchResult extends CommandResult {
+  items: FsDeleteBatchItem[];
+}
+
+function isDeleteBatchItem(value: unknown): value is FsDeleteBatchItem {
+  return (
+    isRecord(value) &&
+    typeof value.path === 'string' &&
+    typeof value.ok === 'boolean' &&
+    (value.error === undefined || typeof value.error === 'string') &&
+    (value.errorCode === undefined || typeof value.errorCode === 'string')
+  );
+}
 
 let rootDriveLabel = 'Macintosh HD';
 
@@ -189,6 +205,14 @@ export function createFilesystemApi(invoke: InvokeFn, onEvent: EventRegistrar) {
       voidOutcome(invoke, 'fs_validate_copy', { sourcePath, destPath }),
     delete: (localPath: string, permanent = false) =>
       voidOutcome(invoke, 'fs_delete', { localPath, permanent }),
+    deleteBatch: (localPaths: string[], permanent = false): Promise<FsDeleteBatchResult> =>
+      checkedResponse(
+        'fs_delete_batch',
+        invoke('fs_delete_batch', { localPaths, permanent }),
+        (value): value is FsDeleteBatchItem[] =>
+          Array.isArray(value) && value.every(isDeleteBatchItem),
+        (raw): FsDeleteBatchResult => ({ ...commandFailure('fs_delete_batch', raw), items: [] }),
+      ).then((result) => (Array.isArray(result) ? { ok: true, items: result } : result)),
     createFile: (localPath: string) => voidOutcome(invoke, 'fs_create_file', { localPath }),
     revealPath: (localPath: string) => voidOutcome(invoke, 'fs_reveal_path', { localPath }),
     openWith: (localPath: string, application?: string, choose = false) =>

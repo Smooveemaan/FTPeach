@@ -230,6 +230,21 @@ struct FileCopyOutcome {
 
 /// Copies the walk's files, recording each one delivered, and reports the
 /// walk's bytes as it goes. A file that fails is reported and the rest go on.
+pub(super) fn verify_local_source_receipt(
+    expected: identity::Receipt,
+    actual: Result<identity::Receipt>,
+) -> Result<identity::Receipt> {
+    match actual {
+        Ok(actual) if actual == expected => Ok(expected),
+        Ok(_) => Err(CommandError::new(
+            ErrorCode::IntegrityMismatch,
+            "Source changed during transfer; source retained",
+        )
+        .into()),
+        Err(err) => Err(err),
+    }
+}
+
 pub(super) async fn copy_files(
     walk: &Walk<'_>,
     manifest: &self::manifest::Manifest,
@@ -566,22 +581,13 @@ pub(super) async fn copy_files(
                 if let Some(receipt) = upload_receipt {
                     journal.sources.insert(outcome.relative.clone(), receipt);
                 } else if let Some(expected) = outcome.source_receipt {
-                    match identity::capture_async(std::path::PathBuf::from(
+                    let actual = identity::capture_async(std::path::PathBuf::from(
                         intent.source.path(&outcome.relative),
                     ))
-                    .await
-                    {
-                        Ok(actual) if actual == expected => {
-                            journal.sources.insert(outcome.relative.clone(), expected);
-                        }
-                        Ok(_) => {
-                            settle_err = Some(
-                                CommandError::new(
-                                    ErrorCode::IntegrityMismatch,
-                                    "Source changed during transfer; source retained",
-                                )
-                                .into(),
-                            );
+                    .await;
+                    match verify_local_source_receipt(expected, actual) {
+                        Ok(receipt) => {
+                            journal.sources.insert(outcome.relative.clone(), receipt);
                         }
                         Err(err) => settle_err = Some(err),
                     }

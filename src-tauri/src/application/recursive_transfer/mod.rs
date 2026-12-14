@@ -176,16 +176,16 @@ async fn wind_down(
     journal.operation_id = intent.id.clone();
     journal.staging.clear();
     journal.staged.clear();
-    if let Some(relative) = &journal.in_flight {
+    for relative in &journal.in_flight {
         match &intent.target {
             Endpoint::Remote { connection_id, .. } => {
                 let key = crate::transfer::upload_staging::Key {
                     connection_id: connection_id.clone(),
                     remote_path: intent.target.path(relative),
                 };
-                journal
-                    .staging
-                    .extend(crate::transfer::upload_staging::staged_path(&key));
+                if let Some(path) = crate::transfer::upload_staging::staged_path(&key) {
+                    journal.staging.push((relative.clone(), path));
+                }
             }
             Endpoint::Local { .. } => {
                 // The stopped download has just let go of these, so this is
@@ -194,10 +194,10 @@ async fn wind_down(
                     &intent.target.path(relative),
                 )) {
                     let text = path.to_string_lossy().into_owned();
-                    if let Ok(receipt) = identity::capture(&path) {
+                    if let Ok(receipt) = identity::capture_async(path).await {
                         journal.staged.insert(text.clone(), receipt);
                     }
-                    journal.staging.push(text);
+                    journal.staging.push((relative.clone(), text));
                 }
             }
         }
@@ -235,14 +235,12 @@ async fn wind_down(
                 report.errors.insert(0, CommandError::new(ErrorCode::CleanupIncomplete,
                     "Pause refused: recursive journal memory budget exhausted. Results retained; start a new transfer to retry."));
                 // Release staging registry references without deleting unverified data.
-                if let Endpoint::Remote { connection_id, .. } = &paused.target
-                    && let Some(relative) = &paused.journal.in_flight
-                {
-                    let key = crate::transfer::upload_staging::Key {
-                        connection_id: connection_id.clone(),
-                        remote_path: paused.target.path(relative),
-                    };
-                    for path in &paused.journal.staging {
+                if let Endpoint::Remote { connection_id, .. } = &paused.target {
+                    for (relative, path) in &paused.journal.staging {
+                        let key = crate::transfer::upload_staging::Key {
+                            connection_id: connection_id.clone(),
+                            remote_path: paused.target.path(relative),
+                        };
                         crate::transfer::upload_staging::forget_retained(&key, path);
                     }
                 }
@@ -425,7 +423,13 @@ async fn run_inner(
         let mut source_directories = HashMap::new();
         if intent.moving {
             for entry in manifest.entries.iter().filter(|entry| entry.directory) {
-                source_directories.insert(entry.relative.clone(), identity::capture(Path::new(&intent.source.path(&entry.relative)))?);
+                source_directories.insert(
+                    entry.relative.clone(),
+                    identity::capture_async(std::path::PathBuf::from(
+                        intent.source.path(&entry.relative),
+                    ))
+                    .await?,
+                );
             }
         }
         // Validate every old destination before allowing skips or overwrites,

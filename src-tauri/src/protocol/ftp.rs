@@ -201,10 +201,12 @@ fn refused_by_server(error: &anyhow::Error) -> bool {
     })
 }
 
+pub type SharedRealFolders = Arc<std::sync::Mutex<std::collections::HashSet<String>>>;
+
 pub struct FtpBackend {
     stream: Arc<AsyncMutex<Option<AsyncRustlsFtpStream>>>,
     data: Option<DataChannel>,
-    real_folders: std::collections::HashSet<String>,
+    real_folders: SharedRealFolders,
     connected: Arc<AtomicBool>,
     /// Listings come by MLSD, which names every entry, rather than by LIST,
     /// which many servers print without the names that start with a dot.
@@ -234,7 +236,7 @@ impl Default for FtpBackend {
             connected: Arc::new(AtomicBool::new(false)),
             mlsd: false,
             data: None,
-            real_folders: std::collections::HashSet::new(),
+            real_folders: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             busy: Arc::new(AtomicUsize::new(0)),
             keep_alive_handle: None,
             logger: BackendLogger::default(),
@@ -248,6 +250,12 @@ impl Default for FtpBackend {
 impl FtpBackend {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_shared_real_folders(real_folders: SharedRealFolders) -> Self {
+        let mut backend = Self::default();
+        backend.real_folders = real_folders;
+        backend
     }
 
     fn log_response_body(&self, body: &[u8]) {

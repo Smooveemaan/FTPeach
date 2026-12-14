@@ -7,7 +7,7 @@ impl SftpBackend {
         &mut self,
         config: &crate::protocol::config::ConnectionConfig,
     ) -> BackendResult<()> {
-        self.disconnect().await.ok();
+        self.disconnect_transport().await;
         let crate::protocol::config::ConnectionConfig::Sftp(config) = config else {
             return Err(anyhow!("SFTP backend received a non-SFTP configuration"));
         };
@@ -55,13 +55,28 @@ impl SftpBackend {
                 let key_path = key_path.ok_or_else(|| {
                     crate::protocol::fail(ErrorCode::InvalidInput, "No key file specified")
                 })?;
-                let key = load_secret_key(
-                    &key_path,
-                    key_passphrase
-                        .as_ref()
-                        .map(crate::protocol::SensitiveString::expose),
-                )
-                .map_err(|error| key_file_error(error, &key_path))?;
+                let cached = self.cached_key.lock().unwrap().clone();
+                let key = match cached {
+                    Some(key) => key,
+                    None => {
+                        let key_path_owned = key_path.clone();
+                        let passphrase_owned = key_passphrase.clone();
+                        let loaded = tokio::task::spawn_blocking(move || {
+                            load_secret_key(
+                                &key_path_owned,
+                                passphrase_owned
+                                    .as_ref()
+                                    .map(crate::protocol::SensitiveString::expose),
+                            )
+                        })
+                        .await
+                        .context("joining private key loader task")?
+                        .map_err(|error| key_file_error(error, &key_path))?;
+                        let loaded = Arc::new(loaded);
+                        *self.cached_key.lock().unwrap() = Some(loaded.clone());
+                        loaded
+                    }
+                };
                 // An RSA key signs with SHA-1 (ssh-rsa) unless told otherwise,
                 // and OpenSSH 8.8+ refuses that. A server that lists no
                 // server-sig-algs predates rsa-sha2, so SHA-1 stays for it.
@@ -79,10 +94,7 @@ impl SftpBackend {
                     key.algorithm()
                 );
                 let auth = session
-                    .authenticate_publickey(
-                        user.as_str(),
-                        PrivateKeyWithHashAlg::new(Arc::new(key), hash),
-                    )
+                    .authenticate_publickey(user.as_str(), PrivateKeyWithHashAlg::new(key, hash))
                     .await
                     .context("key auth failed")?;
                 if !auth.success() {

@@ -1,5 +1,7 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 
 struct Inner {
     rate: f64, // bytes/sec; <= 0 means unlimited
@@ -7,7 +9,11 @@ struct Inner {
     last_refill: Instant,
 }
 
-pub struct RateLimiter(Mutex<Inner>);
+pub struct RateLimiter {
+    rate_atomic: AtomicU64,
+    inner: Mutex<Inner>,
+    changed: Notify,
+}
 
 tokio::task_local! { static PREPAID: (); }
 
@@ -21,22 +27,30 @@ pub async fn prepaid<F: std::future::Future>(work: F) -> F::Output {
 impl RateLimiter {
     pub fn new(bytes_per_sec: u64) -> Self {
         let rate = bytes_per_sec as f64;
-        Self(Mutex::new(Inner {
-            rate,
-            tokens: rate,
-            last_refill: Instant::now(),
-        }))
+        Self {
+            rate_atomic: AtomicU64::new(bytes_per_sec),
+            inner: Mutex::new(Inner {
+                rate,
+                tokens: rate,
+                last_refill: Instant::now(),
+            }),
+            changed: Notify::new(),
+        }
     }
 
     pub fn set_rate(&self, bytes_per_sec: u64) {
-        let mut inner = self.0.lock().unwrap();
-        inner.rate = bytes_per_sec as f64;
-        inner.tokens = inner.rate;
-        inner.last_refill = Instant::now();
+        self.rate_atomic.store(bytes_per_sec, Ordering::Release);
+        {
+            let mut inner = self.inner.lock().unwrap();
+            inner.rate = bytes_per_sec as f64;
+            inner.tokens = inner.rate;
+            inner.last_refill = Instant::now();
+        }
+        self.changed.notify_waiters();
     }
 
     pub fn current_rate(&self) -> f64 {
-        self.0.lock().unwrap().rate
+        self.rate_atomic.load(Ordering::Acquire) as f64
     }
 
     pub fn paced_chunk_size(&self, max: usize) -> usize {
@@ -48,6 +62,12 @@ impl RateLimiter {
     }
 
     pub async fn acquire_paced(&self, total: u64, mut on_slice: impl FnMut(u64)) {
+        if self.rate_atomic.load(Ordering::Acquire) == 0 {
+            if total > 0 {
+                on_slice(total);
+            }
+            return;
+        }
         let mut remaining = total;
         while remaining > 0 {
             let slice = (self.paced_chunk_size(remaining as usize) as u64).min(remaining);
@@ -58,15 +78,21 @@ impl RateLimiter {
     }
 
     pub async fn acquire(&self, bytes: u64) {
-        if bytes == 0 || PREPAID.try_with(|_| ()).is_ok() {
+        if bytes == 0
+            || self.rate_atomic.load(Ordering::Acquire) == 0
+            || PREPAID.try_with(|_| ()).is_ok()
+        {
             return;
         }
         let mut remaining = bytes as f64;
         loop {
-            let done = {
-                let mut inner = self.0.lock().unwrap();
+            let notified = self.changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let wait = {
+                let mut inner = self.inner.lock().unwrap();
                 if inner.rate <= 0.0 {
-                    true
+                    None
                 } else {
                     let now = Instant::now();
                     let elapsed = now.duration_since(inner.last_refill).as_secs_f64();
@@ -75,13 +101,24 @@ impl RateLimiter {
                     let take = remaining.min(inner.tokens);
                     inner.tokens -= take;
                     remaining -= take;
-                    remaining <= 0.0
+                    if remaining <= 0.0 {
+                        None
+                    } else {
+                        // Refill at most one full bucket per sleep so large
+                        // requests are paid in installments as tokens accrue.
+                        let needed = remaining.min(inner.rate);
+                        let secs = (needed / inner.rate).clamp(0.001, 60.0);
+                        Some(Duration::from_secs_f64(secs))
+                    }
                 }
             };
-            if done {
+            let Some(wait) = wait else {
                 return;
+            };
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
+                _ = notified => {}
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
 }
@@ -182,6 +219,25 @@ mod tests {
         let start = Instant::now();
         pending.await.unwrap();
         assert!(start.elapsed() < Duration::from_millis(500));
+    }
+
+    #[tokio::test]
+    async fn raising_rate_wakes_pending_acquire_promptly() {
+        let limiter = std::sync::Arc::new(RateLimiter::new(1_000));
+        limiter.acquire(1_000).await;
+        let pending = {
+            let limiter = limiter.clone();
+            tokio::spawn(async move { limiter.acquire(50_000).await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let start = Instant::now();
+        limiter.set_rate(1_000_000);
+        pending.await.unwrap();
+        assert!(
+            start.elapsed() < Duration::from_millis(200),
+            "raising rate took {:?}",
+            start.elapsed()
+        );
     }
 
     #[test]

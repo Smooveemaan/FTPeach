@@ -757,6 +757,18 @@ struct Server {
     list_gate: Option<Arc<ListGate>>,
     disconnects: std::sync::atomic::AtomicUsize,
     lists: std::sync::atomic::AtomicUsize,
+    /// Tracks active and peak concurrent downloads for parallel-walk tests.
+    active_downloads: std::sync::atomic::AtomicUsize,
+    max_active_downloads: std::sync::atomic::AtomicUsize,
+    /// Remote paths that fail with a connection error during download.
+    fail_files: HashSet<String>,
+    /// Optional barrier waited on once each download has written its first chunk.
+    download_barrier: Option<Arc<tokio::sync::Barrier>>,
+    /// Optional gate holding downloads after writing their first chunk.
+    download_hold: Option<Arc<tokio::sync::Notify>>,
+    /// Tracks lowercased basenames currently downloading to detect case collisions.
+    active_lower_names: Mutex<HashSet<String>>,
+    case_collision_seen: AtomicBool,
 }
 
 #[derive(Default)]
@@ -1016,6 +1028,48 @@ impl crate::protocol::ProtocolBackend for FakeBackend {
     ) -> crate::protocol::BackendResult<()> {
         use crate::protocol::transfer_file;
         use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+        if self.0.fail_files.contains(remote) {
+            return Err(crate::protocol::fail(
+                ErrorCode::ConnectionLost,
+                "simulated worker disconnect",
+            ));
+        }
+        struct ActiveDownloadGuard {
+            server: Arc<Server>,
+            lower_name: String,
+        }
+        impl Drop for ActiveDownloadGuard {
+            fn drop(&mut self) {
+                self.server.active_downloads.fetch_sub(1, Ordering::SeqCst);
+                self.server
+                    .active_lower_names
+                    .lock()
+                    .unwrap()
+                    .remove(&self.lower_name);
+            }
+        }
+        let lower_name = remote
+            .rsplit('/')
+            .next()
+            .unwrap_or(remote)
+            .to_ascii_lowercase();
+        if !self
+            .0
+            .active_lower_names
+            .lock()
+            .unwrap()
+            .insert(lower_name.clone())
+        {
+            self.0.case_collision_seen.store(true, Ordering::SeqCst);
+        }
+        let active = self.0.active_downloads.fetch_add(1, Ordering::SeqCst) + 1;
+        self.0
+            .max_active_downloads
+            .fetch_max(active, Ordering::SeqCst);
+        let _active_guard = ActiveDownloadGuard {
+            server: self.0.clone(),
+            lower_name,
+        };
         let bytes = self.0.files[remote].clone();
         let size = bytes.len() as u64;
         let source = transfer_file::SourceIdentity {
@@ -1053,6 +1107,14 @@ impl crate::protocol::ProtocolBackend for FakeBackend {
                 total: size,
             });
             self.0.reached(offset);
+            if offset == start + chunk.len() as u64 {
+                if let Some(barrier) = &self.0.download_barrier {
+                    barrier.wait().await;
+                }
+                if let Some(hold) = &self.0.download_hold {
+                    hold.notified().await;
+                }
+            }
             // Where a real transfer waits on the network, and a cancel lands.
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
@@ -1100,6 +1162,14 @@ async fn serve_limited(
     server: &Arc<Server>,
     limiter: Arc<crate::transfer::concurrency_limiter::ConcurrencyLimiter>,
 ) -> (Sessions, String) {
+    serve_pool(server, 1, limiter).await
+}
+
+async fn serve_pool(
+    server: &Arc<Server>,
+    workers: usize,
+    limiter: Arc<crate::transfer::concurrency_limiter::ConcurrencyLimiter>,
+) -> (Sessions, String) {
     use crate::transfer::transfer_pool::{BoxBackend, PoolSize, TransferPool};
     let sessions = Sessions::default();
     let connection_id = uuid::Uuid::new_v4().to_string();
@@ -1109,10 +1179,21 @@ async fn serve_limited(
             let server = factory_server.clone();
             Box::pin(async move { Ok(Box::new(FakeBackend(server)) as BoxBackend) })
         }),
-        PoolSize::Fixed(1),
+        PoolSize::Fixed(workers),
     )
     .with_limiter(limiter);
-    *sessions.slot_for(&connection_id).lock().await = Some(crate::session::Session {
+    let slot = sessions.slot_for(&connection_id);
+    sessions.register_pool(&connection_id, &slot, pool.clone());
+    sessions.register_metadata(
+        &connection_id,
+        &slot,
+        crate::session::SessionMeta {
+            server: connection_id.clone(),
+            origin_base: String::new(),
+            browse_timeout_ms: 1_000,
+        },
+    );
+    *slot.lock().await = Some(crate::session::Session {
         browse_client: Box::new(FakeBackend(server.clone())),
         server: connection_id.clone(),
         origin_base: String::new(),
@@ -1124,44 +1205,52 @@ async fn serve_limited(
 
 #[tokio::test]
 async fn stopping_a_remote_scan_keeps_the_browse_connection() {
-    for finishes in [true, false] {
-        let gate = Arc::new(ListGate::default());
-        let server = Arc::new(Server {
-            dirs: vec!["/src/sub".into()],
-            list_gate: Some(gate.clone()),
-            ..Server::default()
-        });
-        let (sessions, connection_id) = serve(&server).await;
-        let endpoint = Endpoint::Remote {
-            path: "/src".into(),
-            connection_id,
-        };
-        let token = tokio_util::sync::CancellationToken::new();
-        let (result, ()) = tokio::join!(
-            super::io::listing(&sessions, &endpoint, "", &token),
-            async {
-                gate.entered.notified().await;
-                token.cancel();
-                if finishes {
-                    gate.open.notify_one();
-                }
+    let gate = Arc::new(ListGate::default());
+    let server = Arc::new(Server {
+        dirs: vec!["/src/sub".into()],
+        list_gate: Some(gate.clone()),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve(&server).await;
+    let endpoint = Endpoint::Remote {
+        path: "/src".into(),
+        connection_id: connection_id.clone(),
+    };
+    let token = tokio_util::sync::CancellationToken::new();
+    let browse_free_during_scan = Arc::new(AtomicBool::new(false));
+    let browse_free = browse_free_during_scan.clone();
+    let (result, ()) = tokio::join!(
+        super::io::listing(&sessions, &endpoint, "", &token),
+        async {
+            gate.entered.notified().await;
+            // Remote scans run on the transfer pool, so the pane's browse
+            // connection stays unlocked and usable throughout the scan.
+            let slot = sessions.lookup_slot(&connection_id);
+            if let Ok(guard) = slot.try_lock()
+                && let Some(session) = guard.as_ref()
+            {
+                browse_free.store(session.browse_client.is_connected(), Ordering::SeqCst);
             }
-        );
-        let Err(error) = result else {
-            panic!("a stopped scan must not hand back its listing");
-        };
-        assert_eq!(
-            crate::ipc::CommandError::from_anyhow(&error).code,
-            ErrorCode::Cancelled
-        );
-        // A listing that settles in time leaves the pane's connection alone;
-        // one that hangs past the grace is given up on and the connection closed.
-        assert_eq!(gate.abandoned.load(Ordering::SeqCst), !finishes);
-        assert_eq!(
-            server.disconnects.load(Ordering::SeqCst),
-            usize::from(!finishes)
-        );
-    }
+            token.cancel();
+        }
+    );
+    let Err(error) = result else {
+        panic!("a stopped scan must not hand back its listing");
+    };
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&error).code,
+        ErrorCode::Cancelled
+    );
+    assert!(
+        browse_free_during_scan.load(Ordering::SeqCst),
+        "browse_client must stay unlocked and connected while a remote scan runs"
+    );
+    let slot = sessions.lookup_slot(&connection_id);
+    let guard = slot.lock().await;
+    assert!(
+        guard.as_ref().unwrap().browse_client.is_connected(),
+        "stopping a remote scan must not disconnect browse_client"
+    );
 }
 
 /// A folder the server refuses to list costs the listing, not the pane's
@@ -2330,4 +2419,297 @@ async fn move_retains_source_when_new_file_appears_before_delete() {
     assert_eq!(std::fs::read(root.join("source/late")).unwrap(), b"late");
     assert_eq!(std::fs::read(root.join("target/a")).unwrap(), b"original");
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn parallel_copy_runs_multiple_files_concurrently_and_handles_single_worker_failure() {
+    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 2048]),
+            ("/src/b.bin".into(), vec![b'b'; 2048]),
+            ("/src/c.bin".into(), vec![b'c'; 2048]),
+            ("/src/broken.bin".into(), vec![b'x'; 2048]),
+        ]),
+        fail_files: HashSet::from(["/src/broken.bin".into()]),
+        download_barrier: Some(barrier),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 3, Arc::default()).await;
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id,
+        },
+        target: Endpoint::Local {
+            path: root.join("dst").to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: false,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let report = run(&sessions, Some(&progress), intent).await;
+    assert!(!report.ok);
+    assert_eq!(report.completed, 3);
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|error| error.code == ErrorCode::ConnectionLost),
+        "{:?}",
+        report.errors
+    );
+    assert!(
+        server.max_active_downloads.load(Ordering::SeqCst) >= 3,
+        "expected 3 concurrent downloads, got {}",
+        server.max_active_downloads.load(Ordering::SeqCst)
+    );
+    assert_eq!(
+        std::fs::read(root.join("dst/a.bin")).unwrap(),
+        vec![b'a'; 2048]
+    );
+    assert_eq!(
+        std::fs::read(root.join("dst/b.bin")).unwrap(),
+        vec![b'b'; 2048]
+    );
+    assert_eq!(
+        std::fs::read(root.join("dst/c.bin")).unwrap(),
+        vec![b'c'; 2048]
+    );
+    assert!(!root.join("dst/broken.bin").exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn parallel_stop_rolls_back_multiple_in_flight_partials_and_completed_files() {
+    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let hold = Arc::new(tokio::sync::Notify::new());
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 4096]),
+            ("/src/b.bin".into(), vec![b'b'; 4096]),
+        ]),
+        download_barrier: Some(barrier.clone()),
+        download_hold: Some(hold),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id,
+        },
+        target: Endpoint::Local {
+            path: root.join("dst").to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: false,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let walk_id = intent.id.clone();
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let (report, ()) = tokio::join!(run(&sessions, Some(&progress), intent), async {
+        barrier.wait().await;
+        cancel(&walk_id, CancelIntent::Stop);
+    });
+    assert!(!report.ok);
+    assert!(!report.paused);
+    assert!(
+        !root.join("dst").exists(),
+        "Stop must roll back all in-flight partials and the created destination directory"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn parallel_pause_and_resume_completes_all_in_flight_files() {
+    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let hold = Arc::new(tokio::sync::Notify::new());
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 4096]),
+            ("/src/b.bin".into(), vec![b'b'; 4096]),
+            ("/src/c.bin".into(), vec![b'c'; 4096]),
+        ]),
+        download_barrier: Some(barrier.clone()),
+        download_hold: Some(hold.clone()),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id: connection_id.clone(),
+        },
+        target: Endpoint::Local {
+            path: root.join("dst").to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: false,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let walk_id = intent.id.clone();
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let (paused_report, ()) =
+        tokio::join!(run(&sessions, Some(&progress), intent.clone()), async {
+            barrier.wait().await;
+            cancel(&walk_id, CancelIntent::Pause);
+        });
+    assert!(paused_report.paused, "{:?}", paused_report.errors);
+
+    // Replace server with an unblocked one holding the same files to verify resume.
+    let resumed_server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.bin".into(), vec![b'a'; 4096]),
+            ("/src/b.bin".into(), vec![b'b'; 4096]),
+            ("/src/c.bin".into(), vec![b'c'; 4096]),
+        ]),
+        ..Server::default()
+    });
+    {
+        use crate::transfer::transfer_pool::{BoxBackend, PoolSize, TransferPool};
+        let factory_server = resumed_server.clone();
+        let pool = TransferPool::new(
+            Arc::new(move || {
+                let s = factory_server.clone();
+                Box::pin(async move { Ok(Box::new(FakeBackend(s)) as BoxBackend) })
+            }),
+            PoolSize::Fixed(2),
+        );
+        let slot = sessions.slot_for(&connection_id);
+        sessions.register_pool(&connection_id, &slot, pool.clone());
+        *slot.lock().await = Some(crate::session::Session {
+            browse_client: Box::new(FakeBackend(resumed_server.clone())),
+            server: connection_id.clone(),
+            origin_base: String::new(),
+            transfer_pool: pool,
+            browse_timeout_ms: 1_000,
+        });
+    }
+
+    let final_report = run(&sessions, Some(&progress), resumed(&intent)).await;
+    assert!(final_report.ok, "{:?}", final_report.errors);
+    assert_eq!(final_report.completed, 3);
+    assert_eq!(
+        std::fs::read(root.join("dst/a.bin")).unwrap(),
+        vec![b'a'; 4096]
+    );
+    assert_eq!(
+        std::fs::read(root.join("dst/b.bin")).unwrap(),
+        vec![b'b'; 4096]
+    );
+    assert_eq!(
+        std::fs::read(root.join("dst/c.bin")).unwrap(),
+        vec![b'c'; 4096]
+    );
+    // Both files that were in-flight at pause must have resumed from > 0 bytes.
+    let resumed_starts: Vec<_> = resumed_server
+        .starts
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, offset)| *offset > 0)
+        .cloned()
+        .collect();
+    assert_eq!(
+        resumed_starts.len(),
+        2,
+        "expected both in-flight files to resume from their partials, got {:?}",
+        resumed_server.starts.lock().unwrap()
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[tokio::test]
+async fn case_colliding_files_are_serialized_on_case_insensitive_target() {
+    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into()],
+        files: HashMap::from([
+            ("/src/a.txt".into(), vec![b'a'; 4096]),
+            ("/src/A.txt".into(), vec![b'A'; 4096]),
+            ("/src/other.txt".into(), vec![b'o'; 4096]),
+        ]),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 4, Arc::default()).await;
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id,
+        },
+        target: Endpoint::Local {
+            path: root.join("dst").to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: true,
+        skip_existing: false,
+        resume_from: None,
+    };
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let report = run(&sessions, Some(&progress), intent).await;
+    assert!(report.ok, "{:?}", report.errors);
+    assert!(
+        !server.case_collision_seen.load(Ordering::SeqCst),
+        "a.txt and A.txt must never download concurrently on a case-insensitive target"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn remote_scan_leaves_browse_client_free_and_does_not_starve_run_pair() {
+    let server = Arc::new(Server {
+        dirs: vec!["/src".into(), "/src/sub1".into(), "/src/sub2".into()],
+        files: HashMap::from([
+            ("/src/sub1/f1".into(), b"hello".to_vec()),
+            ("/src/sub2/f2".into(), b"world".to_vec()),
+        ]),
+        ..Server::default()
+    });
+    let (sessions, connection_id) = serve_pool(&server, 3, Arc::default()).await;
+    // Hold browse_client slot for the entire test to prove remote scan never locks it.
+    let slot = sessions.lookup_slot(&connection_id);
+    let _browse_guard = slot.lock().await;
+    let pool = sessions.pool_for(&connection_id).await.unwrap();
+    let endpoint = Endpoint::Remote {
+        path: "/src".into(),
+        connection_id: connection_id.clone(),
+    };
+    let token = CancellationToken::new();
+
+    let (scan_res, pair_res) = tokio::join!(
+        super::scan::scan(&sessions, &endpoint, true, &token),
+        pool.run_pair(
+            &pool,
+            (
+                "pair:src".into(),
+                Box::new(|_| Box::pin(async { Ok(()) })),
+                Box::new(|| {}),
+            ),
+            (
+                "pair:dst".into(),
+                Box::new(|_| Box::pin(async { Ok(()) })),
+                Box::new(|| {}),
+            ),
+        )
+    );
+    let manifest = scan_res.expect("remote scan must succeed while browse_client is held");
+    assert_eq!(manifest.entries.len(), 5);
+    pair_res.expect("run_pair must not be starved by a concurrent remote scan");
 }

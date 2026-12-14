@@ -39,8 +39,9 @@ async fn oversized_chunked_download_stops_before_eof_and_preserves_destination()
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
-        // A read of the wrong length asks again whether the file changed.
-        for method in ["PROPFIND", "HEAD", "GET", "PROPFIND", "HEAD"] {
+        // Fresh chunked GET has no Content-Length, so it queries PROPFIND for
+        // size; a read of the wrong length then asks again via HEAD -> PROPFIND.
+        for method in ["GET", "PROPFIND", "HEAD", "PROPFIND"] {
             let (mut socket, _) = listener.accept().await.unwrap();
             assert!(read_request(&mut socket).await.starts_with(method));
             match method {
@@ -2259,4 +2260,206 @@ async fn local_source_error_during_streaming_put_surfaces_promptly() {
         ErrorCode::IntegrityMismatch
     );
     server.abort();
+}
+
+#[tokio::test]
+async fn fresh_download_uses_only_get_and_post_head_even_when_resume_is_true() {
+    for resume in [false, true] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let recorded = seen.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let req = read_request(&mut socket).await;
+                let method = req.split_whitespace().next().unwrap_or_default().to_owned();
+                recorded.lock().unwrap().push(method.clone());
+                let headers = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nETag: \"v1\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nDate: Wed, 21 Oct 2015 07:28:10 GMT\r\nConnection: close\r\n\r\n";
+                if method == "GET" {
+                    socket
+                        .write_all(format!("{headers}hello").as_bytes())
+                        .await
+                        .unwrap();
+                } else {
+                    socket.write_all(headers.as_bytes()).await.unwrap();
+                }
+            }
+        });
+        let mut backend = backend_at(address);
+        let root = std::env::temp_dir().join(format!("webdav-fresh-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let target = root.join("file.txt");
+        backend
+            .download("/file.txt", &target, resume, Arc::new(|_| {}))
+            .await
+            .unwrap();
+        server.await.unwrap();
+        assert_eq!(tokio::fs::read(&target).await.unwrap(), b"hello");
+        assert_eq!(
+            seen.lock().unwrap().as_slice(),
+            ["GET", "HEAD"],
+            "fresh download (resume={resume}) must only issue GET + post-HEAD"
+        );
+        tokio::fs::remove_dir_all(root).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn fresh_download_with_same_second_date_and_last_modified_omits_resume_version() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let req = read_request(&mut socket).await;
+        assert!(req.starts_with("GET "));
+        // Date == Last-Modified (ADR 0005): stream 2 of 5 bytes then drop connection.
+        socket
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nETag: \"same-sec\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nDate: Wed, 21 Oct 2015 07:28:00 GMT\r\nConnection: close\r\n\r\nhi",
+            )
+            .await
+            .unwrap();
+    });
+    let mut backend = backend_at(address);
+    let root = std::env::temp_dir().join(format!("webdav-adr0005-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&root).await.unwrap();
+    let target = root.join("file.txt");
+    assert!(
+        backend
+            .download("/file.txt", &target, true, Arc::new(|_| {}))
+            .await
+            .is_err()
+    );
+    server.await.unwrap();
+    // Sidecar was recorded with version = None per ADR 0005 so a later resume will start over.
+    let sidecar_bytes = tokio::fs::read(root.join("file.txt.ftpeach-resume.json"))
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&sidecar_bytes).unwrap();
+    assert!(
+        json["source"]["version"].is_null(),
+        "expected null resume version for Date == Last-Modified, got {json}"
+    );
+    tokio::fs::remove_dir_all(root).await.unwrap();
+}
+
+#[tokio::test]
+async fn source_identity_falls_back_to_propfind_when_head_omits_content_length() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        for method in ["HEAD", "PROPFIND"] {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let req = read_request(&mut socket).await;
+            assert!(req.starts_with(method), "expected {method}, got {req}");
+            if method == "HEAD" {
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nETag: \"v9\"\r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nDate: Wed, 21 Oct 2015 07:28:10 GMT\r\nConnection: close\r\n\r\n",
+                    )
+                    .await
+                    .unwrap();
+            } else {
+                let body = "<multistatus><response><href>/file</href><propstat><prop><getcontentlength>42</getcontentlength></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>";
+                socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 207 Multi-Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    let mut backend = backend_at(address);
+    let identity = backend.source_identity("/file").await;
+    server.await.unwrap();
+    assert_eq!(identity.size, Some(42));
+    assert_eq!(identity.version.as_deref(), Some("\"v9\""));
+}
+
+#[tokio::test]
+async fn shared_webdav_session_reuses_validated_clients_without_extra_propfind() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let propfind_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = propfind_count.clone();
+    let server = tokio::spawn(async move {
+        for expected in ["PROPFIND", "GET", "HEAD"] {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let req = read_request(&mut socket).await;
+            assert!(req.starts_with(expected), "expected {expected}, got {req}");
+            match expected {
+                "PROPFIND" => {
+                    count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let body = "<multistatus><response><href>/</href><propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>";
+                    socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 207 Multi-Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await
+                        .unwrap();
+                }
+                "GET" => {
+                    socket
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nETag: \"v1\"\r\nConnection: close\r\n\r\nok",
+                        )
+                        .await
+                        .unwrap();
+                }
+                _ => {
+                    socket
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n",
+                        )
+                        .await
+                        .unwrap();
+                }
+            }
+        }
+    });
+
+    let map = serde_json::json!({
+        "protocol": "webdav",
+        "webdavUrl": format!("http://{address}"),
+        "user": "",
+        "password": "",
+        "allowCleartextAuth": true
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let cfg = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+    let mut browse = WebDavBackend::new();
+    browse.connect(&cfg).await.unwrap();
+    let shared = browse
+        .shared_session()
+        .expect("connected session must export shared clients");
+    let mut worker = WebDavBackend::from_shared(shared);
+    assert!(worker.is_connected());
+
+    let root = std::env::temp_dir().join(format!("webdav-shared-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&root).await.unwrap();
+    let target = root.join("ok.txt");
+    worker
+        .download("/ok.txt", &target, false, Arc::new(|_| {}))
+        .await
+        .unwrap();
+    server.await.unwrap();
+    assert_eq!(tokio::fs::read(&target).await.unwrap(), b"ok");
+    assert_eq!(
+        propfind_count.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "worker must reuse validated clients without another PROPFIND /"
+    );
+    tokio::fs::remove_dir_all(root).await.unwrap();
 }

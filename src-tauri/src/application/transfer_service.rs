@@ -58,6 +58,7 @@ fn remote_partial_path(target: &str) -> String {
     format!("{parent}/.ftpeach-{}.part", uuid::Uuid::new_v4())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn upload_staged(
     backend: &mut crate::transfer::transfer_pool::BoxBackend,
     local: &std::path::Path,
@@ -66,6 +67,9 @@ async fn upload_staged(
     resume: bool,
     sink: ProgressSink,
     staged_whole: &std::sync::atomic::AtomicBool,
+    confirmed_receipt: &std::sync::Mutex<
+        Option<crate::application::recursive_transfer::identity::Receipt>,
+    >,
 ) -> anyhow::Result<()> {
     let progress_sink = sink.clone();
     let staged_sink: ProgressSink = Arc::new(move |info| {
@@ -77,7 +81,9 @@ async fn upload_staged(
         // A program saving over the source mid-upload can keep its length, so
         // the length checks miss it; publishing then puts a mix of two versions
         // in place. The source must be the file it was when reading began.
-        let before = crate::application::recursive_transfer::identity::capture(local)?;
+        let before =
+            crate::application::recursive_transfer::identity::capture_async(local.to_path_buf())
+                .await?;
         let uploaded = backend.upload(local, partial, resume, staged_sink).await;
         // A save of another length fails the length check first; either way
         // the source is what changed. Any other failure says what it is.
@@ -85,16 +91,22 @@ async fn upload_staged(
             Ok(()) => true,
             Err(error) => CommandError::from_anyhow(error).code == ErrorCode::IntegrityMismatch,
         };
-        anyhow::ensure!(
-            !may_have_changed
-                || crate::application::recursive_transfer::identity::capture(local).ok()
-                    == Some(before),
-            CommandError::new(
-                ErrorCode::SourceChanged,
-                "The file changed while it was uploading; the server's copy was left as it was"
+        if may_have_changed {
+            let after = crate::application::recursive_transfer::identity::capture_async(
+                local.to_path_buf(),
             )
-        );
+            .await
+            .ok();
+            anyhow::ensure!(
+                after.as_ref() == Some(&before),
+                CommandError::new(
+                    ErrorCode::SourceChanged,
+                    "The file changed while it was uploading; the server's copy was left as it was"
+                )
+            );
+        }
         uploaded?;
+        *confirmed_receipt.lock().unwrap() = Some(before);
         staged_whole.store(true, std::sync::atomic::Ordering::SeqCst);
         // A server that will not replace sets the old file aside; never delete-then-rename.
         if crate::protocol::overwrite_allowed() {
@@ -280,6 +292,31 @@ pub async fn transfer_upload(
     resume: bool,
     overwrite: Option<bool>,
 ) -> CommandResult<()> {
+    transfer_upload_verified(
+        sessions,
+        progress,
+        connection_id,
+        transfer_id,
+        local_path,
+        remote_path,
+        resume,
+        overwrite,
+    )
+    .await
+    .map(|_| ())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn transfer_upload_verified(
+    sessions: &Sessions,
+    progress: &ProgressEmitter,
+    connection_id: String,
+    transfer_id: String,
+    local_path: String,
+    remote_path: String,
+    resume: bool,
+    overwrite: Option<bool>,
+) -> CommandResult<Option<crate::application::recursive_transfer::identity::Receipt>> {
     let reservation =
         Reservation::acquire_remote(sessions, &connection_id, &remote_path, Access::Write)
             .await
@@ -331,6 +368,8 @@ pub async fn transfer_upload(
     let started_for_task = started.clone();
     let staged_whole = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let staged_whole_for_task = staged_whole.clone();
+    let confirmed_receipt = Arc::new(std::sync::Mutex::new(None));
+    let confirmed_receipt_for_task = confirmed_receipt.clone();
     let result = run_pool_task(
         sessions,
         progress,
@@ -361,6 +400,7 @@ pub async fn transfer_upload(
                                 resumed,
                                 sink,
                                 &staged_whole_for_task,
+                                &confirmed_receipt_for_task,
                             ),
                         )
                         .await
@@ -403,7 +443,7 @@ pub async fn transfer_upload(
             code: error.code,
         });
     }
-    result
+    result.map(|()| confirmed_receipt.lock().unwrap().take())
 }
 
 /// Hands the attempt's staging file on: to the next attempt after a pause,

@@ -6,14 +6,15 @@ use super::io::{remove_created, remove_local};
 use super::model::Endpoint;
 use crate::ipc::{CommandError, ErrorCode};
 use crate::session::Sessions;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::{LazyLock, Mutex};
 
 #[derive(Default)]
 pub(super) struct Journal {
     pub operation_id: String,
-    /// Exact paths, retained for diagnostics; never deleted by name pattern.
-    pub staging: Vec<String>,
+    /// Exact `(relative, staging_path)` pairs retained for diagnostics; never
+    /// deleted by name pattern.
+    pub staging: Vec<(String, String)>,
     /// What a stopped download left on this computer, as it stood the moment
     /// the walk was interrupted: removed later only if it is still exactly that.
     pub staged: HashMap<String, identity::Receipt>,
@@ -28,8 +29,8 @@ pub(super) struct Journal {
     pub targets: HashMap<String, super::io::Stamp>,
     pub sources: HashMap<String, identity::Receipt>,
     pub directories: HashMap<String, identity::Receipt>,
-    /// The file being copied when the walk was interrupted.
-    pub in_flight: Option<String>,
+    /// The files being copied when the walk was interrupted.
+    pub in_flight: BTreeSet<String>,
     /// A move has begun deleting its source, so the target now holds the only
     /// copy of what is gone and must never be taken back.
     pub source_deletion_started: bool,
@@ -53,8 +54,10 @@ impl Paused {
         let strings = j
             .staging
             .iter()
+            .flat_map(|(rel, path)| [rel, path])
             .chain(j.created_dirs.iter())
             .chain(j.created_files.iter())
+            .chain(j.in_flight.iter())
             .chain(j.done.keys())
             .chain(j.targets.keys())
             .chain(j.sources.keys())
@@ -72,9 +75,9 @@ impl Paused {
         std::mem::size_of::<Self>()
             + strings
             + slots * 256
-            + j.staging.capacity() * std::mem::size_of::<String>()
+            + j.in_flight.len() * 64
+            + j.staging.capacity() * std::mem::size_of::<(String, String)>()
             + j.operation_id.capacity()
-            + j.in_flight.as_ref().map_or(0, String::capacity)
             + j.done
                 .values()
                 .map(|(_, t)| t.as_ref().map_or(0, String::capacity))
@@ -179,21 +182,19 @@ pub(super) async fn take_back(
         return errors;
     }
     if let Endpoint::Remote { connection_id, .. } = target {
-        if let Some(relative) = &journal.in_flight {
+        for (relative, path) in &journal.staging {
             let key = crate::transfer::upload_staging::Key {
                 connection_id: connection_id.clone(),
                 remote_path: target.path(relative),
             };
-            for path in &journal.staging {
-                if let Some(server) = crate::transfer::upload_staging::forget_retained(&key, path) {
-                    crate::application::transfer_service::cleanup_remote_partial(
-                        sessions,
-                        connection_id,
-                        &server,
-                        path,
-                    )
-                    .await;
-                }
+            if let Some(server) = crate::transfer::upload_staging::forget_retained(&key, path) {
+                crate::application::transfer_service::cleanup_remote_partial(
+                    sessions,
+                    connection_id,
+                    &server,
+                    path,
+                )
+                .await;
             }
         }
         return errors;
@@ -201,38 +202,39 @@ pub(super) async fn take_back(
     // A path (including an exact staging path) alone cannot prove that its
     // current contents still belong to this operation; the receipt taken when
     // the walk stopped can. Whatever it does not vouch for stays.
-    if let Some(relative) = &journal.in_flight {
+    let mut retained_by_relative: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (relative, path) in &journal.staging {
         let folder = relative.rsplit_once('/').map_or("", |(folder, _)| folder);
-        let mut retained = Vec::new();
-        for path in &journal.staging {
-            let name = std::path::Path::new(path)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let staged = if folder.is_empty() {
-                name
-            } else {
-                format!("{folder}/{name}")
-            };
-            let removed = match journal.staged.get(path) {
-                Some(receipt) => remove_local(target, &staged, receipt, true).await.is_ok(),
-                None => false,
-            };
-            if !removed {
-                retained.push(path.as_str());
-            }
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let staged = if folder.is_empty() {
+            name
+        } else {
+            format!("{folder}/{name}")
+        };
+        let removed = match journal.staged.get(path) {
+            Some(receipt) => remove_local(target, &staged, receipt, true).await.is_ok(),
+            None => false,
+        };
+        if !removed {
+            retained_by_relative
+                .entry(relative.as_str())
+                .or_default()
+                .push(path.as_str());
         }
-        if !retained.is_empty() {
-            errors.push(CommandError::new(
-                ErrorCode::CleanupIncomplete,
-                format!(
-                    "Cleanup incomplete: operation {} retained unverified partials for {}: {}",
-                    journal.operation_id,
-                    target.path(relative),
-                    retained.join(", ")
-                ),
-            ));
-        }
+    }
+    for (relative, retained) in retained_by_relative {
+        errors.push(CommandError::new(
+            ErrorCode::CleanupIncomplete,
+            format!(
+                "Cleanup incomplete: operation {} retained unverified partials for {}: {}",
+                journal.operation_id,
+                target.path(relative),
+                retained.join(", ")
+            ),
+        ));
     }
     for relative in &journal.created_files {
         let expected = journal.targets.get(relative).and_then(|stamp| match stamp {
@@ -315,8 +317,8 @@ mod tests {
             path: "/target".into(),
             connection_id: "closing walk".into(),
         };
-        walk.journal.in_flight = Some("a.bin".into());
-        walk.journal.staging = vec![staging.into()];
+        walk.journal.in_flight.insert("a.bin".into());
+        walk.journal.staging = vec![("a.bin".into(), staging.into())];
         assert!(keep("closing walk".into(), walk).is_ok());
 
         close_connection("closing walk");

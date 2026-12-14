@@ -264,6 +264,7 @@ impl DataChannel {
             .await
             .context("FTP data connection timed out")?
             .context("opening the FTP data connection")?;
+        let _ = tcp.set_nodelay(true);
         // RFC 3659 §5.3 requires REST immediately before the transfer command.
         if offset > 0 {
             control

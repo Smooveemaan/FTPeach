@@ -82,6 +82,7 @@ async fn upload_commit_reports_done_only_after_successful_rename() {
         let events = Arc::new(Mutex::new(Vec::new()));
         let events_for_sink = events.clone();
         let staged_whole = std::sync::atomic::AtomicBool::new(false);
+        let receipt = std::sync::Mutex::new(None);
         let source = Source::new();
         let upload = upload_staged(
             &mut backend,
@@ -91,6 +92,7 @@ async fn upload_commit_reports_done_only_after_successful_rename() {
             false,
             Arc::new(move |event| events_for_sink.lock().unwrap().push(event)),
             &staged_whole,
+            &receipt,
         );
         let result = crate::protocol::ALLOW_OVERWRITE.scope(true, upload).await;
         assert_eq!(result.is_err(), reject);
@@ -130,6 +132,7 @@ async fn a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so() {
         let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let done_for_sink = done.clone();
         let staged_whole = std::sync::atomic::AtomicBool::new(false);
+        let receipt = std::sync::Mutex::new(None);
         let upload = upload_staged(
             &mut backend,
             &source.0,
@@ -142,6 +145,7 @@ async fn a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so() {
                 }
             }),
             &staged_whole,
+            &receipt,
         );
         let error = crate::protocol::ALLOW_OVERWRITE
             .scope(true, upload)
@@ -217,6 +221,7 @@ async fn run_staged_overwrite(
     let mut backend = backend(remote);
     let partial = remote_partial_path("/target");
     let staged_whole = std::sync::atomic::AtomicBool::new(false);
+    let receipt = std::sync::Mutex::new(None);
     let upload = upload_staged(
         &mut backend,
         source,
@@ -225,6 +230,7 @@ async fn run_staged_overwrite(
         false,
         Arc::new(|_| {}),
         &staged_whole,
+        &receipt,
     );
     crate::protocol::ALLOW_OVERWRITE.scope(true, upload).await
 }
@@ -267,6 +273,7 @@ async fn queued_and_active_upload_cancellation_preserve_old_target_and_cleanup_o
                     false,
                     Arc::new(|_| {}),
                     &std::sync::atomic::AtomicBool::new(false),
+                    &std::sync::Mutex::new(None),
                 )
                 .await
             })

@@ -8,10 +8,16 @@ use crate::domain::{
 use crate::ipc::{CommandError, ErrorCode};
 use crate::protocol::config::ConnectionConfig;
 use crate::protocol::sftp::HostKeyMismatchError;
-use crate::protocol::{ftp::FtpBackend, sftp::SftpBackend, webdav::WebDavBackend};
+use crate::protocol::{
+    ftp::{FtpBackend, SharedRealFolders},
+    sftp::{SftpBackend, SharedPrivateKey},
+    webdav::WebDavBackend,
+};
 use crate::runtime::log_emitter::LogEmitter;
 use crate::security::vault::Vault;
-use crate::session::{ConnectingClients, Session, Sessions, TEARDOWN_DEADLINE, teardown_session};
+use crate::session::{
+    ConnectingClients, Session, SessionMeta, Sessions, TEARDOWN_DEADLINE, teardown_session,
+};
 use crate::store::Store;
 use crate::terminal::Terminals;
 use crate::transfer::transfer_pool::{BoxBackend, PoolSize, TransferPool};
@@ -53,11 +59,22 @@ pub(crate) fn create_backend(
     server_label: &str,
     log_emitter: &LogEmitter,
     store: &Store,
+    ftp_real_folders: Option<&SharedRealFolders>,
+    sftp_key: Option<&SharedPrivateKey>,
 ) -> BoxBackend {
     let mut backend: BoxBackend = match protocol {
-        Protocol::Sftp => Box::new(SftpBackend::new(Arc::new(store.clone()))),
+        Protocol::Sftp => match sftp_key {
+            Some(shared) => Box::new(SftpBackend::with_shared_key(
+                Arc::new(store.clone()),
+                shared.clone(),
+            )),
+            None => Box::new(SftpBackend::new(Arc::new(store.clone()))),
+        },
         Protocol::Webdav => Box::new(WebDavBackend::new()),
-        Protocol::Ftp | Protocol::Ftps => Box::new(FtpBackend::new()),
+        Protocol::Ftp | Protocol::Ftps => match ftp_real_folders {
+            Some(shared) => Box::new(FtpBackend::with_shared_real_folders(shared.clone())),
+            None => Box::new(FtpBackend::new()),
+        },
     };
     let emitter = log_emitter.clone();
     let connection_id = connection_id.to_string();
@@ -167,9 +184,19 @@ pub(crate) async fn connect(
     let server_label = typed_config.log_label();
     let origin_base = server_label.clone();
 
+    let ftp_real_folders = matches!(protocol, Protocol::Ftp | Protocol::Ftps)
+        .then(|| Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())));
+    let sftp_key = (protocol == Protocol::Sftp).then(|| Arc::new(std::sync::Mutex::new(None)));
     let token = connecting.start(connection_id);
-    let mut browse_client =
-        create_backend(protocol, connection_id, &server_label, log_emitter, store);
+    let mut browse_client = create_backend(
+        protocol,
+        connection_id,
+        &server_label,
+        log_emitter,
+        store,
+        ftp_real_folders.as_ref(),
+        sftp_key.as_ref(),
+    );
     let connect_result = tokio::select! {
         res = browse_client.connect(&typed_config) => res,
         _ = token.cancelled() => Err(CommandError::new(ErrorCode::Cancelled, "Operation cancelled").into()),
@@ -204,6 +231,9 @@ pub(crate) async fn connect(
     let pool_config = typed_config.clone();
     let log_emitter_handle = log_emitter.clone();
     let store_handle = store.clone();
+    let pool_ftp_real_folders = ftp_real_folders.clone();
+    let pool_sftp_key = sftp_key.clone();
+    let webdav_shared = browse_client.webdav_shared_session();
     let factory: crate::transfer::transfer_pool::BackendFactory = Arc::new(move || {
         let protocol = pool_protocol;
         let connection_id = pool_connection_id.clone();
@@ -211,13 +241,28 @@ pub(crate) async fn connect(
         let server_label = server_label.clone();
         let log_emitter = log_emitter_handle.clone();
         let store = store_handle.clone();
+        let ftp_real_folders = pool_ftp_real_folders.clone();
+        let sftp_key = pool_sftp_key.clone();
+        let webdav_shared = webdav_shared.clone();
         Box::pin(async move {
+            if let Some(shared) = webdav_shared {
+                let mut backend: BoxBackend = Box::new(WebDavBackend::from_shared(shared));
+                let emitter = log_emitter.clone();
+                let log_connection_id = connection_id.clone();
+                let log_server_label = server_label.clone();
+                backend.set_log_sink(Some(Arc::new(move |text, kind| {
+                    emitter.push(text, kind, &log_connection_id, &log_server_label);
+                })));
+                return Ok(backend);
+            }
             let mut backend = create_backend(
                 protocol,
                 &connection_id,
                 &server_label,
                 &log_emitter,
                 &store,
+                ftp_real_folders.as_ref(),
+                sftp_key.as_ref(),
             );
             backend.connect(&config).await?;
             Ok(backend)
@@ -233,6 +278,15 @@ pub(crate) async fn connect(
             "Connection closed during setup",
         )));
     }
+    sessions.register_metadata(
+        connection_id,
+        &slot,
+        SessionMeta {
+            server: server.clone(),
+            origin_base: origin_base.clone(),
+            browse_timeout_ms,
+        },
+    );
     if let Some(ssh_handle) = browse_client.ssh_handle() {
         sessions.register_ssh_handle(connection_id, &slot, ssh_handle);
     }

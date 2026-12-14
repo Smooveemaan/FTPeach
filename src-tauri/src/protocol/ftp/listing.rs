@@ -116,7 +116,8 @@ impl FtpBackend {
         } else {
             path.to_string()
         };
-        if !resolve_links && !self.real_folders.remove(&target) {
+        let already_verified = !resolve_links && self.real_folders.lock().unwrap().remove(&target);
+        if !resolve_links && !already_verified {
             self.refuse_linked_folder(&target).await?;
         }
         let (mut entries, links) = match self.read_listing(&target).await {
@@ -162,11 +163,12 @@ impl FtpBackend {
         if !resolve_links {
             // Each of these was listed as a folder, not a link, so the walk
             // entering it next needs no check of its own.
-            if self.real_folders.len() > MAX_REAL_FOLDERS {
-                self.real_folders.clear();
+            let mut folders = self.real_folders.lock().unwrap();
+            if folders.len() > MAX_REAL_FOLDERS {
+                folders.clear();
             }
             let parent = target.trim_end_matches('/');
-            self.real_folders.extend(
+            folders.extend(
                 entries
                     .iter()
                     .filter(|entry| entry.is_directory)
@@ -601,5 +603,117 @@ mod tests {
         assert!(listing_abort_settled(unexpected(Status::ActionAborted)));
         assert!(!listing_abort_settled(unexpected(Status::NotAvailable)));
         assert!(!listing_abort_settled(unexpected(Status::BadCommand)));
+    }
+
+    #[tokio::test]
+    async fn shared_real_folders_avoids_duplicate_parent_list_across_workers() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let listed_paths: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+        let recorded = listed_paths.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let recorded = recorded.clone();
+                tokio::spawn(async move {
+                    let (reader, mut writer) = socket.into_split();
+                    let mut lines = BufReader::new(reader).lines();
+                    let _ = writer.write_all(b"220 ready\r\n").await;
+                    let mut pending_data: Option<TcpListener> = None;
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let cmd = line
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_ascii_uppercase();
+                        match cmd.as_str() {
+                            "USER" => {
+                                let _ = writer.write_all(b"331 Password\r\n").await;
+                            }
+                            "PASS" => {
+                                let _ = writer.write_all(b"230 Logged in\r\n").await;
+                            }
+                            "SYST" => {
+                                let _ = writer.write_all(b"215 UNIX Type: L8\r\n").await;
+                            }
+                            "FEAT" => {
+                                let _ = writer.write_all(b"211 End\r\n").await;
+                            }
+                            "TYPE" | "OPTS" | "NOOP" => {
+                                let _ = writer.write_all(b"200 OK\r\n").await;
+                            }
+                            "PWD" => {
+                                let _ = writer.write_all(b"257 \"/\" is current\r\n").await;
+                            }
+                            "PASV" => {
+                                let data_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                                let data_port = data_listener.local_addr().unwrap().port();
+                                pending_data = Some(data_listener);
+                                let reply = format!(
+                                    "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
+                                    data_port / 256,
+                                    data_port % 256
+                                );
+                                let _ = writer.write_all(reply.as_bytes()).await;
+                            }
+                            "LIST" => {
+                                let arg = line.split_whitespace().nth(1).unwrap_or("/").to_owned();
+                                recorded.lock().unwrap().push(arg.clone());
+                                let data_listener = pending_data.take().unwrap();
+                                let _ = writer.write_all(b"150 Opening data\r\n").await;
+                                let Ok((mut data_stream, _)) = data_listener.accept().await else {
+                                    return;
+                                };
+                                let body = match arg.as_str() {
+                                    "/" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 root\r\n".as_slice(),
+                                    "/root" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 sub\r\n".as_slice(),
+                                    "/root/sub" => {
+                                        b"-rw-r--r-- 1 u g 5 Nov 05 2018 a.txt\r\n".as_slice()
+                                    }
+                                    _ => b"".as_slice(),
+                                };
+                                let _ = data_stream.write_all(body).await;
+                                drop(data_stream);
+                                let _ = writer.write_all(b"226 Transfer complete\r\n").await;
+                            }
+                            "QUIT" => {
+                                let _ = writer.write_all(b"221 Bye\r\n").await;
+                                return;
+                            }
+                            other => panic!("unexpected command: {other}"),
+                        }
+                    }
+                });
+            }
+        });
+
+        let shared: SharedRealFolders = Arc::default();
+        let mut worker_a = FtpBackend::with_shared_real_folders(shared.clone());
+        let mut worker_b = FtpBackend::with_shared_real_folders(shared);
+        let cfg = connect_config(port, false);
+        worker_a.connect(&cfg).await.unwrap();
+        worker_b.connect(&cfg).await.unwrap();
+
+        let root_entries = worker_a.list_for_recursive("/root").await.unwrap();
+        assert_eq!(root_entries.len(), 1);
+        assert_eq!(root_entries[0].name, "sub");
+
+        // Worker B enters `/root/sub` without re-listing `/root` to check if `sub` is a symlink.
+        let sub_entries = worker_b.list_for_recursive("/root/sub").await.unwrap();
+        assert_eq!(sub_entries.len(), 1);
+        assert_eq!(sub_entries[0].name, "a.txt");
+
+        let paths = listed_paths.lock().unwrap().clone();
+        assert_eq!(
+            paths.iter().filter(|p| p.as_str() == "/root").count(),
+            1,
+            "expected /root to be listed only once across workers, got {paths:?}"
+        );
+
+        worker_a.disconnect().await.unwrap();
+        worker_b.disconnect().await.unwrap();
+        server.abort();
     }
 }

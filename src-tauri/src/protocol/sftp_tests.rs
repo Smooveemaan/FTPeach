@@ -131,38 +131,29 @@ mod transfer_tests {
                 .write_all(&[0, 0, 0, 5, 2, 0, 0, 0, 3])
                 .await
                 .unwrap();
-            for eof in [false, true] {
-                let mut requests = Vec::new();
-                for _ in 0..READ_WINDOW {
-                    requests.push(packet(&mut server).await);
-                }
-                assert!(
-                    tokio::time::timeout(Duration::from_millis(30), server.read_u8())
-                        .await
-                        .is_err()
-                );
-                for request in requests.iter().rev() {
-                    assert_eq!(request[0], 5); // SSH_FXP_READ
-                    let handle_len = u32::from_be_bytes(request[5..9].try_into().unwrap()) as usize;
-                    let at = 9 + handle_len;
-                    let offset = u64::from_be_bytes(request[at..at + 8].try_into().unwrap());
-                    if eof {
-                        server.write_u32(17).await.unwrap();
-                        server.write_u8(101).await.unwrap();
-                        server.write_all(&request[1..5]).await.unwrap();
-                        server.write_u32(1).await.unwrap(); // EOF
-                        server.write_all(&[0; 8]).await.unwrap();
-                    } else {
-                        server.write_u32((9 + CHUNK_SIZE) as u32).await.unwrap();
-                        server.write_u8(103).await.unwrap(); // DATA
-                        server.write_all(&request[1..5]).await.unwrap();
-                        server.write_u32(CHUNK_SIZE as u32).await.unwrap();
-                        let bytes: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
-                            .map(|n| (n % 251) as u8)
-                            .collect();
-                        server.write_all(&bytes).await.unwrap();
-                    }
-                }
+            let mut requests = Vec::new();
+            for _ in 0..READ_WINDOW {
+                requests.push(packet(&mut server).await);
+            }
+            // Known size == start + READ_WINDOW * CHUNK_SIZE: must not read past EOF.
+            assert!(
+                tokio::time::timeout(Duration::from_millis(30), server.read_u8())
+                    .await
+                    .is_err()
+            );
+            for request in requests.iter().rev() {
+                assert_eq!(request[0], 5); // SSH_FXP_READ
+                let handle_len = u32::from_be_bytes(request[5..9].try_into().unwrap()) as usize;
+                let at = 9 + handle_len;
+                let offset = u64::from_be_bytes(request[at..at + 8].try_into().unwrap());
+                server.write_u32((9 + CHUNK_SIZE) as u32).await.unwrap();
+                server.write_u8(103).await.unwrap(); // DATA
+                server.write_all(&request[1..5]).await.unwrap();
+                server.write_u32(CHUNK_SIZE as u32).await.unwrap();
+                let bytes: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
+                    .map(|n| (n % 251) as u8)
+                    .collect();
+                server.write_all(&bytes).await.unwrap();
             }
         });
         let raw = Arc::new(RawSftpSession::new(client));
@@ -962,7 +953,6 @@ mod local_integration_tests {
     use russh::server::{Auth, Msg, Session};
     use russh::{Channel, ChannelId};
     use russh_sftp::protocol::{File, Handle, Name, Status, Version};
-    use serde_json::json;
     use std::collections::HashMap;
     use tokio::net::TcpListener;
 
@@ -1148,7 +1138,7 @@ mod local_integration_tests {
             std::env::temp_dir().join(format!("ftpeach-interactive-{}", uuid::Uuid::new_v4()));
         let store = Store::new_at(directory.clone());
         for (password, accepted) in [("test", true), ("wrong", false)] {
-            let map = json!({
+            let map = serde_json::json!({
                 "protocol": "sftp", "host": "127.0.0.1", "port": port,
                 "user": "interactive", "password": password, "strictHostKeyCheck": false
             })
@@ -1176,7 +1166,7 @@ mod local_integration_tests {
         let (port, server_key, server) = spawn_sftp_server().await;
         let store_dir = std::env::temp_dir().join(format!("ftpeach-sftp-{}", uuid::Uuid::new_v4()));
         let store = Store::new_at(store_dir.clone());
-        let map = json!({
+        let map = serde_json::json!({
             "protocol": "sftp",
             "host": "127.0.0.1",
             "port": port,
@@ -1382,6 +1372,302 @@ mod tofu_tests {
             still_pinned, pinned,
             "a rejected mismatch must never be auto-persisted"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn sliding_window_handles_zero_small_multiples_short_reads_and_bounds_buffer_on_delayed_head()
+     {
+        async fn read_packet(server: &mut tokio::io::DuplexStream) -> Vec<u8> {
+            let length = server.read_u32().await.unwrap();
+            let mut bytes = vec![0; length as usize];
+            server.read_exact(&mut bytes).await.unwrap();
+            bytes
+        }
+        async fn write_data(server: &mut tokio::io::DuplexStream, req_id: &[u8], payload: &[u8]) {
+            server.write_u32((9 + payload.len()) as u32).await.unwrap();
+            server.write_u8(103).await.unwrap(); // SSH_FXP_DATA
+            server.write_all(req_id).await.unwrap();
+            server.write_u32(payload.len() as u32).await.unwrap();
+            server.write_all(payload).await.unwrap();
+        }
+
+        // 1. 0-byte file sends zero SSH_FXP_READ packets.
+        {
+            let (client, mut server) = tokio::io::duplex(64 * 1024);
+            let task = tokio::spawn(async move {
+                assert_eq!(read_packet(&mut server).await[0], 1);
+                server
+                    .write_all(&[0, 0, 0, 5, 2, 0, 0, 0, 3])
+                    .await
+                    .unwrap();
+                assert!(
+                    tokio::time::timeout(Duration::from_millis(30), server.read_u8())
+                        .await
+                        .is_err(),
+                    "0-byte file must not send any SSH_FXP_READ"
+                );
+            });
+            let raw = Arc::new(RawSftpSession::new(client));
+            raw.init().await.unwrap();
+            let mut out = Vec::new();
+            let progress: ProgressSink = Arc::new(|_| {});
+            let count = read_pipelined(
+                &raw,
+                &SftpHandle::from("f"),
+                &mut out,
+                0,
+                Some(0),
+                &progress,
+            )
+            .await
+            .unwrap();
+            assert_eq!(count, 0);
+            assert!(out.is_empty());
+            task.await.unwrap();
+        }
+
+        // 2. Delayed first chunk bounds in_flight + buffered <= READ_WINDOW even when total > READ_WINDOW * CHUNK_SIZE.
+        {
+            let total_chunks = READ_WINDOW + 3;
+            let total = (total_chunks * CHUNK_SIZE) as u64;
+            let (client, mut server) = tokio::io::duplex(2 * 1024 * 1024);
+            let task = tokio::spawn(async move {
+                assert_eq!(read_packet(&mut server).await[0], 1);
+                server
+                    .write_all(&[0, 0, 0, 5, 2, 0, 0, 0, 3])
+                    .await
+                    .unwrap();
+                let mut first_wave = Vec::new();
+                for _ in 0..READ_WINDOW {
+                    first_wave.push(read_packet(&mut server).await);
+                }
+                // Answer chunks 1..READ_WINDOW while holding chunk 0.
+                for req in &first_wave[1..] {
+                    let handle_len = u32::from_be_bytes(req[5..9].try_into().unwrap()) as usize;
+                    let offset = u64::from_be_bytes(
+                        req[9 + handle_len..17 + handle_len].try_into().unwrap(),
+                    );
+                    let payload: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
+                        .map(|n| (n % 251) as u8)
+                        .collect();
+                    write_data(&mut server, &req[1..5], &payload).await;
+                }
+                // Because chunk 0 is still unreturned, all READ_WINDOW-1 replies sit in `buffered`
+                // and `in_flight (1) + buffered (READ_WINDOW - 1) == READ_WINDOW`: no more reads may be sent!
+                assert!(
+                    tokio::time::timeout(Duration::from_millis(40), server.read_u8())
+                        .await
+                        .is_err(),
+                    "sliding window must not exceed READ_WINDOW when head chunk is delayed"
+                );
+                // Now answer chunk 0 with a short read (half + half) to also exercise short DATA assembly.
+                let head = &first_wave[0];
+                let half = CHUNK_SIZE / 2;
+                let head_part1: Vec<u8> = (0..half as u64).map(|n| (n % 251) as u8).collect();
+                write_data(&mut server, &head[1..5], &head_part1).await;
+                let head_retry = read_packet(&mut server).await;
+                let head_part2: Vec<u8> = (half as u64..CHUNK_SIZE as u64)
+                    .map(|n| (n % 251) as u8)
+                    .collect();
+                write_data(&mut server, &head_retry[1..5], &head_part2).await;
+
+                // Remaining 3 chunks slide in as the window drains.
+                for _ in 0..3 {
+                    let req = read_packet(&mut server).await;
+                    let handle_len = u32::from_be_bytes(req[5..9].try_into().unwrap()) as usize;
+                    let offset = u64::from_be_bytes(
+                        req[9 + handle_len..17 + handle_len].try_into().unwrap(),
+                    );
+                    let payload: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
+                        .map(|n| (n % 251) as u8)
+                        .collect();
+                    write_data(&mut server, &req[1..5], &payload).await;
+                }
+            });
+            let raw = Arc::new(RawSftpSession::new(client));
+            raw.init().await.unwrap();
+            let mut out = Vec::new();
+            let progress: ProgressSink = Arc::new(|_| {});
+            let count = tokio::time::timeout(
+                Duration::from_secs(5),
+                read_pipelined(
+                    &raw,
+                    &SftpHandle::from("f"),
+                    &mut out,
+                    0,
+                    Some(total),
+                    &progress,
+                ),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(count, total);
+            assert_eq!(out, (0..total).map(|n| (n % 251) as u8).collect::<Vec<_>>());
+            task.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn sftp_key_cache_reuses_decrypted_key_skips_corrupt_and_clears_on_disconnect() {
+        use russh::keys::ssh_key::{Algorithm, LineEnding, PrivateKey};
+
+        let dir = std::env::temp_dir().join(format!("ftpeach-keycache-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::new_at(dir.join("store"));
+
+        // 1. Corrupt key must fail and must NOT populate the shared cache.
+        let corrupt_path = dir.join("corrupt.key");
+        std::fs::write(&corrupt_path, b"not-a-valid-key").unwrap();
+        let shared: SharedPrivateKey = Arc::new(StdMutex::new(None));
+        let (port, server) = spawn_server(random_host_key()).await;
+        let bad_map = serde_json::json!({
+            "protocol": "sftp", "host": "127.0.0.1", "port": port,
+            "user": "local", "useKeyAuth": true,
+            "keyPath": corrupt_path.to_string_lossy(), "strictHostKeyCheck": false
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let bad_cfg = crate::protocol::config::ConnectionConfig::for_test(&bad_map).unwrap();
+        let mut backend = SftpBackend::with_shared_key(Arc::new(store.clone()), shared.clone());
+        assert!(backend.connect(&bad_cfg).await.is_err());
+        assert!(
+            shared.lock().unwrap().is_none(),
+            "corrupt key must never be cached"
+        );
+
+        // 2. Passphrase-protected key is decrypted once, cached, and cleared on disconnect.
+        let key_path = dir.join("id_ed25519");
+        let raw_key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
+        let encrypted = raw_key.encrypt(&mut rand::rng(), "secret-pass").unwrap();
+        encrypted
+            .write_openssh_file(&key_path, LineEnding::LF)
+            .unwrap();
+        let map = serde_json::json!({
+            "protocol": "sftp", "host": "127.0.0.1", "port": port,
+            "user": "local", "useKeyAuth": true,
+            "keyPath": key_path.to_string_lossy(),
+            "keyPassphrase": "secret-pass",
+            "strictHostKeyCheck": false
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let cfg = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+        // TestSshSession only accepts password auth, so authenticate_publickey returns
+        // AuthFailed AFTER the key has been decrypted and cached.
+        let _ = backend.connect(&cfg).await;
+        assert!(
+            shared.lock().unwrap().is_some(),
+            "decrypted key should be cached in SharedPrivateKey"
+        );
+        // Delete key file from disk: a second worker sharing `shared` must still load
+        // from the in-memory cache rather than failing with NotFound.
+        std::fs::remove_file(&key_path).unwrap();
+        let mut worker = SftpBackend::with_shared_key(Arc::new(store.clone()), shared.clone());
+        let err = worker.connect(&cfg).await.unwrap_err();
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&err).code,
+            ErrorCode::AuthFailed,
+            "second worker should reuse cached key instead of reading deleted file: {err:#}"
+        );
+
+        // Disconnecting clears the cached key immediately.
+        backend.disconnect().await.unwrap();
+        assert!(
+            shared.lock().unwrap().is_none(),
+            "disconnect must clear cached private key"
+        );
+
+        server.abort();
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn list_entries_pipelines_symlink_stats_for_valid_and_broken_links() {
+        use russh_sftp::protocol::{Attrs, File, Handle, Name, Status};
+        struct SymlinkServer {
+            listed: bool,
+        }
+        impl russh_sftp::server::Handler for SymlinkServer {
+            type Error = StatusCode;
+            fn unimplemented(&self) -> Self::Error {
+                StatusCode::OpUnsupported
+            }
+            async fn opendir(&mut self, id: u32, _path: String) -> Result<Handle, Self::Error> {
+                Ok(Handle {
+                    id,
+                    handle: "dir".into(),
+                })
+            }
+            async fn readdir(&mut self, id: u32, _handle: SftpHandle) -> Result<Name, Self::Error> {
+                if self.listed {
+                    return Err(StatusCode::Eof);
+                }
+                self.listed = true;
+                let link_attrs = FileAttributes {
+                    permissions: Some(0o120777),
+                    ..Default::default()
+                };
+                Ok(Name {
+                    id,
+                    files: vec![
+                        File::new("dir_link", link_attrs.clone()),
+                        File::new("file_link", link_attrs.clone()),
+                        File::new("broken_link", link_attrs),
+                    ],
+                })
+            }
+            async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+                match path.as_str() {
+                    "/dir_link" => Ok(Attrs {
+                        id,
+                        attrs: FileAttributes {
+                            permissions: Some(0o040755),
+                            ..Default::default()
+                        },
+                    }),
+                    "/file_link" => Ok(Attrs {
+                        id,
+                        attrs: FileAttributes {
+                            permissions: Some(0o100644),
+                            size: Some(12),
+                            ..Default::default()
+                        },
+                    }),
+                    _ => Err(StatusCode::NoSuchFile),
+                }
+            }
+            async fn close(&mut self, id: u32, _handle: SftpHandle) -> Result<Status, Self::Error> {
+                Ok(Status {
+                    id,
+                    status_code: StatusCode::Ok,
+                    error_message: "Ok".into(),
+                    language_tag: "en-US".into(),
+                })
+            }
+        }
+        let (client, server) = tokio::io::duplex(256 * 1024);
+        tokio::spawn(russh_sftp::server::run(
+            server,
+            SymlinkServer { listed: false },
+        ));
+        let raw = Arc::new(RawSftpSession::new(client));
+        raw.init().await.unwrap();
+        let (store, dir) = test_store();
+        let mut backend = SftpBackend::new(Arc::new(store));
+        *backend.sftp.write().unwrap() = Some(raw);
+        backend.connected.store(true, Ordering::SeqCst);
+
+        let entries = backend.list("/").await.unwrap();
+        let by_name: std::collections::HashMap<_, _> =
+            entries.into_iter().map(|e| (e.name.clone(), e)).collect();
+        assert!(by_name["dir_link"].is_directory);
+        assert!(!by_name["file_link"].is_directory);
+        assert!(!by_name["broken_link"].is_directory);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

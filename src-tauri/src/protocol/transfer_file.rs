@@ -196,23 +196,33 @@ pub async fn prepare(
     origin: crate::local_fs::provenance::Origin,
 ) -> Result<(PathBuf, u64)> {
     let metadata = sidecar(destination);
-    let existing = match while_busy(|| async { open_artifact(&metadata, false) }).await {
+    let (existing, has_sidecar) = match while_busy(|| async { open_artifact(&metadata, false) })
+        .await
+    {
         Ok(mut file) => {
             use std::io::Read;
             let mut bytes = Vec::new();
             file.by_ref().take(16 * 1024).read_to_end(&mut bytes)?;
-            Some(serde_json::from_slice::<ResumeRecord>(&bytes).context("Invalid resume sidecar; preserve it and choose a new destination or explicitly remove it")?)
+            if bytes.is_empty() {
+                // A 0-byte sidecar can be left by a hard OS power loss after
+                // atomic rename without fsync; treat it as absent and replace it.
+                (None, true)
+            } else {
+                let record = serde_json::from_slice::<ResumeRecord>(&bytes).context(
+                    "Invalid resume sidecar; preserve it and choose a new destination or explicitly remove it",
+                )?;
+                (Some(record), true)
+            }
         }
         Err(error)
             if error
                 .downcast_ref::<std::io::Error>()
                 .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
         {
-            None
+            (None, false)
         }
         Err(error) => return Err(error),
     };
-    let has_sidecar = existing.is_some();
     if resume
         && source.version.is_some()
         && source.size.is_some()
@@ -253,7 +263,7 @@ pub async fn prepare(
     }
     let artifact = uuid::Uuid::new_v4();
     let path = artifact_path(destination, artifact);
-    open_artifact(&path, true)?.sync_all()?;
+    open_artifact(&path, true)?;
     // Marked on the artifact, not on the finished file: committing is a
     // rename on the same volume, which carries the stream with it, so the
     // mark cannot be lost between the last byte and the final name.
@@ -264,7 +274,6 @@ pub async fn prepare(
         use std::io::Write;
         let mut file = open_artifact(&temporary, true)?;
         file.write_all(&serde_json::to_vec(&record)?)?;
-        file.sync_all()?;
     }
     crate::local_fs::filesystem_safety::validate_write_destination(&metadata).await?;
     if has_sidecar {
@@ -504,9 +513,17 @@ pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
     // A virus scanner or a search indexer reading the partial holds it
     // only for a moment; waiting it out saves the download. A destination
     // held by another program fails access denied, so it is not waited for.
-    while_busy(|| async { Ok(open_artifact(partial, false)?.sync_all()?) })
+    while_busy(|| async {
+        let partial = partial.to_path_buf();
+        tokio::task::spawn_blocking(move || -> Result<()> {
+            open_artifact(&partial, false)?.sync_all()?;
+            Ok(())
+        })
         .await
-        .context("flushing verified download")?;
+        .context("joining download sync task")?
+    })
+    .await
+    .context("flushing verified download")?;
     if super::overwrite_allowed() {
         while_busy(|| async { Ok(tokio::fs::rename(partial, destination).await?) })
             .await
@@ -578,6 +595,9 @@ fn load_record(metadata: &Path) -> Result<Option<ResumeRecord>> {
     file.take(16 * 1024)
         .read_to_end(&mut bytes)
         .context("reading the resume record")?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
     Ok(serde_json::from_slice(&bytes).ok())
 }
 
@@ -676,6 +696,19 @@ pub fn resumable_len(destination: &Path) -> Option<u64> {
         .ok()
         .filter(|metadata| metadata.is_file())
         .map(|metadata| metadata.len())
+}
+
+/// Whether a resume sidecar may exist beside `destination`. Only returns
+/// `false` when the sidecar is definitively absent (`NotFound`) or an empty
+/// 0-byte leftover; any other state (including a momentary AV/indexer lock or
+/// symlink) returns `true` so callers go through `prepare`'s `while_busy` and
+/// safety validation.
+pub fn has_resume_record(destination: &Path) -> bool {
+    match std::fs::symlink_metadata(sidecar(destination)) {
+        Ok(meta) => !(meta.is_file() && meta.len() == 0),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => true,
+    }
 }
 
 #[cfg(test)]

@@ -113,6 +113,13 @@ fn resume_version(headers: &reqwest::header::HeaderMap) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn header_content_length(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok())
+}
+
 const PROPFIND_BODY: &str = r#"<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/></D:prop></D:propfind>"#;
 
 struct UploadBody {
@@ -132,6 +139,18 @@ impl tokio::io::AsyncRead for UploadBody {
         }
         result
     }
+}
+
+#[derive(Clone)]
+pub struct WebDavSharedSession {
+    client: Client,
+    upload_client: Client,
+    idle_timeout: Duration,
+    base_url: String,
+    server: String,
+    user: String,
+    password: super::SensitiveString,
+    send_credentials: bool,
 }
 
 #[derive(Default)]
@@ -156,6 +175,37 @@ impl WebDavBackend {
         Self::default()
     }
 
+    pub fn from_shared(shared: WebDavSharedSession) -> Self {
+        Self {
+            client: Some(shared.client),
+            upload_client: Some(shared.upload_client),
+            idle_timeout: shared.idle_timeout,
+            base_url: shared.base_url,
+            server: shared.server,
+            user: shared.user,
+            password: shared.password,
+            send_credentials: shared.send_credentials,
+            connected: true,
+            logger: BackendLogger::default(),
+        }
+    }
+
+    pub fn shared_session(&self) -> Option<WebDavSharedSession> {
+        if !self.connected {
+            return None;
+        }
+        Some(WebDavSharedSession {
+            client: self.client.clone()?,
+            upload_client: self.upload_client.clone()?,
+            idle_timeout: self.idle_timeout,
+            base_url: self.base_url.clone(),
+            server: self.server.clone(),
+            user: self.user.clone(),
+            password: self.password.clone(),
+            send_credentials: self.send_credentials,
+        })
+    }
+
     fn build_url(&self, path: &str) -> String {
         let encoded: Vec<String> = path
             .trim_start_matches('/')
@@ -176,15 +226,25 @@ impl WebDavBackend {
     }
 
     /// What the server says about the file: its size and a strong ETag or
-    /// a modification time.
+    /// a modification time. Uses a single `HEAD`, falling back to `PROPFIND`
+    /// only when `HEAD` fails (e.g. `405`) or omits `Content-Length`.
     async fn source_identity(&mut self, remote_path: &str) -> transfer_file::SourceIdentity {
-        let remote_size = self.known_size(remote_path).await;
-        let version = match self.request(Method::HEAD, remote_path) {
+        let head = match self.request(Method::HEAD, remote_path) {
             Ok(request) => request.send().await.ok(),
             Err(_) => None,
         }
-        .filter(|response| response.status().is_success())
-        .and_then(|response| resume_version(response.headers()));
+        .filter(|response| response.status().is_success());
+        let (head_size, version) = match head {
+            Some(response) => (
+                header_content_length(response.headers()),
+                resume_version(response.headers()),
+            ),
+            None => (None, None),
+        };
+        let remote_size = match head_size {
+            Some(size) => Some(size),
+            None => self.known_size(remote_path).await,
+        };
         transfer_file::SourceIdentity {
             endpoint: serde_json::json!(["webdav", self.base_url, self.user]).to_string(),
             remote_path: remote_path.to_string(),
@@ -203,9 +263,75 @@ impl WebDavBackend {
         let target = transfer_file::DownloadTarget::reserve(local_path).await?;
         // Not connected: say so, rather than read a file the server has nothing about.
         self.client()?;
+        let origin = crate::local_fs::provenance::Origin::for_url(&self.base_url, remote_path);
+
+        // Fresh download (no local resume sidecar): start directly with GET,
+        // read size and version (ETag/Last-Modified/Date per ADR 0005) from the
+        // response, and only fall back to PROPFIND for chunked responses without
+        // Content-Length. Post-GET `unless_changed` still runs via HEAD.
+        if !resume || !transfer_file::has_resume_record(local_path) {
+            self.logger
+                .emit(format!("GET {remote_path}"), LogKind::Command);
+            let res = self
+                .request(Method::GET, remote_path)?
+                .send()
+                .await
+                .context("GET request failed")?;
+            if !res.status().is_success() {
+                return Err(response::status_error(res.status().as_u16(), "GET"));
+            }
+            let version = resume_version(res.headers());
+            let body_len = res
+                .content_length()
+                .or_else(|| header_content_length(res.headers()));
+            let remote_size = match body_len {
+                Some(size) => Some(size),
+                None => self.known_size(remote_path).await,
+            };
+            let source = transfer_file::SourceIdentity {
+                endpoint: serde_json::json!(["webdav", self.base_url, self.user]).to_string(),
+                remote_path: remote_path.to_string(),
+                size: remote_size,
+                version,
+            };
+            let Some(download) = target.prepare(false, source.clone(), origin).await? else {
+                return Ok(());
+            };
+            let expected_length = body_len.or(remote_size);
+            let written: BackendResult<u64> = async {
+                let mut file = download.open_at(0).await?;
+                let mut transferred = 0u64;
+                let mut res = res;
+                while let Some(chunk) = res.chunk().await.context("reading from server")? {
+                    transfer_file::validate_resume_offset(
+                        transferred
+                            .checked_add(chunk.len() as u64)
+                            .context("WebDAV size overflow")?,
+                        expected_length,
+                    )?;
+                    file.write_all(&chunk).await.context("writing local file")?;
+                    crate::transfer::rate_limiter::acquire_paced(chunk.len() as u64, |slice| {
+                        transferred += slice;
+                        progress(ProgressInfo::Progress {
+                            bytes: transferred,
+                            total: expected_length.unwrap_or(0),
+                        });
+                    })
+                    .await;
+                }
+                file.flush().await.context("flushing local file")?;
+                Ok(transferred)
+            }
+            .await;
+            let written = transfer_file::unless_changed(written, &source, || {
+                self.source_identity(remote_path)
+            })
+            .await;
+            return download.finish(written, expected_length).await;
+        }
+
         let source = self.source_identity(remote_path).await;
         let (remote_size, version) = (source.size, source.version.clone());
-        let origin = crate::local_fs::provenance::Origin::for_url(&self.base_url, remote_path);
         let Some(download) = target.prepare(resume, source.clone(), origin).await? else {
             return Ok(());
         };
@@ -385,6 +511,10 @@ impl ProtocolBackend for WebDavBackend {
         self.open(config).await?;
         self.server = config.server();
         Ok(())
+    }
+
+    fn webdav_shared_session(&self) -> Option<WebDavSharedSession> {
+        self.shared_session()
     }
 
     async fn disconnect(&mut self) -> BackendResult<()> {

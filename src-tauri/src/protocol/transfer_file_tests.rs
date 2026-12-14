@@ -816,3 +816,48 @@ async fn already_exists_commit_cleans_up_partial_and_resume_record() {
     assert_eq!(leftovers, vec![std::ffi::OsString::from("file.bin")]);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn empty_zero_byte_sidecar_is_safely_replaced_and_non_empty_corrupt_sidecar_is_still_refused()
+{
+    let (root, destination) = scratch();
+    let sidecar_path = sidecar(&destination);
+    std::fs::write(&sidecar_path, b"").unwrap();
+    assert!(load_record(&sidecar_path).unwrap().is_none());
+
+    // A 0-byte sidecar (e.g. after hard power loss) must not block a fresh download.
+    let download = begin(&destination, true, identity(Some(4), Some("v1"))).await;
+    assert_eq!(download.start(), 0);
+    let written = write(&download, 0, b"data").await;
+    finish(download, written, Some(4)).await.unwrap();
+    assert_eq!(std::fs::read(&destination).unwrap(), b"data");
+    assert!(!sidecar_path.exists());
+
+    // Non-empty corrupt sidecar is still preserved and refused.
+    let destination2 = root.join("corrupt.bin");
+    std::fs::write(sidecar(&destination2), b"{not-json").unwrap();
+    assert!(
+        prepare(&destination2, false, identity(Some(4), None), test_origin())
+            .await
+            .is_err()
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn stopped_download_with_sidecar_discards_partial_without_orphans() {
+    let (root, destination) = scratch();
+    let download = begin(&destination, false, identity(Some(8), Some("v1"))).await;
+    let _ = write(&download, 0, b"half").await;
+    // Simulate instant drop via select! cancellation before finish().
+    drop(download);
+    assert!(sidecar(&destination).exists());
+    assert_eq!(resumable_len(&destination), Some(4));
+
+    discard(&destination).await;
+    assert!(
+        std::fs::read_dir(&root).unwrap().next().is_none(),
+        "discard must remove both .part and .ftpeach-resume.json"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

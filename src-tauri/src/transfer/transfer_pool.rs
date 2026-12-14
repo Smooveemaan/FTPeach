@@ -63,6 +63,7 @@ impl PoolSize {
 
 struct QueuedTask {
     permit: Option<Arc<Permit>>,
+    metered: bool,
     task_id: TaskId,
     task: TaskFn,
     respond: oneshot::Sender<BackendResult<()>>,
@@ -110,6 +111,7 @@ pub struct TransferPool {
     pair_turn: Arc<AsyncMutex<()>>,
     growth_cancel: CancellationToken,
     growth_changed: Arc<Notify>,
+    idle_changed: Arc<Notify>,
     generation: Arc<AtomicU64>,
 }
 
@@ -124,6 +126,7 @@ impl TransferPool {
             pair_turn: Arc::new(AsyncMutex::new(())),
             growth_cancel: CancellationToken::new(),
             growth_changed: Arc::new(Notify::new()),
+            idle_changed: Arc::new(Notify::new()),
             generation: Arc::new(AtomicU64::new(0)),
         }
     }
@@ -131,6 +134,21 @@ impl TransferPool {
     pub(crate) fn with_limiter(mut self, limiter: Arc<ConcurrencyLimiter>) -> Self {
         self.limiter = limiter;
         self
+    }
+
+    /// Suggested parallel file fan-out for a folder walk using this pool.
+    pub fn max_concurrency(&self) -> usize {
+        let pool_cap = match self.size {
+            #[cfg(any(test, feature = "test-utils"))]
+            PoolSize::Fixed(n) => n,
+            PoolSize::Capped(n) => n,
+            PoolSize::Unlimited => usize::MAX,
+        };
+        let limiter_cap = match self.limiter.limit() {
+            0 => usize::MAX,
+            n => n,
+        };
+        pool_cap.min(limiter_cap).clamp(1, 8)
     }
 
     fn try_push_worker(&self, backend: BoxBackend) -> Option<BoxBackend> {
@@ -159,6 +177,15 @@ impl TransferPool {
     }
 
     async fn grow_workers(&self, spare: usize) {
+        struct NotifyOnDrop(Arc<Notify>);
+        impl Drop for NotifyOnDrop {
+            fn drop(&mut self) {
+                self.0.notify_waiters();
+            }
+        }
+        // Declare notify guard before `_gate` so `_gate` drops first, ensuring
+        // `growing_gate.try_lock()` succeeds when waiters wake.
+        let _notify_idle = NotifyOnDrop(self.idle_changed.clone());
         let _gate = self.growing_gate.lock().await;
         let mut connecting = tokio::task::JoinSet::new();
         let mut last_error = None;
@@ -318,6 +345,7 @@ impl TransferPool {
         let (tx_b, rx_b) = oneshot::channel();
         let mut a = QueuedTask {
             permit: None,
+            metered: true,
             task_id: source.0,
             task: source.1,
             respond: tx_a,
@@ -325,6 +353,7 @@ impl TransferPool {
         };
         let mut b = QueuedTask {
             permit: None,
+            metered: true,
             task_id: target.0,
             task: target.1,
             respond: tx_b,
@@ -415,6 +444,24 @@ impl TransferPool {
         task: TaskFn,
         on_dispatch: impl FnOnce() + Send + 'static,
     ) -> BackendResult<()> {
+        self.run_inner(task_id, task, on_dispatch, true).await
+    }
+
+    /// Runs a lightweight metadata task (such as a recursive directory listing)
+    /// on a transfer worker without consuming a global data-transfer concurrency
+    /// permit, so folder scans do not stall behind active file transfers or lock
+    /// the pane's browse connection.
+    pub async fn run_unmetered(&self, task_id: TaskId, task: TaskFn) -> BackendResult<()> {
+        self.run_inner(task_id, task, || {}, false).await
+    }
+
+    async fn run_inner(
+        &self,
+        task_id: TaskId,
+        task: TaskFn,
+        on_dispatch: impl FnOnce() + Send + 'static,
+        metered: bool,
+    ) -> BackendResult<()> {
         let rx = {
             let mut state = self.state.lock().unwrap();
             if state.destroyed {
@@ -437,6 +484,7 @@ impl TransferPool {
             let (tx, rx) = oneshot::channel();
             state.queue.push_back(QueuedTask {
                 permit: None,
+                metered,
                 task_id: task_id.clone(),
                 task,
                 respond: tx,
@@ -543,6 +591,7 @@ impl TransferPool {
                 respond,
                 on_dispatch,
                 permit,
+                metered,
             } = item;
             let mut backend = backend;
             let mut started = false;
@@ -554,18 +603,22 @@ impl TransferPool {
                     Err(fail(ErrorCode::Cancelled, "Canceled by user"))
                 },
                 res = async {
-                    held_permit = Some(match permit {
-                        Some(permit) => permit,
-                        None => pool.limiter.acquire().await,
-                    });
+                    if metered {
+                        held_permit = Some(match permit {
+                            Some(permit) => permit,
+                            None => pool.limiter.acquire().await,
+                        });
+                    }
                     on_dispatch();
-                    crate::runtime::sleep_guard::shared().transfer_started();
-                    started = true;
+                    if metered {
+                        crate::runtime::sleep_guard::shared().transfer_started();
+                        started = true;
+                    }
                     task(&mut backend).await
                 } => res,
             };
             let still_connected = !token.is_cancelled() && backend.is_connected();
-            let destroyed = {
+            let (destroyed, became_idle) = {
                 let mut state = pool.state.lock().unwrap();
                 if let Some(entry) = state.active.get(&task_id)
                     && entry.generation == generation
@@ -575,8 +628,11 @@ impl TransferPool {
                 if still_connected && !state.destroyed {
                     state.workers.push(backend);
                 }
-                state.destroyed
+                (state.destroyed, state.active.is_empty())
             };
+            if became_idle {
+                pool.idle_changed.notify_waiters();
+            }
             if started {
                 crate::runtime::sleep_guard::shared().transfer_finished();
             }
@@ -687,11 +743,14 @@ impl TransferPool {
     /// and released their backends. The application-level timeout bounds this wait.
     pub async fn wait_until_idle(&self) {
         loop {
+            let notified = self.idle_changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             if self.state.lock().unwrap().active.is_empty() && self.growing_gate.try_lock().is_ok()
             {
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            notified.await;
         }
     }
 }

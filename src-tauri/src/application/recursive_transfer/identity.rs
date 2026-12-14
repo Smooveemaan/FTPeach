@@ -187,6 +187,14 @@ pub(crate) fn capture(path: &Path) -> Result<Receipt> {
     receipt(&open(path, false, false)?)
 }
 
+/// Captures a local object's receipt on Tokio's blocking pool so SHA-256
+/// hashing (when a volume has no USN journal) never blocks an async worker.
+pub(crate) async fn capture_async(path: std::path::PathBuf) -> Result<Receipt> {
+    tokio::task::spawn_blocking(move || capture(&path))
+        .await
+        .context("joining identity capture task")?
+}
+
 pub(super) fn protect(path: &Path, expected: &Receipt, deleting: bool) -> Result<File> {
     let file = open(path, deleting, true)?;
     let actual = receipt(&file)?;
@@ -202,6 +210,16 @@ pub(super) fn protect(path: &Path, expected: &Receipt, deleting: bool) -> Result
         path.display()
     );
     Ok(file)
+}
+
+pub(super) async fn protect_async(
+    path: std::path::PathBuf,
+    expected: Receipt,
+    deleting: bool,
+) -> Result<File> {
+    tokio::task::spawn_blocking(move || protect(&path, &expected, deleting))
+        .await
+        .context("joining identity protect task")?
 }
 
 pub(super) fn delete(file: &File, path: &Path, expected: &Receipt) -> Result<()> {
@@ -248,5 +266,50 @@ pub(super) fn delete(file: &File, path: &Path, expected: &Receipt) -> Result<()>
     {
         let _ = file;
         anyhow::bail!("Verified deletion unavailable; object retained")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn capture_async_runs_off_async_worker_and_detects_in_place_change() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-id-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("sample.bin");
+        std::fs::write(&file, b"original-data").unwrap();
+
+        let async_thread = std::thread::current().id();
+        let blocking_thread = tokio::task::spawn_blocking(|| std::thread::current().id())
+            .await
+            .unwrap();
+        assert_ne!(
+            async_thread, blocking_thread,
+            "spawn_blocking must execute off the current_thread async worker"
+        );
+
+        let before = capture_async(file.clone()).await.unwrap();
+        assert_eq!(before.size, 13);
+        assert!(!before.directory);
+
+        // Overwrite with same length and restored mtime to verify revision/digest detection.
+        let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+        std::fs::write(&file, b"modified-data").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+
+        let after = capture_async(file.clone()).await.unwrap();
+        assert_ne!(
+            before, after,
+            "capture_async must detect in-place content change even with same size and mtime"
+        );
+        assert!(protect_async(file.clone(), before, false).await.is_err());
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

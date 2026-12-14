@@ -45,11 +45,19 @@ impl Drop for SessionLookup {
 
 static NEXT_SESSIONS_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+#[derive(Clone, Debug)]
+pub struct SessionMeta {
+    pub server: String,
+    pub origin_base: String,
+    pub browse_timeout_ms: u64,
+}
+
 #[derive(Clone)]
 pub struct Sessions {
     id: u64,
     inner: Arc<StdMutex<HashMap<String, SessionSlot>>>,
     pools: Arc<StdMutex<HashMap<String, TransferPool>>>,
+    metadata: Arc<StdMutex<HashMap<String, SessionMeta>>>,
     ssh_handles: Arc<StdMutex<HashMap<String, Arc<dyn SshSessionHandle>>>>,
     recursive_slots: Arc<tokio::sync::Semaphore>,
     shutdown_token: CancellationToken,
@@ -61,6 +69,7 @@ impl Default for Sessions {
             id: NEXT_SESSIONS_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             inner: Default::default(),
             pools: Default::default(),
+            metadata: Default::default(),
             ssh_handles: Default::default(),
             recursive_slots: Arc::new(tokio::sync::Semaphore::new(2)),
             shutdown_token: CancellationToken::new(),
@@ -73,6 +82,7 @@ impl Sessions {
         let mut map = self.inner.lock().unwrap();
         let slot = map.remove(connection_id);
         let pool = self.pools.lock().unwrap().remove(connection_id);
+        self.metadata.lock().unwrap().remove(connection_id);
         self.ssh_handles.lock().unwrap().remove(connection_id);
         drop(map);
         if let Some(pool) = pool {
@@ -119,6 +129,29 @@ impl Sessions {
             .lock()
             .unwrap()
             .insert(connection_id.to_owned(), pool);
+        true
+    }
+
+    /// Keep immutable session metadata reachable without waiting on a busy
+    /// browse operation holding the slot lock.
+    pub fn register_metadata(
+        &self,
+        connection_id: &str,
+        slot: &SessionSlot,
+        meta: SessionMeta,
+    ) -> bool {
+        let map = self.inner.lock().unwrap();
+        if self.is_shutting_down()
+            || !map
+                .get(connection_id)
+                .is_some_and(|current| Arc::ptr_eq(current, slot))
+        {
+            return false;
+        }
+        self.metadata
+            .lock()
+            .unwrap()
+            .insert(connection_id.to_owned(), meta);
         true
     }
 
@@ -214,6 +247,9 @@ impl Sessions {
     /// Empty when there is no session, which marks nothing rather than
     /// guessing an origin.
     pub async fn origin_base_for(&self, connection_id: &str) -> String {
+        if let Some(meta) = self.metadata.lock().unwrap().get(connection_id) {
+            return meta.origin_base.clone();
+        }
         let slot = self.lookup_slot(connection_id);
         let guard = slot.lock().await;
         guard
@@ -225,12 +261,29 @@ impl Sessions {
     /// The server a live session is connected to. With no session there is
     /// nothing to tell its server by, so the connection stands in for it.
     pub async fn server_for(&self, connection_id: &str) -> String {
+        if let Some(meta) = self.metadata.lock().unwrap().get(connection_id) {
+            return meta.server.clone();
+        }
         let slot = self.lookup_slot(connection_id);
         let guard = slot.lock().await;
         guard.as_ref().map_or_else(
             || connection_id.to_owned(),
             |session| session.server.clone(),
         )
+    }
+
+    /// Browse/listing timeout for a live session, without locking `browse_client`
+    /// when metadata is registered.
+    pub async fn browse_timeout_ms_for(&self, connection_id: &str) -> u64 {
+        if let Some(meta) = self.metadata.lock().unwrap().get(connection_id) {
+            return meta.browse_timeout_ms;
+        }
+        let slot = self.lookup_slot(connection_id);
+        let guard = slot.lock().await;
+        guard
+            .as_ref()
+            .map(|session| session.browse_timeout_ms)
+            .unwrap_or(0)
     }
 
     /// Snapshot of every slot currently known, with the connection it belongs
@@ -259,6 +312,7 @@ impl Sessions {
         if can_remove {
             map.remove(connection_id);
             self.pools.lock().unwrap().remove(connection_id);
+            self.metadata.lock().unwrap().remove(connection_id);
             self.ssh_handles.lock().unwrap().remove(connection_id);
         }
         can_remove
@@ -349,6 +403,41 @@ mod tests {
         assert!(!sessions.remove_if_empty("connection", &slot));
         drop(guard);
         assert!(sessions.remove_if_empty("connection", &slot));
+    }
+
+    #[tokio::test]
+    async fn registered_metadata_reads_without_waiting_for_browse_lock() {
+        let sessions = Sessions::default();
+        let slot = sessions.get_or_create("meta");
+        assert!(sessions.register_metadata(
+            "meta",
+            &slot,
+            SessionMeta {
+                server: "sftp://alice@example.test:22".into(),
+                origin_base: "sftp://example.test:22".into(),
+                browse_timeout_ms: 12_345,
+            },
+        ));
+        let _guard = slot.lock().await;
+        let timeout = std::time::Duration::from_millis(100);
+        assert_eq!(
+            tokio::time::timeout(timeout, sessions.server_for("meta"))
+                .await
+                .unwrap(),
+            "sftp://alice@example.test:22"
+        );
+        assert_eq!(
+            tokio::time::timeout(timeout, sessions.origin_base_for("meta"))
+                .await
+                .unwrap(),
+            "sftp://example.test:22"
+        );
+        assert_eq!(
+            tokio::time::timeout(timeout, sessions.browse_timeout_ms_for("meta"))
+                .await
+                .unwrap(),
+            12_345
+        );
     }
 }
 

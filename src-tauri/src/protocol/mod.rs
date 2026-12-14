@@ -466,6 +466,11 @@ pub trait ProtocolBackend: Send {
     fn ssh_handle(&self) -> Option<Arc<dyn SshSessionHandle>> {
         None
     }
+    /// Validated HTTP client pair and session metadata for WebDAV workers in
+    /// the same session, avoiding duplicate CA reads and `PROPFIND /` probes.
+    fn webdav_shared_session(&self) -> Option<webdav::WebDavSharedSession> {
+        None
+    }
     fn set_log_sink(&mut self, sink: Option<Arc<dyn Fn(LogText, LogKind) + Send + Sync>>);
     /// Writes a translated line into this connection's log panel, for callers
     /// above the protocol layer that have something to tell the user about a

@@ -118,7 +118,10 @@ pub(super) async fn make_directories(
             if matches!(intent.target, Endpoint::Local { .. }) {
                 journal.directories.insert(
                     entry.relative.clone(),
-                    identity::capture(Path::new(&intent.target.path(&entry.relative)))?,
+                    identity::capture_async(std::path::PathBuf::from(
+                        intent.target.path(&entry.relative),
+                    ))
+                    .await?,
                 );
             }
         } else if note_existing && !journal.created_dirs.contains(&entry.relative) {
@@ -146,6 +149,85 @@ pub(super) async fn make_directories(
     Ok(existing_targets)
 }
 
+async fn copy_concurrency(sessions: &Sessions, intent: &Intent) -> usize {
+    match (&intent.source, &intent.target) {
+        (Endpoint::Local { .. }, Endpoint::Local { .. }) => 1,
+        (Endpoint::Local { .. }, Endpoint::Remote { connection_id, .. })
+        | (Endpoint::Remote { connection_id, .. }, Endpoint::Local { .. }) => sessions
+            .pool_for(connection_id)
+            .await
+            .map_or(1, |pool| pool.max_concurrency()),
+        (
+            Endpoint::Remote {
+                connection_id: source_id,
+                ..
+            },
+            Endpoint::Remote {
+                connection_id: target_id,
+                ..
+            },
+        ) => {
+            if source_id == target_id {
+                sessions
+                    .pool_for(source_id)
+                    .await
+                    .map_or(1, |pool| (pool.max_concurrency() / 2).max(1))
+            } else {
+                let src = sessions
+                    .pool_for(source_id)
+                    .await
+                    .map_or(1, |pool| pool.max_concurrency());
+                let dst = sessions
+                    .pool_for(target_id)
+                    .await
+                    .map_or(1, |pool| pool.max_concurrency());
+                src.min(dst).max(1)
+            }
+        }
+    }
+}
+
+async fn cancel_active_files(
+    active_ids: &HashSet<String>,
+    sessions: &Sessions,
+    intent: &Intent,
+    retain_for_walk: bool,
+) {
+    let retain_staging = retain_for_walk
+        && !matches!(
+            (&intent.source, &intent.target),
+            (Endpoint::Local { .. }, Endpoint::Local { .. })
+                | (Endpoint::Remote { .. }, Endpoint::Remote { .. })
+        );
+    if retain_staging {
+        for file_id in active_ids {
+            upload_resume::mark_paused(file_id);
+        }
+    }
+    for endpoint in [&intent.source, &intent.target] {
+        if let Some(pool) = sessions.pool_for(endpoint.connection()).await {
+            for file_id in active_ids {
+                pool.cancel(file_id);
+                pool.cancel(&format!("{file_id}:src"));
+                pool.cancel(&format!("{file_id}:dst"));
+            }
+        }
+    }
+}
+
+struct FileCopyOutcome {
+    file_id: String,
+    relative: String,
+    collision_key: String,
+    size: u64,
+    modified: Option<String>,
+    existed: bool,
+    ours_if_found: bool,
+    source_receipt: Option<identity::Receipt>,
+    aggregate: Option<crate::transfer::progress::AggregateGuard>,
+    result: Result<Option<identity::Receipt>>,
+}
+
 /// Copies the walk's files, recording each one delivered, and reports the
 /// walk's bytes as it goes. A file that fails is reported and the rest go on.
 pub(super) async fn copy_files(
@@ -163,7 +245,8 @@ pub(super) async fn copy_files(
         token,
         ..
     } = *walk;
-    let fold_case = !existing_targets.is_empty() && target_ignores_case(&intent.target);
+    let fold_case_target = target_ignores_case(&intent.target);
+    let fold_case = !existing_targets.is_empty() && fold_case_target;
     let delivered = |journal: &Journal, entry: &Entry| {
         journal
             .done
@@ -187,12 +270,12 @@ pub(super) async fn copy_files(
         .iter()
         .filter(|entry| !entry.directory && delivered(journal, entry))
         .fold(0u64, |total, entry| total.saturating_add(entry.size));
-    // So does a file the pause cut short, which carries on from what it
-    // kept; left out, the row would drop back to the files before it.
+    // So do files the pause cut short, which carry on from what they kept;
+    // left out, the row would drop back to the files before them.
     let resumable = journal
         .in_flight
-        .as_ref()
-        .and_then(|relative| {
+        .iter()
+        .filter_map(|relative| {
             let entry = manifest
                 .entries
                 .iter()
@@ -213,7 +296,7 @@ pub(super) async fn copy_files(
             }?;
             Some(kept.min(entry.size))
         })
-        .unwrap_or(0);
+        .fold(0u64, u64::saturating_add);
     // The scan is the first moment the size of the job is known; without
     // this the row shows "0 B / 0 B" until a file finishes. It is also the
     // moment the target's folders are all in place.
@@ -229,113 +312,224 @@ pub(super) async fn copy_files(
             )
         });
     }
-    for (number, entry) in (1..).zip(manifest.entries.iter().filter(|e| !e.directory)) {
-        check_cancel(token)?;
-        if delivered(journal, entry) {
-            if let Some(expected) = journal.sources.get(&entry.relative) {
-                anyhow::ensure!(
-                    identity::capture(Path::new(&intent.source.path(&entry.relative)))?
-                        == *expected,
-                    CommandError::new(
-                        ErrorCode::IntegrityMismatch,
-                        "Source identity changed while paused; restart the operation"
-                    )
-                );
-            }
-            report.completed += 1;
-            continue;
-        }
-        // Ownership affects rollback bookkeeping, not overwrite consent.
-        // A receipt check cannot make a later unconditional rename safe
-        // against external writers; never silently broaden consent.
-        let ours = journal.created_files.contains(&entry.relative);
-        let existed = !ours && existing_targets.contains(&target_key(fold_case, &entry.relative));
-        if intent.skip_existing && existed {
-            report.skipped += 1;
-            continue;
-        }
-        // A download the pause cut short kept its partial; carry on from it.
-        let resume = journal.in_flight.as_ref() == Some(&entry.relative);
-        let source_receipt = if matches!(intent.source, Endpoint::Local { .. }) {
-            Some(identity::capture(Path::new(
-                &intent.source.path(&entry.relative),
-            ))?)
-        } else {
-            None
-        };
-        journal.done.remove(&entry.relative);
-        journal.in_flight = Some(entry.relative.clone());
-        // The row names the file it is on, and how far through the files.
-        let file = FolderFile {
-            number,
-            count: file_count,
-            path: entry.relative.clone(),
-        };
-        // Roll this file's own byte reports into the walk's row, so a
-        // single large file no longer looks frozen between boundaries.
-        let _aggregate = progress.map(|progress| {
-            progress.aggregate_into(
-                format!("{}:file", intent.id),
-                Aggregate {
-                    parent_id: intent.id.clone(),
-                    connection_id: intent.target.connection().into(),
-                    base: completed_bytes,
-                    total: total_bytes,
-                    landed: landed(journal),
-                    file: file.clone(),
-                },
-            )
-        });
-        // A file to or from a server waits for a connection and a free
-        // transfer slot. The row says so until the file's own notice that
-        // it has started, which the aggregate passes on.
-        let local = matches!(
-            (&intent.source, &intent.target),
-            (Endpoint::Local { .. }, Endpoint::Local { .. })
-        );
-        file_notice(
-            progress,
-            intent,
-            if local { "progress" } else { "queued" },
-            Some(file),
-        )();
-        // Whether a file found at the name after a cancel can only be this one.
-        let ours_if_found = match intent.target {
-            Endpoint::Local { .. } => {
-                std::fs::symlink_metadata(intent.target.path(&entry.relative)).is_err()
-            }
-            // Without overwrite, a name already taken would have failed the copy.
-            Endpoint::Remote { .. } => !intent.overwrite,
-        };
-        let copy = copy_file(
-            sessions,
-            progress,
-            intent,
-            &entry.relative,
-            intent.overwrite,
-            resume,
-            token,
-        );
-        tokio::pin!(copy);
-        let result = tokio::select! {
-            result = &mut copy => result,
-            _ = token.cancelled() => {
-                // Keep recursive staging for either cancellation intent:
-                // Pause can resume it; Stop reports it as unverified and
-                // forgets its registry entry without deleting by path.
-                // A download's partial likewise: the walk itself takes it
-                // back on a stop, by the receipt it records.
-                if !matches!((&intent.source, &intent.target), (Endpoint::Local { .. }, Endpoint::Local { .. }) | (Endpoint::Remote { .. }, Endpoint::Remote { .. })) {
-                    upload_resume::mark_paused(&format!("{}:file", intent.id));
-                }
-                for endpoint in [&intent.source, &intent.target] {
-                    if let Some(pool) = sessions.pool_for(endpoint.connection()).await {
-                        pool.cancel(&format!("{}:file", intent.id)); pool.cancel(&format!("{}:file:src", intent.id)); pool.cancel(&format!("{}:file:dst", intent.id));
+
+    let local = matches!(
+        (&intent.source, &intent.target),
+        (Endpoint::Local { .. }, Endpoint::Local { .. })
+    );
+    let mut pending: VecDeque<(u64, &Entry)> = (1u64..)
+        .zip(manifest.entries.iter().filter(|e| !e.directory))
+        .collect();
+    let mut in_flight: tokio::task::JoinSet<FileCopyOutcome> = tokio::task::JoinSet::new();
+    let mut active_ids: HashSet<String> = HashSet::new();
+    let mut active_keys: HashSet<String> = HashSet::new();
+    let mut cancel_dispatched = false;
+    let mut fatal_error: Option<anyhow::Error> = None;
+
+    while !in_flight.is_empty()
+        || (!pending.is_empty() && !token.is_cancelled() && fatal_error.is_none())
+    {
+        if !token.is_cancelled() && fatal_error.is_none() && !pending.is_empty() {
+            let limit = copy_concurrency(sessions, intent).await;
+            while in_flight.len() < limit
+                && !pending.is_empty()
+                && !token.is_cancelled()
+                && fatal_error.is_none()
+            {
+                let Some(next_idx) = pending.iter().position(|(_, entry)| {
+                    !active_keys.contains(&target_key(fold_case_target, &entry.relative))
+                }) else {
+                    break;
+                };
+                let (number, entry) = pending.remove(next_idx).unwrap();
+                if delivered(journal, entry) {
+                    if let Some(expected) = journal.sources.get(&entry.relative) {
+                        match identity::capture_async(std::path::PathBuf::from(
+                            intent.source.path(&entry.relative),
+                        ))
+                        .await
+                        {
+                            Ok(actual) if actual == *expected => {}
+                            Ok(_) => {
+                                fatal_error = Some(
+                                    CommandError::new(
+                                        ErrorCode::IntegrityMismatch,
+                                        "Source identity changed while paused; restart the operation",
+                                    )
+                                    .into(),
+                                );
+                                break;
+                            }
+                            Err(err) => {
+                                fatal_error = Some(err);
+                                break;
+                            }
+                        }
                     }
+                    report.completed += 1;
+                    continue;
                 }
-                // A copy that landed before the cancel reached it still counts.
-                copy.await.or_else(|_| check_cancel(token))
+                // Ownership affects rollback bookkeeping, not overwrite consent.
+                // A receipt check cannot make a later unconditional rename safe
+                // against external writers; never silently broaden consent.
+                let ours = journal.created_files.contains(&entry.relative);
+                let existed =
+                    !ours && existing_targets.contains(&target_key(fold_case, &entry.relative));
+                if intent.skip_existing && existed {
+                    report.skipped += 1;
+                    continue;
+                }
+                // A download the pause cut short kept its partial; carry on from it.
+                let resume = journal.in_flight.contains(&entry.relative);
+                // Remote uploads verify and return the source receipt inside
+                // `upload_staged` (2x reads instead of 4x); local-to-local copies
+                // capture the receipt here on the blocking pool.
+                let source_receipt = if local {
+                    match identity::capture_async(std::path::PathBuf::from(
+                        intent.source.path(&entry.relative),
+                    ))
+                    .await
+                    {
+                        Ok(receipt) => Some(receipt),
+                        Err(err) => {
+                            fatal_error = Some(err);
+                            break;
+                        }
+                    }
+                } else {
+                    None
+                };
+                journal.done.remove(&entry.relative);
+                journal.in_flight.insert(entry.relative.clone());
+
+                let file_id = format!("{}:file:{number}", intent.id);
+                let collision_key = target_key(fold_case_target, &entry.relative);
+                // The row names the file it is on, and how far through the files.
+                let file = FolderFile {
+                    number,
+                    count: file_count,
+                    path: entry.relative.clone(),
+                };
+                // Roll this file's own byte reports into the walk's row, so a
+                // single large file no longer looks frozen between boundaries.
+                let aggregate = progress.map(|progress| {
+                    progress.aggregate_into(
+                        file_id.clone(),
+                        Aggregate {
+                            parent_id: intent.id.clone(),
+                            connection_id: intent.target.connection().into(),
+                            base: completed_bytes,
+                            total: total_bytes,
+                            landed: landed(journal),
+                            file: file.clone(),
+                        },
+                    )
+                });
+                // A file to or from a server waits for a connection and a free
+                // transfer slot. The row says so until the file's own notice that
+                // it has started, which the aggregate passes on.
+                file_notice(
+                    progress,
+                    intent,
+                    if local { "progress" } else { "queued" },
+                    Some(file),
+                )();
+                // Whether a file found at the name after a cancel can only be this one.
+                let ours_if_found = match intent.target {
+                    Endpoint::Local { .. } => {
+                        std::fs::symlink_metadata(intent.target.path(&entry.relative)).is_err()
+                    }
+                    // Without overwrite, a name already taken would have failed the copy.
+                    Endpoint::Remote { .. } => !intent.overwrite,
+                };
+                active_ids.insert(file_id.clone());
+                active_keys.insert(collision_key.clone());
+
+                let task_sessions = sessions.clone();
+                let task_progress = progress.cloned();
+                let task_intent = intent.clone();
+                let task_token = token.clone();
+                let relative = entry.relative.clone();
+                let size = entry.size;
+                let modified = entry.modified.clone();
+                let owner = intent.id.clone();
+                in_flight.spawn(crate::local_fs::target_reservation::OWNER.scope(
+                    owner,
+                    async move {
+                        let result = copy_file(
+                            &task_sessions,
+                            task_progress.as_ref(),
+                            &task_intent,
+                            file_id.clone(),
+                            &relative,
+                            resume,
+                            &task_token,
+                        )
+                        .await;
+                        FileCopyOutcome {
+                            file_id,
+                            relative,
+                            collision_key,
+                            size,
+                            modified,
+                            existed,
+                            ours_if_found,
+                            source_receipt,
+                            aggregate,
+                            result,
+                        }
+                    },
+                ));
             }
+            if fatal_error.is_some() && !cancel_dispatched && !active_ids.is_empty() {
+                cancel_dispatched = true;
+                cancel_active_files(&active_ids, sessions, intent, token.is_cancelled()).await;
+            }
+        }
+
+        if in_flight.is_empty() {
+            break;
+        }
+
+        let joined = if cancel_dispatched {
+            in_flight.join_next().await
+        } else {
+            tokio::select! {
+                biased;
+                _ = token.cancelled() => {
+                    cancel_dispatched = true;
+                    cancel_active_files(&active_ids, sessions, intent, true).await;
+                    continue;
+                }
+                joined = in_flight.join_next() => joined,
+            }
+        };
+        let Some(joined) = joined else {
+            break;
+        };
+        let outcome = match joined {
+            Ok(outcome) => outcome,
+            Err(join_err) => {
+                if fatal_error.is_none() {
+                    fatal_error = Some(anyhow::anyhow!("Recursive copy task failed: {join_err}"));
+                }
+                if !cancel_dispatched {
+                    cancel_dispatched = true;
+                    cancel_active_files(&active_ids, sessions, intent, token.is_cancelled()).await;
+                }
+                continue;
+            }
+        };
+        active_ids.remove(&outcome.file_id);
+        active_keys.remove(&outcome.collision_key);
+
+        let result = if token.is_cancelled() {
+            outcome.result.or_else(|_| {
+                check_cancel(token)?;
+                Ok(None)
+            })
+        } else {
+            outcome.result
         };
         // A cancel cuts a file off wherever it is, even just after it was
         // put in place. One that landed whole counts as delivered: a resume
@@ -343,62 +537,128 @@ pub(super) async fn copy_files(
         let result = match result {
             Err(_)
                 if token.is_cancelled()
-                    && ours_if_found
+                    && outcome.ours_if_found
                     && matches!(
-                        stamps(sessions, &intent.target, [&entry.relative], &CancellationToken::new()).await.ok().and_then(|mut found| found.remove(&entry.relative)),
-                        Some(Stamp::Local(identity::Receipt { size, .. }) | Stamp::Remote { size, .. }) if size == entry.size
+                        stamps(
+                            sessions,
+                            &intent.target,
+                            [&outcome.relative],
+                            &CancellationToken::new(),
+                        )
+                        .await
+                        .ok()
+                        .and_then(|mut found| found.remove(&outcome.relative)),
+                        Some(
+                            Stamp::Local(identity::Receipt { size, .. })
+                                | Stamp::Remote { size, .. }
+                        ) if size == outcome.size
                     ) =>
             {
-                Ok(())
+                Ok(None)
             }
             result => result,
         };
         let completed = result.is_ok();
+        let mut reported_bytes = None;
         match result {
-            Ok(()) => {
-                if let Some(expected) = source_receipt {
-                    anyhow::ensure!(
-                        identity::capture(Path::new(&intent.source.path(&entry.relative)))?
-                            == expected,
-                        CommandError::new(
-                            ErrorCode::IntegrityMismatch,
-                            "Source changed during transfer; source retained"
-                        )
-                    );
-                    journal.sources.insert(entry.relative.clone(), expected);
+            Ok(upload_receipt) => {
+                let mut settle_err = None;
+                if let Some(receipt) = upload_receipt {
+                    journal.sources.insert(outcome.relative.clone(), receipt);
+                } else if let Some(expected) = outcome.source_receipt {
+                    match identity::capture_async(std::path::PathBuf::from(
+                        intent.source.path(&outcome.relative),
+                    ))
+                    .await
+                    {
+                        Ok(actual) if actual == expected => {
+                            journal.sources.insert(outcome.relative.clone(), expected);
+                        }
+                        Ok(_) => {
+                            settle_err = Some(
+                                CommandError::new(
+                                    ErrorCode::IntegrityMismatch,
+                                    "Source changed during transfer; source retained",
+                                )
+                                .into(),
+                            );
+                        }
+                        Err(err) => settle_err = Some(err),
+                    }
+                } else if matches!(intent.source, Endpoint::Local { .. }) {
+                    // Cancel raced a committed upload: record the source receipt
+                    // so a later resume still checks source identity.
+                    match identity::capture_async(std::path::PathBuf::from(
+                        intent.source.path(&outcome.relative),
+                    ))
+                    .await
+                    {
+                        Ok(receipt) => {
+                            journal.sources.insert(outcome.relative.clone(), receipt);
+                        }
+                        Err(err) => settle_err = Some(err),
+                    }
                 }
-                if let Some(observer) = walk.observer {
-                    observer(Delivery::File(&entry.relative))?;
+                if settle_err.is_none()
+                    && let Some(observer) = walk.observer
+                    && let Err(err) = observer(Delivery::File(&outcome.relative))
+                {
+                    settle_err = Some(err);
                 }
                 // Cancellation can race a successful commit. Capture the
                 // receipt even then, so Stop can verify the landed file.
                 // A server's files are stamped only if the walk pauses.
-                if matches!(intent.target, Endpoint::Local { .. }) {
-                    journal.targets.insert(
-                        entry.relative.clone(),
-                        stamp_local(&intent.target, &entry.relative)?,
-                    );
+                if settle_err.is_none() && matches!(intent.target, Endpoint::Local { .. }) {
+                    match stamp_local(&intent.target, &outcome.relative).await {
+                        Ok(stamp) => {
+                            journal.targets.insert(outcome.relative.clone(), stamp);
+                        }
+                        Err(err) => settle_err = Some(err),
+                    }
+                }
+                if let Some(err) = settle_err {
+                    drop(outcome.aggregate);
+                    if fatal_error.is_none() {
+                        fatal_error = Some(err);
+                    }
+                    if !cancel_dispatched && !active_ids.is_empty() {
+                        cancel_dispatched = true;
+                        cancel_active_files(&active_ids, sessions, intent, token.is_cancelled())
+                            .await;
+                    }
+                    continue;
                 }
                 report.completed += 1;
-                completed_bytes = completed_bytes.saturating_add(entry.size);
+                completed_bytes = completed_bytes.saturating_add(outcome.size);
                 journal
                     .done
-                    .insert(entry.relative.clone(), (entry.size, entry.modified.clone()));
-                if !existed {
-                    journal.created_files.insert(entry.relative.clone());
+                    .insert(outcome.relative.clone(), (outcome.size, outcome.modified));
+                if !outcome.existed {
+                    journal.created_files.insert(outcome.relative.clone());
                 }
-                journal.in_flight = None;
+                journal.in_flight.remove(&outcome.relative);
+                let current_landed = landed(journal);
+                reported_bytes = Some(
+                    outcome
+                        .aggregate
+                        .and_then(|guard| guard.complete(completed_bytes, current_landed))
+                        .unwrap_or(completed_bytes),
+                );
                 // Lets a test interrupt the walk at a known point.
                 #[cfg(test)]
                 tests::after_file(&intent.id);
             }
             Err(error) => {
+                drop(outcome.aggregate);
+                if !token.is_cancelled() {
+                    journal.in_flight.remove(&outcome.relative);
+                }
                 if report.errors.len() < 100 {
                     report
                         .errors
                         .push(CommandError::from_anyhow(&CommandError::at_path(
                             error,
-                            intent.source.path(&entry.relative),
+                            intent.source.path(&outcome.relative),
                         )));
                 }
             }
@@ -406,7 +666,7 @@ pub(super) async fn copy_files(
         if let Some(progress) = progress {
             progress.send(TransferProgressPayload {
                 // A failed file keeps its last partial byte count in the row.
-                bytes: completed.then_some(completed_bytes),
+                bytes: if completed { reported_bytes } else { None },
                 total: Some(total_bytes),
                 landed: Some(landed(journal)),
                 ..TransferProgressPayload::status(
@@ -417,6 +677,11 @@ pub(super) async fn copy_files(
             });
         }
     }
+
+    if let Some(error) = fatal_error {
+        return Err(error);
+    }
+    check_cancel(token)?;
     Ok(())
 }
 
@@ -458,11 +723,14 @@ pub(super) async fn remove_source(
             let Some(Stamp::Local(expected)) = journal.targets.get(&entry.relative) else {
                 anyhow::bail!("Destination ownership unavailable; source retained");
             };
-            Some(identity::protect(
-                Path::new(&intent.target.path(&entry.relative)),
-                expected,
-                false,
-            )?)
+            Some(
+                identity::protect_async(
+                    std::path::PathBuf::from(intent.target.path(&entry.relative)),
+                    expected.clone(),
+                    false,
+                )
+                .await?,
+            )
         };
         let expected = if entry.directory {
             source_directories.get(&entry.relative)

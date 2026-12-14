@@ -111,9 +111,11 @@ pub async fn connect(
     proxy_cfg: Option<&ProxyConfig>,
 ) -> anyhow::Result<TcpStream> {
     let Some(cfg) = proxy_cfg else {
-        return TcpStream::connect((target_host, target_port))
+        let stream = TcpStream::connect((target_host, target_port))
             .await
-            .with_context(|| format!("could not connect to {target_host}:{target_port}"));
+            .with_context(|| format!("could not connect to {target_host}:{target_port}"))?;
+        let _ = stream.set_nodelay(true);
+        return Ok(stream);
     };
 
     // Whatever the OS says went wrong, it went wrong reaching the proxy the
@@ -125,6 +127,7 @@ pub async fn connect(
             crate::ipc::ErrorCode::ProxyFailed,
             "Proxy connection failed",
         ))?;
+    let _ = stream.set_nodelay(true);
 
     match cfg.kind {
         ProxyKind::Socks4 => {
@@ -230,9 +233,10 @@ mod tests {
         let accept_task = tokio::spawn(async move {
             let (_socket, _) = listener.accept().await.unwrap();
         });
-        connect(&addr.ip().to_string(), addr.port(), None)
+        let stream = connect(&addr.ip().to_string(), addr.port(), None)
             .await
             .expect("direct connect should succeed");
+        assert!(stream.nodelay().unwrap(), "TCP_NODELAY must be enabled");
         accept_task.await.unwrap();
     }
 

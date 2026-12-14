@@ -1065,3 +1065,35 @@ async fn run_notified_fires_its_hook_only_once_the_task_leaves_the_queue() {
     queued_handle.await.unwrap().unwrap();
     assert_eq!(dispatched.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn wait_until_idle_wakes_without_lost_wakeup_on_concurrent_worker_completion() {
+    for _ in 0..20 {
+        let pool = TransferPool::new(fake_factory(), PoolSize::Fixed(4));
+        let barrier = Arc::new(tokio::sync::Barrier::new(5));
+        let mut handles = Vec::new();
+        for i in 0..4 {
+            let p = pool.clone();
+            let b = barrier.clone();
+            handles.push(tokio::spawn(async move {
+                p.run(
+                    format!("w-{i}"),
+                    Box::new(move |_| {
+                        Box::pin(async move {
+                            b.wait().await;
+                            Ok(())
+                        })
+                    }),
+                )
+                .await
+            }));
+        }
+        barrier.wait().await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), pool.wait_until_idle())
+            .await
+            .expect("wait_until_idle must not miss concurrent worker completion");
+        for h in handles {
+            h.await.unwrap().unwrap();
+        }
+    }
+}

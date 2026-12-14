@@ -1,7 +1,6 @@
 //! Local and protocol adapters used by recursive phases.
 use super::model::{Endpoint, Intent, check_cancel};
 use crate::application::transfer_service;
-use crate::ipc::{CommandError, ErrorCode};
 use crate::local_fs::target_reservation::{Access, Reservation};
 use crate::local_fs::{filesystem_safety as safety, mutations, staged_copy};
 use crate::protocol::EntryInfo;
@@ -18,10 +17,6 @@ use std::{
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
-
-/// How long a stopped scan waits for its remote listing to finish before
-/// giving up on the browse connection.
-const STOPPED_LISTING_GRACE: Duration = Duration::from_secs(2);
 
 pub(super) async fn listing(
     sessions: &Sessions,
@@ -67,76 +62,45 @@ pub(super) async fn listing(
         }
         Endpoint::Remote { connection_id, .. } => {
             crate::protocol::validate_remote_path(&path)?;
-            let shutdown = sessions.shutdown_token();
-            let slot = sessions.lookup_slot(connection_id);
-            let mut guard = tokio::select! {
-                biased;
-                _ = shutdown.cancelled() => {
-                    return Err(CommandError::new(ErrorCode::Cancelled, "Recursive scan cancelled").into());
-                }
-                _ = token.cancelled() => { check_cancel(token)?; unreachable!() }
-                guard = slot.lock() => guard,
-            };
-            let session = guard.as_mut().context("Remote session unavailable")?;
-            let timeout = Duration::from_millis(if session.browse_timeout_ms == 0 {
-                60_000
-            } else {
-                session.browse_timeout_ms
-            });
-            // The browse connection is the pane's own, so a stop lets a listing
-            // already under way finish and drops its entries. Cut off mid-reply,
-            // an FTP control connection is unusable, and the pane would report
-            // the connection lost after a stop the user asked for. During app
-            // shutdown we release the slot immediately for bounded teardown.
-            let (result, reusable) = {
-                let listing =
-                    tokio::time::timeout(timeout, session.browse_client.list_for_recursive(&path));
-                tokio::pin!(listing);
-                // A stop that has arrived wins over a listing that just finished.
-                tokio::select! {
-                    biased;
-                    _ = shutdown.cancelled() => (
-                        Err(CommandError::new(ErrorCode::Cancelled, "Recursive scan cancelled").into()),
-                        false,
-                    ),
-                    _ = token.cancelled() => {
-                        let settled = if shutdown.is_cancelled() {
-                            None
-                        } else {
-                            tokio::select! {
-                                biased;
-                                _ = shutdown.cancelled() => None,
-                                settled = tokio::time::timeout(STOPPED_LISTING_GRACE, &mut listing) => Some(settled),
-                            }
-                        };
-                        (
-                            Err(CommandError::new(ErrorCode::Cancelled, "Recursive scan cancelled").into()),
-                            matches!(settled, Some(Ok(Ok(_)))),
-                        )
-                    }
-                    // Only a listing cut off mid-reply spoils the connection. A
-                    // complete refusal, such as a folder that is gone, leaves it
-                    // as the backend left it; dropped, the pane lost its
-                    // connection over a folder someone deleted.
-                    result = &mut listing => match result {
-                        Ok(result) => (result, true),
-                        Err(elapsed) => (Err(elapsed.into()), false),
-                    }
-                }
-            };
-            if !reusable && !shutdown.is_cancelled() {
-                tokio::select! {
-                    biased;
-                    _ = shutdown.cancelled() => {}
-                    _ = tokio::time::timeout(
-                        Duration::from_secs(2),
-                        session.browse_client.disconnect(),
-                    ) => {}
+            let timeout_ms = sessions.browse_timeout_ms_for(connection_id).await;
+            let timeout = Duration::from_millis(if timeout_ms == 0 { 60_000 } else { timeout_ms });
+            let found: Arc<std::sync::Mutex<Option<Vec<EntryInfo>>>> =
+                Arc::new(std::sync::Mutex::new(None));
+            let found_by_task = found.clone();
+            let list_path = path.clone();
+            let pool = sessions
+                .pool_for(connection_id)
+                .await
+                .context("Remote session unavailable")?;
+            let id = uuid::Uuid::new_v4().to_string();
+            let work = pool.run_unmetered(
+                id.clone(),
+                Box::new(move |backend| {
+                    Box::pin(async move {
+                        let entries =
+                            tokio::time::timeout(timeout, backend.list_for_recursive(&list_path))
+                                .await
+                                .map_err(anyhow::Error::from)??;
+                        crate::protocol::validate_listing(&entries)?;
+                        *found_by_task.lock().unwrap() = Some(entries);
+                        Ok(())
+                    })
+                }),
+            );
+            tokio::pin!(work);
+            tokio::select! {
+                result = &mut work => result?,
+                _ = token.cancelled() => {
+                    pool.cancel(&id);
+                    let _ = work.await;
+                    check_cancel(token)?;
                 }
             }
-            let entries = result?;
-            crate::protocol::validate_listing(&entries)?;
-            Ok(entries)
+            found
+                .lock()
+                .unwrap()
+                .take()
+                .context("Remote listing did not return entries")
         }
     }
 }
@@ -282,23 +246,25 @@ pub(super) async fn copy_file(
     sessions: &Sessions,
     progress: Option<&ProgressEmitter>,
     intent: &Intent,
+    file_id: String,
     relative: &str,
-    overwrite: bool,
     resume: bool,
     token: &CancellationToken,
-) -> Result<()> {
+) -> Result<Option<super::identity::Receipt>> {
     let source = intent.source.path(relative);
     let target = intent.target.path(relative);
+    let overwrite = intent.overwrite;
     match (&intent.source, &intent.target) {
         (Endpoint::Local { .. }, Endpoint::Local { .. }) => {
-            copy_local(&source, &target, overwrite, token).await
+            copy_local(&source, &target, overwrite, token).await?;
+            Ok(None)
         }
         (Endpoint::Local { .. }, Endpoint::Remote { connection_id, .. }) => {
-            Ok(transfer_service::transfer_upload(
+            Ok(transfer_service::transfer_upload_verified(
                 sessions,
                 progress.context("Progress emitter unavailable")?,
                 connection_id.clone(),
-                format!("{}:file", intent.id),
+                file_id,
                 source,
                 target,
                 resume,
@@ -307,17 +273,18 @@ pub(super) async fn copy_file(
             .await?)
         }
         (Endpoint::Remote { connection_id, .. }, Endpoint::Local { .. }) => {
-            Ok(transfer_service::transfer_download(
+            transfer_service::transfer_download(
                 sessions,
                 progress.context("Progress emitter unavailable")?,
                 connection_id.clone(),
-                format!("{}:file", intent.id),
+                file_id,
                 source,
                 target,
                 resume,
                 Some(overwrite),
             )
-            .await?)
+            .await?;
+            Ok(None)
         }
         (
             Endpoint::Remote {
@@ -328,17 +295,20 @@ pub(super) async fn copy_file(
                 connection_id: target_id,
                 ..
             },
-        ) => Ok(transfer_service::transfer_remote_copy(
-            sessions,
-            progress.context("Progress emitter unavailable")?,
-            source_id.clone(),
-            target_id.clone(),
-            format!("{}:file", intent.id),
-            source,
-            target,
-            Some(overwrite),
-        )
-        .await?),
+        ) => {
+            transfer_service::transfer_remote_copy(
+                sessions,
+                progress.context("Progress emitter unavailable")?,
+                source_id.clone(),
+                target_id.clone(),
+                file_id,
+                source,
+                target,
+                Some(overwrite),
+            )
+            .await?;
+            Ok(None)
+        }
     }
 }
 
@@ -349,8 +319,9 @@ pub(super) enum Stamp {
     Remote { size: u64, modified: String },
 }
 
-pub(super) fn stamp_local(endpoint: &Endpoint, relative: &str) -> Result<Stamp> {
-    let receipt = super::identity::capture(Path::new(&endpoint.path(relative)))?;
+pub(super) async fn stamp_local(endpoint: &Endpoint, relative: &str) -> Result<Stamp> {
+    let receipt =
+        super::identity::capture_async(std::path::PathBuf::from(endpoint.path(relative))).await?;
     anyhow::ensure!(!receipt.directory, "Destination is no longer a file");
     Ok(Stamp::Local(receipt))
 }
@@ -369,7 +340,7 @@ pub(super) async fn stamps<'a>(
     let mut found = HashMap::new();
     let Endpoint::Remote { connection_id, .. } = endpoint else {
         for relative in relatives {
-            if let Ok(stamp) = stamp_local(endpoint, relative) {
+            if let Ok(stamp) = stamp_local(endpoint, relative).await {
                 found.insert(relative.clone(), stamp);
             }
         }
@@ -448,6 +419,12 @@ pub(super) async fn remove_local(
         directory == expected.directory,
         "Object type changed; retained"
     );
-    let file = super::identity::protect(&path, expected, true)?;
-    super::identity::delete(&file, &path, expected)
+    let expected_owned = expected.clone();
+    let path_for_delete = path.clone();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let file = super::identity::protect(&path_for_delete, &expected_owned, true)?;
+        super::identity::delete(&file, &path_for_delete, &expected_owned)
+    })
+    .await
+    .context("joining local delete task")?
 }

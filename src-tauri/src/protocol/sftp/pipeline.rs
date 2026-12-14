@@ -2,7 +2,8 @@
 //! way SFTP clients reach a usable speed over a slow link.
 use super::*;
 
-/// Read ahead in bounded batches, restoring offset order before writing locally.
+/// Read ahead with a continuous sliding window bounded by `in_flight + buffered <= window`,
+/// restoring offset order before writing locally and never reading past a known file size.
 /// Each request fills its own interval: a short DATA packet is not EOF.
 pub(super) async fn read_pipelined(
     raw: &Arc<RawSftpSession>,
@@ -12,7 +13,17 @@ pub(super) async fn read_pipelined(
     total: Option<u64>,
     progress: &ProgressSink,
 ) -> BackendResult<u64> {
-    let mut offset = start;
+    use std::collections::BTreeMap;
+
+    let mut next_write_offset = start;
+    let mut next_dispatch_offset = start;
+    let mut pending: tokio::task::JoinSet<BackendResult<(u64, usize, Vec<u8>)>> =
+        tokio::task::JoinSet::new();
+    let mut buffered: BTreeMap<u64, (usize, Vec<u8>)> = BTreeMap::new();
+    let mut eof_seen = false;
+    let mut eof_written = false;
+    let mut first_error: Option<anyhow::Error> = None;
+
     loop {
         let capacity = crate::transfer::rate_limiter::paced_chunk_size(CHUNK_SIZE);
         // Under a bandwidth cap, avoid multiplying the paced read-ahead by 16.
@@ -21,20 +32,32 @@ pub(super) async fn read_pipelined(
         } else {
             READ_WINDOW
         };
-        let mut pending = tokio::task::JoinSet::new();
-        for index in 0..window {
-            let position = offset
-                .checked_add((index * capacity) as u64)
+
+        while !eof_seen
+            && first_error.is_none()
+            && pending.len() + buffered.len() < window
+            && total.is_none_or(|size| next_dispatch_offset < size)
+        {
+            let want_total = match total {
+                Some(size) => ((size - next_dispatch_offset).min(capacity as u64)) as usize,
+                None => capacity,
+            };
+            if want_total == 0 {
+                break;
+            }
+            let position = next_dispatch_offset;
+            next_dispatch_offset = next_dispatch_offset
+                .checked_add(want_total as u64)
                 .context("SFTP read offset overflow")?;
             let session = raw.clone();
             let handle = handle.clone();
             pending.spawn(async move {
-                let mut bytes = Vec::with_capacity(capacity);
-                while bytes.len() < capacity {
+                let mut bytes = Vec::with_capacity(want_total);
+                while bytes.len() < want_total {
                     let at = position
                         .checked_add(bytes.len() as u64)
                         .context("SFTP read offset overflow")?;
-                    let want = (capacity - bytes.len()) as u32;
+                    let want = (want_total - bytes.len()) as u32;
                     match session.read(&handle, at, want).await {
                         Ok(data) if data.data.is_empty() => break,
                         Ok(data) => {
@@ -52,61 +75,102 @@ pub(super) async fn read_pipelined(
                         Err(error) => return Err(error).context("reading from server"),
                     }
                 }
-                Ok::<_, anyhow::Error>((index, bytes))
+                Ok((position, want_total, bytes))
             });
         }
-        let mut blocks = vec![Vec::new(); window];
-        let mut error = None;
-        // Settle submitted requests before the caller closes the remote handle.
-        while let Some(reply) = pending.join_next().await {
+
+        if pending.is_empty() {
+            break;
+        }
+
+        if let Some(reply) = pending.join_next().await {
             match reply
                 .context("SFTP read task failed")
                 .and_then(|reply| reply)
             {
-                Ok((index, bytes)) => blocks[index] = bytes,
-                Err(err) => {
-                    if error.is_none() {
-                        error = Some(err);
+                Ok((position, requested, bytes)) => {
+                    if bytes.len() < requested {
+                        eof_seen = true;
                     }
+                    if first_error.is_none() {
+                        buffered.insert(position, (requested, bytes));
+                    }
+                }
+                Err(err) => {
+                    if first_error.is_none() {
+                        first_error = Some(err);
+                    }
+                    buffered.clear();
                 }
             }
         }
-        if let Some(error) = error {
-            return Err(error);
-        }
-        let mut eof = false;
-        for bytes in blocks {
-            anyhow::ensure!(
-                !eof || bytes.is_empty(),
-                "SFTP server returned data beyond EOF"
-            );
-            eof |= bytes.len() < capacity;
-            let next = offset
+
+        while first_error.is_none()
+            && let Some((requested, bytes)) = buffered.remove(&next_write_offset)
+        {
+            if eof_written && !bytes.is_empty() {
+                first_error = Some(anyhow!("SFTP server returned data beyond EOF"));
+                buffered.clear();
+                break;
+            }
+            let short = bytes.len() < requested;
+            let next = match next_write_offset
                 .checked_add(bytes.len() as u64)
-                .context("SFTP read offset overflow")?;
-            crate::protocol::transfer_file::validate_resume_offset(next, total)?;
+                .context("SFTP read offset overflow")
+            {
+                Ok(next) => next,
+                Err(err) => {
+                    first_error = Some(err);
+                    buffered.clear();
+                    break;
+                }
+            };
+            if let Err(err) = crate::protocol::transfer_file::validate_resume_offset(next, total) {
+                first_error = Some(err);
+                buffered.clear();
+                break;
+            }
             if !bytes.is_empty() {
                 crate::transfer::rate_limiter::shared()
                     .acquire(bytes.len() as u64)
                     .await;
-                tokio::time::timeout(TRANSFER_STALL_TIMEOUT, writer.write_all(&bytes))
-                    .await
-                    .inspect_err(|_| {
-                        log::debug!("sftp: download destination stalled at offset={offset}");
-                    })
-                    .context("SFTP download destination stalled")??;
-                offset = next;
+                let write_res =
+                    tokio::time::timeout(TRANSFER_STALL_TIMEOUT, writer.write_all(&bytes))
+                        .await
+                        .inspect_err(|_| {
+                            log::debug!(
+                                "sftp: download destination stalled at offset={next_write_offset}"
+                            );
+                        })
+                        .context("SFTP download destination stalled")
+                        .and_then(|res| res.map_err(anyhow::Error::from));
+                if let Err(err) = write_res {
+                    first_error = Some(err);
+                    buffered.clear();
+                    break;
+                }
+                next_write_offset = next;
                 progress(ProgressInfo::Progress {
-                    bytes: offset,
+                    bytes: next_write_offset,
                     total: total.unwrap_or(0),
                 });
             }
-        }
-        if eof {
-            crate::protocol::transfer_file::validate_length(offset, total)?;
-            return Ok(offset);
+            if short {
+                eof_written = true;
+                eof_seen = true;
+            }
         }
     }
+
+    // All submitted requests have settled before the caller closes the handle.
+    if let Some(error) = first_error {
+        return Err(error);
+    }
+    for (_pos, (_requested, bytes)) in buffered {
+        anyhow::ensure!(bytes.is_empty(), "SFTP server returned data beyond EOF");
+    }
+    crate::protocol::transfer_file::validate_length(next_write_offset, total)?;
+    Ok(next_write_offset)
 }
 
 /// Bound both memory and outstanding requests. Offsets are explicit: APPEND

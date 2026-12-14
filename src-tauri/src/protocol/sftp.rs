@@ -37,6 +37,7 @@ const CHUNK_SIZE: usize = 32 * 1024;
 const GRACEFUL_IO_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_WINDOW: usize = 16;
 const READ_WINDOW: usize = 16;
+const STAT_WINDOW: usize = 24;
 const TRANSFER_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// OpenSSH's rename that replaces an existing file, as POSIX rename(2) does.
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -71,11 +72,14 @@ fn parse_longname(longname: &str) -> (Option<String>, Option<String>, Option<Str
     )
 }
 
+pub type SharedPrivateKey = Arc<StdMutex<Option<Arc<russh::keys::PrivateKey>>>>;
+
 pub struct SftpBackend {
     known_hosts: Arc<dyn KnownHostsStore>,
     fingerprint: Arc<StdMutex<Option<String>>>,
     session: Arc<StdRwLock<Option<Arc<client::Handle<TofuHandler>>>>>,
     sftp: Arc<StdRwLock<Option<Arc<RawSftpSession>>>>,
+    cached_key: SharedPrivateKey,
     connected: Arc<AtomicBool>,
     keep_alive_handle: Option<tokio::task::JoinHandle<()>>,
     logger: BackendLogger,
@@ -101,11 +105,19 @@ impl SftpBackend {
     /// Takes only the host-key pinning it actually performs, not a whole
     /// `Store`: the backend has no other reason to know persistence exists.
     pub fn new(known_hosts: Arc<dyn KnownHostsStore>) -> Self {
+        Self::with_shared_key(known_hosts, Arc::new(StdMutex::new(None)))
+    }
+
+    pub fn with_shared_key(
+        known_hosts: Arc<dyn KnownHostsStore>,
+        cached_key: SharedPrivateKey,
+    ) -> Self {
         Self {
             known_hosts,
             fingerprint: Arc::new(StdMutex::new(None)),
             session: Arc::new(StdRwLock::new(None)),
             sftp: Arc::new(StdRwLock::new(None)),
+            cached_key,
             connected: Arc::new(AtomicBool::new(false)),
             keep_alive_handle: None,
             logger: BackendLogger::default(),
@@ -319,6 +331,8 @@ impl SftpBackend {
         let _ = raw.close(handle).await;
 
         let mut entries = Vec::with_capacity(raw_files.len());
+        let mut symlinks: Vec<(usize, String)> = Vec::new();
+        let parent_prefix = target.trim_end_matches('/');
         for file in raw_files {
             if file.filename == "." || file.filename == ".." {
                 continue;
@@ -333,17 +347,15 @@ impl SftpBackend {
             }
             let (permissions, owner, group) = parse_longname(&file.longname);
 
-            let mut is_directory = file.attrs.is_dir();
+            let is_directory = file.attrs.is_dir();
             if file.attrs.is_symlink() {
                 anyhow::ensure!(
                     !recursive,
                     "Recursive operations cannot preserve SFTP symbolic links: {}",
                     file.filename
                 );
-                let child = format!("{}/{}", target.trim_end_matches('/'), file.filename);
-                if let Ok(target_attrs) = raw.stat(child).await {
-                    is_directory = target_attrs.attrs.is_dir();
-                }
+                let child = format!("{parent_prefix}/{}", file.filename);
+                symlinks.push((entries.len(), child));
             }
 
             entries.push(EntryInfo {
@@ -359,6 +371,31 @@ impl SftpBackend {
                 owner,
                 group,
             });
+        }
+        if !symlinks.is_empty() {
+            let mut pending = tokio::task::JoinSet::new();
+            let mut iter = symlinks.into_iter();
+            loop {
+                while pending.len() < STAT_WINDOW {
+                    let Some((index, child)) = iter.next() else {
+                        break;
+                    };
+                    let session = raw.clone();
+                    pending.spawn(async move {
+                        let is_dir = session
+                            .stat(child)
+                            .await
+                            .is_ok_and(|target_attrs| target_attrs.attrs.is_dir());
+                        (index, is_dir)
+                    });
+                }
+                let Some(result) = pending.join_next().await else {
+                    break;
+                };
+                if let Ok((index, is_dir)) = result {
+                    entries[index].is_directory = is_dir;
+                }
+            }
         }
         self.logger.event(
             "receivedEntries",
@@ -410,6 +447,25 @@ impl super::SshSessionHandle for client::Handle<TofuHandler> {
     }
 }
 
+impl SftpBackend {
+    pub(super) async fn disconnect_transport(&mut self) {
+        if let Some(handle) = self.keep_alive_handle.take() {
+            handle.abort();
+        }
+        self.connected.store(false, Ordering::SeqCst);
+        *self.sftp.write().unwrap() = None;
+        self.posix_rename = false;
+        let session = self.session.write().unwrap().take();
+        if let Some(session) = session {
+            let _ = tokio::time::timeout(
+                GRACEFUL_IO_TIMEOUT,
+                session.disconnect(russh::Disconnect::ByApplication, "", "en"),
+            )
+            .await;
+        }
+    }
+}
+
 #[async_trait]
 impl ProtocolBackend for SftpBackend {
     fn ssh_fingerprint(&self) -> Option<String> {
@@ -434,20 +490,8 @@ impl ProtocolBackend for SftpBackend {
     }
 
     async fn disconnect(&mut self) -> BackendResult<()> {
-        if let Some(handle) = self.keep_alive_handle.take() {
-            handle.abort();
-        }
-        self.connected.store(false, Ordering::SeqCst);
-        *self.sftp.write().unwrap() = None;
-        self.posix_rename = false;
-        let session = self.session.write().unwrap().take();
-        if let Some(session) = session {
-            let _ = tokio::time::timeout(
-                GRACEFUL_IO_TIMEOUT,
-                session.disconnect(russh::Disconnect::ByApplication, "", "en"),
-            )
-            .await;
-        }
+        self.disconnect_transport().await;
+        *self.cached_key.lock().unwrap() = None;
         Ok(())
     }
 

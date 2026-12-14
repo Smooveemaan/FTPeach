@@ -82,22 +82,100 @@ pub struct Aggregate {
     pub file: FolderFile,
 }
 
+struct ChildProgress {
+    bytes: u64,
+    file: FolderFile,
+}
+
+struct ParentAggregate {
+    connection_id: String,
+    base: u64,
+    total: u64,
+    landed: u64,
+    high_water: u64,
+    children: HashMap<String, ChildProgress>,
+}
+
+#[derive(Default)]
+struct AggregateState {
+    parents: HashMap<String, ParentAggregate>,
+    child_to_parent: HashMap<String, String>,
+}
+
 /// The children currently reporting on some parent's behalf.
 ///
-/// A recursive walk copies one file at a time under a private `{id}:file`
-/// progress id, which no queue row is listening for, so the walk's own row
-/// would otherwise only move at file boundaries — a single large file leaves
-/// it sitting at "0 B" for the whole transfer and then jumping straight to the
-/// total.
+/// A recursive walk copies files under private `{id}:file:{n}` progress ids,
+/// which no queue row is listening for, so the walk's own row would otherwise
+/// only move at file boundaries — a single large file leaves it sitting at
+/// "0 B" for the whole transfer and then jumping straight to the total.
+/// Multiple concurrent children of the same parent are summed into one
+/// monotonic byte total.
 #[derive(Clone, Default)]
-struct AggregateIndex(Arc<Mutex<HashMap<String, Aggregate>>>);
+struct AggregateIndex(Arc<Mutex<AggregateState>>);
 
 impl AggregateIndex {
     fn track(&self, child_id: String, aggregate: Aggregate) -> AggregateGuard {
-        self.0.lock().unwrap().insert(child_id.clone(), aggregate);
+        let mut state = self.0.lock().unwrap();
+        let parent_id = aggregate.parent_id;
+        let parent = state
+            .parents
+            .entry(parent_id.clone())
+            .or_insert_with(|| ParentAggregate {
+                connection_id: aggregate.connection_id.clone(),
+                base: aggregate.base,
+                total: aggregate.total,
+                landed: aggregate.landed,
+                high_water: aggregate.base,
+                children: HashMap::new(),
+            });
+        parent.base = parent.base.max(aggregate.base);
+        parent.landed = parent.landed.max(aggregate.landed);
+        parent.total = aggregate.total;
+        parent.children.insert(
+            child_id.clone(),
+            ChildProgress {
+                bytes: 0,
+                file: aggregate.file,
+            },
+        );
+        state.child_to_parent.insert(child_id.clone(), parent_id);
         AggregateGuard {
             index: self.clone(),
             child_id,
+            active: true,
+        }
+    }
+
+    fn complete_child(&self, child_id: &str, new_base: u64, new_landed: u64) -> Option<u64> {
+        let mut state = self.0.lock().unwrap();
+        let parent_id = state.child_to_parent.remove(child_id)?;
+        let parent = state.parents.get_mut(&parent_id)?;
+        parent.children.remove(child_id);
+        parent.base = parent.base.max(new_base);
+        parent.landed = parent.landed.max(new_landed);
+        let sum = parent.base.saturating_add(
+            parent
+                .children
+                .values()
+                .fold(0u64, |acc, child| acc.saturating_add(child.bytes)),
+        );
+        parent.high_water = parent.high_water.max(sum);
+        let reported = parent.high_water;
+        if parent.children.is_empty() {
+            state.parents.remove(&parent_id);
+        }
+        Some(reported)
+    }
+
+    fn remove_child(&self, child_id: &str) {
+        let mut state = self.0.lock().unwrap();
+        if let Some(parent_id) = state.child_to_parent.remove(child_id)
+            && let Some(parent) = state.parents.get_mut(&parent_id)
+        {
+            parent.children.remove(child_id);
+            if parent.children.is_empty() {
+                state.parents.remove(&parent_id);
+            }
         }
     }
 
@@ -108,25 +186,38 @@ impl AggregateIndex {
         if payload.status != "progress" {
             return None;
         }
-        let aggregate = self.0.lock().unwrap().get(&payload.id).cloned()?;
+        let mut state = self.0.lock().unwrap();
+        let parent_id = state.child_to_parent.get(&payload.id)?.clone();
+        let parent = state.parents.get_mut(&parent_id)?;
+        let file = {
+            let child = parent.children.get_mut(&payload.id)?;
+            if let Some(bytes) = payload.bytes {
+                child.bytes = child.bytes.max(bytes);
+            }
+            child.file.clone()
+        };
+        // A child's notice that it has started carries no byte count. It
+        // puts the parent to work and leaves its count alone: read as
+        // nothing done, it would drop the parent back to its base just as
+        // a resumed file is about to carry on from its partial.
+        let bytes = payload.bytes.map(|_| {
+            let sum = parent.base.saturating_add(
+                parent
+                    .children
+                    .values()
+                    .fold(0u64, |acc, child| acc.saturating_add(child.bytes)),
+            );
+            parent.high_water = parent.high_water.max(sum);
+            parent.high_water
+        });
         Some(TransferProgressPayload {
-            // A child's notice that it has started carries no byte count. It
-            // puts the parent to work and leaves its count alone: read as
-            // nothing done, it would drop the parent back to its base just as
-            // a resumed file is about to carry on from its partial.
-            bytes: payload
-                .bytes
-                .map(|bytes| aggregate.base.saturating_add(bytes)),
-            total: Some(aggregate.total),
+            bytes,
+            total: Some(parent.total),
             // Carried along, or a child's report overtaking the parent's own
             // in the flush window would lose the count the parent just sent.
-            landed: Some(aggregate.landed),
-            file: Some(aggregate.file),
-            ..TransferProgressPayload::status(
-                aggregate.parent_id,
-                aggregate.connection_id,
-                "progress",
-            )
+            landed: Some(parent.landed),
+            file: Some(file),
+            ..TransferProgressPayload::status(parent_id, parent.connection_id.clone(), "progress")
         })
     }
 }
@@ -135,11 +226,24 @@ impl AggregateIndex {
 pub struct AggregateGuard {
     index: AggregateIndex,
     child_id: String,
+    active: bool,
+}
+
+impl AggregateGuard {
+    /// Atomically removes this child and advances the parent's completed base
+    /// and landed count, returning the parent's current monotonic byte total.
+    pub fn complete(mut self, new_base: u64, new_landed: u64) -> Option<u64> {
+        self.active = false;
+        self.index
+            .complete_child(&self.child_id, new_base, new_landed)
+    }
 }
 
 impl Drop for AggregateGuard {
     fn drop(&mut self) {
-        self.index.0.lock().unwrap().remove(&self.child_id);
+        if self.active {
+            self.index.remove_child(&self.child_id);
+        }
     }
 }
 
@@ -404,5 +508,97 @@ mod tests {
                 .rolled_up(&payload("someone-else", "progress", Some(50)))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn parallel_children_sum_monotonically_across_completions_and_failures() {
+        let index = AggregateIndex::default();
+        let g1 = index.track(
+            "walk:file:1".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 0,
+                total: 300,
+                landed: 1,
+                file: FolderFile {
+                    number: 1,
+                    count: 3,
+                    path: "a.bin".into(),
+                },
+            },
+        );
+        let g2 = index.track(
+            "walk:file:2".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 0,
+                total: 300,
+                landed: 1,
+                file: FolderFile {
+                    number: 2,
+                    count: 3,
+                    path: "b.bin".into(),
+                },
+            },
+        );
+        let g3 = index.track(
+            "walk:file:3".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 0,
+                total: 300,
+                landed: 1,
+                file: FolderFile {
+                    number: 3,
+                    count: 3,
+                    path: "c.bin".into(),
+                },
+            },
+        );
+
+        let r1 = index
+            .rolled_up(&payload("walk:file:1", "progress", Some(40)))
+            .unwrap();
+        assert_eq!(r1.bytes, Some(40));
+
+        let r2 = index
+            .rolled_up(&payload("walk:file:2", "progress", Some(30)))
+            .unwrap();
+        assert_eq!(r2.bytes, Some(70));
+
+        let r3 = index
+            .rolled_up(&payload("walk:file:3", "progress", Some(20)))
+            .unwrap();
+        assert_eq!(r3.bytes, Some(90));
+
+        // Child 1 completes (100 bytes): base becomes 100, remaining children = 30 + 20 -> 150.
+        let after_g1 = g1.complete(100, 2);
+        assert_eq!(after_g1, Some(150));
+
+        // Child 2 advances to 50: 100 + 50 + 20 = 170.
+        let r4 = index
+            .rolled_up(&payload("walk:file:2", "progress", Some(50)))
+            .unwrap();
+        assert_eq!(r4.bytes, Some(170));
+        assert_eq!(r4.landed, Some(2));
+
+        // Child 3 fails and is dropped without advancing base; high-water keeps bytes >= 170.
+        drop(g3);
+        let r5 = index
+            .rolled_up(&payload("walk:file:2", "progress", Some(55)))
+            .unwrap();
+        assert_eq!(r5.bytes, Some(170));
+
+        // Once child 2 advances past the high-water mark (100 + 80 = 180), progress resumes upward.
+        let r6 = index
+            .rolled_up(&payload("walk:file:2", "progress", Some(80)))
+            .unwrap();
+        assert_eq!(r6.bytes, Some(180));
+
+        let after_g2 = g2.complete(200, 3);
+        assert_eq!(after_g2, Some(200));
     }
 }

@@ -20,6 +20,7 @@ test('isAppInputPath includes product runtime, config, legal and packaging input
     'docs/legal/THIRD_PARTY_NOTICES.txt',
     '.cargo/config.toml',
     'index.html',
+    'confirmation.html',
     'package.json',
     'package-lock.json',
     'Cargo.lock',

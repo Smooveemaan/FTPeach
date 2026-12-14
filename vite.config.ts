@@ -108,14 +108,20 @@ export default defineConfig({
   plugins: [react(), devErrorPlugin(), devForceMotionPlugin()],
   base: './',
   optimizeDeps: {
-    // Only scan the app entry; otherwise Vite crawls HTML under site/, dist-site/,
+    // Only scan the app entries; otherwise Vite crawls HTML under site/, dist-site/,
     // test/ and local ignored directories during dependency discovery.
-    entries: ['index.html'],
+    entries: ['index.html', 'confirmation.html'],
   },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     manifest: true,
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        confirmation: 'confirmation.html',
+      },
+    },
   },
   server: {
     host: '127.0.0.1',

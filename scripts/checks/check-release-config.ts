@@ -18,6 +18,7 @@ const provisionedEntitlementsPath = new URL(
 );
 const capabilitiesPath = new URL('../../src-tauri/capabilities/default.json', import.meta.url);
 const indexPath = new URL('../../index.html', import.meta.url);
+const confirmationPath = new URL('../../confirmation.html', import.meta.url);
 const spikePublicKeyPath = new URL('../../test/fixtures/updater/spike.key.pub', import.meta.url);
 const licensePath = new URL('../../LICENSE', import.meta.url);
 const noticePath = new URL('../../NOTICE', import.meta.url);
@@ -40,6 +41,7 @@ const [
   provisionedEntitlementsPlist,
   capabilitiesSource,
   indexHtml,
+  confirmationHtml,
   spikePublicKeySource,
   license,
   notice,
@@ -60,6 +62,7 @@ const [
   readFile(provisionedEntitlementsPath, 'utf8'),
   readFile(capabilitiesPath, 'utf8'),
   readFile(indexPath, 'utf8'),
+  readFile(confirmationPath, 'utf8'),
   readFile(spikePublicKeyPath, 'utf8'),
   readFile(licensePath, 'utf8'),
   readFile(noticePath, 'utf8'),
@@ -409,6 +412,10 @@ assert.ok(
 assert.ok(
   !/http-equiv=["']Content-Security-Policy["']/i.test(indexHtml),
   'CSP must have one source of truth; remove the duplicate meta tag from index.html',
+);
+assert.ok(
+  !/http-equiv=["']Content-Security-Policy["']/i.test(confirmationHtml),
+  'CSP must have one source of truth; remove the duplicate meta tag from confirmation.html',
 );
 
 // Keep signing, immutable packages, acceptance and deploy in the same guarded chain.

@@ -81,9 +81,8 @@ pub fn run() {
             {
                 commands::smoke::finish(_webview.app_handle(), &result);
             } else if _payload.event() == tauri::webview::PageLoadEvent::Finished
-                // Only the main window drives the smoke run. The confirmation
-                // window loads the same index.html, and the script would set a
-                // second run going there and finish the test from it.
+                // Only the main window drives the smoke run. Confirmation
+                // windows must not start a second smoke run and finish the test.
                 && _webview.label() == "main"
                 && let Err(error) = _webview.eval(include_str!("../assets/smoke_test.js"))
             {
@@ -139,6 +138,7 @@ pub fn run() {
         .manage(store)
         .manage(bounds_persister)
         .manage(runtime::window_bounds::StartupReveal::default())
+        .manage(runtime::startup_prefetch::StartupPrefetch::default())
         .manage(vault.clone())
         .manage(vault_guard::VaultGuard::default())
         .manage(Sessions::default())

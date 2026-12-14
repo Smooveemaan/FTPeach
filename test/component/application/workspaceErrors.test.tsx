@@ -16,7 +16,7 @@ vi.mock('../../../src/features/transfers/ui.ts', () => ({
     return <Counter name="queue" />;
   },
 }));
-vi.mock('../../../src/features/logs/index.ts', () => ({
+vi.mock('../../../src/features/logs/ui.ts', () => ({
   LogPanel: ({ lines }: { lines: readonly LogEntry[] }) => {
     if (failure === 'log') throw new Error('log render failed');
     return (
@@ -26,6 +26,8 @@ vi.mock('../../../src/features/logs/index.ts', () => ({
       </>
     );
   },
+}));
+vi.mock('../../../src/features/logs/index.ts', () => ({
   useLogLines: (enabled: boolean) => {
     const [lines, setLines] = useState<readonly LogEntry[]>([]);
     useEffect(() => {
@@ -146,7 +148,7 @@ afterEach(() => {
 describe('workspace render failures', () => {
   test.each(['a', 'b', 'queue', 'log'] as const)(
     'isolates %s and retries without resetting siblings',
-    (zone) => {
+    async (zone) => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const workspace = props();
       const view = render(
@@ -154,6 +156,7 @@ describe('workspace render failures', () => {
           <Workspace {...workspace} />
         </ErrorBoundary>,
       );
+      await screen.findByRole('button', { name: 'log: 0' });
       const siblings = ['a', 'b', 'queue', 'log'].filter((name) => name !== zone);
       for (const name of siblings)
         fireEvent.click(screen.getByRole('button', { name: `${name}: 0` }));
@@ -178,13 +181,13 @@ describe('workspace render failures', () => {
     },
   );
 
-  test.each(['queue', 'log'] as const)('isolates %s in narrow layout as well', (zone) => {
+  test.each(['queue', 'log'] as const)('isolates %s in narrow layout as well', async (zone) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     failure = zone;
     render(<Workspace {...props(true)} />);
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
     for (const name of ['a', 'b', 'queue', 'log'].filter((item) => item !== zone)) {
-      fireEvent.click(screen.getByRole('button', { name: `${name}: 0` }));
+      fireEvent.click(await screen.findByRole('button', { name: `${name}: 0` }));
       expect(screen.getByRole('button', { name: `${name}: 1` })).toBeTruthy();
     }
   });
@@ -203,10 +206,11 @@ describe('workspace render failures', () => {
   });
 });
 
-test('live log updates inside TransferLogSection do not re-render sibling file panes', () => {
+test('live log updates inside TransferLogSection do not re-render sibling file panes', async () => {
   const renderPane = vi.fn((id: 'a' | 'b') => <Counter name={id} />);
   const workspace = { ...props(), renderPane };
   render(<Workspace {...workspace} />);
+  await screen.findByTestId('log-count');
   expect(renderPane).toHaveBeenCalledTimes(2);
   renderPane.mockClear();
 

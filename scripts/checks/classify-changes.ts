@@ -249,7 +249,8 @@ export function classifyChangeSet(
       file.startsWith('test/') ||
       file.startsWith('scripts/') ||
       /^(?:tsconfig.*\.json|(?:eslint|vitest|vite|playwright)\.config\.ts)$/.test(file) ||
-      file === 'index.html'
+      file === 'index.html' ||
+      file === 'confirmation.html'
     ) {
       frontend();
     } else if (
@@ -298,6 +299,7 @@ export function classifyChangeSet(
     if (
       VISUAL_HARNESS.has(file) ||
       file === 'index.html' ||
+      file === 'confirmation.html' ||
       file.startsWith('public/') ||
       file.startsWith('src/i18n/') ||
       /^src\/.*\.(?:tsx|css)$/.test(file)

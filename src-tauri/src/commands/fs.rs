@@ -6,8 +6,10 @@ use crate::local_fs::filesystem_safety::{
 use crate::local_fs::fs_listing::{self, FsEntry};
 use crate::local_fs::mutations::guard as mutation_guard;
 use crate::local_fs::roots::{self, Drive};
+use crate::runtime::startup_prefetch::StartupPrefetch;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 
 #[tauri::command]
 pub async fn fs_watch_directories(window: tauri::Window, paths: Vec<String>) -> CommandResult<()> {
@@ -46,6 +48,7 @@ pub struct FsList {
 #[tauri::command]
 pub async fn fs_list(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    prefetch: tauri::State<'_, StartupPrefetch>,
     local_path: Option<String>,
     request_key: Option<String>,
 ) -> CommandResult<FsList> {
@@ -80,7 +83,11 @@ pub async fn fs_list(
         validate_read_source(&target)
             .await
             .map_err(CommandError::from)?;
-        match fs_listing::list_directory(&target, &request.token).await {
+        let entries_result = match prefetch.take_listing(&target, &request.token).await {
+            Some(entries) => Ok(entries),
+            None => fs_listing::list_directory(&target, &request.token).await,
+        };
+        match entries_result {
             Ok(entries) => {
                 // Canonicalization may block on SMB. Bound blocking workers and
                 // keep their permit until the OS call actually returns.
@@ -137,8 +144,10 @@ pub async fn fs_drives() -> Vec<Drive> {
 #[tauri::command]
 pub async fn fs_mkdir(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    prefetch: tauri::State<'_, StartupPrefetch>,
     local_path: String,
 ) -> CommandResult<()> {
+    prefetch.invalidate_listings();
     approved_paths.preflight(Path::new(&local_path))?;
     fs_mkdir_checked(local_path).await
 }
@@ -150,10 +159,12 @@ async fn fs_mkdir_checked(local_path: String) -> CommandResult<()> {
 #[tauri::command]
 pub async fn fs_rename(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    prefetch: tauri::State<'_, StartupPrefetch>,
     old_path: String,
     new_path: String,
     overwrite: Option<bool>,
 ) -> CommandResult<()> {
+    prefetch.invalidate_listings();
     approved_paths.preflight(Path::new(&old_path))?;
     approved_paths.preflight(Path::new(&new_path))?;
     fs_rename_checked(old_path, new_path, overwrite).await
@@ -246,10 +257,12 @@ async fn fs_rename_checked(
 #[tauri::command]
 pub async fn fs_copy_file(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    prefetch: tauri::State<'_, StartupPrefetch>,
     source_path: String,
     dest_path: String,
     overwrite: Option<bool>,
 ) -> CommandResult<()> {
+    prefetch.invalidate_listings();
     approved_paths.preflight(Path::new(&source_path))?;
     approved_paths.preflight(Path::new(&dest_path))?;
     fs_copy_file_checked(source_path, dest_path, overwrite).await
@@ -309,6 +322,9 @@ pub async fn fs_delete<R: tauri::Runtime>(
         crate::security::sensitive::SensitiveOperation::FsDelete,
         &local_path,
     )?;
+    if let Some(prefetch) = window.try_state::<StartupPrefetch>() {
+        prefetch.invalidate_listings();
+    }
     fs_delete_authorized(local_path, permanent).await
 }
 
@@ -358,6 +374,9 @@ pub async fn fs_delete_batch<R: tauri::Runtime>(
         crate::security::sensitive::SensitiveOperation::FsDeleteBatch,
         &raw_target,
     )?;
+    if let Some(prefetch) = window.try_state::<StartupPrefetch>() {
+        prefetch.invalidate_listings();
+    }
     Ok(fs_delete_batch_authorized(local_paths, permanent).await)
 }
 
@@ -879,8 +898,10 @@ mod tests {
 #[tauri::command]
 pub async fn fs_create_file(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    prefetch: tauri::State<'_, StartupPrefetch>,
     local_path: String,
 ) -> CommandResult<()> {
+    prefetch.invalidate_listings();
     approved_paths.preflight(Path::new(&local_path))?;
     fs_create_file_checked(local_path).await
 }
@@ -1312,6 +1333,7 @@ mod grant_tests {
         let app = tauri::test::mock_app();
         app.manage(crate::security::sensitive::AuthorizationState::default());
         app.manage(crate::local_fs::local_open::ApprovedLocalPaths::default());
+        app.manage(StartupPrefetch::default());
         let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
             .build()
             .unwrap();
@@ -1329,6 +1351,7 @@ mod grant_tests {
         let file = folder.join("shown.txt");
         std::fs::write(&file, b"x").unwrap();
         let listed = fs_list(
+            app.state(),
             app.state(),
             Some(folder.to_string_lossy().into_owned()),
             None,
@@ -1358,6 +1381,74 @@ mod grant_tests {
             ErrorCode::PermissionDenied
         );
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn prefetched_fs_list_approves_paths_for_scope_and_is_consume_once() {
+        let (app, _window, stray) = ungranted();
+        std::fs::remove_file(stray).unwrap();
+        let folder =
+            std::env::temp_dir().join(format!("ftpeach-prefetched-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("warm.txt");
+        std::fs::write(&file, b"warm").unwrap();
+
+        let store_dir =
+            std::env::temp_dir().join(format!("ftpeach-prefetch-store-{}", uuid::Uuid::new_v4()));
+        let store = crate::store::Store::new_at(store_dir.clone());
+        store
+            .set_tabs(serde_json::json!({
+                "activeTabId": "t1",
+                "tabs": [{
+                    "id": "t1",
+                    "panes": {
+                        "a": { "kind": "local", "path": folder.to_string_lossy() },
+                        "b": { "kind": "remote", "path": "/" }
+                    }
+                }]
+            }))
+            .await
+            .unwrap();
+
+        let approved = app
+            .state::<crate::local_fs::local_open::ApprovedLocalPaths>()
+            .inner()
+            .clone();
+        app.state::<StartupPrefetch>()
+            .start(store, approved.clone(), crate::store::JsonMap::new());
+
+        let listed = fs_list(
+            app.state(),
+            app.state(),
+            Some(folder.to_string_lossy().into_owned()),
+            Some("tab-1:a:1".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(listed.entries.len(), 1);
+        assert_eq!(listed.entries[0].name, "warm.txt");
+        // Listed file must be approved in ApprovedLocalPaths under the requested scope.
+        assert!(
+            approved
+                .validate(&file, crate::local_fs::local_open::OpenKind::Document)
+                .is_ok()
+        );
+
+        // Creating a second file and listing again must see it (prefetch was consume-once).
+        let added = folder.join("fresh.txt");
+        std::fs::write(&added, b"fresh").unwrap();
+        let listed_again = fs_list(
+            app.state(),
+            app.state(),
+            Some(folder.to_string_lossy().into_owned()),
+            Some("tab-1:a:2".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(listed_again.entries.len(), 2);
+
+        let _ = std::fs::remove_dir_all(folder);
+        let _ = std::fs::remove_dir_all(store_dir);
     }
 
     #[tokio::test]

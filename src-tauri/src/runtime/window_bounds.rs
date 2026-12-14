@@ -50,7 +50,19 @@ impl StartupReveal {
     pub(crate) fn mark_revealed(&self) {
         let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         state.revealed = true;
-        self.done.notify_one();
+        self.done.notify_waiters();
+    }
+
+    pub(crate) async fn wait_revealed(&self) {
+        loop {
+            let notified = self.done.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_revealed() {
+                return;
+            }
+            notified.await;
+        }
     }
 
     fn mark_bounds_ready(&self, maximize: bool) -> Option<bool> {
@@ -62,7 +74,7 @@ impl StartupReveal {
         state.maximize = maximize;
         if state.ui_ready {
             state.revealed = true;
-            self.done.notify_one();
+            self.done.notify_waiters();
             Some(state.maximize)
         } else {
             None
@@ -77,7 +89,7 @@ impl StartupReveal {
         state.ui_ready = true;
         if state.bounds_ready {
             state.revealed = true;
-            self.done.notify_one();
+            self.done.notify_waiters();
             Some(state.maximize)
         } else {
             None
@@ -90,7 +102,7 @@ impl StartupReveal {
             return None;
         }
         state.revealed = true;
-        self.done.notify_one();
+        self.done.notify_waiters();
         Some(state.maximize)
     }
 
@@ -979,5 +991,52 @@ mod tests {
         assert_eq!(reveal.mark_bounds_ready(true), None);
         assert_eq!(reveal.mark_ui_ready(), None);
         assert_eq!(reveal.claim_fallback(), None);
+    }
+
+    #[tokio::test]
+    async fn startup_reveal_wait_revealed_wakes_all_waiters_on_ui_ready_and_fallback() {
+        // Path 1: bounds_ready + ui_ready wakes multiple concurrent waiters (fallback + deferred startup work).
+        let reveal = Arc::new(StartupReveal::default());
+        let w1 = {
+            let reveal = Arc::clone(&reveal);
+            tokio::spawn(async move { reveal.wait_revealed().await })
+        };
+        let w2 = {
+            let reveal = Arc::clone(&reveal);
+            tokio::spawn(async move { reveal.wait_revealed().await })
+        };
+        tokio::task::yield_now().await;
+        assert_eq!(reveal.mark_bounds_ready(false), None);
+        assert_eq!(reveal.mark_ui_ready(), Some(false));
+        tokio::time::timeout(Duration::from_millis(100), async {
+            w1.await.unwrap();
+            w2.await.unwrap();
+        })
+        .await
+        .expect("both waiters must wake on ui_ready");
+        // Calling wait_revealed after reveal returns immediately.
+        tokio::time::timeout(Duration::from_millis(100), reveal.wait_revealed())
+            .await
+            .expect("wait_revealed after reveal must return immediately");
+
+        // Path 2: fallback timeout wakes waiters even when UI never signals readiness.
+        let fallback_reveal = Arc::new(StartupReveal::default());
+        let fw1 = {
+            let reveal = Arc::clone(&fallback_reveal);
+            tokio::spawn(async move { reveal.wait_revealed().await })
+        };
+        let fw2 = {
+            let reveal = Arc::clone(&fallback_reveal);
+            tokio::spawn(async move { reveal.wait_revealed().await })
+        };
+        tokio::task::yield_now().await;
+        assert_eq!(fallback_reveal.mark_bounds_ready(true), None);
+        assert_eq!(fallback_reveal.claim_fallback(), Some(true));
+        tokio::time::timeout(Duration::from_millis(100), async {
+            fw1.await.unwrap();
+            fw2.await.unwrap();
+        })
+        .await
+        .expect("both waiters must wake on fallback");
     }
 }

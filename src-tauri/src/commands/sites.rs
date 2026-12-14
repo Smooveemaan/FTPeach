@@ -1,9 +1,10 @@
 use crate::domain::{SavedSite, SiteLayoutEntry};
 use crate::ipc::CommandResult;
+use crate::runtime::startup_prefetch::StartupPrefetch;
 use crate::security::vault::Vault;
 use crate::store::{JsonMap, Store};
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 
 /// A bookmark or folder that was saved. `secret_not_persisted` is the one
 /// thing a successful save can still have to tell: the password it carried
@@ -16,7 +17,16 @@ pub struct SiteSaved {
 }
 
 #[tauri::command]
-pub async fn sites_list(store: State<'_, Store>) -> CommandResult<SiteList> {
+pub async fn sites_list(
+    store: State<'_, Store>,
+    prefetch: State<'_, StartupPrefetch>,
+) -> CommandResult<SiteList> {
+    if let Some(sites) = prefetch.take_sites().await {
+        return Ok(SiteList {
+            sites: sites.into_iter().map(SavedSite).collect(),
+            warnings: store.storage_warnings(),
+        });
+    }
     let sites = store
         .list_sites()
         .await?
@@ -98,6 +108,9 @@ pub async fn sites_save(
     )?;
     // The store checks the move again under its write lock, against the
     // bookmark and the password as they are when the save lands.
+    if let Some(prefetch) = window.try_state::<StartupPrefetch>() {
+        prefetch.invalidate_sites();
+    }
     let saved = store
         .save_site_with_vault(site.0, transfer.as_ref(), &vault)
         .await?;
@@ -110,17 +123,21 @@ pub async fn sites_save(
 #[tauri::command]
 pub async fn sites_delete(
     store: State<'_, Store>,
+    prefetch: State<'_, StartupPrefetch>,
     vault: State<'_, Vault>,
     id: String,
 ) -> CommandResult<()> {
+    prefetch.invalidate_sites();
     Ok(store.delete_site_with_vault(id, &vault).await?)
 }
 
 #[tauri::command]
 pub async fn sites_save_folder(
     store: State<'_, Store>,
+    prefetch: State<'_, StartupPrefetch>,
     folder: JsonMap,
 ) -> CommandResult<SiteSaved> {
+    prefetch.invalidate_sites();
     Ok(SiteSaved {
         id: store.save_folder(folder).await?,
         secret_not_persisted: false,
@@ -128,15 +145,22 @@ pub async fn sites_save_folder(
 }
 
 #[tauri::command]
-pub async fn sites_delete_folder(store: State<'_, Store>, id: String) -> CommandResult<()> {
+pub async fn sites_delete_folder(
+    store: State<'_, Store>,
+    prefetch: State<'_, StartupPrefetch>,
+    id: String,
+) -> CommandResult<()> {
+    prefetch.invalidate_sites();
     Ok(store.delete_folder(&id).await?)
 }
 
 #[tauri::command]
 pub async fn sites_apply_layout(
     store: State<'_, Store>,
+    prefetch: State<'_, StartupPrefetch>,
     layout: Vec<SiteLayoutEntry>,
 ) -> CommandResult<()> {
+    prefetch.invalidate_sites();
     Ok(store.apply_layout(layout).await?)
 }
 

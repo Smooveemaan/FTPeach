@@ -31,5 +31,6 @@ pub(crate) mod e2e_control;
 pub(crate) mod file_dialog;
 pub(crate) mod startup;
 pub(crate) mod startup_appearance;
+pub(crate) mod startup_prefetch;
 #[cfg(any(target_os = "linux", test))]
 pub(crate) mod system_theme;

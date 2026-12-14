@@ -3,8 +3,8 @@
 use super::app_menu;
 use super::log_emitter::LogEmitter;
 use super::{
-    app_log, notification, settings_apply, shutdown, startup_appearance, tray, updater,
-    vault_auto_lock, window_bounds,
+    app_log, notification, settings_apply, shutdown, startup_appearance, startup_prefetch, tray,
+    updater, vault_auto_lock, window_bounds,
 };
 #[cfg(feature = "smoke-test")]
 use crate::commands;
@@ -40,6 +40,15 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         !tray::is_hidden(handle) || tray::active_transfers(handle) > 0
     });
     let startup_appearance = startup_appearance::StartupAppearance::from_settings(&loaded_settings);
+    // Warm tabs.json, sites.json, and the initial local folder listing while
+    // WebView2 initializes in `build_main_window`.
+    app.state::<startup_prefetch::StartupPrefetch>().start(
+        store.clone(),
+        app.state::<local_fs::local_open::ApprovedLocalPaths>()
+            .inner()
+            .clone(),
+        loaded_settings.clone(),
+    );
     // Declared in tauri.conf.json with `create: false` and built here, so a
     // portable copy can keep the WebView2 profile beside the program. Left to
     // Tauri, the profile and its folder go under %LOCALAPPDATA%.
@@ -183,7 +192,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         });
     }
 
-    updater::check_at_startup(app.handle(), &loaded_settings);
+    let has_main_window = main_window.is_some();
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let monitor_count = if let Some(main_window) = main_window {
@@ -213,6 +222,19 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             &loaded_settings,
             app_for_apply.state::<AutoLock>().inner(),
         );
+        // Defer background update checks and secret-backup scrubbing until the
+        // main window is visible (or the reveal fallback fires) so they do not
+        // compete with WebView2 for CPU and disk I/O during cold start.
+        if has_main_window {
+            app_for_apply
+                .state::<window_bounds::StartupReveal>()
+                .wait_revealed()
+                .await;
+        }
+        app_for_apply
+            .state::<startup_prefetch::StartupPrefetch>()
+            .invalidate_all();
+        updater::check_at_startup(&app_for_apply, &loaded_settings);
         store.scrub_secret_backups().await;
     });
     // The vault's own protection, so it survives a renderer that stops

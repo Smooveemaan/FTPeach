@@ -515,7 +515,7 @@ pub(crate) fn create(
     let mut builder = WebviewWindowBuilder::new(
         app,
         label,
-        WebviewUrl::App(format!("index.html?security-confirmation={request_id}").into()),
+        WebviewUrl::App(format!("confirmation.html?security-confirmation={request_id}").into()),
     )
     .title("FTPeach")
     .inner_size(WIDTH, HEIGHT)

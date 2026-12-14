@@ -81,7 +81,7 @@ fn iso(t: std::io::Result<SystemTime>) -> Option<String> {
     Some(jiff::Timestamp::try_from(t).ok()?.to_string())
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FsEntry {
     pub(crate) name: String,

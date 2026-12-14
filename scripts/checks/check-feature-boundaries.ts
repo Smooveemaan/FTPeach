@@ -37,11 +37,11 @@ export function featureName(file: string, featuresRoot: string): string | null {
   return relative.startsWith('..') ? null : (relative.split(path.sep)[0] ?? null);
 }
 
-// The two files allowed to sit directly in `src/`. Everything else that lived
+// The entry files allowed to sit directly in `src/`. Everything else that lived
 // there was two levels at once: `utils.ts` sat below the features that all
 // imported it while `menus.ts` sat above them, and neither was covered by any
 // rule, because the root fell through to `other`.
-const entryPoints = new Set(['App.tsx', 'main.tsx']);
+const entryPoints = new Set(['App.tsx', 'main.tsx', 'confirmationMain.tsx']);
 
 export function sourceArea(
   file: string,

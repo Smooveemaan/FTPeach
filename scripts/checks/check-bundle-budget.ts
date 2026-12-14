@@ -1,12 +1,8 @@
 // What a window has to download and parse before its first render, measured
-// from the Vite manifest rather than from the entry chunk alone. The entry is
-// a few KiB; `main.tsx` then awaits react-dom, the window's UI and, in Tauri,
-// the IPC adapter before it renders anything. A budget on the entry by itself
-// would pass while that startup graph doubled.
-//
-// Each window's graph is its entry plus the dynamic imports `main.tsx` awaits,
-// followed through their static imports, with shared chunks and stylesheets
-// counted once. Everything else is deferred and reported apart from it.
+// from the Vite manifest. Each window has its own HTML entry (`index.html` for
+// the main window, `confirmation.html` for the security confirmation), followed
+// through static imports with shared chunks and stylesheets counted once.
+// Everything else is deferred and reported apart from it.
 // Budgets are the committed baseline plus ALLOWED_GROWTH; an intended increase
 // updates `bundle-baseline.json` in the same change, visibly.
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
@@ -24,13 +20,10 @@ const reportPath = path.join(distDir, 'bundle-report.json');
 const CHUNK_LIMIT_BYTES = 950 * 1024;
 const ALLOWED_GROWTH = 0.1;
 
-/** The dynamic imports `src/main.tsx` awaits before each window renders. */
-export const STARTUP_IMPORTS: Record<string, readonly string[]> = {
-  main: ['node_modules/react-dom/client.js', 'src/App.tsx', 'src/platform/tauriApi.ts'],
-  securityConfirmation: [
-    'node_modules/react-dom/client.js',
-    'src/platform/SecurityConfirmation.tsx',
-  ],
+/** The HTML entry point for each window. */
+export const WINDOW_ENTRIES: Record<string, string> = {
+  main: 'index.html',
+  securityConfirmation: 'confirmation.html',
 };
 
 export interface ManifestEntry {
@@ -66,19 +59,23 @@ export function staticClosure(manifest: ViteManifest, keys: readonly string[]): 
 
 /** The files of each window's startup graph, keyed by window. */
 export function startupGraphs(manifest: ViteManifest): Record<string, Set<string>> {
-  const entries = Object.entries(manifest).filter(([, entry]) => entry.isEntry);
-  if (entries.length !== 1) throw new Error(`Expected one entry, found ${entries.length}`);
-  const [entryKey, entry] = entries[0]!;
-  const graphs: Record<string, Set<string>> = {};
-  for (const [window, imports] of Object.entries(STARTUP_IMPORTS)) {
-    for (const key of imports) {
-      // A startup import that is no longer dynamic, or renamed, would silently
-      // drop out of the measurement; stop and have the list updated instead.
-      if (!entry.dynamicImports?.includes(key)) {
-        throw new Error(`${entryKey} no longer imports ${key} dynamically; update STARTUP_IMPORTS`);
-      }
+  const manifestEntries = new Set(
+    Object.entries(manifest)
+      .filter(([, entry]) => entry.isEntry)
+      .map(([key]) => key),
+  );
+  const expectedEntries = new Set(Object.values(WINDOW_ENTRIES));
+  for (const key of manifestEntries) {
+    if (!expectedEntries.has(key)) {
+      throw new Error(`Unexpected manifest entry ${key}; update WINDOW_ENTRIES`);
     }
-    graphs[window] = staticClosure(manifest, [entryKey, ...imports]);
+  }
+  const graphs: Record<string, Set<string>> = {};
+  for (const [window, entryKey] of Object.entries(WINDOW_ENTRIES)) {
+    if (!manifestEntries.has(entryKey)) {
+      throw new Error(`Expected manifest entry ${entryKey} for ${window}`);
+    }
+    graphs[window] = staticClosure(manifest, [entryKey]);
   }
   return graphs;
 }

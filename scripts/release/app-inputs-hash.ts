@@ -13,6 +13,7 @@ const INCLUDED_PREFIXES = ['src/', 'src-tauri/', 'public/', 'docs/legal/', '.car
 
 const INCLUDED_FILES = new Set([
   'index.html',
+  'confirmation.html',
   'package.json',
   'package-lock.json',
   'Cargo.lock',

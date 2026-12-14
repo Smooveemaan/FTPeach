@@ -62,6 +62,13 @@ pub(crate) fn is_refused(error: &anyhow::Error) -> bool {
         .is_some_and(|error| error.code == crate::ipc::ErrorCode::VaultAuthFailed)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultLockState {
+    pub configured: bool,
+    pub locked: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultStatus {
@@ -192,7 +199,7 @@ impl Vault {
         Self::with_keys(dir, Arc::new(crate::security::system_unlock::PlatformKeys))
     }
 
-    fn with_keys(dir: PathBuf, keys: Arc<dyn Keys>) -> Self {
+    pub(crate) fn with_keys(dir: PathBuf, keys: Arc<dyn Keys>) -> Self {
         Self {
             dir,
             metadata_lock: Arc::new(Mutex::new(())),
@@ -243,21 +250,51 @@ impl Vault {
         self.state.lock().await.is_some()
     }
 
-    pub async fn status(&self) -> VaultStatus {
-        VaultStatus {
+    /// Lightweight lock indicator for the main window: avoids querying TPM,
+    /// Windows Hello, Touch ID or Keychain and avoids reading `vault.json`.
+    pub async fn lock_state(&self) -> VaultLockState {
+        VaultLockState {
             configured: self.is_configured(),
             locked: self.state.lock().await.is_none(),
-            // Platform credentials are deliberately not claimed until a real
-            // user-presence implementation is registered.
-            system_unlock_available: crate::security::system_unlock::available(),
-            // Enabled means enabled on this computer: a vault carried here
-            // from another one opens with the master password until Windows
-            // Hello is switched on here too.
-            system_unlock_enabled: self
-                .read_metadata()
-                .await
-                .is_ok_and(|metadata| metadata.system_unlock_here(&*self.keys).is_some()),
-            damaged: self.is_damaged(),
+        }
+    }
+
+    pub async fn status(&self) -> VaultStatus {
+        let has_secrets = self.has_secrets_file();
+        let has_metadata = self.metadata_path().is_file();
+        let configured = has_secrets && has_metadata;
+        let damaged = has_secrets != has_metadata;
+        let locked = self.state.lock().await.is_none();
+        let metadata = if configured {
+            self.read_metadata().await.ok()
+        } else {
+            None
+        };
+        let keys = Arc::clone(&self.keys);
+        let (system_unlock_available, system_unlock_enabled) =
+            tokio::task::spawn_blocking(move || {
+                // Platform credentials are deliberately not claimed until a real
+                // user-presence implementation is registered.
+                let available = keys.available();
+                // Enabled means enabled on this computer: a vault carried here
+                // from another one opens with the master password until Windows
+                // Hello is switched on here too.
+                let enabled = metadata
+                    .as_ref()
+                    .is_some_and(|metadata| metadata.system_unlock_here(&*keys).is_some());
+                (available, enabled)
+            })
+            .await
+            .unwrap_or_else(|error| {
+                log::warn!("vault status system unlock probe failed: {error}");
+                (false, false)
+            });
+        VaultStatus {
+            configured,
+            locked,
+            system_unlock_available,
+            system_unlock_enabled,
+            damaged,
         }
     }
 

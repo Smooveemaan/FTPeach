@@ -711,10 +711,7 @@ pub async fn authorize_sensitive(
         ..
     } = plan;
     let mut prompt = prompt.ok_or_else(|| denied("Unsupported confirmation operation"))?;
-    if prompt.requires_reauthentication {
-        let status = vault.status().await;
-        prompt.system_unlock = status.system_unlock_available && status.system_unlock_enabled;
-    }
+    resolve_prompt_system_unlock(&mut prompt, &vault).await;
     let app = window.app_handle().clone();
     let request_id = uuid::Uuid::new_v4().to_string();
     let confirmation_label = format!(
@@ -771,6 +768,13 @@ pub async fn authorize_sensitive(
         log::warn!("Could not remember the approved Open with program: {error:#}");
     }
     issue_token(&state, &window, operation, target)
+}
+
+async fn resolve_prompt_system_unlock(prompt: &mut ConfirmationPrompt, vault: &Vault) {
+    if prompt.requires_reauthentication {
+        let status = vault.status().await;
+        prompt.system_unlock = status.system_unlock_available && status.system_unlock_enabled;
+    }
 }
 
 pub fn consume<R: tauri::Runtime>(

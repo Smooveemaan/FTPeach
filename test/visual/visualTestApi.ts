@@ -439,6 +439,7 @@ export const visualTestApi = {
     },
   },
   vault: {
+    lockState: () => resolved({ configured: true, locked: false }),
     status: () =>
       resolved({
         configured: true,

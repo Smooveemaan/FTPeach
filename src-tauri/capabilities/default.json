@@ -64,6 +64,7 @@
     "allow-tabs-set",
     "allow-tabs-clear",
     "allow-proxy-test",
+    "allow-vault-lock-state",
     "allow-vault-status",
     "allow-vault-setup",
     "allow-vault-unlock",

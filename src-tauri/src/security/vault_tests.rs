@@ -222,14 +222,16 @@ async fn setup_lock_unlock_and_password_change_preserve_secrets() {
 struct ComputerKeys {
     keys: std::sync::Mutex<std::collections::HashSet<String>>,
     scheme: &'static str,
+    available: std::sync::atomic::AtomicBool,
+    available_calls: std::sync::atomic::AtomicUsize,
+    exists_calls: std::sync::atomic::AtomicUsize,
+    available_threads: std::sync::Mutex<Vec<std::thread::ThreadId>>,
+    exists_threads: std::sync::Mutex<Vec<std::thread::ThreadId>>,
 }
 
 impl Default for ComputerKeys {
     fn default() -> Self {
-        Self {
-            keys: std::sync::Mutex::default(),
-            scheme: crate::security::system_unlock::HELLO_SCHEME,
-        }
+        Self::with_scheme(crate::security::system_unlock::HELLO_SCHEME)
     }
 }
 
@@ -238,7 +240,18 @@ impl ComputerKeys {
         Self {
             keys: std::sync::Mutex::default(),
             scheme,
+            available: std::sync::atomic::AtomicBool::new(true),
+            available_calls: std::sync::atomic::AtomicUsize::new(0),
+            exists_calls: std::sync::atomic::AtomicUsize::new(0),
+            available_threads: std::sync::Mutex::default(),
+            exists_threads: std::sync::Mutex::default(),
         }
+    }
+    fn with_availability(available: bool) -> Self {
+        let keys = Self::default();
+        keys.available
+            .store(available, std::sync::atomic::Ordering::SeqCst);
+        keys
     }
     fn count(&self) -> usize {
         self.keys.lock().unwrap().len()
@@ -253,7 +266,22 @@ impl Keys for ComputerKeys {
     fn scheme(&self) -> &'static str {
         self.scheme
     }
+    fn available(&self) -> bool {
+        self.available_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.available_threads
+            .lock()
+            .unwrap()
+            .push(std::thread::current().id());
+        self.available.load(std::sync::atomic::Ordering::SeqCst)
+    }
     fn exists(&self, name: &str) -> bool {
+        self.exists_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.exists_threads
+            .lock()
+            .unwrap()
+            .push(std::thread::current().id());
         self.keys.lock().unwrap().contains(name)
     }
     fn register(&self, name: &str, plaintext: &[u8], _: isize) -> Result<Vec<u8>> {
@@ -831,5 +859,130 @@ async fn atomic_write_cleans_up_temp_file_when_target_stays_locked() {
     assert_eq!(std::fs::read(&target).unwrap(), b"original");
     assert!(!Vault::temporary_path(&target).exists());
     drop(_held);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn lock_state_makes_zero_system_unlock_calls() {
+    let dir =
+        std::env::temp_dir().join(format!("ftpeach-vault-lock-state-{}", uuid::Uuid::new_v4()));
+    let keys = Arc::new(ComputerKeys::with_availability(true));
+    let vault = Vault::with_keys(dir.clone(), keys.clone());
+
+    assert_eq!(
+        vault.lock_state().await,
+        VaultLockState {
+            configured: false,
+            locked: true,
+        }
+    );
+    vault.setup(PASSWORD).await.unwrap();
+    vault.enable_system_unlock(0).await.unwrap();
+    let available_before = keys
+        .available_calls
+        .load(std::sync::atomic::Ordering::SeqCst);
+    let exists_before = keys.exists_calls.load(std::sync::atomic::Ordering::SeqCst);
+
+    assert_eq!(
+        vault.lock_state().await,
+        VaultLockState {
+            configured: true,
+            locked: false,
+        }
+    );
+    vault.lock().await;
+    assert_eq!(
+        vault.lock_state().await,
+        VaultLockState {
+            configured: true,
+            locked: true,
+        }
+    );
+    assert_eq!(
+        keys.available_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        available_before
+    );
+    assert_eq!(
+        keys.exists_calls.load(std::sync::atomic::Ordering::SeqCst),
+        exists_before
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn status_offloads_system_unlock_to_blocking_pool_and_skips_metadata_when_unconfigured() {
+    let async_thread = std::thread::current().id();
+    let dir = std::env::temp_dir().join(format!(
+        "ftpeach-vault-status-blocking-{}",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let keys = Arc::new(ComputerKeys::with_availability(false));
+    let vault = Vault::with_keys(dir.clone(), keys.clone());
+
+    // Damaged lone vault.json (unconfigured): must skip reading vault.json and skip keys.exists().
+    std::fs::write(vault.metadata_path(), vec![b' '; 65 * 1024]).unwrap();
+    let unconfigured = vault.status().await;
+    assert!(!unconfigured.configured);
+    assert!(unconfigured.damaged);
+    assert!(unconfigured.locked);
+    assert!(!unconfigured.system_unlock_available);
+    assert!(!unconfigured.system_unlock_enabled);
+    assert_eq!(
+        keys.available_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+    assert_eq!(
+        keys.exists_calls.load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
+    assert!(
+        keys.available_threads
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|&id| id != async_thread),
+        "keys.available() must run on a Tokio blocking thread"
+    );
+
+    // Configured vault with unavailable TPM/Hello still checks keys.exists() off the async thread.
+    let _ = std::fs::remove_file(vault.metadata_path());
+    vault.setup(PASSWORD).await.unwrap();
+    vault.enable_system_unlock(0).await.unwrap();
+    keys.available_threads.lock().unwrap().clear();
+    keys.exists_threads.lock().unwrap().clear();
+
+    let unavailable = vault.status().await;
+    assert!(unavailable.configured);
+    assert!(!unavailable.damaged);
+    assert!(!unavailable.locked);
+    assert!(!unavailable.system_unlock_available);
+    assert!(unavailable.system_unlock_enabled);
+    assert!(
+        keys.available_threads
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|&id| id != async_thread)
+    );
+    assert!(
+        !keys.exists_threads.lock().unwrap().is_empty()
+            && keys
+                .exists_threads
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|&id| id != async_thread),
+        "keys.exists() must run on a Tokio blocking thread"
+    );
+
+    // When TPM/Hello becomes available, status reports both flags true.
+    keys.available
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let available = vault.status().await;
+    assert!(available.system_unlock_available);
+    assert!(available.system_unlock_enabled);
     let _ = std::fs::remove_dir_all(dir);
 }

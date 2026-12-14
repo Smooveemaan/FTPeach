@@ -999,3 +999,82 @@ fn consume_all_validates_every_grant_atomically_before_removing_any() {
         .is_err()
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn reauth_prompt_checks_vault_system_unlock_only_when_reauthentication_is_required() {
+    use crate::security::system_unlock::Keys;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    struct ProbeKeys {
+        available: AtomicBool,
+        available_calls: AtomicUsize,
+        keys: std::sync::Mutex<std::collections::HashSet<String>>,
+    }
+
+    impl Keys for ProbeKeys {
+        fn available(&self) -> bool {
+            self.available_calls.fetch_add(1, Ordering::SeqCst);
+            self.available.load(Ordering::SeqCst)
+        }
+        fn exists(&self, name: &str) -> bool {
+            self.keys.lock().unwrap().contains(name)
+        }
+        fn register(&self, name: &str, plaintext: &[u8], _: isize) -> anyhow::Result<Vec<u8>> {
+            self.keys.lock().unwrap().insert(name.to_owned());
+            Ok(plaintext.to_vec())
+        }
+        fn unwrap(&self, name: &str, ciphertext: &[u8], _: isize) -> anyhow::Result<Vec<u8>> {
+            anyhow::ensure!(self.exists(name), "missing");
+            Ok(ciphertext.to_vec())
+        }
+        fn revoke(&self, name: &str) -> anyhow::Result<()> {
+            self.keys.lock().unwrap().remove(name);
+            Ok(())
+        }
+    }
+
+    let dir =
+        std::env::temp_dir().join(format!("ftpeach-sensitive-reauth-{}", uuid::Uuid::new_v4()));
+    let keys = Arc::new(ProbeKeys {
+        available: AtomicBool::new(true),
+        available_calls: AtomicUsize::new(0),
+        keys: std::sync::Mutex::new(std::collections::HashSet::new()),
+    });
+    let vault = Vault::with_keys(dir.clone(), keys.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+    vault.enable_system_unlock(0).await.unwrap();
+    keys.available_calls.store(0, Ordering::SeqCst);
+
+    let mut prompt = ConfirmationPrompt {
+        kind: ConfirmationKind::ExecuteLocalFile,
+        locale: "en".into(),
+        target: Some("file.txt".into()),
+        local_name: None,
+        application: None,
+        security_changes: None,
+        secret_transfer: None,
+        host_key: None,
+        confirmation_phrase: None,
+        requires_reauthentication: false,
+        system_unlock: false,
+    };
+
+    // Prompt without reauth does not query vault status or system unlock.
+    resolve_prompt_system_unlock(&mut prompt, &vault).await;
+    assert!(!prompt.system_unlock);
+    assert_eq!(keys.available_calls.load(Ordering::SeqCst), 0);
+
+    // Reauth prompt with available + enabled system unlock offers Windows Hello / Touch ID.
+    prompt.requires_reauthentication = true;
+    resolve_prompt_system_unlock(&mut prompt, &vault).await;
+    assert!(prompt.system_unlock);
+    assert_eq!(keys.available_calls.load(Ordering::SeqCst), 1);
+
+    // Reauth prompt when TPM/Hello is unavailable falls back to master password only.
+    keys.available.store(false, Ordering::SeqCst);
+    resolve_prompt_system_unlock(&mut prompt, &vault).await;
+    assert!(!prompt.system_unlock);
+
+    let _ = std::fs::remove_dir_all(dir);
+}

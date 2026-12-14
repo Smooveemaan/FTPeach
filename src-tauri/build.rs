@@ -146,6 +146,7 @@ fn main() {
         "tabs_set",
         "tabs_clear",
         "proxy_test",
+        "vault_lock_state",
         "vault_status",
         "vault_setup",
         "vault_unlock",

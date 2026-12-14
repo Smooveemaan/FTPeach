@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../platform/api/index.ts';
 
-type VaultApi = Pick<typeof api.vault, 'status' | 'onLocked' | 'onUnlocked'>;
+type VaultApi = Pick<typeof api.vault, 'lockState' | 'onLocked' | 'onUnlocked'>;
 
 type VaultState = { configured: boolean; locked: boolean } | null;
 
@@ -15,7 +15,7 @@ export function useVaultState(vaultApi: VaultApi = api.vault): VaultState {
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
-      vaultApi.status().then(
+      vaultApi.lockState().then(
         ({ configured, locked }) => {
           if (cancelled) return;
           setVault((previous) =>

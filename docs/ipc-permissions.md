@@ -148,6 +148,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `vault_disable_system_unlock` | app | Yes | No |
 | `vault_enable_system_unlock` | app | Yes | No |
 | `vault_lock` | app | Yes | No |
+| `vault_lock_state` | app | Yes | No |
 | `vault_note_activity` | app | Yes | No |
 | `vault_reset` | sensitive | Yes | No |
 | `vault_setup` | app | Yes | No |

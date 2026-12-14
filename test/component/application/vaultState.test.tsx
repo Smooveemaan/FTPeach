@@ -6,42 +6,59 @@ import { vaultLockEvents } from '../helpers/vaultLocks.ts';
 vi.mock('../../../src/platform/api/index.ts', () => ({ api: {} }));
 
 function setup() {
-  const status = { configured: true, locked: false };
+  const state = { configured: true, locked: false };
   const locks = vaultLockEvents();
+  const status = vi.fn(async () => ({
+    ...state,
+    systemUnlockAvailable: false,
+    systemUnlockEnabled: false,
+  }));
+  const lockState = vi.fn(async () => ({ ...state }));
   const vaultApi = {
-    status: vi.fn(async () => ({
-      ...status,
-      systemUnlockAvailable: false,
-      systemUnlockEnabled: false,
-    })),
+    lockState,
+    status,
     onLocked: locks.onLocked,
     onUnlocked: locks.onUnlocked,
   };
   const view = renderHook(() => useVaultState(vaultApi));
-  return { ...view, status, locks };
+  return { ...view, state, locks, lockState, status };
 }
 
-test('the vault state follows the locks and unlocks the backend announces', async () => {
+test('the vault state uses lightweight lockState on mount, visibilitychange and lock events without calling status', async () => {
   const view = setup();
   expect(view.result.current).toBeNull();
   await act(async () => {
     await Promise.resolve();
   });
   expect(view.result.current).toEqual({ configured: true, locked: false });
+  expect(view.lockState).toHaveBeenCalledTimes(1);
+  expect(view.status).not.toHaveBeenCalled();
 
-  view.status.locked = true;
+  view.state.locked = true;
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await Promise.resolve();
+  });
+  expect(view.result.current?.locked).toBe(true);
+  expect(view.lockState).toHaveBeenCalledTimes(2);
+  expect(view.status).not.toHaveBeenCalled();
+
+  view.state.locked = true;
   await act(async () => {
     view.locks.announce('idle');
     await Promise.resolve();
   });
   expect(view.result.current?.locked).toBe(true);
+  expect(view.lockState).toHaveBeenCalledTimes(3);
 
-  view.status.locked = false;
+  view.state.locked = false;
   await act(async () => {
     view.locks.announceUnlocked();
     await Promise.resolve();
   });
   expect(view.result.current?.locked).toBe(false);
+  expect(view.lockState).toHaveBeenCalledTimes(4);
+  expect(view.status).not.toHaveBeenCalled();
 
   view.unmount();
   expect(view.locks.listening()).toBe(0);

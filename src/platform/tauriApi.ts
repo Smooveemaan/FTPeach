@@ -85,6 +85,17 @@ function reportIpcDiagnostic(command: string, durMs: number, errorCode?: string)
   }
 }
 
+interface VaultLockState {
+  configured: boolean;
+  locked: boolean;
+}
+
+function isVaultLockState(value: unknown): value is VaultLockState {
+  return (
+    isRecord(value) && typeof value.configured === 'boolean' && typeof value.locked === 'boolean'
+  );
+}
+
 interface VaultStatus {
   configured: boolean;
   locked: boolean;
@@ -410,6 +421,14 @@ export const tauriApi: Window['api'] = {
     },
   },
   vault: {
+    lockState: async (): Promise<VaultLockState> => {
+      const result = await invoke<VaultLockState>('vault_lock_state');
+      if (isVaultLockState(result)) return result;
+      throw new Error(
+        (isRecord(result) && typeof result.error === 'string' && result.error) ||
+          'Unable to read vault status.',
+      );
+    },
     status: async (): Promise<VaultStatus> => {
       const result = await invoke<VaultStatus>('vault_status');
       if (isVaultStatus(result)) return result;

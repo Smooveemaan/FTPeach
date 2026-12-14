@@ -49,6 +49,7 @@ declare global {
       transfer: ReturnType<typeof createTransferApi>;
       updater: ReturnType<typeof createUpdaterApi>;
       vault: {
+        lockState: () => Promise<{ configured: boolean; locked: boolean }>;
         status: () => Promise<{
           configured: boolean;
           locked: boolean;

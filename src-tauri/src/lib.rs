@@ -175,6 +175,7 @@ pub fn run() {
             commands::tabs::tabs_set,
             commands::tabs::tabs_clear,
             commands::proxy::proxy_test,
+            commands::vault::vault_lock_state,
             commands::vault::vault_status,
             commands::vault::vault_setup,
             commands::vault::vault_unlock,

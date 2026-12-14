@@ -1,7 +1,7 @@
 use crate::ipc::{CommandError, CommandResult, ErrorCode};
 use crate::security::auto_lock::AutoLock;
 use crate::security::sensitive_string::SensitiveString;
-use crate::security::vault::{self, Vault, VaultStatus};
+use crate::security::vault::{self, Vault, VaultLockState, VaultStatus};
 use crate::security::vault_guard::{AttemptOutcome, VaultGuard};
 use crate::store::Store;
 use std::future::Future;
@@ -81,6 +81,11 @@ pub struct VaultStatusAnswer {
     #[serde(flatten)]
     status: VaultStatus,
     portable: bool,
+}
+
+#[tauri::command]
+pub async fn vault_lock_state(vault: State<'_, Vault>) -> CommandResult<VaultLockState> {
+    Ok(vault.lock_state().await)
 }
 
 #[tauri::command]

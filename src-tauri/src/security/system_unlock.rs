@@ -760,6 +760,10 @@ pub trait Keys: Send + Sync {
     fn scheme(&self) -> &'static str {
         HELLO_SCHEME
     }
+    /// Whether system unlock (Windows Hello / Touch ID) is available on this computer.
+    fn available(&self) -> bool {
+        true
+    }
     /// Whether this computer holds the key named `name`. Asks nothing of the user.
     fn exists(&self, name: &str) -> bool;
     fn register(&self, name: &str, plaintext: &[u8], hwnd: isize) -> anyhow::Result<Vec<u8>>;
@@ -780,6 +784,9 @@ impl Keys for PlatformKeys {
         {
             HELLO_SCHEME
         }
+    }
+    fn available(&self) -> bool {
+        available()
     }
     fn exists(&self, name: &str) -> bool {
         exists(name)

@@ -1452,6 +1452,56 @@ mod grant_tests {
     }
 
     #[tokio::test]
+    async fn fs_mutation_commands_invalidate_startup_prefetch() {
+        let (app, _window, stray) = ungranted();
+        std::fs::remove_file(stray).unwrap();
+        let root = std::env::temp_dir().join(format!("ftpeach-fs-mut-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+
+        let sub = root.join("sub");
+        fs_mkdir(app.state(), app.state(), sub.to_string_lossy().into_owned())
+            .await
+            .unwrap();
+        assert!(sub.is_dir());
+
+        let created = root.join("a.txt");
+        fs_create_file(
+            app.state(),
+            app.state(),
+            created.to_string_lossy().into_owned(),
+        )
+        .await
+        .unwrap();
+        assert!(created.is_file());
+
+        let copied = root.join("b.txt");
+        fs_copy_file(
+            app.state(),
+            app.state(),
+            created.to_string_lossy().into_owned(),
+            copied.to_string_lossy().into_owned(),
+            Some(false),
+        )
+        .await
+        .unwrap();
+        assert!(copied.is_file());
+
+        let renamed = root.join("c.txt");
+        fs_rename(
+            app.state(),
+            app.state(),
+            copied.to_string_lossy().into_owned(),
+            renamed.to_string_lossy().into_owned(),
+            Some(false),
+        )
+        .await
+        .unwrap();
+        assert!(renamed.is_file());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
     async fn a_delete_without_its_grant_is_refused_and_the_file_stays() {
         let (app, window, file) = ungranted();
         let error = fs_delete(

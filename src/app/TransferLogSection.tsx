@@ -1,10 +1,8 @@
-import { lazy, Suspense } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import ErrorBoundary from '../components/ErrorBoundary.tsx';
 import { TransferQueue } from '../features/transfers/ui.ts';
-import { useLogLines } from '../features/logs/index.ts';
-import type { LogPanel as LogPanelComponent } from '../features/logs/ui.ts';
+import { LogPanel, useLogLines } from '../features/logs/index.ts';
 import {
   TRANSFER_HEADER_HEIGHT,
   TRANSFER_HEADER_HEIGHT_NARROW,
@@ -13,12 +11,8 @@ import {
 } from '../shared/layoutMetrics.ts';
 import type { SectionResizeModel as SectionResize } from './layout/useSectionResize.ts';
 
-const LogPanel = lazy(() =>
-  import('../features/logs/ui.ts').then(({ LogPanel: Component }) => ({ default: Component })),
-);
-
 type TransferQueueProps = ComponentProps<typeof TransferQueue>;
-type LogPanelProps = ComponentProps<typeof LogPanelComponent>;
+type LogPanelProps = ComponentProps<typeof LogPanel>;
 
 interface TransferLogSectionProps {
   windowNarrow: boolean;
@@ -130,19 +124,17 @@ export default function TransferLogSection({
             data-tooltip={t('resize.ratio')}
           />
           <ErrorBoundary local style={{ flex: `${1 - transferLogSplitRatio} 1 0%` }}>
-            <Suspense fallback={<div style={{ flex: `${1 - transferLogSplitRatio} 1 0%` }} />}>
-              <LogPanel
-                lines={logLines}
-                onClear={clearLogLines}
-                height={narrowRowHeight}
-                narrow
-                widthRatio={1 - transferLogSplitRatio}
-                activeConnectionIds={log.activeConnectionIds}
-                connectionLabels={log.connectionLabels}
-                showTimestamps={log.showTimestamps}
-                formatTime={log.formatTime}
-              />
-            </Suspense>
+            <LogPanel
+              lines={logLines}
+              onClear={clearLogLines}
+              height={narrowRowHeight}
+              narrow
+              widthRatio={1 - transferLogSplitRatio}
+              activeConnectionIds={log.activeConnectionIds}
+              connectionLabels={log.connectionLabels}
+              showTimestamps={log.showTimestamps}
+              formatTime={log.formatTime}
+            />
           </ErrorBoundary>
         </div>
       </>
@@ -190,27 +182,16 @@ export default function TransferLogSection({
               minHeight: windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT,
             }}
           >
-            <Suspense
-              fallback={
-                <div
-                  style={{
-                    flex: `0 1 ${logPanelHeight}px`,
-                    minHeight: windowNarrow ? LOG_HEADER_HEIGHT_NARROW : LOG_HEADER_HEIGHT,
-                  }}
-                />
-              }
-            >
-              <LogPanel
-                lines={logLines}
-                onClear={clearLogLines}
-                height={logPanelHeight}
-                narrow={windowNarrow}
-                activeConnectionIds={log.activeConnectionIds}
-                connectionLabels={log.connectionLabels}
-                showTimestamps={log.showTimestamps}
-                formatTime={log.formatTime}
-              />
-            </Suspense>
+            <LogPanel
+              lines={logLines}
+              onClear={clearLogLines}
+              height={logPanelHeight}
+              narrow={windowNarrow}
+              activeConnectionIds={log.activeConnectionIds}
+              connectionLabels={log.connectionLabels}
+              showTimestamps={log.showTimestamps}
+              formatTime={log.formatTime}
+            />
           </ErrorBoundary>
         </>
       )}

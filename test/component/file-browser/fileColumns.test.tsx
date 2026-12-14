@@ -317,6 +317,44 @@ describe('useFileColumns', () => {
     }
   });
 
+  test('autoFitColumn samples non-name columns on lists larger than the candidate cap', () => {
+    withTextMetrics((text) => text.length * 8);
+    const onColumnWidthsChange = vi.fn();
+    const rows = Array.from({ length: 120 }, (_, i) => ({
+      name: `file-${i}.txt`,
+      isDirectory: i === 0,
+      size: i * 1024,
+      modifiedAt: `2026-01-${String((i % 28) + 1).padStart(2, '0')}T00:00:00Z`,
+      permissions: i % 2 === 0 ? 'drwxr-xr-x' : '-rw-r--r--',
+      owner: i === 60 ? 'administrator' : 'root',
+      group: i === 80 ? 'administrators' : 'staff',
+    }));
+    const { result } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size', 'modifiedAt', 'permissions', 'owner', 'group', 'type'],
+        visibleColumns: ['size', 'modifiedAt', 'permissions', 'owner', 'group', 'type'],
+        columnWidths: { name: 200 },
+        onColumnWidthsChange,
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows,
+        columnLabels: COLUMN_LABELS,
+        t,
+      }),
+    );
+
+    const header = document.createElement('div');
+    const handle = document.createElement('span');
+    header.appendChild(handle);
+    document.body.appendChild(header);
+    const event = makeHeaderEvent(handle);
+    for (const col of ['modifiedAt', 'size', 'permissions', 'owner', 'group', 'type'] as const) {
+      act(() => result.current.autoFitColumn(col)(event));
+    }
+    expect(onColumnWidthsChange).toHaveBeenCalledTimes(6);
+  });
+
   test('useClearPaneSelection skips cloning tabs when both panes have empty selection', () => {
     let renders = 0;
     const { result } = renderHook(() => {

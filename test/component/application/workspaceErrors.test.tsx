@@ -16,7 +16,7 @@ vi.mock('../../../src/features/transfers/ui.ts', () => ({
     return <Counter name="queue" />;
   },
 }));
-vi.mock('../../../src/features/logs/ui.ts', () => ({
+vi.mock('../../../src/features/logs/index.ts', () => ({
   LogPanel: ({ lines }: { lines: readonly LogEntry[] }) => {
     if (failure === 'log') throw new Error('log render failed');
     return (
@@ -26,8 +26,6 @@ vi.mock('../../../src/features/logs/ui.ts', () => ({
       </>
     );
   },
-}));
-vi.mock('../../../src/features/logs/index.ts', () => ({
   useLogLines: (enabled: boolean) => {
     const [lines, setLines] = useState<readonly LogEntry[]>([]);
     useEffect(() => {

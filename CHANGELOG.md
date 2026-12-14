@@ -4,6 +4,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-15
+
+### Changed
+
+- Folder transfers upload and download multiple files in parallel, keep the server pane usable while
+  scanning, and start the next queued folder as soon as another finishes.
+- Large local folders stay responsive when starting batch transfers, dragging files out, or
+  auto-fitting columns, and long local copies no longer delay remote downloads.
+- Moving multiple local files or folders to the Recycle Bin or Trash runs as one batch action (a
+  single Undo in Windows Explorer).
+- The window opens directly in your saved language, Interface scale, and pane layout with faster
+  local folder loading, and pending Windows updates launch the installer before the main window
+  opens.
+- Closing or minimizing the window responds immediately, and hiding FTPeach to the tray on Windows
+  reduces background memory usage.
+
+### Fixed
+
+- Hiding the window to the tray with "Save the session on exit" turned off no longer clears saved
+  tabs.
+- Quitting while a remote listing or transfer is stalled no longer leaves FTPeach running in the
+  background.
+- Opening the drive list on Windows no longer stalls when a mapped network drive is unreachable.
+
 ## [0.8.2] - 2026-12-09
 
 ### Changed

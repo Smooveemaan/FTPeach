@@ -17,9 +17,58 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+/// Concise single-line summary of a window's geometry, visibility flags, and monitor.
+pub(crate) fn describe_window_state<R: Runtime>(window: &WebviewWindow<R>) -> String {
+    let visible = window
+        .is_visible()
+        .map_or_else(|_| "err".into(), |v| v.to_string());
+    let enabled = window
+        .is_enabled()
+        .map_or_else(|_| "err".into(), |v| v.to_string());
+    let minimized = window
+        .is_minimized()
+        .map_or_else(|_| "err".into(), |v| v.to_string());
+    let maximized = window
+        .is_maximized()
+        .map_or_else(|_| "err".into(), |v| v.to_string());
+    let pos = window
+        .outer_position()
+        .map_or_else(|_| "err".into(), |p| format!("{},{}", p.x, p.y));
+    let inner = window
+        .inner_size()
+        .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
+    let outer = window
+        .outer_size()
+        .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
+    let sf = window
+        .scale_factor()
+        .map_or_else(|_| "err".into(), |s| format!("{s:.2}"));
+    let monitor = match window.current_monitor() {
+        Ok(Some(m)) => {
+            let size = m.size();
+            let wa = m.work_area();
+            format!(
+                "{}x{}(wa={}x{}+{},{})@{:.2}",
+                size.width,
+                size.height,
+                wa.size.width,
+                wa.size.height,
+                wa.position.x,
+                wa.position.y,
+                m.scale_factor()
+            )
+        }
+        Ok(None) => "none".into(),
+        Err(_) => "err".into(),
+    };
+    format!(
+        "inner={inner} outer={outer} pos={pos} sf={sf} enabled={enabled} maximized={maximized} minimized={minimized} visible={visible} monitor={monitor}"
+    )
+}
 
 /// Starts with a letter after `ftpeach-`, so the protocol log's cleanup,
 /// which only touches dated `ftpeach-<date>.log` files, leaves it alone.

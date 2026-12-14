@@ -73,6 +73,9 @@ pub(crate) fn begin_shutdown<R: Runtime>(app: &AppHandle<R>) -> bool {
     if let Some(tray) = app.try_state::<tray::TrayState>() {
         tray.mark_shutting_down();
     }
+    if let Some(reveal) = app.try_state::<window_bounds::StartupReveal>() {
+        reveal.mark_revealed();
+    }
     true
 }
 
@@ -334,6 +337,9 @@ async fn wind_down_detailed<R: Runtime>(
     // including for updater/smoke wind_down entrypoints.
     if let Some(tray) = app.try_state::<tray::TrayState>() {
         tray.mark_shutting_down();
+    }
+    if let Some(reveal) = app.try_state::<window_bounds::StartupReveal>() {
+        reveal.mark_revealed();
     }
     let store = app.state::<Store>().inner().clone();
     let persister = app

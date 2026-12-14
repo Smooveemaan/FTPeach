@@ -185,8 +185,13 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let monitor_count = if let Some(main_window) = main_window {
-            window_bounds::apply_saved_and_arm_reveal(&app_for_apply, main_window, &loaded_settings)
-                .await
+            window_bounds::apply_saved_and_arm_reveal(
+                &app_for_apply,
+                main_window,
+                &loaded_settings,
+                tray::sync_window_indicators,
+            )
+            .await
         } else {
             0
         };

@@ -1165,14 +1165,14 @@ async fn serve_limited(
     serve_pool(server, 1, limiter).await
 }
 
-async fn serve_pool(
+async fn install_pool(
+    sessions: &Sessions,
+    connection_id: &str,
     server: &Arc<Server>,
     workers: usize,
     limiter: Arc<crate::transfer::concurrency_limiter::ConcurrencyLimiter>,
-) -> (Sessions, String) {
+) {
     use crate::transfer::transfer_pool::{BoxBackend, PoolSize, TransferPool};
-    let sessions = Sessions::default();
-    let connection_id = uuid::Uuid::new_v4().to_string();
     let factory_server = server.clone();
     let pool = TransferPool::new(
         Arc::new(move || {
@@ -1182,24 +1182,34 @@ async fn serve_pool(
         PoolSize::Fixed(workers),
     )
     .with_limiter(limiter);
-    let slot = sessions.slot_for(&connection_id);
-    sessions.register_pool(&connection_id, &slot, pool.clone());
+    let slot = sessions.slot_for(connection_id);
+    sessions.register_pool(connection_id, &slot, pool.clone());
     sessions.register_metadata(
-        &connection_id,
+        connection_id,
         &slot,
         crate::session::SessionMeta {
-            server: connection_id.clone(),
+            server: connection_id.to_owned(),
             origin_base: String::new(),
             browse_timeout_ms: 1_000,
         },
     );
     *slot.lock().await = Some(crate::session::Session {
         browse_client: Box::new(FakeBackend(server.clone())),
-        server: connection_id.clone(),
+        server: connection_id.to_owned(),
         origin_base: String::new(),
         transfer_pool: pool,
         browse_timeout_ms: 1_000,
     });
+}
+
+async fn serve_pool(
+    server: &Arc<Server>,
+    workers: usize,
+    limiter: Arc<crate::transfer::concurrency_limiter::ConcurrencyLimiter>,
+) -> (Sessions, String) {
+    let sessions = Sessions::default();
+    let connection_id = uuid::Uuid::new_v4().to_string();
+    install_pool(&sessions, &connection_id, server, workers, limiter).await;
     (sessions, connection_id)
 }
 
@@ -2421,6 +2431,23 @@ async fn move_retains_source_when_new_file_appears_before_delete() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+fn remote_download_intent(connection_id: String, root: &Path, overwrite: bool) -> Intent {
+    Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Remote {
+            path: "/src".into(),
+            connection_id,
+        },
+        target: Endpoint::Local {
+            path: root.join("dst").to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite,
+        skip_existing: false,
+        resume_from: None,
+    }
+}
+
 #[tokio::test]
 async fn parallel_copy_runs_multiple_files_concurrently_and_handles_single_worker_failure() {
     let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
@@ -2438,20 +2465,7 @@ async fn parallel_copy_runs_multiple_files_concurrently_and_handles_single_worke
         ..Server::default()
     });
     let (sessions, connection_id) = serve_pool(&server, 3, Arc::default()).await;
-    let intent = Intent {
-        id: uuid::Uuid::new_v4().to_string(),
-        source: Endpoint::Remote {
-            path: "/src".into(),
-            connection_id,
-        },
-        target: Endpoint::Local {
-            path: root.join("dst").to_string_lossy().into_owned(),
-        },
-        moving: false,
-        overwrite: false,
-        skip_existing: false,
-        resume_from: None,
-    };
+    let intent = remote_download_intent(connection_id, &root, false);
     let progress = ProgressEmitter::for_tests(|_| {});
     let report = run(&sessions, Some(&progress), intent).await;
     assert!(!report.ok);
@@ -2501,20 +2515,7 @@ async fn parallel_stop_rolls_back_multiple_in_flight_partials_and_completed_file
         ..Server::default()
     });
     let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
-    let intent = Intent {
-        id: uuid::Uuid::new_v4().to_string(),
-        source: Endpoint::Remote {
-            path: "/src".into(),
-            connection_id,
-        },
-        target: Endpoint::Local {
-            path: root.join("dst").to_string_lossy().into_owned(),
-        },
-        moving: false,
-        overwrite: false,
-        skip_existing: false,
-        resume_from: None,
-    };
+    let intent = remote_download_intent(connection_id, &root, false);
     let walk_id = intent.id.clone();
     let progress = ProgressEmitter::for_tests(|_| {});
     let (report, ()) = tokio::join!(run(&sessions, Some(&progress), intent), async {
@@ -2537,30 +2538,16 @@ async fn parallel_pause_and_resume_completes_all_in_flight_files() {
     let hold = Arc::new(tokio::sync::Notify::new());
     let server = Arc::new(Server {
         dirs: vec!["/src".into()],
-        files: HashMap::from([
-            ("/src/a.bin".into(), vec![b'a'; 4096]),
-            ("/src/b.bin".into(), vec![b'b'; 4096]),
-            ("/src/c.bin".into(), vec![b'c'; 4096]),
-        ]),
+        files: [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')]
+            .into_iter()
+            .map(|(n, b)| (format!("/src/{n}"), vec![b; 4096]))
+            .collect(),
         download_barrier: Some(barrier.clone()),
-        download_hold: Some(hold.clone()),
+        download_hold: Some(hold),
         ..Server::default()
     });
     let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
-    let intent = Intent {
-        id: uuid::Uuid::new_v4().to_string(),
-        source: Endpoint::Remote {
-            path: "/src".into(),
-            connection_id: connection_id.clone(),
-        },
-        target: Endpoint::Local {
-            path: root.join("dst").to_string_lossy().into_owned(),
-        },
-        moving: false,
-        overwrite: false,
-        skip_existing: false,
-        resume_from: None,
-    };
+    let intent = remote_download_intent(connection_id.clone(), &root, false);
     let walk_id = intent.id.clone();
     let progress = ProgressEmitter::for_tests(|_| {});
     let (paused_report, ()) =
@@ -2573,49 +2560,30 @@ async fn parallel_pause_and_resume_completes_all_in_flight_files() {
     // Replace server with an unblocked one holding the same files to verify resume.
     let resumed_server = Arc::new(Server {
         dirs: vec!["/src".into()],
-        files: HashMap::from([
-            ("/src/a.bin".into(), vec![b'a'; 4096]),
-            ("/src/b.bin".into(), vec![b'b'; 4096]),
-            ("/src/c.bin".into(), vec![b'c'; 4096]),
-        ]),
+        files: [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')]
+            .into_iter()
+            .map(|(n, b)| (format!("/src/{n}"), vec![b; 4096]))
+            .collect(),
         ..Server::default()
     });
-    {
-        use crate::transfer::transfer_pool::{BoxBackend, PoolSize, TransferPool};
-        let factory_server = resumed_server.clone();
-        let pool = TransferPool::new(
-            Arc::new(move || {
-                let s = factory_server.clone();
-                Box::pin(async move { Ok(Box::new(FakeBackend(s)) as BoxBackend) })
-            }),
-            PoolSize::Fixed(2),
-        );
-        let slot = sessions.slot_for(&connection_id);
-        sessions.register_pool(&connection_id, &slot, pool.clone());
-        *slot.lock().await = Some(crate::session::Session {
-            browse_client: Box::new(FakeBackend(resumed_server.clone())),
-            server: connection_id.clone(),
-            origin_base: String::new(),
-            transfer_pool: pool,
-            browse_timeout_ms: 1_000,
-        });
-    }
+    install_pool(
+        &sessions,
+        &connection_id,
+        &resumed_server,
+        2,
+        Arc::default(),
+    )
+    .await;
 
     let final_report = run(&sessions, Some(&progress), resumed(&intent)).await;
     assert!(final_report.ok, "{:?}", final_report.errors);
     assert_eq!(final_report.completed, 3);
-    assert_eq!(
-        std::fs::read(root.join("dst/a.bin")).unwrap(),
-        vec![b'a'; 4096]
-    );
-    assert_eq!(
-        std::fs::read(root.join("dst/b.bin")).unwrap(),
-        vec![b'b'; 4096]
-    );
-    assert_eq!(
-        std::fs::read(root.join("dst/c.bin")).unwrap(),
-        vec![b'c'; 4096]
-    );
+    for (name, byte) in [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')] {
+        assert_eq!(
+            std::fs::read(root.join("dst").join(name)).unwrap(),
+            vec![byte; 4096]
+        );
+    }
     // Both files that were in-flight at pause must have resumed from > 0 bytes.
     let resumed_starts: Vec<_> = resumed_server
         .starts
@@ -2648,20 +2616,7 @@ async fn case_colliding_files_are_serialized_on_case_insensitive_target() {
         ..Server::default()
     });
     let (sessions, connection_id) = serve_pool(&server, 4, Arc::default()).await;
-    let intent = Intent {
-        id: uuid::Uuid::new_v4().to_string(),
-        source: Endpoint::Remote {
-            path: "/src".into(),
-            connection_id,
-        },
-        target: Endpoint::Local {
-            path: root.join("dst").to_string_lossy().into_owned(),
-        },
-        moving: false,
-        overwrite: true,
-        skip_existing: false,
-        resume_from: None,
-    };
+    let intent = remote_download_intent(connection_id, &root, true);
     let progress = ProgressEmitter::for_tests(|_| {});
     let report = run(&sessions, Some(&progress), intent).await;
     assert!(report.ok, "{:?}", report.errors);

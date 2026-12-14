@@ -513,51 +513,21 @@ mod tests {
     #[test]
     fn parallel_children_sum_monotonically_across_completions_and_failures() {
         let index = AggregateIndex::default();
-        let g1 = index.track(
-            "walk:file:1".into(),
-            Aggregate {
-                parent_id: "walk".into(),
-                connection_id: "conn".into(),
-                base: 0,
-                total: 300,
-                landed: 1,
-                file: FolderFile {
-                    number: 1,
-                    count: 3,
-                    path: "a.bin".into(),
-                },
+        let child_agg = |number: u64, path: &str| Aggregate {
+            parent_id: "walk".into(),
+            connection_id: "conn".into(),
+            base: 0,
+            total: 300,
+            landed: 1,
+            file: FolderFile {
+                number,
+                count: 3,
+                path: path.into(),
             },
-        );
-        let g2 = index.track(
-            "walk:file:2".into(),
-            Aggregate {
-                parent_id: "walk".into(),
-                connection_id: "conn".into(),
-                base: 0,
-                total: 300,
-                landed: 1,
-                file: FolderFile {
-                    number: 2,
-                    count: 3,
-                    path: "b.bin".into(),
-                },
-            },
-        );
-        let g3 = index.track(
-            "walk:file:3".into(),
-            Aggregate {
-                parent_id: "walk".into(),
-                connection_id: "conn".into(),
-                base: 0,
-                total: 300,
-                landed: 1,
-                file: FolderFile {
-                    number: 3,
-                    count: 3,
-                    path: "c.bin".into(),
-                },
-            },
-        );
+        };
+        let g1 = index.track("walk:file:1".into(), child_agg(1, "a.bin"));
+        let g2 = index.track("walk:file:2".into(), child_agg(2, "b.bin"));
+        let g3 = index.track("walk:file:3".into(), child_agg(3, "c.bin"));
 
         let r1 = index
             .rolled_up(&payload("walk:file:1", "progress", Some(40)))

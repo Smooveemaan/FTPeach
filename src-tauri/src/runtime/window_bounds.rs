@@ -1,4 +1,4 @@
-use crate::runtime::{app_log, shutdown, tray};
+use crate::runtime::app_log;
 use crate::store::{JsonMap, Store};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -47,7 +47,7 @@ impl StartupReveal {
             .revealed
     }
 
-    fn mark_revealed(&self) {
+    pub(crate) fn mark_revealed(&self) {
         let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         state.revealed = true;
         self.done.notify_one();
@@ -99,77 +99,27 @@ impl StartupReveal {
     }
 }
 
-fn reveal_window(app: &AppHandle, window: &WebviewWindow, maximize: bool, reason: &str) {
-    if app.state::<shutdown::ShutdownCoordinator>().is_started() || tray::is_hidden(app) {
-        log::debug!("window: skipped startup reveal ({reason}; shutdown or hidden)");
-        app_log::record_event("window", &format!("skipped startup reveal ({reason})"));
-        return;
-    }
+fn reveal_window(app: &AppHandle, window: &WebviewWindow, maximize: bool, reason: &str) -> bool {
     if maximize {
         let _ = window.maximize();
     }
     let _ = window.show();
-    tray::sync_window_indicators(app);
     let state = describe_window_state(window);
     log::debug!("window: revealed ({reason}); {state}");
     app_log::record_event("window", &format!("revealed ({reason}); {state}"));
+    true
 }
 
 /// Called from `app_window_ready` once React (and fast local listing) mounted.
-pub(crate) fn mark_ui_ready(app: &AppHandle, window: &WebviewWindow) {
+/// Returns `true` when this call revealed the window.
+pub(crate) fn mark_ui_ready(app: &AppHandle, window: &WebviewWindow) -> bool {
     if let Some(maximize) = app.state::<StartupReveal>().mark_ui_ready() {
-        reveal_window(app, window, maximize, "ui-ready");
+        return reveal_window(app, window, maximize, "ui-ready");
     }
+    false
 }
 
-/// Concise single-line summary of a window's geometry, visibility flags, and monitor.
-pub(crate) fn describe_window_state<R: tauri::Runtime>(window: &WebviewWindow<R>) -> String {
-    let visible = window
-        .is_visible()
-        .map_or_else(|_| "err".into(), |v| v.to_string());
-    let enabled = window
-        .is_enabled()
-        .map_or_else(|_| "err".into(), |v| v.to_string());
-    let minimized = window
-        .is_minimized()
-        .map_or_else(|_| "err".into(), |v| v.to_string());
-    let maximized = window
-        .is_maximized()
-        .map_or_else(|_| "err".into(), |v| v.to_string());
-    let pos = window
-        .outer_position()
-        .map_or_else(|_| "err".into(), |p| format!("{},{}", p.x, p.y));
-    let inner = window
-        .inner_size()
-        .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
-    let outer = window
-        .outer_size()
-        .map_or_else(|_| "err".into(), |s| format!("{}x{}", s.width, s.height));
-    let sf = window
-        .scale_factor()
-        .map_or_else(|_| "err".into(), |s| format!("{s:.2}"));
-    let monitor = match window.current_monitor() {
-        Ok(Some(m)) => {
-            let size = m.size();
-            let wa = m.work_area();
-            format!(
-                "{}x{}(wa={}x{}+{},{})@{:.2}",
-                size.width,
-                size.height,
-                wa.size.width,
-                wa.size.height,
-                wa.position.x,
-                wa.position.y,
-                m.scale_factor()
-            )
-        }
-        Ok(None) => "none".into(),
-        Err(_) => "err".into(),
-    };
-    format!(
-        "inner={inner} outer={outer} pos={pos} sf={sf} enabled={enabled} maximized={maximized} minimized={minimized} visible={visible} monitor={monitor}"
-    )
-}
+pub(crate) use crate::runtime::app_log::describe_window_state;
 
 /// A monitor's usable work area in physical virtual-desktop pixels along with
 /// its display scale factor.
@@ -331,6 +281,7 @@ pub async fn apply_saved_and_arm_reveal(
     app: &AppHandle,
     window: WebviewWindow,
     settings: &JsonMap,
+    on_reveal: impl Fn(&AppHandle) + Send + Sync + 'static,
 ) -> usize {
     let saved = parse_bounds(settings.get("windowBounds"));
     let maximized = settings
@@ -367,7 +318,7 @@ pub async fn apply_saved_and_arm_reveal(
         }
         app.state::<StartupReveal>().mark_revealed();
         super::e2e_browser::show_in_background(&window);
-        tray::sync_window_indicators(app);
+        on_reveal(app);
         let state = describe_window_state(&window);
         log::debug!("window: applied saved bounds (smoke); {state}");
         app_log::record_event("window", &format!("applied saved bounds; {state}"));
@@ -395,7 +346,9 @@ pub async fn apply_saved_and_arm_reveal(
 
     let reveal = app.state::<StartupReveal>();
     if let Some(maximize) = reveal.mark_bounds_ready(maximized) {
-        reveal_window(app, &window, maximize, "ui-ready");
+        if reveal_window(app, &window, maximize, "ui-ready") {
+            on_reveal(app);
+        }
     } else {
         let done = reveal.done_notifier();
         let app_for_fallback = app.clone();
@@ -404,8 +357,10 @@ pub async fn apply_saved_and_arm_reveal(
             tokio::select! {
                 _ = done.notified() => {}
                 _ = tokio::time::sleep(STARTUP_REVEAL_FALLBACK) => {
-                    if let Some(maximize) = app_for_fallback.state::<StartupReveal>().claim_fallback() {
-                        reveal_window(&app_for_fallback, &window_for_fallback, maximize, "fallback-timeout");
+                    if let Some(maximize) = app_for_fallback.state::<StartupReveal>().claim_fallback()
+                        && reveal_window(&app_for_fallback, &window_for_fallback, maximize, "fallback-timeout")
+                    {
+                        on_reveal(&app_for_fallback);
                     }
                 }
             }

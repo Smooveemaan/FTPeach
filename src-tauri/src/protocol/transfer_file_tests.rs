@@ -361,15 +361,8 @@ async fn resume_requires_the_same_endpoint_path_size_and_version() {
 
 #[tokio::test]
 async fn linked_resume_artifact_is_never_opened_for_writing() {
-    let root = std::env::temp_dir().join(format!("ftpeach-links-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&root).unwrap();
-    let destination = root.join("file.bin");
-    let source = SourceIdentity {
-        endpoint: "server".into(),
-        remote_path: "/file".into(),
-        size: Some(8),
-        version: Some("v1".into()),
-    };
+    let (root, destination) = scratch();
+    let source = identity(Some(8), Some("v1"));
     let (partial, _) = prepare(&destination, false, source.clone(), test_origin())
         .await
         .unwrap();
@@ -387,15 +380,8 @@ async fn linked_resume_artifact_is_never_opened_for_writing() {
 
 #[tokio::test]
 async fn a_committed_download_forgets_only_its_own_resume_record() {
-    let root = std::env::temp_dir().join(format!("ftpeach-resume-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&root).unwrap();
-    let destination = root.join("file.bin");
-    let source = SourceIdentity {
-        endpoint: "server".into(),
-        remote_path: "/file".into(),
-        size: Some(8),
-        version: Some("v1".into()),
-    };
+    let (root, destination) = scratch();
+    let source = identity(Some(8), Some("v1"));
     let (partial, _) = prepare(&destination, false, source.clone(), test_origin())
         .await
         .unwrap();

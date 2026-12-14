@@ -1442,8 +1442,7 @@ mod tofu_tests {
                 for _ in 0..READ_WINDOW {
                     first_wave.push(read_packet(&mut server).await);
                 }
-                // Answer chunks 1..READ_WINDOW while holding chunk 0.
-                for req in &first_wave[1..] {
+                async fn answer_chunk(server: &mut tokio::io::DuplexStream, req: &[u8]) {
                     let handle_len = u32::from_be_bytes(req[5..9].try_into().unwrap()) as usize;
                     let offset = u64::from_be_bytes(
                         req[9 + handle_len..17 + handle_len].try_into().unwrap(),
@@ -1451,7 +1450,11 @@ mod tofu_tests {
                     let payload: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
                         .map(|n| (n % 251) as u8)
                         .collect();
-                    write_data(&mut server, &req[1..5], &payload).await;
+                    write_data(server, &req[1..5], &payload).await;
+                }
+                // Answer chunks 1..READ_WINDOW while holding chunk 0.
+                for req in &first_wave[1..] {
+                    answer_chunk(&mut server, req).await;
                 }
                 // Because chunk 0 is still unreturned, all READ_WINDOW-1 replies sit in `buffered`
                 // and `in_flight (1) + buffered (READ_WINDOW - 1) == READ_WINDOW`: no more reads may be sent!
@@ -1475,14 +1478,7 @@ mod tofu_tests {
                 // Remaining 3 chunks slide in as the window drains.
                 for _ in 0..3 {
                     let req = read_packet(&mut server).await;
-                    let handle_len = u32::from_be_bytes(req[5..9].try_into().unwrap()) as usize;
-                    let offset = u64::from_be_bytes(
-                        req[9 + handle_len..17 + handle_len].try_into().unwrap(),
-                    );
-                    let payload: Vec<u8> = (offset..offset + CHUNK_SIZE as u64)
-                        .map(|n| (n % 251) as u8)
-                        .collect();
-                    write_data(&mut server, &req[1..5], &payload).await;
+                    answer_chunk(&mut server, &req).await;
                 }
             });
             let raw = Arc::new(RawSftpSession::new(client));

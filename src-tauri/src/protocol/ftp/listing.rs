@@ -336,6 +336,46 @@ mod tests {
         SocketAddr::from((ip, (nums[4] << 8) | nums[5]))
     }
 
+    async fn reply_common_ftp_command(
+        cmd: &str,
+        writer: &mut tokio::net::tcp::OwnedWriteHalf,
+        pending_data: &mut Option<PendingData>,
+    ) -> bool {
+        match cmd {
+            "USER" => {
+                let _ = writer.write_all(b"331 Password\r\n").await;
+            }
+            "PASS" => {
+                let _ = writer.write_all(b"230 Logged in\r\n").await;
+            }
+            "SYST" => {
+                let _ = writer.write_all(b"215 UNIX Type: L8\r\n").await;
+            }
+            "FEAT" => {
+                let _ = writer.write_all(b"211 End\r\n").await;
+            }
+            "TYPE" | "OPTS" | "NOOP" => {
+                let _ = writer.write_all(b"200 OK\r\n").await;
+            }
+            "PWD" => {
+                let _ = writer.write_all(b"257 \"/\" is current\r\n").await;
+            }
+            "PASV" => {
+                let data_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let data_port = data_listener.local_addr().unwrap().port();
+                *pending_data = Some(PendingData::Passive(data_listener));
+                let reply = format!(
+                    "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
+                    data_port / 256,
+                    data_port % 256
+                );
+                let _ = writer.write_all(reply.as_bytes()).await;
+            }
+            _ => return false,
+        }
+        true
+    }
+
     async fn spawn_huge_list_server(
         abort_reply: Option<&'static [u8]>,
         stream_until_reset: bool,
@@ -369,36 +409,12 @@ mod tests {
                             .next()
                             .unwrap_or_default()
                             .to_ascii_uppercase();
+                        if reply_common_ftp_command(cmd.as_str(), &mut writer, &mut pending_data)
+                            .await
+                        {
+                            continue;
+                        }
                         match cmd.as_str() {
-                            "USER" => {
-                                let _ = writer.write_all(b"331 Password\r\n").await;
-                            }
-                            "PASS" => {
-                                let _ = writer.write_all(b"230 Logged in\r\n").await;
-                            }
-                            "SYST" => {
-                                let _ = writer.write_all(b"215 UNIX Type: L8\r\n").await;
-                            }
-                            "FEAT" => {
-                                let _ = writer.write_all(b"211 End\r\n").await;
-                            }
-                            "TYPE" | "OPTS" | "NOOP" => {
-                                let _ = writer.write_all(b"200 OK\r\n").await;
-                            }
-                            "PWD" => {
-                                let _ = writer.write_all(b"257 \"/\" is current\r\n").await;
-                            }
-                            "PASV" => {
-                                let data_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-                                let data_port = data_listener.local_addr().unwrap().port();
-                                pending_data = Some(PendingData::Passive(data_listener));
-                                let reply = format!(
-                                    "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
-                                    data_port / 256,
-                                    data_port % 256
-                                );
-                                let _ = writer.write_all(reply.as_bytes()).await;
-                            }
                             "PORT" => {
                                 pending_data = Some(PendingData::Active(parse_port_command(&line)));
                                 let _ = writer.write_all(b"200 PORT command successful\r\n").await;
@@ -612,78 +628,42 @@ mod tests {
         let listed_paths: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
         let recorded = listed_paths.clone();
         let server = tokio::spawn(async move {
-            loop {
-                let Ok((socket, _)) = listener.accept().await else {
-                    return;
-                };
+            while let Ok((socket, _)) = listener.accept().await {
                 let recorded = recorded.clone();
                 tokio::spawn(async move {
                     let (reader, mut writer) = socket.into_split();
                     let mut lines = BufReader::new(reader).lines();
                     let _ = writer.write_all(b"220 ready\r\n").await;
-                    let mut pending_data: Option<TcpListener> = None;
+                    let mut pending: Option<PendingData> = None;
                     while let Ok(Some(line)) = lines.next_line().await {
-                        let cmd = line
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or_default()
-                            .to_ascii_uppercase();
-                        match cmd.as_str() {
-                            "USER" => {
-                                let _ = writer.write_all(b"331 Password\r\n").await;
-                            }
-                            "PASS" => {
-                                let _ = writer.write_all(b"230 Logged in\r\n").await;
-                            }
-                            "SYST" => {
-                                let _ = writer.write_all(b"215 UNIX Type: L8\r\n").await;
-                            }
-                            "FEAT" => {
-                                let _ = writer.write_all(b"211 End\r\n").await;
-                            }
-                            "TYPE" | "OPTS" | "NOOP" => {
-                                let _ = writer.write_all(b"200 OK\r\n").await;
-                            }
-                            "PWD" => {
-                                let _ = writer.write_all(b"257 \"/\" is current\r\n").await;
-                            }
-                            "PASV" => {
-                                let data_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-                                let data_port = data_listener.local_addr().unwrap().port();
-                                pending_data = Some(data_listener);
-                                let reply = format!(
-                                    "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
-                                    data_port / 256,
-                                    data_port % 256
-                                );
-                                let _ = writer.write_all(reply.as_bytes()).await;
-                            }
-                            "LIST" => {
-                                let arg = line.split_whitespace().nth(1).unwrap_or("/").to_owned();
-                                recorded.lock().unwrap().push(arg.clone());
-                                let data_listener = pending_data.take().unwrap();
-                                let _ = writer.write_all(b"150 Opening data\r\n").await;
-                                let Ok((mut data_stream, _)) = data_listener.accept().await else {
-                                    return;
-                                };
-                                let body = match arg.as_str() {
-                                    "/" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 root\r\n".as_slice(),
-                                    "/root" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 sub\r\n".as_slice(),
-                                    "/root/sub" => {
-                                        b"-rw-r--r-- 1 u g 5 Nov 05 2018 a.txt\r\n".as_slice()
-                                    }
-                                    _ => b"".as_slice(),
-                                };
-                                let _ = data_stream.write_all(body).await;
-                                drop(data_stream);
-                                let _ = writer.write_all(b"226 Transfer complete\r\n").await;
-                            }
-                            "QUIT" => {
-                                let _ = writer.write_all(b"221 Bye\r\n").await;
-                                return;
-                            }
-                            other => panic!("unexpected command: {other}"),
+                        let mut parts = line.split_whitespace();
+                        let cmd = parts.next().unwrap_or_default().to_ascii_uppercase();
+                        if reply_common_ftp_command(&cmd, &mut writer, &mut pending).await {
+                            continue;
                         }
+                        if cmd == "QUIT" {
+                            let _ = writer.write_all(b"221 Bye\r\n").await;
+                            return;
+                        }
+                        assert_eq!(cmd, "LIST", "unexpected command: {cmd}");
+                        let arg = parts.next().unwrap_or("/").to_owned();
+                        recorded.lock().unwrap().push(arg.clone());
+                        let PendingData::Passive(data_listener) = pending.take().unwrap() else {
+                            unreachable!();
+                        };
+                        let _ = writer.write_all(b"150 Opening data\r\n").await;
+                        if let Ok((mut data_stream, _)) = data_listener.accept().await {
+                            let body = match arg.as_str() {
+                                "/" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 root\r\n".as_slice(),
+                                "/root" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 sub\r\n".as_slice(),
+                                "/root/sub" => {
+                                    b"-rw-r--r-- 1 u g 5 Nov 05 2018 a.txt\r\n".as_slice()
+                                }
+                                _ => b"".as_slice(),
+                            };
+                            let _ = data_stream.write_all(body).await;
+                        }
+                        let _ = writer.write_all(b"226 Transfer complete\r\n").await;
                     }
                 });
             }

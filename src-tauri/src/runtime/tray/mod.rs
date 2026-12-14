@@ -1,7 +1,7 @@
 mod menu;
 pub(crate) mod model;
 
-use crate::runtime::{app_log, window_bounds};
+use crate::runtime::app_log;
 use menu::{LiveMenu, MenuCommand};
 use model::{AppState, TrayAction, TrayModel};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -422,7 +422,7 @@ fn show_and_focus(app: &AppHandle) {
         let still_minimized = window.is_minimized().unwrap_or(false);
         let still_disabled = !window.is_enabled().unwrap_or(true);
         if api_failed || still_hidden || still_minimized || still_disabled {
-            let state = window_bounds::describe_window_state(&window);
+            let state = app_log::describe_window_state(&window);
             let msg = format!("window: restore anomaly; api_failed={api_failed}; {state}");
             log::warn!("{msg}");
             app_log::record_event("window", &msg);

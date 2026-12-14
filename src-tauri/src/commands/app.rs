@@ -50,7 +50,9 @@ pub async fn app_window_ready(app: AppHandle, window: tauri::WebviewWindow) {
     if window.label() != "main" {
         return;
     }
-    crate::runtime::window_bounds::mark_ui_ready(&app, &window);
+    if crate::runtime::window_bounds::mark_ui_ready(&app, &window) {
+        crate::runtime::tray::sync_window_indicators(&app);
+    }
 }
 
 /// Acknowledges the backend's bounded save request from the main window only.

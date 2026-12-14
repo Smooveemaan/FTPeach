@@ -850,14 +850,17 @@ async fn refused_parallel_login_does_not_discard_another_pending_success() {
     pool.destroy().await;
 }
 
-#[tokio::test]
-async fn loss_of_last_worker_bypasses_growth_cooldown() {
-    let calls = Arc::new(AtomicUsize::new(0));
+fn limited_factory(
+    calls: &Arc<AtomicUsize>,
+    reject: impl Fn(usize) -> bool + Send + Sync + 'static,
+) -> BackendFactory {
     let seen = calls.clone();
-    let factory: BackendFactory = Arc::new(move || {
+    let reject = Arc::new(reject);
+    Arc::new(move || {
         let index = seen.fetch_add(1, Ordering::SeqCst);
+        let reject = reject.clone();
         Box::pin(async move {
-            if index == 1 {
+            if reject(index) {
                 return Err(fail(ErrorCode::ConnectionLost, "421 connection limit"));
             }
             Ok(Box::new(FakeBackend {
@@ -865,7 +868,13 @@ async fn loss_of_last_worker_bypasses_growth_cooldown() {
                 ..Default::default()
             }) as BoxBackend)
         })
-    });
+    })
+}
+
+#[tokio::test]
+async fn loss_of_last_worker_bypasses_growth_cooldown() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let factory = limited_factory(&calls, |index| index == 1);
     let pool = TransferPool::new(factory, PoolSize::Fixed(2));
     // Establish one worker and encounter the limit before losing it.
     pool.ensure_workers().await;
@@ -894,19 +903,7 @@ async fn loss_of_last_worker_bypasses_growth_cooldown() {
 #[tokio::test]
 async fn rejected_growth_is_shared_by_queued_callers_and_can_retry_later() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let seen = calls.clone();
-    let factory: BackendFactory = Arc::new(move || {
-        let index = seen.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
-            if index > 0 {
-                return Err(fail(ErrorCode::ConnectionLost, "421 connection limit"));
-            }
-            Ok(Box::new(FakeBackend {
-                connected: true,
-                ..Default::default()
-            }) as BoxBackend)
-        })
-    });
+    let factory = limited_factory(&calls, |index| index > 0);
     let pool = TransferPool::new(factory, PoolSize::Fixed(4));
     let release = Arc::new(tokio::sync::Notify::new());
     let (started, ready) = oneshot::channel();

@@ -1,6 +1,7 @@
 // Launches a built FTPeach several times and reads, over WebView2's DevTools
-// port, when the main window painted. `#root` starts empty, so
-// first-contentful-paint is React's first frame. Times are from spawn.
+// port, when the main window painted and when the local file pane rendered its
+// initial listing. `#root` starts empty, so first-contentful-paint is React's
+// first frame. Times are from spawn.
 //
 //   npm run build:tauri
 //   npm run benchmark:cold-start -- [path\to\FTPeach.exe] [runs]
@@ -24,7 +25,16 @@ const port = 9333;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Target = { type: string; url: string; webSocketDebuggerUrl: string };
-type Probe = { origin: number; fcp: number; buttons: number };
+type Probe = {
+  origin: number;
+  attachedAt: number;
+  rowsOnAttach: number;
+  domInteractive: number;
+  fcp: number;
+  paneReady: number | null;
+  rows: number;
+  buttons: number;
+};
 
 async function mainWindowTarget(deadline: number): Promise<Target> {
   while (Date.now() < deadline) {
@@ -66,16 +76,58 @@ function evaluate(url: string, expression: string): Promise<unknown> {
 }
 
 const probe = `new Promise((resolve) => {
-  const read = () => {
-    const fcp = performance.getEntriesByName('first-contentful-paint')[0];
-    if (!fcp) return setTimeout(read, 50);
+  const attachedAt = performance.now();
+  const connectedRows = () =>
+    document.querySelectorAll('.pane:not([data-disconnected]) .row[role="option"]').length;
+  const rowsOnAttach = connectedRows();
+  let fcpStart = null;
+  let paneReady = null;
+  let done = false;
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    observer.disconnect();
+    clearTimeout(paneTimeout);
+    const nav = performance.getEntriesByType('navigation')[0];
     resolve({
       origin: performance.timeOrigin,
-      fcp: fcp.startTime,
+      attachedAt,
+      rowsOnAttach,
+      domInteractive: nav ? nav.domInteractive : 0,
+      fcp: fcpStart ?? 0,
+      paneReady,
+      rows: connectedRows(),
       buttons: document.querySelectorAll('button').length,
     });
   };
-  read();
+
+  const checkPane = () => {
+    if (paneReady !== null) return;
+    if (connectedRows() > 0) {
+      requestAnimationFrame(() => {
+        if (paneReady === null) paneReady = performance.now();
+        if (fcpStart !== null) finish();
+      });
+    }
+  };
+
+  const observer = new MutationObserver(() => checkPane());
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+
+  const paneTimeout = setTimeout(() => {
+    if (fcpStart !== null) finish();
+  }, 10000);
+
+  const readFcp = () => {
+    const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+    if (!fcp) return setTimeout(readFcp, 25);
+    fcpStart = fcp.startTime;
+    checkPane();
+    if (paneReady !== null) finish();
+  };
+
+  readFcp();
 })`;
 
 async function measure(url: string): Promise<Probe> {
@@ -86,12 +138,24 @@ async function measure(url: string): Promise<Probe> {
       return (await evaluate(url, probe)) as Probe;
     } catch (error) {
       if (attempt > 100) throw error;
-      await sleep(50);
+      await sleep(25);
     }
   }
 }
 
-const samples: Array<{ navigation: number; paint: number }> = [];
+function summarize(values: number[]): string {
+  const sorted = [...values].sort((a, b) => a - b);
+  return `${sorted[0]}-${sorted.at(-1)} ms, median ${sorted[Math.floor(sorted.length / 2)]} ms`;
+}
+
+const samples: Array<{
+  navigation: number;
+  attached: number;
+  domInteractive: number;
+  paint: number;
+  paneReady: number | null;
+}> = [];
+
 for (let run = 1; run <= Number(runs); run += 1) {
   const spawned = Date.now();
   const child = spawn(exe, [], {
@@ -107,11 +171,20 @@ for (let run = 1; run <= Number(runs); run += 1) {
     );
     const sample = {
       navigation: Math.round(result.origin - spawned),
+      attached: Math.round(result.origin + result.attachedAt - spawned),
+      domInteractive: Math.round(result.origin + result.domInteractive - spawned),
       paint: Math.round(result.origin + result.fcp - spawned),
+      paneReady:
+        result.paneReady === null ? null : Math.round(result.origin + result.paneReady - spawned),
     };
     samples.push(sample);
+    const lateTag = result.rowsOnAttach > 0 ? ' [LATE ATTACH]' : '';
+    const paneText =
+      sample.paneReady === null
+        ? 'pane n/a (0 rows)'
+        : `local pane ${sample.paneReady} ms (+${sample.paneReady - sample.paint} ms, ${result.rows} rows)${lateTag}`;
     console.log(
-      `run ${run}: navigation ${sample.navigation} ms, first paint ${sample.paint} ms (${result.buttons} buttons)`,
+      `run ${run}: nav ${sample.navigation} ms, attach ${sample.attached} ms, dom ${sample.domInteractive} ms, paint ${sample.paint} ms (${result.buttons} btns), ${paneText}`,
     );
   } finally {
     execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -119,7 +192,17 @@ for (let run = 1; run <= Number(runs); run += 1) {
   }
 }
 
-const paints = samples.map((sample) => sample.paint).sort((a, b) => a - b);
-console.log(
-  `first paint: ${paints[0]}-${paints.at(-1)} ms, median ${paints[Math.floor(paints.length / 2)]} ms`,
-);
+console.log(`navigation:     ${summarize(samples.map((s) => s.navigation))}`);
+console.log(`domInteractive: ${summarize(samples.map((s) => s.domInteractive))}`);
+console.log(`first paint:    ${summarize(samples.map((s) => s.paint))}`);
+const paneValues = samples.map((s) => s.paneReady).filter((v): v is number => v !== null);
+if (paneValues.length > 0) {
+  console.log(`local pane:     ${summarize(paneValues)}`);
+  console.log(
+    `pane - paint:   ${summarize(
+      samples
+        .filter((s): s is typeof s & { paneReady: number } => s.paneReady !== null)
+        .map((s) => s.paneReady - s.paint),
+    )}`,
+  );
+}

@@ -99,7 +99,7 @@ impl StartupReveal {
     }
 }
 
-fn reveal_window(app: &AppHandle, window: &WebviewWindow, maximize: bool, reason: &str) -> bool {
+fn reveal_window(window: &WebviewWindow, maximize: bool, reason: &str) -> bool {
     if maximize {
         let _ = window.maximize();
     }
@@ -114,7 +114,7 @@ fn reveal_window(app: &AppHandle, window: &WebviewWindow, maximize: bool, reason
 /// Returns `true` when this call revealed the window.
 pub(crate) fn mark_ui_ready(app: &AppHandle, window: &WebviewWindow) -> bool {
     if let Some(maximize) = app.state::<StartupReveal>().mark_ui_ready() {
-        return reveal_window(app, window, maximize, "ui-ready");
+        return reveal_window(window, maximize, "ui-ready");
     }
     false
 }
@@ -346,7 +346,7 @@ pub async fn apply_saved_and_arm_reveal(
 
     let reveal = app.state::<StartupReveal>();
     if let Some(maximize) = reveal.mark_bounds_ready(maximized) {
-        if reveal_window(app, &window, maximize, "ui-ready") {
+        if reveal_window(&window, maximize, "ui-ready") {
             on_reveal(app);
         }
     } else {
@@ -358,7 +358,7 @@ pub async fn apply_saved_and_arm_reveal(
                 _ = done.notified() => {}
                 _ = tokio::time::sleep(STARTUP_REVEAL_FALLBACK) => {
                     if let Some(maximize) = app_for_fallback.state::<StartupReveal>().claim_fallback()
-                        && reveal_window(&app_for_fallback, &window_for_fallback, maximize, "fallback-timeout")
+                        && reveal_window(&window_for_fallback, maximize, "fallback-timeout")
                     {
                         on_reveal(&app_for_fallback);
                     }

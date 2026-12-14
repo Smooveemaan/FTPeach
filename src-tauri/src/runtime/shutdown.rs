@@ -1085,6 +1085,27 @@ mod tests {
         .await;
 
         let scan_started = Arc::new(tokio::sync::Notify::new());
+        let scan_started_for_pool = scan_started.clone();
+        let scan_pool = TransferPool::new(
+            Arc::new(move || {
+                let started = scan_started_for_pool.clone();
+                Box::pin(async move {
+                    Ok(Box::new(ShutdownMockBackend {
+                        server: "hung-scan".into(),
+                        files: Default::default(),
+                        removed: Default::default(),
+                        behavior: MockBehavior {
+                            list_started: Some(started),
+                            hang_list: true,
+                            hang_disconnect: true,
+                            ..Default::default()
+                        },
+                    })
+                        as crate::transfer::transfer_pool::BoxBackend)
+                })
+            }),
+            PoolSize::Fixed(1),
+        );
         install_mock_session(
             &sessions,
             "conn-scan",
@@ -1093,13 +1114,11 @@ mod tests {
                 files: Default::default(),
                 removed: Default::default(),
                 behavior: MockBehavior {
-                    list_started: Some(scan_started.clone()),
-                    hang_list: true,
                     hang_disconnect: true,
                     ..Default::default()
                 },
             },
-            unused_pool(),
+            scan_pool,
         )
         .await;
 

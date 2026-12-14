@@ -92,7 +92,9 @@ pub(super) async fn listing(
                 result = &mut work => result?,
                 _ = token.cancelled() => {
                     pool.cancel(&id);
-                    let _ = work.await;
+                    if !sessions.is_shutting_down() {
+                        let _ = work.await;
+                    }
                     check_cancel(token)?;
                 }
             }
@@ -139,7 +141,13 @@ pub(super) async fn remote_task(
     tokio::pin!(work);
     tokio::select! {
         result = &mut work => result,
-        _ = token.cancelled() => { pool.cancel(&id); let _ = work.await; check_cancel(token) }
+        _ = token.cancelled() => {
+            pool.cancel(&id);
+            if !sessions.is_shutting_down() {
+                let _ = work.await;
+            }
+            check_cancel(token)
+        }
     }
 }
 

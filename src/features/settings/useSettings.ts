@@ -402,7 +402,7 @@ export function normalizeSettings(settings: AppSettings): SettingsState {
 
 const INITIAL_STATE = normalizeSettings(SETTINGS_DEFAULTS);
 
-/** Seeds theme and color scheme from Rust's pre-paint snapshot so the first render never flashes dark. */
+/** Seeds theme, language, scale, and layout from Rust's pre-paint snapshot so the first render never flashes or jumps. */
 function initialSettingsState(): SettingsState {
   const startup = typeof window !== 'undefined' ? window.__FTPEACH_INITIAL_APPEARANCE__ : undefined;
   if (!startup) return INITIAL_STATE;
@@ -410,6 +410,33 @@ function initialSettingsState(): SettingsState {
     ...SETTINGS_DEFAULTS,
     theme: startup.theme,
     colorScheme: startup.colorScheme,
+    ...(startup.language ? { language: startup.language } : {}),
+    ...(typeof startup.interfaceScale === 'number'
+      ? { interfaceScale: startup.interfaceScale }
+      : {}),
+    ...(typeof startup.fileListScale === 'number' ? { fileListScale: startup.fileListScale } : {}),
+    ...(typeof startup.showLocalPane === 'boolean' ? { showLocalPane: startup.showLocalPane } : {}),
+    ...(typeof startup.showRemotePane === 'boolean'
+      ? { showRemotePane: startup.showRemotePane }
+      : {}),
+    ...(typeof startup.showTransferQueue === 'boolean'
+      ? { showTransferQueue: startup.showTransferQueue }
+      : {}),
+    ...(typeof startup.logEnabled === 'boolean' ? { logEnabled: startup.logEnabled } : {}),
+    ...(typeof startup.coloredTabs === 'boolean' ? { coloredTabs: startup.coloredTabs } : {}),
+    ...(typeof startup.saveSessionOnExit === 'boolean'
+      ? { saveSessionOnExit: startup.saveSessionOnExit }
+      : {}),
+    ...(startup.paneOrientation ? { paneOrientation: startup.paneOrientation } : {}),
+    ...(startup.localColumns ? { localColumns: startup.localColumns } : {}),
+    ...(startup.remoteColumns ? { remoteColumns: startup.remoteColumns } : {}),
+    ...(startup.localColumnWidths ? { localColumnWidths: startup.localColumnWidths } : {}),
+    ...(startup.remoteColumnWidths ? { remoteColumnWidths: startup.remoteColumnWidths } : {}),
+    ...(startup.transferColumnWidths ? { transferColumnWidths: startup.transferColumnWidths } : {}),
+    ...(startup.transferHiddenColumns
+      ? { transferHiddenColumns: startup.transferHiddenColumns }
+      : {}),
+    ...(startup.transferColumnOrder ? { transferColumnOrder: startup.transferColumnOrder } : {}),
   });
 }
 

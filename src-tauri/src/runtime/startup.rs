@@ -85,6 +85,8 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         app.state::<tray::TrayState>().inner(),
         Some(app.handle()),
     );
+    app.state::<super::window_scale::InterfaceScale>()
+        .apply_settings(&loaded_settings);
     #[cfg(windows)]
     if std::env::var_os("FTPEACH_SMOKE_TEST").is_none()
         && let Some(main_window) = app.get_webview_window("main")
@@ -108,7 +110,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         super::window_resize::install(main_window);
         #[cfg(target_os = "macos")]
         super::window_zoom::install(main_window);
-        super::window_scale::refresh(main_window);
         let persister = app
             .state::<window_bounds::BoundsPersister>()
             .inner()
@@ -128,7 +129,13 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             }
             tauri::WindowEvent::Resized(_) => {
                 super::window_scale::sync_min_size_if_pending(&window_for_events);
-                persister.schedule(window_for_events.clone());
+                if window_for_events
+                    .app_handle()
+                    .state::<window_bounds::StartupReveal>()
+                    .is_revealed()
+                {
+                    persister.schedule(window_for_events.clone());
+                }
                 if window_for_events.is_minimized().unwrap_or(false) {
                     log::debug!("window: minimized");
                     app_log::record_event("window", "minimized");
@@ -146,7 +153,13 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
                 }
             }
             tauri::WindowEvent::Moved(_) => {
-                persister.schedule(window_for_events.clone());
+                if window_for_events
+                    .app_handle()
+                    .state::<window_bounds::StartupReveal>()
+                    .is_revealed()
+                {
+                    persister.schedule(window_for_events.clone());
+                }
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 log::debug!("window: close requested");
@@ -172,9 +185,8 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let monitor_count = if let Some(main_window) = main_window {
-            let count = window_bounds::apply_saved_and_show(main_window, &loaded_settings);
-            tray::sync_window_indicators(&app_for_apply);
-            count
+            window_bounds::apply_saved_and_arm_reveal(&app_for_apply, main_window, &loaded_settings)
+                .await
         } else {
             0
         };

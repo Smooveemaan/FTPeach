@@ -1,6 +1,7 @@
 //! Keep Windows WebView rasterization integral while preserving the requested UI size.
 
 use crate::runtime::app_log;
+use crate::store::JsonMap;
 use anyhow::Result;
 use std::sync::Mutex;
 use tauri::{Manager, WebviewWindow};
@@ -23,7 +24,21 @@ impl Default for InterfaceScale {
     }
 }
 
+/// Converts the persisted `interfaceScale` percentage (`80..=150`) to a zoom factor.
+pub(crate) fn scale_from_settings(settings: &JsonMap) -> f64 {
+    settings
+        .get("interfaceScale")
+        .and_then(serde_json::Value::as_f64)
+        .filter(|value| value.is_finite())
+        .map(|percent| (percent / 100.0).clamp(0.8, 1.5))
+        .unwrap_or(1.0)
+}
+
 impl InterfaceScale {
+    pub(crate) fn apply_settings(&self, settings: &JsonMap) {
+        let _ = self.set(scale_from_settings(settings));
+    }
+
     pub(crate) fn set(&self, scale: f64) -> std::result::Result<(), &'static str> {
         if !scale.is_finite() || !(0.8..=1.5).contains(&scale) {
             return Err("Interface scale must be between 0.8 and 1.5");
@@ -314,6 +329,27 @@ mod tests {
             scale.set(valid).unwrap();
             assert_eq!(scale.get(), valid);
         }
+    }
+
+    #[test]
+    fn apply_settings_clamps_and_defaults_persisted_interface_scale() {
+        let scale = InterfaceScale::default();
+        let map = |value: serde_json::Value| serde_json::from_value::<JsonMap>(value).unwrap();
+
+        scale.apply_settings(&map(serde_json::json!({ "interfaceScale": 125 })));
+        assert_eq!(scale.get(), 1.25);
+
+        scale.apply_settings(&map(serde_json::json!({ "interfaceScale": 50 })));
+        assert_eq!(scale.get(), 0.8);
+
+        scale.apply_settings(&map(serde_json::json!({ "interfaceScale": 220 })));
+        assert_eq!(scale.get(), 1.5);
+
+        scale.apply_settings(&map(serde_json::json!({ "interfaceScale": "125" })));
+        assert_eq!(scale.get(), 1.0);
+
+        scale.apply_settings(&JsonMap::new());
+        assert_eq!(scale.get(), 1.0);
     }
 
     #[test]

@@ -120,8 +120,10 @@ export async function changeLanguage(language: string): Promise<SupportedLanguag
     throw error;
   }
   if (request !== latestLanguageRequest) return null;
-  await i18n.changeLanguage(supported);
-  if (request !== latestLanguageRequest) return null;
+  if (i18n.language !== supported) {
+    await i18n.changeLanguage(supported);
+    if (request !== latestLanguageRequest) return null;
+  }
   if (typeof document !== 'undefined') {
     document.documentElement.lang = supported;
     document.documentElement.dir = i18n.dir(supported);

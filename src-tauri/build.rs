@@ -157,6 +157,7 @@ fn main() {
         "vault_change_password",
         "vault_note_activity",
         "app_version",
+        "app_window_ready",
         "app_write_clipboard_text",
         "app_read_clipboard_text",
         "app_quit",

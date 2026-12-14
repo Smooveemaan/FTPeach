@@ -479,6 +479,7 @@ export const visualTestApi = {
     openExternal: () => resolved(ok),
     openDevtools: () => resolved(ok),
     showSystemMenu: () => resolved(ok),
+    windowReady: () => {},
     quit: () => resolved(ok),
   },
   notifications: { transfersComplete: () => resolved(ok) },

@@ -20,6 +20,7 @@ import { useTerminalSession } from '../features/terminal/index.ts';
 import { useAppBootstrap } from './useAppBootstrap.ts';
 import { anyDialogOpen, useAppDialogs } from './useAppDialogs.ts';
 import { useAppEffects } from './useAppEffects.ts';
+import { useWindowReveal } from './useWindowReveal.ts';
 import { useStatusNotice } from '../hooks/useStatusNotice.ts';
 import { useWorkspaceLayout } from './useWorkspaceLayout.ts';
 import AppBanners from './AppBanners.tsx';
@@ -412,6 +413,13 @@ export default function Application() {
     layout.showLocalPane || (layout.showRemotePane && paneBTerminal?.dock === 'other');
   const showPaneB =
     layout.showRemotePane || (layout.showLocalPane && paneATerminal?.dock === 'other');
+
+  useWindowReveal({
+    sessionHydrated: browser.sessionHydrated,
+    panes,
+    showPaneA,
+    showPaneB,
+  });
 
   // What a pane cannot do inside the file browser: the dialogs, transfers and
   // error banner this shell owns.

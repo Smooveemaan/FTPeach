@@ -1,6 +1,6 @@
 import { I18nextProvider } from 'react-i18next';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
-import i18n from './i18n/index.ts';
+import i18n, { changeLanguage } from './i18n/index.ts';
 import './styles/theme.css';
 import { installConfirmationAppearance } from './platform/confirmationAppearance.ts';
 import { installKeyboardNavigation } from './platform/keyboardNavigation.ts';
@@ -25,11 +25,14 @@ if (securityRequestId) {
   if (import.meta.hot) import.meta.hot.dispose(disposeAppearance);
 }
 
-// Each window loads only its own UI. The renderer, the window's UI and the IPC
-// adapter start together so none of them adds a second module-loading
-// waterfall. react-dom/client is imported here rather than at the top because
-// it carries the whole reconciler: a static import would fold those ~200 KiB
-// into the entry chunk, which has to be parsed before anything else can run.
+const initialLanguage = window.__FTPEACH_INITIAL_APPEARANCE__?.language;
+
+// Each window loads only its own UI. The renderer, the window's UI, the IPC
+// adapter and the saved non-English locale start together so none of them adds
+// a second module-loading waterfall or an English first-paint flash.
+// react-dom/client is imported here rather than at the top because it carries
+// the whole reconciler: a static import would fold those ~200 KiB into the
+// entry chunk, which has to be parsed before anything else can run.
 const [{ createRoot }, content] = await Promise.all([
   import('react-dom/client'),
   securityRequestId
@@ -42,6 +45,11 @@ const [{ createRoot }, content] = await Promise.all([
           ? import('./platform/tauriApi.ts').then(({ installTauriApi }) => installTauriApi())
           : Promise.resolve(),
       ]).then(([{ default: App }]) => <App />),
+  initialLanguage && initialLanguage !== 'en'
+    ? changeLanguage(initialLanguage).catch((error: unknown) => {
+        console.error('Initial language load failed', error);
+      })
+    : Promise.resolve(),
 ]);
 
 const rootElement = document.getElementById('root');

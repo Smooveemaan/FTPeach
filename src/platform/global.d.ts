@@ -37,6 +37,34 @@ declare global {
     __FTPEACH_INITIAL_APPEARANCE__?: {
       theme: string;
       colorScheme: string;
+      resolvedTheme?: 'light' | 'dark' | null;
+      frameColors?: {
+        background: [number, number, number];
+        border: [number, number, number];
+        panel: [number, number, number];
+      };
+      language?: string | null;
+      interfaceScale?: number;
+      fileListScale?: number;
+      showLocalPane?: boolean;
+      showRemotePane?: boolean;
+      showTransferQueue?: boolean;
+      logEnabled?: boolean;
+      coloredTabs?: boolean;
+      saveSessionOnExit?: boolean;
+      paneOrientation?: 'horizontal' | 'vertical';
+      splitRatio?: number;
+      transferQueueHeight?: number;
+      logPanelHeight?: number;
+      transferLogSplitRatio?: number;
+      terminalSplitRatio?: number;
+      localColumns?: { a: string[]; b: string[] };
+      remoteColumns?: { a: string[]; b: string[] };
+      localColumnWidths?: { a: Record<string, number>; b: Record<string, number> };
+      remoteColumnWidths?: { a: Record<string, number>; b: Record<string, number> };
+      transferColumnWidths?: Record<string, number>;
+      transferHiddenColumns?: string[];
+      transferColumnOrder?: string[];
     };
     api: {
       fsLocal: ReturnType<typeof createFilesystemApi>;
@@ -125,6 +153,8 @@ declare global {
         openDevtools: () => Promise<unknown>;
         /** Opens the window's system menu at the pointer, as a native title bar does. */
         showSystemMenu: () => Promise<unknown>;
+        /** Signals that the initial workspace is ready for the hidden main window to appear. */
+        windowReady: () => void;
         /** Quits without asking about running transfers again. */
         quit: (preserveEdits?: boolean) => Promise<unknown>;
       };

@@ -32,6 +32,12 @@ export function useAppEffects({
   onExtendedLoggingExpired,
 }: AppEffectsOptions): void {
   const animateAppearanceRef = useRef(false);
+  const initialInterfaceScaleRef = useRef<number | null>(
+    typeof window !== 'undefined' &&
+      typeof window.__FTPEACH_INITIAL_APPEARANCE__?.interfaceScale === 'number'
+      ? window.__FTPEACH_INITIAL_APPEARANCE__.interfaceScale
+      : null,
+  );
 
   useEffect(() => {
     void api.app.doubleClickTime().then(setDoubleClickMs, reportAsyncFailure);
@@ -69,6 +75,11 @@ export function useAppEffects({
   }, [language]);
 
   useEffect(() => {
+    if (initialInterfaceScaleRef.current !== null) {
+      const initial = initialInterfaceScaleRef.current;
+      initialInterfaceScaleRef.current = null;
+      if (initial === interfaceScale) return;
+    }
     void applyInterfaceScale(interfaceScale).catch(reportAsyncFailure);
   }, [interfaceScale]);
 

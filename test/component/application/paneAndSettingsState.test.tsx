@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
+import { useSectionResize } from '../../../src/app/layout/useSectionResize.ts';
 import { usePaneTabs } from '../../../src/features/file-browser/panes/usePaneTabs.ts';
 import { useSettings } from '../../../src/features/settings/useSettings.ts';
 
@@ -75,13 +76,79 @@ describe('pane and settings state', () => {
     expect(settingsApi.set).not.toHaveBeenCalled();
   });
 
-  test('seeds initial theme and color scheme from the backend startup snapshot', () => {
-    window.__FTPEACH_INITIAL_APPEARANCE__ = { theme: 'system', colorScheme: 'ocean' };
+  test('seeds initial appearance, locale, scale, and layout from the backend startup snapshot', () => {
+    window.__FTPEACH_INITIAL_APPEARANCE__ = {
+      theme: 'light',
+      colorScheme: 'ocean',
+      language: 'ru',
+      interfaceScale: 125,
+      fileListScale: 115,
+      showLocalPane: true,
+      showRemotePane: false,
+      showTransferQueue: false,
+      logEnabled: true,
+      coloredTabs: false,
+      paneOrientation: 'vertical',
+      splitRatio: 0.64,
+      transferQueueHeight: 220,
+      logPanelHeight: 165,
+      transferLogSplitRatio: 0.38,
+      terminalSplitRatio: 0.42,
+      localColumns: { a: ['size', 'type'], b: ['modifiedAt'] },
+      localColumnWidths: { a: { name: 280 }, b: { size: 96 } },
+      transferColumnWidths: { file: 260 },
+      transferHiddenColumns: ['transferred', 'speed'],
+      transferColumnOrder: ['file', 'status'],
+    };
     try {
       const settingsApi = { set: vi.fn(async () => ({})), get: vi.fn(async () => ({})) };
       const { result } = renderHook(() => useSettings({ settingsApi }));
-      expect(result.current.settings.interface.theme).toBe('system');
-      expect(result.current.settings.interface.colorScheme).toBe('ocean');
+      expect(result.current.settings.interface).toMatchObject({
+        theme: 'light',
+        colorScheme: 'ocean',
+        language: 'ru',
+        interfaceScale: 125,
+        fileListScale: 115,
+        coloredTabs: false,
+      });
+      expect(result.current.settings.layout).toMatchObject({
+        showLocalPane: true,
+        showRemotePane: false,
+        showTransferQueue: false,
+        paneOrientation: 'vertical',
+        localColumns: { a: ['size', 'type'], b: ['modifiedAt'] },
+        localColumnWidths: { a: { name: 280 }, b: { size: 96 } },
+        transferColumnWidths: { file: 260 },
+        transferHiddenColumns: ['transferred', 'speed'],
+        transferColumnOrder: ['file', 'status'],
+      });
+      expect(result.current.settings.logging.logEnabled).toBe(true);
+
+      const { result: layout } = renderHook(() =>
+        useSectionResize({
+          showTransferQueue: false,
+          logEnabled: true,
+          paneOrientation: 'vertical',
+          windowNarrow: false,
+        }),
+      );
+      expect(layout.current.splitRatio).toBe(0.64);
+      expect(layout.current.transferQueueHeight).toBe(220);
+      expect(layout.current.logPanelHeight).toBe(165);
+      expect(layout.current.transferLogSplitRatio).toBe(0.38);
+      expect(layout.current.terminalSplitRatio).toBe(0.42);
+
+      // Runtime updates override the seeded values normally.
+      act(() =>
+        result.current.applySettingsDialogPatch({
+          language: 'de',
+          interfaceScale: 100,
+          paneOrientation: 'horizontal',
+        }),
+      );
+      expect(result.current.settings.interface.language).toBe('de');
+      expect(result.current.settings.interface.interfaceScale).toBe(100);
+      expect(result.current.settings.layout.paneOrientation).toBe('horizontal');
     } finally {
       delete window.__FTPEACH_INITIAL_APPEARANCE__;
     }

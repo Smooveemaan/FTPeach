@@ -31,6 +31,52 @@ let openDialogs = 0;
 let lastPushedKey: string | null = null;
 let displayedBorder: Channels | null = null;
 let frameAnimationId: number | null = null;
+let seededFromStartup = false;
+let startupMatch: {
+  preference: string;
+  light: boolean;
+  colorScheme: string;
+  key: string;
+} | null = null;
+
+function frameKey(
+  pref: string,
+  light: boolean,
+  colorScheme: string,
+  background: Channels,
+  border: Channels,
+  panel: Channels,
+): string {
+  return `${pref}|${light}|${colorScheme}|${background.join(',')}|${border.join(',')}|${panel.join(',')}`;
+}
+
+function seedFromStartupIfNeeded(): void {
+  if (seededFromStartup) return;
+  seededFromStartup = true;
+  const startup = typeof window !== 'undefined' ? window.__FTPEACH_INITIAL_APPEARANCE__ : undefined;
+  if (!startup) return;
+  if (startup.theme === 'light' || startup.theme === 'dark' || startup.theme === 'system') {
+    preference = startup.theme;
+  }
+  if (
+    lastPushedKey === null &&
+    openDialogs === 0 &&
+    startup.frameColors &&
+    (startup.resolvedTheme === 'light' || startup.resolvedTheme === 'dark')
+  ) {
+    const light = startup.resolvedTheme === 'light';
+    const { background, border, panel } = startup.frameColors;
+    const key = frameKey(preference, light, startup.colorScheme, background, border, panel);
+    displayedBorder = border;
+    lastPushedKey = key;
+    startupMatch = {
+      preference,
+      light,
+      colorScheme: startup.colorScheme,
+      key,
+    };
+  }
+}
 
 function cancelFrameAnimation(): void {
   if (frameAnimationId !== null) {
@@ -121,7 +167,7 @@ function sendFrame(
   panel: Channels,
   borderOnly = false,
 ): void {
-  const key = `${preference}|${light}|${colorScheme}|${background.join(',')}|${border.join(',')}|${panel.join(',')}`;
+  const key = frameKey(preference, light, colorScheme, background, border, panel);
   if (key === lastPushedKey) return;
   lastPushedKey = key;
   displayedBorder = border;
@@ -150,6 +196,16 @@ function push(allowTransition: boolean): void {
   const borderToken = openDialogs > 0 ? 'var(--window-border-dimmed)' : 'var(--window-border)';
   const light = document.documentElement.dataset.theme === 'light';
   const colorScheme = document.documentElement.dataset.colorScheme ?? 'peach';
+  if (
+    openDialogs === 0 &&
+    startupMatch !== null &&
+    lastPushedKey === startupMatch.key &&
+    preference === startupMatch.preference &&
+    light === startupMatch.light &&
+    colorScheme === startupMatch.colorScheme
+  ) {
+    return;
+  }
   const { background, border, panel } = resolveThemeColors(borderToken);
   const fromBorder = displayedBorder;
 
@@ -189,6 +245,7 @@ function push(allowTransition: boolean): void {
  * are read off the document, which is already resolved either way.
  */
 export function applyWindowTheme(themePreference: string): void {
+  seedFromStartupIfNeeded();
   preference = themePreference;
   push(true);
 }
@@ -200,6 +257,7 @@ export function applyWindowTheme(themePreference: string): void {
  * dialogs stack, hence a depth rather than a flag.
  */
 export function holdDialogScrim(): () => void {
+  seedFromStartupIfNeeded();
   openDialogs += 1;
   if (openDialogs === 1) push(false);
   let released = false;

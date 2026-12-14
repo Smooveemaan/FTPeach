@@ -14,13 +14,19 @@ export interface TransferLogSplitModel {
   hydrateTransferLogSplit: (settings: AppSettings) => void;
 }
 
+function initialTransferLogSplitRatio(): number {
+  const saved =
+    typeof window !== 'undefined'
+      ? window.__FTPEACH_INITIAL_APPEARANCE__?.transferLogSplitRatio
+      : undefined;
+  return typeof saved === 'number' ? saved : SETTINGS_DEFAULTS.transferLogSplitRatio;
+}
+
 export function useTransferLogSplit(): TransferLogSplitModel {
-  const [transferLogSplitRatio, setTransferLogSplitRatio] = useState(
-    SETTINGS_DEFAULTS.transferLogSplitRatio,
-  );
+  const [transferLogSplitRatio, setTransferLogSplitRatio] = useState(initialTransferLogSplitRatio);
   const transferLogRef = useRef<HTMLDivElement | null>(null);
   const [resizingTransferLog, setResizingTransferLog] = useState(false);
-  const latestRatioRef = useRef(SETTINGS_DEFAULTS.transferLogSplitRatio);
+  const latestRatioRef = useRef(transferLogSplitRatio);
 
   const startTransferLogResize = (event: ReactMouseEvent) => {
     event.preventDefault();

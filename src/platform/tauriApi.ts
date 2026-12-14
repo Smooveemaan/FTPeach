@@ -557,6 +557,9 @@ export const tauriApi: Window['api'] = {
     openExternal: (url: string) => invoke('app_open_external', { url }),
     openDevtools: () => invoke('debug_open_devtools'),
     showSystemMenu: () => invoke('app_show_system_menu'),
+    windowReady: () => {
+      void invoke('app_window_ready').catch(() => {});
+    },
     quit: (preserveEdits = false) => invoke('app_quit', { preserveEdits }),
   },
   notifications: {

@@ -1,14 +1,17 @@
-use crate::runtime::app_log;
+use crate::runtime::{app_log, shutdown, tray};
 use crate::store::{JsonMap, Store};
 use serde_json::Value;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 const MIN_WIDTH: f64 = 480.0;
 const MIN_HEIGHT: f64 = 520.0;
 const DEBOUNCE_MS: u64 = 400;
+/// Ceiling for waiting on the renderer's initial paint signal so a failed page
+/// load still reveals the main window instead of leaving it invisible.
+const STARTUP_REVEAL_FALLBACK: Duration = Duration::from_millis(1500);
 /// Minimum logical strip of the window that must sit inside a monitor's work
 /// area for a saved position to be trusted (enough to see and drag the frame).
 const MIN_VISIBLE_WIDTH: f64 = 64.0;
@@ -19,6 +22,105 @@ const MIN_TITLE_VISIBLE_HEIGHT: f64 = 24.0;
 /// Windows places minimized windows near (-32000, -32000). Guard against saving
 /// or reusing those sentinel coordinates even if `is_minimized()` races.
 pub(crate) const MINIMIZED_COORD_SENTINEL: i32 = -30_000;
+
+#[derive(Default)]
+struct StartupRevealInner {
+    bounds_ready: bool,
+    ui_ready: bool,
+    maximize: bool,
+    revealed: bool,
+}
+
+/// Coordinates showing the initially hidden main window once both saved native
+/// bounds/scale and the renderer's first frame are ready (or a fallback fires).
+#[derive(Default)]
+pub struct StartupReveal {
+    inner: Mutex<StartupRevealInner>,
+    done: Arc<tokio::sync::Notify>,
+}
+
+impl StartupReveal {
+    pub(crate) fn is_revealed(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .revealed
+    }
+
+    fn mark_revealed(&self) {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        state.revealed = true;
+        self.done.notify_one();
+    }
+
+    fn mark_bounds_ready(&self, maximize: bool) -> Option<bool> {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if state.revealed {
+            return None;
+        }
+        state.bounds_ready = true;
+        state.maximize = maximize;
+        if state.ui_ready {
+            state.revealed = true;
+            self.done.notify_one();
+            Some(state.maximize)
+        } else {
+            None
+        }
+    }
+
+    fn mark_ui_ready(&self) -> Option<bool> {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if state.revealed {
+            return None;
+        }
+        state.ui_ready = true;
+        if state.bounds_ready {
+            state.revealed = true;
+            self.done.notify_one();
+            Some(state.maximize)
+        } else {
+            None
+        }
+    }
+
+    fn claim_fallback(&self) -> Option<bool> {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if state.revealed || !state.bounds_ready {
+            return None;
+        }
+        state.revealed = true;
+        self.done.notify_one();
+        Some(state.maximize)
+    }
+
+    fn done_notifier(&self) -> Arc<tokio::sync::Notify> {
+        Arc::clone(&self.done)
+    }
+}
+
+fn reveal_window(app: &AppHandle, window: &WebviewWindow, maximize: bool, reason: &str) {
+    if app.state::<shutdown::ShutdownCoordinator>().is_started() || tray::is_hidden(app) {
+        log::debug!("window: skipped startup reveal ({reason}; shutdown or hidden)");
+        app_log::record_event("window", &format!("skipped startup reveal ({reason})"));
+        return;
+    }
+    if maximize {
+        let _ = window.maximize();
+    }
+    let _ = window.show();
+    tray::sync_window_indicators(app);
+    let state = describe_window_state(window);
+    log::debug!("window: revealed ({reason}); {state}");
+    app_log::record_event("window", &format!("revealed ({reason}); {state}"));
+}
+
+/// Called from `app_window_ready` once React (and fast local listing) mounted.
+pub(crate) fn mark_ui_ready(app: &AppHandle, window: &WebviewWindow) {
+    if let Some(maximize) = app.state::<StartupReveal>().mark_ui_ready() {
+        reveal_window(app, window, maximize, "ui-ready");
+    }
+}
 
 /// Concise single-line summary of a window's geometry, visibility flags, and monitor.
 pub(crate) fn describe_window_state<R: tauri::Runtime>(window: &WebviewWindow<R>) -> String {
@@ -220,9 +322,16 @@ pub fn center_window(window: &WebviewWindow, width: f64, height: f64) {
     }
 }
 
-/// Restores saved window bounds, shows the window, and returns the detected
-/// monitor count so startup logging does not enumerate monitors a second time.
-pub fn apply_saved_and_show(window: WebviewWindow, settings: &JsonMap) -> usize {
+/// Restores saved window bounds, applies the saved interface scale on the
+/// target monitor, arms the renderer-driven reveal (keeping `maximize()` and
+/// `show()` deferred until the initial UI mounts or the fallback expires), and
+/// returns the detected monitor count so startup logging does not enumerate
+/// monitors a second time.
+pub async fn apply_saved_and_arm_reveal(
+    app: &AppHandle,
+    window: WebviewWindow,
+    settings: &JsonMap,
+) -> usize {
     let saved = parse_bounds(settings.get("windowBounds"));
     let maximized = settings
         .get("windowMaximized")
@@ -253,7 +362,12 @@ pub fn apply_saved_and_show(window: WebviewWindow, settings: &JsonMap) -> usize 
     // Test runs keep the saved size; their helper decides whether to show on the native desktop.
     #[cfg(feature = "smoke-test")]
     if super::e2e_browser::active() {
+        if let Err(error) = super::window_scale::apply(&window).await {
+            log::warn!("Could not refresh interface scale: {error:?}");
+        }
+        app.state::<StartupReveal>().mark_revealed();
         super::e2e_browser::show_in_background(&window);
+        tray::sync_window_indicators(app);
         let state = describe_window_state(&window);
         log::debug!("window: applied saved bounds (smoke); {state}");
         app_log::record_event("window", &format!("applied saved bounds; {state}"));
@@ -272,13 +386,31 @@ pub fn apply_saved_and_show(window: WebviewWindow, settings: &JsonMap) -> usize 
         }
         _ => {}
     }
-    if maximized {
-        let _ = window.maximize();
+    if let Err(error) = super::window_scale::apply(&window).await {
+        log::warn!("Could not refresh interface scale: {error:?}");
     }
-    let _ = window.show();
     let state = describe_window_state(&window);
     log::debug!("window: applied saved bounds; {state}");
     app_log::record_event("window", &format!("applied saved bounds; {state}"));
+
+    let reveal = app.state::<StartupReveal>();
+    if let Some(maximize) = reveal.mark_bounds_ready(maximized) {
+        reveal_window(app, &window, maximize, "ui-ready");
+    } else {
+        let done = reveal.done_notifier();
+        let app_for_fallback = app.clone();
+        let window_for_fallback = window;
+        tauri::async_runtime::spawn(async move {
+            tokio::select! {
+                _ = done.notified() => {}
+                _ = tokio::time::sleep(STARTUP_REVEAL_FALLBACK) => {
+                    if let Some(maximize) = app_for_fallback.state::<StartupReveal>().claim_fallback() {
+                        reveal_window(&app_for_fallback, &window_for_fallback, maximize, "fallback-timeout");
+                    }
+                }
+            }
+        });
+    }
     monitor_count
 }
 
@@ -371,7 +503,7 @@ impl BoundsPersister {
     }
 
     #[cfg(test)]
-    fn with_debounce(store: Store, debounce: Duration) -> Self {
+    pub(crate) fn with_debounce(store: Store, debounce: Duration) -> Self {
         Self {
             store,
             generation: Arc::new(AtomicU64::new(0)),
@@ -463,6 +595,33 @@ mod tests {
             height,
             scale_factor,
         }
+    }
+
+    #[test]
+    fn startup_reveal_waits_for_both_barriers_and_fires_once() {
+        let reveal = StartupReveal::default();
+        assert!(!reveal.is_revealed());
+        assert_eq!(reveal.mark_bounds_ready(true), None);
+        assert!(!reveal.is_revealed());
+        assert_eq!(reveal.mark_ui_ready(), Some(true));
+        assert!(reveal.is_revealed());
+        assert_eq!(reveal.mark_ui_ready(), None);
+        assert_eq!(reveal.claim_fallback(), None);
+
+        let ui_first = StartupReveal::default();
+        assert_eq!(ui_first.mark_ui_ready(), None);
+        assert!(!ui_first.is_revealed());
+        assert_eq!(ui_first.mark_bounds_ready(false), Some(false));
+        assert!(ui_first.is_revealed());
+        assert_eq!(ui_first.mark_ui_ready(), None);
+        assert_eq!(ui_first.claim_fallback(), None);
+
+        let fallback = StartupReveal::default();
+        assert_eq!(fallback.claim_fallback(), None);
+        assert_eq!(fallback.mark_bounds_ready(true), None);
+        assert_eq!(fallback.claim_fallback(), Some(true));
+        assert!(fallback.is_revealed());
+        assert_eq!(fallback.mark_ui_ready(), None);
     }
 
     #[test]

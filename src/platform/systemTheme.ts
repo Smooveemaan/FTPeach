@@ -16,9 +16,17 @@ export function observeSystemTheme(apply: (theme: Theme) => void): () => void {
   const fallback = () => {
     if (!portalAvailable && !isDisposed()) apply(media.matches ? 'dark' : 'light');
   };
-  fallback();
+  const isLinuxTauri = hostPlatform() === 'linux' && '__TAURI_INTERNALS__' in window;
+  const seededTheme = isLinuxTauri
+    ? window.__FTPEACH_INITIAL_APPEARANCE__?.resolvedTheme
+    : undefined;
+  if (seededTheme === 'dark' || seededTheme === 'light') {
+    apply(seededTheme);
+  } else {
+    fallback();
+  }
   media.addEventListener('change', fallback);
-  if (hostPlatform() === 'linux' && '__TAURI_INTERNALS__' in window) {
+  if (isLinuxTauri) {
     void (async () => {
       const release = await listen<unknown>('app:system-theme', ({ payload }) => {
         if (isDisposed() || (payload !== 'dark' && payload !== 'light')) return;
@@ -33,11 +41,17 @@ export function observeSystemTheme(apply: (theme: Theme) => void): () => void {
       unlisten = release;
       const beforeRead = revision;
       const theme = await invoke<unknown>('app_system_theme');
-      if (!isDisposed() && revision === beforeRead && (theme === 'dark' || theme === 'light')) {
+      if (isDisposed() || revision !== beforeRead) return;
+      if (theme === 'dark' || theme === 'light') {
         portalAvailable = true;
         apply(theme);
+      } else {
+        fallback();
       }
-    })().catch(reportAsyncFailure);
+    })().catch((error) => {
+      fallback();
+      reportAsyncFailure(error);
+    });
   }
   return () => {
     session.disposed = true;

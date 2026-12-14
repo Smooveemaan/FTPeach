@@ -43,6 +43,16 @@ pub fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Reveals the initially hidden main window once the renderer has mounted its
+/// first frame so startup does not flash an empty background rectangle.
+#[tauri::command]
+pub async fn app_window_ready(app: AppHandle, window: tauri::WebviewWindow) {
+    if window.label() != "main" {
+        return;
+    }
+    crate::runtime::window_bounds::mark_ui_ready(&app, &window);
+}
+
 /// Acknowledges the backend's bounded save request from the main window only.
 #[tauri::command]
 pub fn app_state_flushed(
@@ -120,7 +130,10 @@ pub fn app_system_hour_cycle() -> Option<&'static str> {
 pub async fn app_system_theme() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
-        return tauri::async_runtime::spawn_blocking(crate::runtime::system_theme::read)
+        if let Some(cached) = crate::runtime::system_theme::cached() {
+            return Some(cached);
+        }
+        return tauri::async_runtime::spawn_blocking(crate::runtime::system_theme::current_or_read)
             .await
             .ok()
             .and_then(Result::ok)

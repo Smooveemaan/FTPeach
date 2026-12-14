@@ -113,3 +113,27 @@ test('Windows keeps following media queries without Linux IPC', () => {
   expect(invoke).not.toHaveBeenCalled();
   stop();
 });
+
+test('Linux starts from startup appearance resolvedTheme without flashing matchMedia', async () => {
+  vi.stubGlobal('__FTPEACH_INITIAL_APPEARANCE__', {
+    theme: 'system',
+    colorScheme: 'peach',
+    resolvedTheme: 'dark',
+  });
+  media.matches = false;
+  const apply = vi.fn();
+  const stop = observeSystemTheme(apply);
+  expect(apply).toHaveBeenCalledWith('dark');
+  expect(apply).not.toHaveBeenCalledWith('light');
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('app_system_theme'));
+  expect(apply).not.toHaveBeenCalledWith('light');
+  stop();
+
+  // If the portal IPC returns null, fall back to matchMedia.
+  vi.mocked(invoke).mockResolvedValueOnce(null);
+  const fallbackApply = vi.fn();
+  const stopFallback = observeSystemTheme(fallbackApply);
+  expect(fallbackApply).toHaveBeenCalledWith('dark');
+  await waitFor(() => expect(fallbackApply).toHaveBeenLastCalledWith('light'));
+  stopFallback();
+});

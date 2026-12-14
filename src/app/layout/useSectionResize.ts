@@ -69,10 +69,24 @@ export function useSectionResize({
   windowNarrow,
 }: SectionResizeOptions): SectionResizeModel {
   const transferLogSplit = useTransferLogSplit();
+  const startup = typeof window !== 'undefined' ? window.__FTPEACH_INITIAL_APPEARANCE__ : undefined;
+  const initialTerminalSplitRatio =
+    typeof startup?.terminalSplitRatio === 'number'
+      ? Math.min(0.99, Math.max(0.01, startup.terminalSplitRatio))
+      : SETTINGS_DEFAULTS.terminalSplitRatio;
+  const initialSplitRatio =
+    typeof startup?.splitRatio === 'number' ? startup.splitRatio : SETTINGS_DEFAULTS.splitRatio;
+  const initialTransferQueueHeight =
+    typeof startup?.transferQueueHeight === 'number'
+      ? startup.transferQueueHeight
+      : SETTINGS_DEFAULTS.transferQueueHeight;
+  const initialLogPanelHeight =
+    typeof startup?.logPanelHeight === 'number'
+      ? startup.logPanelHeight
+      : SETTINGS_DEFAULTS.logPanelHeight;
+
   // Terminal dock split inside Server pane
-  const [terminalSplitRatio, setTerminalSplitRatio] = useState(
-    SETTINGS_DEFAULTS.terminalSplitRatio,
-  );
+  const [terminalSplitRatio, setTerminalSplitRatio] = useState(initialTerminalSplitRatio);
   const commitTerminalSplitRatio = (ratio: number) => {
     setTerminalSplitRatio(ratio);
     persistSetting({ terminalSplitRatio: ratio });
@@ -83,10 +97,10 @@ export function useSectionResize({
   };
 
   // Pane split
-  const [splitRatio, setSplitRatio] = useState(SETTINGS_DEFAULTS.splitRatio);
+  const [splitRatio, setSplitRatio] = useState(initialSplitRatio);
   const panesRef = useRef<HTMLDivElement | null>(null);
   const [resizing, setResizing] = useState(false);
-  const latestSplitRatio = useRef(SETTINGS_DEFAULTS.splitRatio);
+  const latestSplitRatio = useRef(initialSplitRatio);
   const dragTransferHeightRef = useRef(0);
   const dragLogHeightRef = useRef(0);
 
@@ -229,10 +243,8 @@ export function useSectionResize({
   });
 
   // Responsive section heights
-  const [transferQueueHeight, setTransferQueueHeight] = useState(
-    SETTINGS_DEFAULTS.transferQueueHeight,
-  );
-  const [logPanelHeight, setLogPanelHeight] = useState(SETTINGS_DEFAULTS.logPanelHeight);
+  const [transferQueueHeight, setTransferQueueHeight] = useState(initialTransferQueueHeight);
+  const [logPanelHeight, setLogPanelHeight] = useState(initialLogPanelHeight);
   const transferHeightRef = useRef(transferQueueHeight);
   transferHeightRef.current = transferQueueHeight;
   const logHeightRef = useRef(logPanelHeight);

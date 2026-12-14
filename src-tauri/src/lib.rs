@@ -138,6 +138,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(store)
         .manage(bounds_persister)
+        .manage(runtime::window_bounds::StartupReveal::default())
         .manage(vault.clone())
         .manage(vault_guard::VaultGuard::default())
         .manage(Sessions::default())
@@ -194,6 +195,7 @@ pub fn run() {
             commands::vault::vault_change_password,
             commands::vault::vault_note_activity,
             commands::app::app_version,
+            commands::app::app_window_ready,
             commands::app::clipboard::app_write_clipboard_text,
             commands::app::clipboard::app_read_clipboard_text,
             commands::app::app_quit,

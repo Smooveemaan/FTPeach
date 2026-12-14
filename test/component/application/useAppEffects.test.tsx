@@ -2,6 +2,8 @@ import { render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { useAppEffects } from '../../../src/app/useAppEffects.ts';
 import type { SettingsState } from '../../../src/features/settings/index.ts';
+import { changeLanguage } from '../../../src/i18n/index.ts';
+import { applyInterfaceScale } from '../../../src/platform/interfaceScale.ts';
 
 let systemThemeListener: ((_theme: 'dark' | 'light') => void) | null = null;
 
@@ -87,7 +89,9 @@ describe('useAppEffects appearance animation', () => {
     delete root.dataset.colorScheme;
     delete root.dataset.appearanceSwitching;
     delete root.dataset.appearanceTransitioning;
+    delete window.__FTPEACH_INITIAL_APPEARANCE__;
     Reflect.deleteProperty(document, 'startViewTransition');
+    vi.clearAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -124,5 +128,48 @@ describe('useAppEffects appearance animation', () => {
     systemThemeListener?.('light');
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.documentElement.dataset.appearanceTransitioning).toBe('');
+  });
+
+  test('keeps seeded locale and skips redundant startup scale IPC, then applies runtime changes', () => {
+    window.__FTPEACH_INITIAL_APPEARANCE__ = {
+      theme: 'light',
+      colorScheme: 'ocean',
+      language: 'ru',
+      interfaceScale: 125,
+    };
+
+    const { rerender } = render(
+      <Harness
+        interfaceSettings={{
+          ...BASE_INTERFACE,
+          theme: 'light',
+          colorScheme: 'ocean',
+          language: 'ru',
+          interfaceScale: 125,
+        }}
+        settingsLoaded={false}
+      />,
+    );
+
+    expect(changeLanguage).toHaveBeenCalledWith('ru');
+    expect(changeLanguage).not.toHaveBeenCalledWith('en');
+    expect(applyInterfaceScale).not.toHaveBeenCalled();
+
+    // Runtime change to scale or language applies normally.
+    rerender(
+      <Harness
+        interfaceSettings={{
+          ...BASE_INTERFACE,
+          theme: 'light',
+          colorScheme: 'ocean',
+          language: 'de',
+          interfaceScale: 110,
+        }}
+        settingsLoaded={true}
+      />,
+    );
+
+    expect(changeLanguage).toHaveBeenCalledWith('de');
+    expect(applyInterfaceScale).toHaveBeenCalledWith(110);
   });
 });

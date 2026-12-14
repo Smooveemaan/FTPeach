@@ -177,7 +177,9 @@ pub(crate) async fn connect(
     connecting.finish(connection_id);
 
     if let Err(error) = connect_result {
-        let _ = browse_client.disconnect().await;
+        if !sessions.is_shutting_down() {
+            let _ = browse_client.disconnect().await;
+        }
         return Err(ConnectFailure {
             host_key_mismatch: error
                 .chain()

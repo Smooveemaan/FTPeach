@@ -52,6 +52,7 @@ pub struct Sessions {
     pools: Arc<StdMutex<HashMap<String, TransferPool>>>,
     ssh_handles: Arc<StdMutex<HashMap<String, Arc<dyn SshSessionHandle>>>>,
     recursive_slots: Arc<tokio::sync::Semaphore>,
+    shutdown_token: CancellationToken,
 }
 
 impl Default for Sessions {
@@ -62,6 +63,7 @@ impl Default for Sessions {
             pools: Default::default(),
             ssh_handles: Default::default(),
             recursive_slots: Arc::new(tokio::sync::Semaphore::new(2)),
+            shutdown_token: CancellationToken::new(),
         }
     }
 }
@@ -80,6 +82,25 @@ impl Sessions {
     }
 
     /// Keep cancellation reachable even while a browse operation holds the slot.
+    /// Signals application shutdown synchronously before any teardown awaits
+    /// `slot.lock()`: wakes shutdown-aware browse/scan waits and cancels every
+    /// registered transfer pool.
+    pub fn begin_shutdown(&self) {
+        self.shutdown_token.cancel();
+        let pools: Vec<TransferPool> = self.pools.lock().unwrap().values().cloned().collect();
+        for pool in pools {
+            pool.cancel_all();
+        }
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        self.shutdown_token.is_cancelled()
+    }
+
+    pub fn shutdown_token(&self) -> CancellationToken {
+        self.shutdown_token.clone()
+    }
+
     pub fn register_pool(
         &self,
         connection_id: &str,
@@ -87,9 +108,10 @@ impl Sessions {
         pool: TransferPool,
     ) -> bool {
         let map = self.inner.lock().unwrap();
-        if !map
-            .get(connection_id)
-            .is_some_and(|current| Arc::ptr_eq(current, slot))
+        if self.is_shutting_down()
+            || !map
+                .get(connection_id)
+                .is_some_and(|current| Arc::ptr_eq(current, slot))
         {
             return false;
         }
@@ -371,6 +393,35 @@ pub async fn teardown_session(
     }
 }
 
+const SHUTDOWN_POOL_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(300);
+const SHUTDOWN_DISCONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// Shutdown counterpart to [`teardown_session`]: cancels the pool without
+/// waiting 5 s on hung workers, gives any active `SET_ASIDE` replacement its
+/// priority budget (with fallback to `stranded-replacements.json`), and caps
+/// plain staging removals and `browse_client.disconnect()` to short timeouts.
+pub async fn teardown_session_for_shutdown(slot: &mut Option<Session>, connection_id: &str) {
+    if let Some(mut session) = slot.take() {
+        let _staging = StagingRelease(connection_id);
+        session.transfer_pool.cancel_all();
+        let _ = tokio::time::timeout(
+            SHUTDOWN_POOL_IDLE_TIMEOUT,
+            session.transfer_pool.wait_until_idle(),
+        )
+        .await;
+        crate::transfer::upload_staging::discard_for_connection_for_shutdown(
+            session.browse_client.as_mut(),
+            connection_id,
+        )
+        .await;
+        let _ = tokio::time::timeout(
+            SHUTDOWN_DISCONNECT_TIMEOUT,
+            session.browse_client.disconnect(),
+        )
+        .await;
+    }
+}
+
 /// Closes a session that has just left a request unanswered for `timeout_ms`.
 /// It gets no longer to close than it was given to answer, so a short timeout
 /// is not followed by the whole teardown deadline before the user hears of it.
@@ -394,31 +445,41 @@ async fn discard_paused_staging(session: &mut Session, connection_id: &str) {
     .await;
 }
 
+#[derive(Default)]
+struct ConnectingState {
+    tokens: HashMap<String, CancellationToken>,
+    closed: bool,
+}
+
 #[derive(Clone, Default)]
 pub struct ConnectingClients {
-    inner: Arc<StdMutex<HashMap<String, CancellationToken>>>,
+    inner: Arc<StdMutex<ConnectingState>>,
 }
 
 impl ConnectingClients {
     pub fn count(&self) -> usize {
-        self.inner.lock().unwrap().len()
+        self.inner.lock().unwrap().tokens.len()
     }
 
     pub fn start(&self, connection_id: &str) -> CancellationToken {
         let token = CancellationToken::new();
-        self.inner
-            .lock()
-            .unwrap()
+        let mut state = self.inner.lock().unwrap();
+        if state.closed {
+            token.cancel();
+            return token;
+        }
+        state
+            .tokens
             .insert(connection_id.to_string(), token.clone());
         token
     }
 
     pub fn finish(&self, connection_id: &str) {
-        self.inner.lock().unwrap().remove(connection_id);
+        self.inner.lock().unwrap().tokens.remove(connection_id);
     }
 
     pub fn cancel(&self, connection_id: &str) -> bool {
-        match self.inner.lock().unwrap().remove(connection_id) {
+        match self.inner.lock().unwrap().tokens.remove(connection_id) {
             Some(token) => {
                 token.cancel();
                 true
@@ -428,8 +489,11 @@ impl ConnectingClients {
     }
 
     pub fn cancel_all(&self) {
-        let tokens: Vec<CancellationToken> =
-            self.inner.lock().unwrap().drain().map(|(_, t)| t).collect();
+        let tokens: Vec<CancellationToken> = {
+            let mut state = self.inner.lock().unwrap();
+            state.closed = true;
+            state.tokens.drain().map(|(_, t)| t).collect()
+        };
         for token in tokens {
             token.cancel();
         }

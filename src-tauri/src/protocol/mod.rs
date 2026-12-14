@@ -10,12 +10,15 @@ pub mod known_hosts;
 mod remote_path;
 mod set_aside;
 pub use remote_path::{MAX_REMOTE_PATH_LEN, validate_remote_path, validate_remote_relationship};
-#[cfg(test)]
-pub(crate) use set_aside::StrandedEntry;
 pub use set_aside::keep_stranded_in;
 pub(crate) use set_aside::{
-    put_back_set_aside, remove_set_aside, replace_by_setting_aside, strand_direct_rename,
-    strand_set_aside, stranded_on,
+    SET_ASIDE_SHUTDOWN_BUDGET, has_set_aside, put_back_set_aside, put_back_set_aside_with_timeout,
+    remove_set_aside, replace_by_setting_aside, strand_direct_rename, strand_set_aside,
+    stranded_on,
+};
+#[cfg(test)]
+pub(crate) use set_aside::{
+    StrandedEntry, clear_set_aside_for_test, record_set_aside_for_test, write_stranded_for_test,
 };
 mod list_parse;
 mod proxy;

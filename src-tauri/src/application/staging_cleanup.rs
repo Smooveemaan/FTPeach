@@ -100,6 +100,11 @@ async fn clean_staging_with(
     partial: &str,
     timing: CleanupTiming,
 ) -> Cleanup {
+    let shutdown = sessions.shutdown_token();
+    if shutdown.is_cancelled() {
+        crate::protocol::strand_set_aside(partial, server);
+        return Cleanup::NoSession;
+    }
     // Only the wait for the browsing connection is kept short. A removal cut
     // off mid-reply would cost FTP that connection, and the pane its listing
     // with it, so once started it gets as long as a server that still answers
@@ -108,27 +113,52 @@ async fn clean_staging_with(
         for attempt in 1..=STAGING_REMOVE_ATTEMPTS {
             {
                 let slot = sessions.lookup_slot(connection_id);
-                let Ok(mut guard) = tokio::time::timeout(timing.browse_lock, slot.lock()).await
-                else {
-                    return Err(());
+                let mut guard = tokio::select! {
+                    biased;
+                    _ = shutdown.cancelled() => {
+                        crate::protocol::strand_set_aside(partial, server);
+                        return Ok(Cleanup::NoSession);
+                    }
+                    locked = tokio::time::timeout(timing.browse_lock, slot.lock()) => {
+                        let Ok(guard) = locked else {
+                            return Err(());
+                        };
+                        guard
+                    }
                 };
                 let Some(session) = guard.as_mut() else {
                     log::warn!("No session to clean transfer staging file {partial}");
                     crate::protocol::strand_set_aside(partial, server);
                     return Ok(Cleanup::NoSession);
                 };
-                if attempt == 1
-                    && !crate::protocol::put_back_set_aside(session.browse_client.as_mut(), partial)
-                        .await
-                {
-                    return Ok(Cleanup::Done);
+                if attempt == 1 {
+                    let put_back = tokio::select! {
+                        biased;
+                        _ = shutdown.cancelled() => {
+                            crate::protocol::strand_set_aside(partial, server);
+                            return Ok(Cleanup::NoSession);
+                        }
+                        ok = crate::protocol::put_back_set_aside(
+                            session.browse_client.as_mut(),
+                            partial,
+                        ) => ok,
+                    };
+                    if !put_back {
+                        return Ok(Cleanup::Done);
+                    }
                 }
-                let refused = match tokio::time::timeout(
-                    timing.browse_remove,
-                    session.browse_client.remove(partial, false),
-                )
-                .await
-                {
+                let remove_outcome = tokio::select! {
+                    biased;
+                    _ = shutdown.cancelled() => {
+                        crate::protocol::strand_set_aside(partial, server);
+                        return Ok(Cleanup::NoSession);
+                    }
+                    outcome = tokio::time::timeout(
+                        timing.browse_remove,
+                        session.browse_client.remove(partial, false),
+                    ) => outcome,
+                };
+                let refused = match remove_outcome {
                     Ok(Ok(())) => {
                         log::debug!("staging_cleanup: removed remote .part on attempt {attempt}");
                         return Ok(Cleanup::Done);
@@ -161,13 +191,24 @@ async fn clean_staging_with(
             // upload's session still holds open, and that session takes a
             // moment to close after the client has gone. The pane may list
             // in between.
-            tokio::time::sleep(timing.remove_pause).await;
+            tokio::select! {
+                biased;
+                _ = shutdown.cancelled() => {
+                    crate::protocol::strand_set_aside(partial, server);
+                    return Ok(Cleanup::NoSession);
+                }
+                _ = tokio::time::sleep(timing.remove_pause) => {}
+            }
         }
         Ok(Cleanup::Done)
     }
     .await;
     if let Ok(ended) = cleaned {
         return ended;
+    }
+    if shutdown.is_cancelled() {
+        crate::protocol::strand_set_aside(partial, server);
+        return Cleanup::NoSession;
     }
     // The browsing connection is busy or no longer answering. A transfer
     // connection is free to try, now that this upload has let go of its own.
@@ -206,7 +247,15 @@ async fn clean_staging_with(
         });
         Some(pool.run(uuid::Uuid::new_v4().to_string(), task).await)
     };
-    match tokio::time::timeout(timing.fallback_outer, retry).await {
+    let fallback_outcome = tokio::select! {
+        biased;
+        _ = shutdown.cancelled() => {
+            crate::protocol::strand_set_aside(partial, server);
+            return Cleanup::NoSession;
+        }
+        outcome = tokio::time::timeout(timing.fallback_outer, retry) => outcome,
+    };
+    match fallback_outcome {
         Ok(Some(Err(error))) => {
             crate::protocol::strand_set_aside(partial, server);
             log::warn!("Could not clean transfer staging file {partial}: {error}");

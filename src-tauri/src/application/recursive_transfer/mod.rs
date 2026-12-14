@@ -295,6 +295,7 @@ async fn run_inner(
     let mut wrote_target = false;
     let control = Control {
         sessions_id: sessions.id(),
+        token: sessions.shutdown_token().child_token(),
         connections: [&intent.source, &intent.target]
             .iter()
             .filter_map(|endpoint| match endpoint {
@@ -381,10 +382,26 @@ async fn run_inner(
                 let _source = reserve(sessions, &intent.source, Access::Write).await?;
                 let _target = reserve(sessions, &intent.target, Access::Write).await?;
                 let source = source.clone(); let target = target.clone(); let overwrite = intent.overwrite;
+                struct StrandRenameOnDrop(Option<(String, String)>);
+                impl Drop for StrandRenameOnDrop {
+                    fn drop(&mut self) {
+                        if let Some((server, source)) = self.0.take() {
+                            crate::protocol::strand_direct_rename(&server, &source);
+                        }
+                    }
+                }
                 remote_task(sessions, a, intent.id.clone(), &token, Box::new(move |backend| Box::pin(async move {
-                    tokio::time::timeout(Duration::from_secs(60), async {
+                    let mut strand = overwrite
+                        .then(|| StrandRenameOnDrop(Some((backend.server().to_owned(), source.clone()))));
+                    let result = tokio::time::timeout(Duration::from_secs(60), async {
                         if overwrite { backend.rename(&source, &target).await } else { backend.rename_no_replace(&source, &target).await }
-                    }).await?
+                    }).await?;
+                    if result.is_ok()
+                        && let Some(guard) = strand.as_mut()
+                    {
+                        guard.0 = None;
+                    }
+                    result
                 })), status_notice(progress, &intent, "progress")).await?;
                 report.completed = 1;
                 return Ok(());
@@ -456,7 +473,7 @@ async fn run_inner(
         .saturating_add(journal.done.len());
     // Cut short by the user: keep what was written for a resume, or take it back.
     if result.is_err() && token.is_cancelled() {
-        let pause = control.pause.load(Ordering::SeqCst);
+        let pause = !sessions.is_shutting_down() && control.pause.load(Ordering::SeqCst);
         wind_down(sessions, &intent, journal, pause, &mut report).await;
     }
     drop(leases);

@@ -250,9 +250,33 @@ fn settle(server: &str, key: &str) -> Option<SetAside> {
 /// to stay, since it may be the only copy of the new version while the old one
 /// is still hidden. On transient errors or timeouts the record is immediately
 /// marked stranded for the next connection to the same server.
+/// Priority time budget during application shutdown to put back a file that
+/// a non-atomic replacement set aside before falling back to
+/// `stranded-replacements.json`.
+pub(crate) const SET_ASIDE_SHUTDOWN_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether `SET_ASIDE` currently tracks an unsettled replacement for `(server, key)`.
+pub(crate) fn has_set_aside(server: &str, key: &str) -> bool {
+    SET_ASIDE
+        .lock()
+        .unwrap()
+        .contains_key(&(server.to_owned(), key.to_owned()))
+}
+
 pub(crate) async fn put_back_set_aside<B: ProtocolBackend + ?Sized>(
     backend: &mut B,
     key: &str,
+) -> bool {
+    put_back_set_aside_with_timeout(backend, key, std::time::Duration::from_secs(10)).await
+}
+
+/// Like [`put_back_set_aside`], with an explicit timeout budget (used by
+/// shutdown teardown so live slow servers restore the original file in place
+/// while dead sockets fall back to `stranded-replacements.json` promptly).
+pub(crate) async fn put_back_set_aside_with_timeout<B: ProtocolBackend + ?Sized>(
+    backend: &mut B,
+    key: &str,
+    timeout: std::time::Duration,
 ) -> bool {
     let server = backend.server().to_owned();
     let Some((aside, name, delete_staging)) = SET_ASIDE
@@ -269,11 +293,7 @@ pub(crate) async fn put_back_set_aside<B: ProtocolBackend + ?Sized>(
     else {
         return true;
     };
-    let put_back = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        backend.rename_no_replace(&aside, &name),
-    )
-    .await;
+    let put_back = tokio::time::timeout(timeout, backend.rename_no_replace(&aside, &name)).await;
     match put_back {
         Ok(Ok(())) => {
             settle(&server, key);
@@ -391,6 +411,32 @@ fn refused_replacement(error: anyhow::Error, new_path: &str) -> anyhow::Error {
         crate::ipc::ErrorCode::ReplaceUnsupported,
         format!("The server did not let {new_path} be replaced: {error:#}"),
     )
+}
+
+#[cfg(test)]
+pub(crate) fn record_set_aside_for_test(server: &str, key: &str, aside: &str, name: &str) {
+    SET_ASIDE.lock().unwrap().insert(
+        (server.to_owned(), key.to_owned()),
+        SetAside {
+            aside: aside.to_owned(),
+            name: name.to_owned(),
+            delete_staging: true,
+            stranded: false,
+        },
+    );
+}
+
+#[cfg(test)]
+pub(crate) fn clear_set_aside_for_test(server: &str, key: &str) {
+    SET_ASIDE
+        .lock()
+        .unwrap()
+        .remove(&(server.to_owned(), key.to_owned()));
+}
+
+#[cfg(test)]
+pub(crate) fn write_stranded_for_test(path: &Path) -> std::io::Result<()> {
+    write_stranded(path)
 }
 
 #[cfg(test)]

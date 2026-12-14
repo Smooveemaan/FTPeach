@@ -261,6 +261,13 @@ pub(crate) fn take(key: &Key) -> Option<Paused> {
     state().lock().unwrap().paused.remove(key)
 }
 
+/// Single-attempt timeout for removing a `.ftpeach-*.part` staging file during
+/// application shutdown, without retrying refused deletes.
+const SHUTDOWN_REMOVE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(400);
+/// Shared cap across all plain `.ftpeach-*.part` removals on one session during
+/// shutdown so many paused uploads cannot stretch exit past the budget.
+const SHUTDOWN_PLAIN_REMOVE_BUDGET: std::time::Duration = std::time::Duration::from_millis(800);
+
 /// Removes a staging file, trying a refused removal again up to `attempts`
 /// times: a server on Windows refuses while the session that wrote the file
 /// still holds it, and that session takes a moment to close.
@@ -269,35 +276,58 @@ pub(crate) async fn remove_staging_on(
     staging_path: &str,
     attempts: u32,
 ) {
-    if !crate::protocol::put_back_set_aside(browse, staging_path).await {
-        return;
+    let _ = remove_staging_with_budget(
+        browse,
+        staging_path,
+        attempts,
+        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(5),
+    )
+    .await;
+}
+
+/// Returns `false` when the server did not respond in time (or putting back a
+/// set-aside replacement failed), signaling callers to stop probing a dead socket.
+async fn remove_staging_with_budget(
+    browse: &mut (dyn ProtocolBackend + Send),
+    staging_path: &str,
+    attempts: u32,
+    put_back_timeout: std::time::Duration,
+    remove_timeout: std::time::Duration,
+) -> bool {
+    if !crate::protocol::put_back_set_aside_with_timeout(browse, staging_path, put_back_timeout)
+        .await
+    {
+        return false;
     }
     for attempt in 1..=attempts {
-        match tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            browse.remove(staging_path, false),
-        )
-        .await
-        {
-            Ok(Ok(())) => return log::debug!("Removed staging file {staging_path}"),
+        match tokio::time::timeout(remove_timeout, browse.remove(staging_path, false)).await {
+            Ok(Ok(())) => {
+                log::debug!("Removed staging file {staging_path}");
+                return true;
+            }
             // One the pause came before is not there to remove.
             Ok(Err(error))
                 if crate::ipc::CommandError::from_anyhow(&error).code
                     == crate::ipc::ErrorCode::NotFound =>
             {
-                return log::debug!("No staging file to remove at {staging_path}");
+                log::debug!("No staging file to remove at {staging_path}");
+                return true;
             }
             Ok(Err(_)) if attempt < attempts => tokio::time::sleep(REMOVE_PAUSE).await,
             Ok(Err(error)) => {
                 log::warn!("Could not remove staging file {staging_path}: {error}");
                 log_staging_left(browse, staging_path, &format!("{error:#}"));
+                return true;
             }
             Err(_) => {
                 log::warn!("Staging cleanup timed out; retained {staging_path}");
-                return log_staging_left(browse, staging_path, "timed out");
+                log_staging_left(browse, staging_path, "timed out");
+                return false;
             }
         }
     }
+    true
 }
 
 /// Tells the connection's log that `staging_path` stays on the server.
@@ -343,36 +373,38 @@ impl Drop for StrandRemaining {
 /// directly because teardown already owns the session: the deletions have to
 /// happen while the connection can still reach the server, and once it is
 /// closed no route to those files is left.
+fn take_abandoned(connection_id: &str) -> Vec<(String, String)> {
+    let mut state = state().lock().unwrap();
+    let keys: Vec<Key> = state
+        .paused
+        .keys()
+        .filter(|key| key.connection_id == connection_id)
+        .cloned()
+        .collect();
+    let mut abandoned: Vec<(String, String)> = keys
+        .iter()
+        .filter_map(|key| state.paused.remove(key))
+        .map(|entry| (entry.staging_path, entry.server))
+        .collect();
+    // Uploads the disconnect cut off: their own cleanup finds no session.
+    state.active.retain(|_, active| {
+        if active.key.connection_id != connection_id {
+            return true;
+        }
+        abandoned.push((
+            std::mem::take(&mut active.staging_path),
+            std::mem::take(&mut active.server),
+        ));
+        false
+    });
+    abandoned
+}
+
 pub async fn discard_for_connection(
     browse: &mut (dyn ProtocolBackend + Send),
     connection_id: &str,
 ) {
-    let abandoned: Vec<(String, String)> = {
-        let mut state = state().lock().unwrap();
-        let keys: Vec<Key> = state
-            .paused
-            .keys()
-            .filter(|key| key.connection_id == connection_id)
-            .cloned()
-            .collect();
-        let mut abandoned: Vec<(String, String)> = keys
-            .iter()
-            .filter_map(|key| state.paused.remove(key))
-            .map(|entry| (entry.staging_path, entry.server))
-            .collect();
-        // Uploads the disconnect cut off: their own cleanup finds no session.
-        state.active.retain(|_, active| {
-            if active.key.connection_id != connection_id {
-                return true;
-            }
-            abandoned.push((
-                std::mem::take(&mut active.staging_path),
-                std::mem::take(&mut active.server),
-            ));
-            false
-        });
-        abandoned
-    };
+    let abandoned = take_abandoned(connection_id);
     for (staging_path, _) in &abandoned {
         // Log before awaiting: cancellation of teardown must not lose paths.
         log::warn!("Disconnect cleanup pending for {connection_id}: {staging_path}");
@@ -381,6 +413,97 @@ pub async fn discard_for_connection(
     while let Some((staging_path, _)) = guard.0.last().cloned() {
         remove_staging_on(browse, &staging_path, REMOVE_ATTEMPTS).await;
         guard.0.pop();
+    }
+}
+
+/// Shutdown counterpart to [`discard_for_connection`]: gives any active
+/// `SET_ASIDE` replacement a priority budget to restore the original file on
+/// a live server (falling back to `stranded-replacements.json` on timeout or
+/// dead socket), while capping plain `.ftpeach-*.part` removals to a single
+/// short-timeout attempt with no retries.
+pub async fn discard_for_connection_for_shutdown(
+    browse: &mut (dyn ProtocolBackend + Send),
+    connection_id: &str,
+) {
+    let mut abandoned = take_abandoned(connection_id);
+    for (staging_path, _) in &abandoned {
+        log::warn!("Shutdown cleanup pending for {connection_id}: {staging_path}");
+    }
+    // `guard.0.last()` pops from the back, so placing `has_set_aside == true`
+    // entries at the end ensures they consume the priority budget first.
+    abandoned
+        .sort_by_key(|(staging_path, server)| crate::protocol::has_set_aside(server, staging_path));
+    let set_aside_deadline =
+        tokio::time::Instant::now() + crate::protocol::SET_ASIDE_SHUTDOWN_BUDGET;
+    let mut plain_deadline: Option<tokio::time::Instant> = None;
+    let mut socket_unresponsive = false;
+    let mut attempted = std::collections::HashSet::new();
+    let mut guard = StrandRemaining(abandoned);
+    while let Some((staging_path, server)) = guard.0.last().cloned() {
+        attempted.insert(staging_path.clone());
+        if crate::protocol::has_set_aside(&server, &staging_path) {
+            let remaining =
+                set_aside_deadline.saturating_duration_since(tokio::time::Instant::now());
+            if socket_unresponsive || remaining.is_zero() {
+                crate::protocol::strand_set_aside(&staging_path, &server);
+            } else if !remove_staging_with_budget(
+                browse,
+                &staging_path,
+                1,
+                remaining,
+                SHUTDOWN_REMOVE_TIMEOUT,
+            )
+            .await
+            {
+                socket_unresponsive = true;
+            }
+        } else if !socket_unresponsive {
+            let deadline = *plain_deadline
+                .get_or_insert_with(|| tokio::time::Instant::now() + SHUTDOWN_PLAIN_REMOVE_BUDGET);
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if !remaining.is_zero()
+                && !remove_staging_with_budget(
+                    browse,
+                    &staging_path,
+                    1,
+                    std::time::Duration::ZERO,
+                    remaining.min(SHUTDOWN_REMOVE_TIMEOUT),
+                )
+                .await
+            {
+                socket_unresponsive = true;
+            }
+        }
+        guard.0.pop();
+    }
+
+    if socket_unresponsive {
+        return;
+    }
+
+    // Also try to restore any stranded set-aside entries on this server (such
+    // as an interrupted direct rename) while the browse connection is still open.
+    let server = browse.server().to_owned();
+    for entry in crate::protocol::stranded_on(&server) {
+        if !attempted.insert(entry.key.clone()) {
+            continue;
+        }
+        let remaining = set_aside_deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        if crate::protocol::put_back_set_aside_with_timeout(browse, &entry.key, remaining).await
+            && entry.delete_staging
+        {
+            if tokio::time::timeout(SHUTDOWN_REMOVE_TIMEOUT, browse.remove(&entry.key, false))
+                .await
+                .is_err()
+            {
+                break;
+            }
+        } else {
+            break;
+        }
     }
 }
 

@@ -132,10 +132,20 @@ async fn published_anyway(
     target: &str,
     size: u64,
 ) -> bool {
-    let slot = sessions.lookup_slot(connection_id);
-    let Ok(mut guard) = tokio::time::timeout(std::time::Duration::from_secs(5), slot.lock()).await
-    else {
+    let shutdown = sessions.shutdown_token();
+    if shutdown.is_cancelled() {
         return false;
+    }
+    let slot = sessions.lookup_slot(connection_id);
+    let mut guard = tokio::select! {
+        biased;
+        _ = shutdown.cancelled() => return false,
+        locked = tokio::time::timeout(std::time::Duration::from_secs(5), slot.lock()) => {
+            let Ok(guard) = locked else {
+                return false;
+            };
+            guard
+        }
     };
     let Some(session) = guard.as_mut() else {
         return false;
@@ -144,10 +154,13 @@ async fn published_anyway(
     let checked = async {
         browse.known_size(target).await == Some(size) && browse.known_size(partial).await.is_none()
     };
-    let landed = matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(10), checked).await,
-        Ok(true)
-    );
+    let landed = tokio::select! {
+        biased;
+        _ = shutdown.cancelled() => false,
+        res = tokio::time::timeout(std::time::Duration::from_secs(10), checked) => {
+            matches!(res, Ok(true))
+        }
+    };
     if landed {
         crate::protocol::remove_set_aside(browse, partial).await;
     }

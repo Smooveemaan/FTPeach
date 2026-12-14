@@ -28,17 +28,22 @@ async fn with_browse_timeout<T>(
     token: &tokio_util::sync::CancellationToken,
     fut: impl std::future::Future<Output = crate::protocol::BackendResult<T>>,
 ) -> BrowseOutcome<T> {
+    if token.is_cancelled() {
+        return BrowseOutcome::Cancelled;
+    }
     tokio::pin!(fut);
     if timeout_ms == 0 {
         return tokio::select! {
-            res = &mut fut => BrowseOutcome::Completed(res),
+            biased;
             _ = token.cancelled() => BrowseOutcome::Cancelled,
+            res = &mut fut => BrowseOutcome::Completed(res),
         };
     }
     tokio::select! {
+        biased;
+        _ = token.cancelled() => BrowseOutcome::Cancelled,
         res = &mut fut => BrowseOutcome::Completed(res),
         _ = tokio::time::sleep(std::time::Duration::from_millis(timeout_ms)) => BrowseOutcome::TimedOut,
-        _ = token.cancelled() => BrowseOutcome::Cancelled,
     }
 }
 
@@ -86,7 +91,9 @@ pub async fn session_list(
             Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
         }
         BrowseOutcome::Cancelled => {
-            teardown_session(&mut guard, &connection_id, Some(TEARDOWN_DEADLINE)).await;
+            if !sessions.is_shutting_down() {
+                teardown_session(&mut guard, &connection_id, Some(TEARDOWN_DEADLINE)).await;
+            }
             Err(CommandError::new(
                 ErrorCode::Cancelled,
                 "Operation cancelled",
@@ -122,7 +129,9 @@ macro_rules! run_unit_browse_operation {
                 Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
             }
             BrowseOutcome::Cancelled => {
-                teardown_session(&mut guard, &$connection_id, Some(TEARDOWN_DEADLINE)).await;
+                if !$sessions.is_shutting_down() {
+                    teardown_session(&mut guard, &$connection_id, Some(TEARDOWN_DEADLINE)).await;
+                }
                 Err(CommandError::new(ErrorCode::Cancelled, "Operation cancelled"))
             }
         };
@@ -274,7 +283,9 @@ async fn rename_with_overwrite(
             }
         }
         BrowseOutcome::Cancelled => {
-            teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
+            if !sessions.is_shutting_down() {
+                teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
+            }
             rename_guard.active = false;
             if crate::protocol::strand_direct_rename(&server, old_path) {
                 Err(CommandError::new(

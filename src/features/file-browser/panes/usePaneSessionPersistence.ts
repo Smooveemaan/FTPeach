@@ -42,6 +42,56 @@ function failureSignature(error: unknown): string {
   return typeof error === 'string' ? error : '';
 }
 
+function hasPersistedTabs(persisted: PersistedTabsState | null | undefined): boolean {
+  if (!persisted) return false;
+  return (
+    (Array.isArray(persisted.tabs) && persisted.tabs.length > 0) ||
+    (typeof persisted.activeTabId === 'string' && persisted.activeTabId.length > 0)
+  );
+}
+
+function hasPersistedSiteReference(persisted: PersistedTabsState | null | undefined): boolean {
+  return (
+    !!persisted &&
+    Array.isArray(persisted.tabs) &&
+    persisted.tabs.some((tab) =>
+      PANE_IDS.some((id) => {
+        const pane = tab.panes?.[id];
+        return pane?.kind === 'remote' && typeof pane.siteId === 'string' && pane.siteId.length > 0;
+      }),
+    )
+  );
+}
+
+/**
+ * Compares the raw on-disk `tabs.json` shape with the normalized serialized
+ * form independent of object key order, so unmodified sessions skip an idle
+ * rewrite while repaired sessions (dropped siteId, fixed activeTabId, etc.)
+ * still persist once.
+ */
+function persistedTabsEqual(raw: PersistedTabsState, serialized: PersistedTabsState): boolean {
+  if ((raw.activeTabId ?? null) !== (serialized.activeTabId ?? null)) return false;
+  if (!Array.isArray(raw.tabs) || !Array.isArray(serialized.tabs)) return false;
+  if (raw.tabs.length !== serialized.tabs.length) return false;
+  return serialized.tabs.every((expected, index) => {
+    const actual = raw.tabs?.[index];
+    if (!actual) return false;
+    if (actual.id !== expected.id) return false;
+    if ((actual.name ?? '') !== (expected.name ?? '')) return false;
+    if (Boolean(actual.syncBrowsing) !== Boolean(expected.syncBrowsing)) return false;
+    return PANE_IDS.every((id) => {
+      const a = actual.panes?.[id];
+      const e = expected.panes?.[id];
+      if (!a || !e) return false;
+      return (
+        a.kind === e.kind &&
+        (a.path ?? '') === (e.path ?? '') &&
+        (a.siteId ?? undefined) === (e.siteId ?? undefined)
+      );
+    });
+  });
+}
+
 interface UsePaneSessionPersistenceOptions {
   tabs: TabState[];
   activeTabId: string;
@@ -62,10 +112,11 @@ export function usePaneSessionPersistence({
   saveSessionOnExit,
   refreshPane,
   connectPane,
-}: UsePaneSessionPersistenceOptions): void {
+}: UsePaneSessionPersistenceOptions): boolean {
   const [hydrated, setHydrated] = useState(false);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistenceEnabledRef = useRef(true);
+  const prevSavePropRef = useRef(saveSessionOnExit);
   const hydrationRef = useRef({ panes, setTabs, setActiveTabId, refreshPane, connectPane });
   const latestRef = useRef({ panes, activeTabId });
   latestRef.current = { panes, activeTabId };
@@ -99,7 +150,15 @@ export function usePaneSessionPersistence({
       const revision = ++revisionRef.current;
       writeChainRef.current = writeChainRef.current.then(async () => {
         if (revisionRef.current !== revision) return;
-        if (snapshot !== null && snapshot === savedSnapshotRef.current) return;
+        if (snapshot !== null && snapshot === savedSnapshotRef.current) {
+          // On-disk state already matches what we want to persist (e.g. the user
+          // returned to the last saved tabs after a transient write refusal).
+          writeFailedRef.current = false;
+          if (reportedFailureRef.current)
+            withdrawAsyncFailure(reportedFailureRef.current.error, 'session-persistence');
+          reportedFailureRef.current = null;
+          return;
+        }
         try {
           const result = state === null ? await api.tabs.clear() : await api.tabs.set(state);
           if (!result.ok) {
@@ -128,7 +187,9 @@ export function usePaneSessionPersistence({
       registerShutdownWriter('tabs', async () => {
         if (!hydrated) return;
         if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-        await writeSession(saveSessionOnExit ? serializePaneTabs(tabs, activeTabId) : null);
+        await writeSession(
+          persistenceEnabledRef.current ? serializePaneTabs(tabs, activeTabId) : null,
+        );
         if (writeFailedRef.current) throw new Error('Tabs could not be saved before exit');
       }),
     [hydrated, tabs, activeTabId, saveSessionOnExit, writeSession],
@@ -136,17 +197,20 @@ export function usePaneSessionPersistence({
 
   useEffect(() => {
     let cancelled = false;
+    const isCancelled = () => cancelled;
     const hydrate = async () => {
-      const [persisted, siteList, storedSettings] = await Promise.all([
-        api.tabs.get(),
-        api.sites.list(),
-        api.settings.get(),
-      ]);
-      if (cancelled) return;
+      const [persisted, storedSettings] = await Promise.all([api.tabs.get(), api.settings.get()]);
+      if (isCancelled()) return;
 
       const shouldPersistSession = storedSettings.saveSessionOnExit !== false;
       persistenceEnabledRef.current = shouldPersistSession;
-      if (!shouldPersistSession) await writeSession(null);
+      if (!shouldPersistSession && hasPersistedTabs(persisted)) void writeSession(null);
+
+      // Only tabs with a saved siteId depend on `sites_list`; local-only
+      // sessions can restore and start their initial `fs_list` right away.
+      const needsSites = shouldPersistSession && hasPersistedSiteReference(persisted);
+      const siteList = needsSites ? await api.sites.list() : [];
+      if (isCancelled()) return;
 
       const initial = hydrationRef.current;
       const restored =
@@ -170,6 +234,14 @@ export function usePaneSessionPersistence({
         });
         setHydrated(true);
         return;
+      }
+
+      // Record the hydrated on-disk snapshot only when it matches `persisted`
+      // without repairs, so an unchanged startup does not rewrite `tabs.json`
+      // 400 ms later while repaired sessions still save their cleaned state.
+      const restoredSerialized = serializePaneTabs(restored.tabs, restored.activeTabId);
+      if (persistedTabsEqual(persisted, restoredSerialized)) {
+        savedSnapshotRef.current = JSON.stringify(restoredSerialized);
       }
 
       if (opened.length > 0) {
@@ -230,8 +302,11 @@ export function usePaneSessionPersistence({
 
   useEffect(() => {
     if (!hydrated) return;
+    if (saveSessionOnExit === prevSavePropRef.current) return;
+    prevSavePropRef.current = saveSessionOnExit;
+    const wasEnabled = persistenceEnabledRef.current;
     persistenceEnabledRef.current = saveSessionOnExit;
-    if (!saveSessionOnExit) {
+    if (!saveSessionOnExit && wasEnabled) {
       if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
       void writeSession(null);
     }
@@ -249,4 +324,6 @@ export function usePaneSessionPersistence({
       if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
     };
   }, [tabs, activeTabId, hydrated, saveSessionOnExit, writeSession]);
+
+  return hydrated;
 }

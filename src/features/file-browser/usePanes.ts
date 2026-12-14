@@ -73,6 +73,7 @@ export interface PanesModel {
   activeTabId: string;
   setActiveTabId: Dispatch<SetStateAction<string>>;
   panes: Record<PaneId, PaneState>;
+  sessionHydrated: boolean;
   syncBrowsing: boolean;
   syncEligible: boolean;
   updatePane: (
@@ -312,7 +313,7 @@ export function usePanes({
     clearErrorMessage: () => setErrorMessage(''),
   });
 
-  usePaneSessionPersistence({
+  const sessionHydrated = usePaneSessionPersistence({
     tabs,
     activeTabId,
     setTabs,
@@ -504,6 +505,7 @@ export function usePanes({
     activeTabId,
     setActiveTabId,
     panes,
+    sessionHydrated,
     syncBrowsing,
     syncEligible,
     updatePane,

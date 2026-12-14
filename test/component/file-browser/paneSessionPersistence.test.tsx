@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -434,4 +435,332 @@ test('startup restore forwards openTerminalOnConnect for SFTP bookmarks', async 
 
   await waitFor(() => expect(connectPane).toHaveBeenCalledOnce());
   expect(connectPane.mock.calls[0]?.[5]).toEqual({ openTerminal: true });
+});
+
+describe('pane session startup hydration optimizations', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('does not rewrite tabs.json after hydrating unchanged tabs, then saves on navigation', async () => {
+    const calls = installApi({
+      tabs_get: () => ({
+        activeTabId: 'saved',
+        tabs: [
+          {
+            id: 'saved',
+            name: 'Work',
+            syncBrowsing: false,
+            panes: {
+              a: { kind: 'local', path: 'C:\\work' },
+              b: { kind: 'remote' },
+            },
+          },
+        ],
+      }),
+      tabs_set: () => ({ ok: true }),
+    });
+
+    const { result } = renderHook(() => {
+      const [tabs, setTabs] = useState<TabState[]>(() => [makeTab('initial')]);
+      const [activeTabId, setActiveTabId] = useState('initial');
+      const active = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0]!;
+      usePaneSessionPersistence({
+        tabs,
+        activeTabId,
+        setTabs,
+        setActiveTabId,
+        panes: active.panes,
+        saveSessionOnExit: true,
+        refreshPane: async () => undefined,
+        connectPane: () => async () => undefined,
+      });
+      return { tabs, setTabs };
+    });
+
+    await act(async () => {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(0);
+
+    // Navigating to a different folder persists the change after the debounce.
+    act(() => {
+      result.current.setTabs((prev) =>
+        prev.map((tab) => ({
+          ...tab,
+          panes: {
+            ...tab.panes,
+            a: { ...tab.panes.a, path: 'C:\\work\\sub' },
+          },
+        })),
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    const writes = calls.filter((call) => call.command === 'tabs_set');
+    expect(writes).toHaveLength(1);
+    expect(JSON.stringify(writes[0]?.args)).toContain('sub');
+  });
+
+  test('pure-local persisted tabs restore setTabs strictly before refreshPane without waiting on sites.list', async () => {
+    installApi({
+      tabs_get: () => ({
+        activeTabId: 'local-only',
+        tabs: [
+          {
+            id: 'local-only',
+            name: 'Local',
+            panes: {
+              a: { kind: 'local', path: 'C:\\alpha' },
+              b: { kind: 'remote' },
+            },
+          },
+        ],
+      }),
+      tabs_set: () => ({ ok: true }),
+    });
+    const sitesList = vi.fn(() => new Promise<never>(() => {}));
+    window.api.sites.list = sitesList;
+
+    const order: string[] = [];
+    const setTabs = vi.fn(() => {
+      order.push('setTabs');
+    });
+    const setActiveTabId = vi.fn(() => {
+      order.push('setActiveTabId');
+    });
+    const refreshPane = vi.fn(async () => {
+      order.push('refreshPane');
+    });
+    const tab = makeTab('start');
+
+    renderHook(() =>
+      usePaneSessionPersistence({
+        tabs: [tab],
+        activeTabId: tab.id,
+        setTabs,
+        setActiveTabId,
+        panes: tab.panes,
+        saveSessionOnExit: true,
+        refreshPane,
+        connectPane: () => async () => undefined,
+      }),
+    );
+
+    await act(async () => {});
+
+    expect(sitesList).not.toHaveBeenCalled();
+    expect(order).toEqual(['setTabs', 'setActiveTabId', 'refreshPane']);
+    expect(refreshPane).toHaveBeenCalledWith('a', 'C:\\alpha', expect.anything(), 'local-only', {
+      fallbackToHome: true,
+    });
+  });
+
+  test('respects saveSessionOnExit false from disk even when initial prop starts stale true', async () => {
+    const calls = installApi({
+      tabs_get: () => ({
+        activeTabId: 'saved',
+        tabs: [
+          {
+            id: 'saved',
+            name: 'Saved',
+            panes: { a: { kind: 'local', path: 'C:\\work' }, b: { kind: 'remote' } },
+          },
+        ],
+      }),
+      tabs_set: () => ({ ok: true }),
+      tabs_clear: () => ({ ok: true }),
+    });
+    window.api.settings.get = async () => ({ saveSessionOnExit: false }) as never;
+
+    const h = renderPersistence({ tabs: named('stale'), saveSessionOnExit: true });
+    await act(async () => {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(0);
+    expect(calls.filter((call) => call.command === 'tabs_clear')).toHaveLength(1);
+
+    // Bootstrap later settles the prop to false without triggering a duplicate clear.
+    h.rerender({ tabs: named('stale'), saveSessionOnExit: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(0);
+    expect(calls.filter((call) => call.command === 'tabs_clear')).toHaveLength(1);
+
+    await act(async () => {
+      expect(await flushShutdownState()).toBe(true);
+    });
+    expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(0);
+  });
+
+  test('skips tabs_clear on startup when saveSessionOnExit is false and tabs.json is already empty', async () => {
+    const calls = installApi({
+      tabs_get: () => ({}),
+      tabs_clear: () => ({ ok: true }),
+    });
+    window.api.settings.get = async () => ({ saveSessionOnExit: false }) as never;
+    const refreshPane = vi.fn(async () => undefined);
+    const tab = makeTab('start');
+
+    const { result } = renderHook(() =>
+      usePaneSessionPersistence({
+        tabs: [tab],
+        activeTabId: tab.id,
+        setTabs: vi.fn(),
+        setActiveTabId: vi.fn(),
+        panes: tab.panes,
+        saveSessionOnExit: false,
+        refreshPane,
+        connectPane: () => async () => undefined,
+      }),
+    );
+
+    await act(async () => {});
+    expect(result.current).toBe(true);
+    expect(calls.filter((call) => call.command === 'tabs_clear')).toHaveLength(0);
+    expect(refreshPane).toHaveBeenCalledTimes(1);
+  });
+
+  test('starts local pane refresh without awaiting a pending tabs_clear when saveSessionOnExit is false', async () => {
+    let finishClear!: (_value: unknown) => void;
+    const calls = installApi({
+      tabs_get: () => ({
+        activeTabId: 'stale',
+        tabs: [
+          {
+            id: 'stale',
+            panes: { a: { kind: 'local', path: 'C:\\stale' }, b: { kind: 'remote' } },
+          },
+        ],
+      }),
+      tabs_clear: () =>
+        new Promise((resolve) => {
+          finishClear = resolve;
+        }),
+    });
+    window.api.settings.get = async () => ({ saveSessionOnExit: false }) as never;
+    const refreshPane = vi.fn(async () => undefined);
+    const tab = makeTab('start');
+
+    const { result } = renderHook(() =>
+      usePaneSessionPersistence({
+        tabs: [tab],
+        activeTabId: tab.id,
+        setTabs: vi.fn(),
+        setActiveTabId: vi.fn(),
+        panes: tab.panes,
+        saveSessionOnExit: false,
+        refreshPane,
+        connectPane: () => async () => undefined,
+      }),
+    );
+
+    await act(async () => {});
+    expect(result.current).toBe(true);
+    expect(refreshPane).toHaveBeenCalledTimes(1);
+    expect(calls.filter((call) => call.command === 'tabs_clear')).toHaveLength(1);
+
+    await act(async () => {
+      finishClear({ ok: true });
+    });
+  });
+
+  test('reverting to the last saved snapshot after a failed write withdraws the failure and allows shutdown', async () => {
+    let answer: unknown = { ok: true };
+    const calls = installApi({
+      tabs_get: () => ({}),
+      tabs_set: () => answer,
+    });
+    const reported: unknown[] = [];
+    const withdrawn: unknown[] = [];
+    const release = setAsyncFailureSink(
+      (error) => reported.push(error),
+      (error) => withdrawn.push(error),
+    );
+    try {
+      const h = renderPersistence({ tabs: named('saved'), saveSessionOnExit: true });
+      await act(async () => {});
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(1);
+
+      // Next change fails to write and reports a banner error.
+      answer = DISK_FULL;
+      h.rerender({ tabs: named('unsaved'), saveSessionOnExit: true });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(reported).toHaveLength(1);
+      expect(withdrawn).toHaveLength(0);
+
+      // Returning to the already-saved snapshot clears the failure without another disk write.
+      h.rerender({ tabs: named('saved'), saveSessionOnExit: true });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(withdrawn).toHaveLength(1);
+      expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(2);
+
+      await act(async () => {
+        expect(await flushShutdownState()).toBe(true);
+      });
+      expect(calls.filter((call) => call.command === 'tabs_set')).toHaveLength(2);
+    } finally {
+      release();
+    }
+  });
+
+  test('persists once when hydration repairs persisted tabs (e.g. deleted siteId)', async () => {
+    const calls = installApi({
+      tabs_get: () => ({
+        activeTabId: 'saved',
+        tabs: [
+          {
+            id: 'saved',
+            name: 'Repaired',
+            syncBrowsing: false,
+            panes: {
+              a: { kind: 'local', path: 'C:\\work' },
+              b: { kind: 'remote', siteId: 'deleted-site', path: '/srv' },
+            },
+          },
+        ],
+      }),
+      tabs_set: () => ({ ok: true }),
+    });
+    window.api.sites.list = async () => [];
+
+    renderHook(() => {
+      const [tabs, setTabs] = useState<TabState[]>(() => [makeTab('initial')]);
+      const [activeTabId, setActiveTabId] = useState('initial');
+      const active = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0]!;
+      usePaneSessionPersistence({
+        tabs,
+        activeTabId,
+        setTabs,
+        setActiveTabId,
+        panes: active.panes,
+        saveSessionOnExit: true,
+        refreshPane: async () => undefined,
+        connectPane: () => async () => undefined,
+      });
+    });
+
+    await act(async () => {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    const writes = calls.filter((call) => call.command === 'tabs_set');
+    expect(writes).toHaveLength(1);
+    expect(JSON.stringify(writes[0]?.args)).not.toContain('deleted-site');
+  });
 });

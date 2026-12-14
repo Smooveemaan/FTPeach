@@ -55,19 +55,29 @@ export function useClearPaneSelection(activeTabId: string, setTabs: SetTabs): vo
         target?.closest('.menu-bar')
       )
         return;
-      setTabs((previous) =>
-        previous.map((tab) =>
+      setTabs((previous) => {
+        const active = previous.find((tab) => tab.id === activeTabId);
+        if (!active || (active.panes.a.selected.size === 0 && active.panes.b.selected.size === 0)) {
+          return previous;
+        }
+        return previous.map((tab) =>
           tab.id !== activeTabId
             ? tab
             : {
                 ...tab,
                 panes: {
-                  a: { ...tab.panes.a, selected: new Set() },
-                  b: { ...tab.panes.b, selected: new Set() },
+                  a:
+                    tab.panes.a.selected.size === 0
+                      ? tab.panes.a
+                      : { ...tab.panes.a, selected: new Set() },
+                  b:
+                    tab.panes.b.selected.size === 0
+                      ? tab.panes.b
+                      : { ...tab.panes.b, selected: new Set() },
                 },
               },
-        ),
-      );
+        );
+      });
     };
     document.addEventListener('mousedown', clearSelectionOutside);
     return () => document.removeEventListener('mousedown', clearSelectionOutside);

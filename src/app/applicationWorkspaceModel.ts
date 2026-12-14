@@ -36,20 +36,47 @@ export function connectionVisualState(
   return status;
 }
 
-function paneCounts(pane: PaneState, showHiddenFiles: boolean) {
+interface PaneCountsCacheEntry {
+  showHiddenFiles: boolean;
+  filterText: string;
+  selected: ReadonlySet<string>;
+  result: { total: number; selected: number };
+}
+
+const paneCountsCache = new WeakMap<PaneState['entries'], PaneCountsCacheEntry>();
+
+export function paneCounts(pane: PaneState, showHiddenFiles: boolean) {
+  const cached = paneCountsCache.get(pane.entries);
+  if (
+    cached &&
+    cached.showHiddenFiles === showHiddenFiles &&
+    cached.filterText === pane.filterText &&
+    cached.selected === pane.selected
+  ) {
+    return cached.result;
+  }
   const needle = pane.filterText.toLowerCase();
+  let result: { total: number; selected: number };
   if (showHiddenFiles && !needle) {
-    return { total: pane.entries.length, selected: pane.selected.size };
+    result = { total: pane.entries.length, selected: pane.selected.size };
+  } else {
+    let total = 0;
+    let selected = 0;
+    for (const entry of pane.entries) {
+      if (!showHiddenFiles && isHiddenEntry(entry)) continue;
+      if (needle && !entry.name.toLowerCase().includes(needle)) continue;
+      total += 1;
+      if (pane.selected.has(entry.name)) selected += 1;
+    }
+    result = { total, selected };
   }
-  let total = 0;
-  let selected = 0;
-  for (const entry of pane.entries) {
-    if (!showHiddenFiles && isHiddenEntry(entry)) continue;
-    if (needle && !entry.name.toLowerCase().includes(needle)) continue;
-    total += 1;
-    if (pane.selected.has(entry.name)) selected += 1;
-  }
-  return { total, selected };
+  paneCountsCache.set(pane.entries, {
+    showHiddenFiles,
+    filterText: pane.filterText,
+    selected: pane.selected,
+    result,
+  });
+  return result;
 }
 
 /** Builds the complete view contract consumed by Workspace. */

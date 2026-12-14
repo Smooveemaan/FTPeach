@@ -452,10 +452,12 @@ function TransferQueue({
     'actions',
   ];
   const [defaultWidths, setDefaultWidths] = useState<ColumnWidths>({});
+  const [draftWidths, setDraftWidths] = useState<ColumnWidths | null>(null);
+  const effectiveColumnWidths = draftWidths ?? columnWidths;
   const widthOf = (key: TransferColumnKey): number =>
     (key === 'direction'
       ? COLUMN_DEFAULT_WIDTHS.direction
-      : columnWidths[key] || defaultWidths[key]) || COLUMN_DEFAULT_WIDTHS[key];
+      : effectiveColumnWidths[key] || defaultWidths[key]) || COLUMN_DEFAULT_WIDTHS[key];
   const labelsKey = visibleReorderableKeys.map((key) => t(COLUMN_LABEL_KEY[key])).join('|');
   const statusLabelsKey = STATUS_TAG_KEYS.map((key) => t(key)).join('|');
   const hasRows = items.length > 0;
@@ -482,7 +484,7 @@ function TransferQueue({
     // These keys encode the visible labels and status pills; progress ticks must not measure layout.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labelsKey, statusLabelsKey, narrow, hasRows, scale, height]);
-  const flexibleFile = visibleReorderableKeys.includes('file') && !columnWidths.file;
+  const flexibleFile = visibleReorderableKeys.includes('file') && !effectiveColumnWidths.file;
   const lastReorderableKey = visibleReorderableKeys[visibleReorderableKeys.length - 1];
   const flexibleKey = flexibleFile ? 'file' : lastReorderableKey;
   // The actions track carries its own leading/trailing inset (8px + 12px desktop,
@@ -623,11 +625,19 @@ function TransferQueue({
       key === lastReorderableKey && !flexibleFile
         ? Math.max(widthOf(key), renderedHeaderWidth(key) - columnGap)
         : 0;
+    let latestWidths: ColumnWidths | null = null;
     startResize({
       startWidth: stretchedLastWidth || resizeWidths[key] || widthOf(key),
       minWidth,
-      onResize: (nextWidth) => onColumnWidthsChange({ ...resizeWidths, [key]: nextWidth }),
-      onResizeEnd: refreshRects,
+      onResize: (nextWidth) => {
+        latestWidths = { ...resizeWidths, [key]: nextWidth };
+        setDraftWidths(latestWidths);
+      },
+      onResizeEnd: () => {
+        setDraftWidths(null);
+        if (latestWidths) onColumnWidthsChange(latestWidths);
+        refreshRects();
+      },
     })(event);
   };
 

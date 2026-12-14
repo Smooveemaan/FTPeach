@@ -475,6 +475,18 @@ fn is_missing(error: &std::io::Error) -> bool {
     )
 }
 
+/// What a read-modify-write under a single `file_lock` learned about the
+/// on-disk file, so the subsequent write can skip re-reading and re-parsing it.
+pub(super) enum ReadPrevious {
+    /// The file was read and verified (or was missing, or corrupt bytes were
+    /// already archived); `Option<Value>` holds the decoded prior payload if
+    /// valid for `.last-good.bak`.
+    Verified(Option<Value>),
+    /// Corrupt bytes could not be archived during read (or an unexpected read
+    /// state occurred), so the write must re-run `ensure_writable_inner`.
+    NeedsRecheck,
+}
+
 impl Store {
     /// Brings backups in line with the live stores, for installs that wrote
     /// them before backups followed the live file's protection: rewrites
@@ -577,7 +589,7 @@ impl Store {
         self.ensure_writable_inner(path).await.map(|_| ())
     }
 
-    async fn ensure_writable_inner(&self, path: &Path) -> Result<Option<Value>> {
+    fn check_storage_writable(&self, path: &Path) -> Result<()> {
         if let Some((issue, detail)) = self.storage_issues.lock().unwrap().get(path)
             && let Some(code) = issue.refusal()
         {
@@ -586,6 +598,11 @@ impl Store {
                 format!("Store is read-only: {detail}")
             ));
         }
+        Ok(())
+    }
+
+    async fn ensure_writable_inner(&self, path: &Path) -> Result<Option<Value>> {
+        self.check_storage_writable(path)?;
         match read_with_retry(path).await {
             Ok(raw) => {
                 let decoded = serde_json::from_slice::<Value>(&raw)
@@ -628,7 +645,7 @@ impl Store {
         self.read_json_inner(path)
             .await
             .ok()
-            .flatten()
+            .and_then(|(value, _)| value)
             .unwrap_or(fallback)
     }
 
@@ -641,61 +658,87 @@ impl Store {
         path: &Path,
         fallback: T,
     ) -> Result<T> {
-        Ok(self.read_json_inner(path).await?.unwrap_or(fallback))
+        Ok(self.read_json_inner(path).await?.0.unwrap_or(fallback))
+    }
+
+    /// Like `read_json_for_write`, also returning the decoded prior `Value` so
+    /// `write_json_with_previous` under the same `file_lock` can write
+    /// `.last-good.bak` without re-reading and re-parsing the file from disk.
+    pub(super) async fn read_json_for_write_with_previous<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &Path,
+        fallback: T,
+    ) -> Result<(T, ReadPrevious)> {
+        let (value, previous) = self.read_json_inner(path).await?;
+        Ok((value.unwrap_or(fallback), previous))
     }
 
     async fn read_json_inner<T: serde::de::DeserializeOwned>(
         &self,
         path: &Path,
-    ) -> Result<Option<T>> {
+    ) -> Result<(Option<T>, ReadPrevious)> {
         match read_with_retry(path).await {
-            Ok(raw) => match serde_json::from_slice::<Value>(&raw)
-                .context("parsing JSON")
-                .and_then(|value| decode_versioned_store(path, value))
-                .and_then(|value| serde_json::from_value(value).context("decoding store payload"))
-            {
-                Ok(value) => Ok(Some(value)),
-                Err(error) => {
-                    if is_newer(&error) {
-                        self.storage_issue(path, StorageIssue::Newer, format!("{error:#}"));
-                        return Ok(None);
+            Ok(raw) => {
+                let decoded_value = serde_json::from_slice::<Value>(&raw)
+                    .context("parsing JSON")
+                    .and_then(|value| decode_versioned_store(path, value));
+                let parsed = decoded_value.and_then(|decoded| {
+                    let typed = serde_json::from_value::<T>(decoded.clone())
+                        .context("decoding store payload")?;
+                    Ok((typed, decoded))
+                });
+                match parsed {
+                    Ok((value, decoded)) => {
+                        Ok((Some(value), ReadPrevious::Verified(Some(decoded))))
                     }
-                    // With a copy of its bytes kept, nothing is lost by
-                    // saving over it; without one, it stays as it is.
-                    let issue = match self.archive_corrupt(path, &raw).await {
-                        Ok(()) => StorageIssue::Replaced,
-                        Err(kept) => {
-                            log::warn!(
-                                "Could not keep a copy of the unreadable {}: {kept:#}",
-                                path.display()
-                            );
-                            StorageIssue::Unreadable
+                    Err(error) => {
+                        if is_newer(&error) {
+                            self.storage_issue(path, StorageIssue::Newer, format!("{error:#}"));
+                            return Ok((None, ReadPrevious::Verified(None)));
                         }
-                    };
-                    let last_good = path.with_extension("last-good.bak");
-                    let recovered = match read_to_string_with_retry(&last_good).await {
-                        Ok(raw) => serde_json::from_str::<Value>(&raw)
-                            .context("parsing last-good JSON")
-                            .and_then(|value| decode_versioned_store(&last_good, value))
-                            .and_then(|value| {
-                                serde_json::from_value(value).context("decoding last-good payload")
-                            })
-                            .ok(),
-                        Err(_) => None,
-                    };
-                    if let Some(value) = recovered {
-                        self.storage_issue(
-                            path,
-                            StorageIssue::Recovered,
-                            format!("{error:#}; recovered from last-good backup"),
-                        );
-                        Ok(Some(value))
-                    } else {
-                        self.storage_issue(path, issue, format!("{error:#}"));
-                        Ok(None)
+                        // With a copy of its bytes kept, nothing is lost by
+                        // saving over it; without one, it stays as it is.
+                        let (issue, archived) = match self.archive_corrupt(path, &raw).await {
+                            Ok(()) => (StorageIssue::Replaced, true),
+                            Err(kept) => {
+                                log::warn!(
+                                    "Could not keep a copy of the unreadable {}: {kept:#}",
+                                    path.display()
+                                );
+                                (StorageIssue::Unreadable, false)
+                            }
+                        };
+                        let previous = if archived {
+                            ReadPrevious::Verified(None)
+                        } else {
+                            ReadPrevious::NeedsRecheck
+                        };
+                        let last_good = path.with_extension("last-good.bak");
+                        let recovered = match read_to_string_with_retry(&last_good).await {
+                            Ok(raw) => serde_json::from_str::<Value>(&raw)
+                                .context("parsing last-good JSON")
+                                .and_then(|value| decode_versioned_store(&last_good, value))
+                                .and_then(|value| {
+                                    serde_json::from_value(value)
+                                        .context("decoding last-good payload")
+                                })
+                                .ok(),
+                            Err(_) => None,
+                        };
+                        if let Some(value) = recovered {
+                            self.storage_issue(
+                                path,
+                                StorageIssue::Recovered,
+                                format!("{error:#}; recovered from last-good backup"),
+                            );
+                            Ok((Some(value), previous))
+                        } else {
+                            self.storage_issue(path, issue, format!("{error:#}"));
+                            Ok((None, previous))
+                        }
                     }
                 }
-            },
+            }
             Err(error) => {
                 if is_sharing_violation(&error) {
                     log::warn!(
@@ -724,7 +767,7 @@ impl Store {
                                         "Main store missing; recovered from last-good backup"
                                             .into(),
                                     );
-                                    return Ok(Some(value));
+                                    return Ok((Some(value), ReadPrevious::Verified(None)));
                                 }
                                 // The store itself is missing and its backup stays
                                 // as it is: a save makes a new store.
@@ -748,7 +791,7 @@ impl Store {
                         }
                     }
                 }
-                Ok(None)
+                Ok((None, ReadPrevious::Verified(None)))
             }
         }
     }
@@ -761,26 +804,49 @@ impl Store {
         path: &Path,
         data: &T,
     ) -> Result<()> {
-        self.write_json_unnamed(path, data).await.map_err(|error| {
-            // Refused by Windows: what the user can act on is the folder.
-            if CommandError::from_anyhow(&error).code == ErrorCode::PermissionDenied {
-                log::warn!("Could not save {}: {error:#}", path.display());
-                anyhow::Error::new(CommandError::new(
-                    ErrorCode::StoreNotWritable,
-                    self.dir.display().to_string(),
-                ))
-            } else {
-                error
-            }
-        })
+        self.write_json_with_previous(path, data, ReadPrevious::NeedsRecheck)
+            .await
+    }
+
+    /// Like `write_json`, reusing `previous` from `read_json_for_write_with_previous`
+    /// under the same `file_lock` so the on-disk file is not read and parsed twice.
+    pub(super) async fn write_json_with_previous<
+        T: serde::Serialize + serde::de::DeserializeOwned,
+    >(
+        &self,
+        path: &Path,
+        data: &T,
+        previous: ReadPrevious,
+    ) -> Result<()> {
+        self.write_json_unnamed(path, data, previous)
+            .await
+            .map_err(|error| {
+                // Refused by Windows: what the user can act on is the folder.
+                if CommandError::from_anyhow(&error).code == ErrorCode::PermissionDenied {
+                    log::warn!("Could not save {}: {error:#}", path.display());
+                    anyhow::Error::new(CommandError::new(
+                        ErrorCode::StoreNotWritable,
+                        self.dir.display().to_string(),
+                    ))
+                } else {
+                    error
+                }
+            })
     }
 
     async fn write_json_unnamed<T: serde::Serialize + serde::de::DeserializeOwned>(
         &self,
         path: &Path,
         data: &T,
+        previous: ReadPrevious,
     ) -> Result<()> {
-        let previous = self.ensure_writable_inner(path).await?;
+        let previous = match previous {
+            ReadPrevious::Verified(prev) => {
+                self.check_storage_writable(path)?;
+                prev
+            }
+            ReadPrevious::NeedsRecheck => self.ensure_writable_inner(path).await?,
+        };
         tokio::fs::create_dir_all(&self.dir)
             .await
             .context("creating the settings store directory")?;

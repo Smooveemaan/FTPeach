@@ -49,6 +49,11 @@ pub async fn fs_list(
     local_path: Option<String>,
     request_key: Option<String>,
 ) -> CommandResult<FsList> {
+    let scope = request_key
+        .as_deref()
+        .and_then(|key| key.rsplit_once(':'))
+        .map(|(scope, _)| scope.to_string())
+        .filter(|scope| !scope.is_empty());
     let request = fs_listing::ListingRequest::start(request_key).map_err(CommandError::from)?;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
     let listing = async {
@@ -82,9 +87,11 @@ pub async fn fs_list(
                 let approvals = approved_paths.inner().clone();
                 let approval_target = target.clone();
                 let token = request.token.clone();
+                let scope_for_approval = scope.clone();
                 let entries = tokio::task::spawn_blocking(move || {
                     let _permit = permit;
-                    approvals.approve_listed(
+                    approvals.approve_listed_for_scope(
+                        scope_for_approval.as_deref(),
                         &approval_target,
                         entries
                             .iter()
@@ -172,7 +179,7 @@ async fn fs_rename_checked(
         Ok(lease) => lease,
         Err(error) => return Err(error.into()),
     };
-    let _mutation = mutation_guard().write().await;
+    let mutation = mutation_guard().write().await;
     let case_only =
         cfg!(windows) && old_path != new_path && old_path.to_lowercase() == new_path.to_lowercase();
     if !case_only
@@ -181,16 +188,6 @@ async fn fs_rename_checked(
         return Err(error.into());
     }
     let old_path = match validated_rename_source(Path::new(&old_path)).await {
-        Ok(Some((path, _))) => path,
-        Ok(None) => return Err(anyhow::anyhow!("Source does not exist").into()),
-        Err(error) => return Err(error.into()),
-    };
-    if let Err(error) = validate_write_destination(Path::new(&new_path)).await {
-        return Err(error.into());
-    }
-    // Repeat both checks immediately before the path-based operation. This
-    // catches a component replaced after the initial canonical validation.
-    let old_path = match validated_rename_source(&old_path).await {
         Ok(Some((path, _))) => path,
         Ok(None) => return Err(anyhow::anyhow!("Source does not exist").into()),
         Err(error) => return Err(error.into()),
@@ -216,15 +213,30 @@ async fn fs_rename_checked(
     };
     let result = match result {
         Err(error) if crate::local_fs::verified_move::is_cross_volume(&error) => {
-            tokio::task::spawn_blocking(move || {
-                crate::local_fs::verified_move::copy_verify_delete(
-                    &old_path,
-                    Path::new(&new_path),
-                    overwrite,
+            // Atomically downgrade the exclusive write lock to a shared read lock during
+            // the slow cross-volume copy+verify phase (+ source/target reservations) so
+            // concurrent downloads can start and commit while ancestor moves/deletes stay blocked.
+            let read_guard = mutation.downgrade();
+            let old_for_stage = old_path.clone();
+            let new_for_stage = PathBuf::from(&new_path);
+            let staged = tokio::task::spawn_blocking(move || {
+                crate::local_fs::verified_move::StagedMove::copy_and_verify(
+                    old_for_stage,
+                    new_for_stage,
                 )
             })
             .await
-            .unwrap_or_else(|error| Err(error.into()))
+            .unwrap_or_else(|error| Err(error.into()));
+            drop(read_guard);
+            match staged {
+                Ok(staged) => {
+                    let _write_guard = mutation_guard().write().await;
+                    tokio::task::spawn_blocking(move || staged.commit_and_delete_source(overwrite))
+                        .await
+                        .unwrap_or_else(|error| Err(error.into()))
+                }
+                Err(error) => Err(error),
+            }
         }
         other => other,
     };
@@ -252,14 +264,8 @@ async fn fs_copy_file_checked(
         Ok(lease) => lease,
         Err(error) => return Err(error.into()),
     };
-    let _mutation = mutation_guard().write().await;
+    let _mutation = mutation_guard().read().await;
     if let Err(error) = validate_copy_relationship(Path::new(&source_path), Path::new(&dest_path)) {
-        return Err(error.into());
-    }
-    if let Err(error) = validate_read_source(Path::new(&source_path)).await {
-        return Err(error.into());
-    }
-    if let Err(error) = validate_write_destination(Path::new(&dest_path)).await {
         return Err(error.into());
     }
     if let Err(error) = validate_read_source(Path::new(&source_path)).await {
@@ -351,10 +357,18 @@ mod tests {
     fn reveal_in_explorer_shell_rejects_missing_path_without_opening_explorer() {
         let missing =
             std::env::temp_dir().join(format!("ftpeach-missing-reveal-{}", uuid::Uuid::new_v4()));
-        let err = std::thread::spawn(move || reveal_in_explorer_shell(&missing.to_string_lossy()))
-            .join()
-            .unwrap()
-            .unwrap_err();
+        let err = std::thread::spawn(move || {
+            let mut outcome = None;
+            reveal_in_explorer_shell(
+                &missing.to_string_lossy(),
+                |res| outcome = Some(res),
+                || false,
+            );
+            outcome.unwrap()
+        })
+        .join()
+        .unwrap()
+        .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
     }
 
@@ -404,6 +418,26 @@ mod tests {
         );
         assert!(!timed_out);
         assert_eq!(timeout_sleeps, 3);
+
+        let mut cancel_sleeps = 0usize;
+        let mut cancel_ticks = [
+            ExplorerSelectionTick::NotReady,
+            ExplorerSelectionTick::Cancelled,
+        ]
+        .into_iter();
+        let cancelled = confirm_explorer_selection(
+            timeout,
+            confirm,
+            poll,
+            || {
+                cancel_ticks
+                    .next()
+                    .unwrap_or(ExplorerSelectionTick::Cancelled)
+            },
+            |_| cancel_sleeps += 1,
+        );
+        assert!(!cancelled);
+        assert_eq!(cancel_sleeps, 1);
 
         assert_eq!(
             reveal_parent_dir(r"C:\work\shown.txt"),
@@ -622,6 +656,87 @@ mod tests {
         assert!(!file.exists());
         let _ = tokio::fs::remove_dir_all(root).await;
     }
+
+    #[tokio::test]
+    async fn copy_runs_under_shared_guard_while_rename_and_delete_still_serialize() {
+        // Tokio's RwLock is fair: a writer queued by another parallel test in this
+        // process would block a second reader while this test holds `download_guard`.
+        // Run the lock-semantics assertion in an isolated child process.
+        const FIXTURE: &str = "FTPEACH_MUTATION_GUARD_TEST";
+        if std::env::var_os(FIXTURE).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "commands::fs::tests::copy_runs_under_shared_guard_while_rename_and_delete_still_serialize",
+                    "--nocapture",
+                ])
+                .env(FIXTURE, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ftpeach-guard-rw-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let src = root.join("src.txt");
+        let dst = root.join("dst.txt");
+        let ren_src = root.join("ren_src.txt");
+        let ren_dst = root.join("ren_dst.txt");
+        let del = root.join("del.txt");
+        tokio::fs::write(&src, b"hello").await.unwrap();
+        tokio::fs::write(&ren_src, b"move").await.unwrap();
+        tokio::fs::write(&del, b"bye").await.unwrap();
+
+        // Hold a shared read guard just as DownloadTarget does during a network download.
+        let download_guard = mutation_guard().read().await;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            fs_copy_file_checked(
+                src.to_string_lossy().into_owned(),
+                dst.to_string_lossy().into_owned(),
+                Some(false),
+            ),
+        )
+        .await
+        .expect("copy must not block on an active download's shared guard")
+        .unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"hello");
+
+        // Rename and delete must still wait for the exclusive write guard.
+        let ren_task = tokio::spawn(fs_rename_checked(
+            ren_src.to_string_lossy().into_owned(),
+            ren_dst.to_string_lossy().into_owned(),
+            Some(false),
+        ));
+        let del_task = tokio::spawn(fs_delete_authorized(
+            del.to_string_lossy().into_owned(),
+            true,
+        ));
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            !ren_task.is_finished(),
+            "rename must wait for active download guard"
+        );
+        assert!(
+            !del_task.is_finished(),
+            "delete must wait for active download guard"
+        );
+
+        drop(download_guard);
+        ren_task.await.unwrap().unwrap();
+        del_task.await.unwrap().unwrap();
+        assert!(!ren_src.exists());
+        assert_eq!(std::fs::read(&ren_dst).unwrap(), b"move");
+        assert!(!del.exists());
+        let _ = tokio::fs::remove_dir_all(root).await;
+    }
 }
 
 #[tauri::command]
@@ -685,6 +800,8 @@ enum ExplorerSelectionTick {
     Selected,
     /// Target item was unselected and `SelectItem` was re-applied.
     Reselected,
+    /// A newer `fs_reveal_path` superseded this confirmation loop.
+    Cancelled,
 }
 
 #[cfg(windows)]
@@ -716,6 +833,7 @@ fn confirm_explorer_selection(
             ExplorerSelectionTick::Reselected | ExplorerSelectionTick::NotReady => {
                 confirmed_for = None;
             }
+            ExplorerSelectionTick::Cancelled => return false,
         }
         sleep(poll_interval);
         elapsed += poll_interval;
@@ -723,10 +841,19 @@ fn confirm_explorer_selection(
     false
 }
 
-/// Reveals a canonical shell path in Windows File Explorer via the Shell API
-/// and confirms the target item remains selected after cold Explorer startup.
 #[cfg(windows)]
-fn reveal_in_explorer_shell(shell: &str) -> std::io::Result<()> {
+static REVEAL_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Reveals a canonical shell path in Windows File Explorer via the Shell API.
+/// Invokes `on_opened` immediately after `SHOpenFolderAndSelectItems` returns
+/// so the IPC response does not wait for cold Explorer selection confirmation,
+/// then keeps the selection stuck in the background until superseded or done.
+#[cfg(windows)]
+fn reveal_in_explorer_shell(
+    shell: &str,
+    on_opened: impl FnOnce(std::io::Result<()>),
+    is_cancelled: impl Fn() -> bool,
+) {
     use std::time::Duration;
     use windows::{
         Win32::{
@@ -829,6 +956,7 @@ fn reveal_in_explorer_shell(shell: &str) -> std::io::Result<()> {
         parent_pidl: *const ITEMIDLIST,
         child_pidl: *const ITEMIDLIST,
         item_pidl: *const ITEMIDLIST,
+        is_cancelled: &impl Fn() -> bool,
     ) {
         // Cold WinUI 3 Explorer windows can finish initializing their navigation
         // pane after SHOpenFolderAndSelectItems returns and clear the initial
@@ -842,33 +970,40 @@ fn reveal_in_explorer_shell(shell: &str) -> std::io::Result<()> {
             Duration::from_secs(4),
             Duration::from_millis(800),
             Duration::from_millis(100),
-            || match find_folder_view(parent_pidl) {
-                Some((sv, fv)) if unsafe { fv.ItemCount(SVGIO_ALLVIEW) }.unwrap_or(0) > 0 => {
-                    if is_item_selected(&fv, parent_pidl, item_pidl) {
-                        ExplorerSelectionTick::Selected
-                    } else {
-                        let _ = unsafe { sv.SelectItem(child_pidl, select_flags) };
-                        ExplorerSelectionTick::Reselected
-                    }
+            || {
+                if is_cancelled() {
+                    return ExplorerSelectionTick::Cancelled;
                 }
-                _ => ExplorerSelectionTick::NotReady,
+                match find_folder_view(parent_pidl) {
+                    Some((sv, fv)) if unsafe { fv.ItemCount(SVGIO_ALLVIEW) }.unwrap_or(0) > 0 => {
+                        if is_item_selected(&fv, parent_pidl, item_pidl) {
+                            ExplorerSelectionTick::Selected
+                        } else {
+                            let _ = unsafe { sv.SelectItem(child_pidl, select_flags) };
+                            ExplorerSelectionTick::Reselected
+                        }
+                    }
+                    _ => ExplorerSelectionTick::NotReady,
+                }
             },
             std::thread::sleep,
         );
     }
 
     let path = HSTRING::from(shell);
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
-        .ok()
-        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    if let Err(error) = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok() {
+        on_opened(Err(std::io::Error::other(error.to_string())));
+        return;
+    }
     let _com = ComGuard;
 
     let item_pidl = PidlGuard(unsafe { ILCreateFromPathW(&path) });
     if item_pidl.0.is_null() {
-        return Err(std::io::Error::new(
+        on_opened(Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "could not create shell item ID list for path",
-        ));
+        )));
+        return;
     }
 
     let parent_pidl = reveal_parent_dir(shell)
@@ -880,29 +1015,45 @@ fn reveal_in_explorer_shell(shell: &str) -> std::io::Result<()> {
 
     if let Some(parent_pidl) = parent_pidl {
         let child_pidl = unsafe { ILFindLastID(item_pidl.0) } as *const ITEMIDLIST;
-        unsafe { SHOpenFolderAndSelectItems(parent_pidl.0, Some(&[child_pidl]), 0) }
-            .map_err(|error| std::io::Error::other(error.to_string()))?;
-        ensure_explorer_selection(parent_pidl.0, child_pidl, item_pidl.0);
-        Ok(())
+        let open_result =
+            unsafe { SHOpenFolderAndSelectItems(parent_pidl.0, Some(&[child_pidl]), 0) }
+                .map_err(|error| std::io::Error::other(error.to_string()));
+        let opened = open_result.is_ok();
+        on_opened(open_result);
+        if opened {
+            ensure_explorer_selection(parent_pidl.0, child_pidl, item_pidl.0, &is_cancelled);
+        }
     } else {
-        unsafe { SHOpenFolderAndSelectItems(item_pidl.0, None, 0) }
-            .map_err(|error| std::io::Error::other(error.to_string()))
+        let open_result = unsafe { SHOpenFolderAndSelectItems(item_pidl.0, None, 0) }
+            .map_err(|error| std::io::Error::other(error.to_string()));
+        on_opened(open_result);
     }
 }
 
 #[cfg(windows)]
 async fn reveal_in_explorer(shell: String, select: String) -> std::io::Result<()> {
+    use std::sync::atomic::Ordering;
+    let generation = REVEAL_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("ftpeach-reveal-explorer".into())
         .spawn(move || {
-            let result = reveal_in_explorer_shell(&shell).or_else(|_| {
-                std::process::Command::new("explorer.exe")
-                    .arg(&select)
-                    .spawn()
-                    .map(|_| ())
-            });
-            let _ = tx.send(result);
+            let mut tx = Some(tx);
+            reveal_in_explorer_shell(
+                &shell,
+                |result| {
+                    let final_result = result.or_else(|_| {
+                        std::process::Command::new("explorer.exe")
+                            .arg(&select)
+                            .spawn()
+                            .map(|_| ())
+                    });
+                    if let Some(tx) = tx.take() {
+                        let _ = tx.send(final_result);
+                    }
+                },
+                || REVEAL_GENERATION.load(Ordering::SeqCst) != generation,
+            );
         })?;
     rx.await
         .map_err(|_| std::io::Error::other("Explorer reveal thread terminated unexpectedly"))?
@@ -917,15 +1068,20 @@ fn shell_targets(canonical: &Path) -> (String, String) {
 
 /// Classifies a selected path; launch commands recheck it after authorization.
 #[tauri::command]
-pub fn fs_is_executable(
+pub async fn fs_is_executable(
     approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
     local_path: String,
 ) -> CommandResult<bool> {
-    let canonical = approved_paths.validate(
-        Path::new(&local_path),
-        crate::local_fs::local_open::OpenKind::Reveal,
-    )?;
-    Ok(crate::local_fs::local_open::is_executable(&canonical))
+    let approvals = approved_paths.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let canonical = approvals.validate(
+            Path::new(&local_path),
+            crate::local_fs::local_open::OpenKind::Reveal,
+        )?;
+        Ok(crate::local_fs::local_open::is_executable(&canonical))
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
 }
 
 async fn open_validated_path<R: tauri::Runtime>(
@@ -1046,11 +1202,16 @@ mod grant_tests {
         let approved = app.state::<crate::local_fs::local_open::ApprovedLocalPaths>();
         let open = crate::local_fs::local_open::OpenKind::Document;
         assert!(approved.validate(&file, open).is_ok());
-        assert!(!fs_is_executable(app.state(), file.to_string_lossy().into_owned()).unwrap());
+        assert!(
+            !fs_is_executable(app.state(), file.to_string_lossy().into_owned())
+                .await
+                .unwrap()
+        );
         let later = folder.join("later.txt");
         std::fs::write(&later, b"x").unwrap();
         assert_eq!(
             fs_is_executable(app.state(), later.to_string_lossy().into_owned())
+                .await
                 .unwrap_err()
                 .code,
             ErrorCode::PermissionDenied

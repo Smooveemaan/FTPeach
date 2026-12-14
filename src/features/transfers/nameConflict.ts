@@ -9,17 +9,25 @@ export interface FileEntryLike {
   isDirectory?: boolean;
 }
 
+export function transferNameKey(
+  kind: 'local' | 'remote',
+  name: string,
+  platform: Platform = hostPlatform(),
+): string {
+  if (kind !== 'local') return name;
+  if (platform === 'macos') {
+    return name.normalize('NFC').toLowerCase();
+  }
+  return name.toLowerCase();
+}
+
 export function namesMatchForTransfer(
   kind: 'local' | 'remote',
   left: string,
   right: string,
   platform: Platform = hostPlatform(),
 ): boolean {
-  if (kind !== 'local') return left === right;
-  if (platform === 'macos') {
-    return left.normalize('NFC').toLowerCase() === right.normalize('NFC').toLowerCase();
-  }
-  return left.toLowerCase() === right.toLowerCase();
+  return transferNameKey(kind, left, platform) === transferNameKey(kind, right, platform);
 }
 
 export function isTransferNameConflict(
@@ -30,9 +38,9 @@ export function isTransferNameConflict(
   return !(sourceEntry?.isDirectory && destinationEntry.isDirectory);
 }
 
-export function availableCopyName(
+export function availableCopyNameFromKeys(
   name: string,
-  entries: FileEntryLike[],
+  occupiedKeys: ReadonlySet<string>,
   kind: 'local' | 'remote',
   platform: Platform = hostPlatform(),
 ): string {
@@ -42,14 +50,23 @@ export function availableCopyName(
   const marker = /^(.*) \(copy(?: (\d+))?\)$/.exec(stem);
   const base = marker?.[1] ?? stem;
   let suffix = marker?.[2] ? Number(marker[2]) + 1 : marker ? 2 : 1;
-  const matches = (candidate: string) =>
-    entries.some(
-      (entry) => entry.name != null && namesMatchForTransfer(kind, entry.name, candidate, platform),
-    );
   let candidate: string;
   do {
     candidate = `${base} (copy${suffix === 1 ? '' : ` ${suffix}`})${extension}`;
     suffix++;
-  } while (matches(candidate));
+  } while (occupiedKeys.has(transferNameKey(kind, candidate, platform)));
   return candidate;
+}
+
+export function availableCopyName(
+  name: string,
+  entries: FileEntryLike[],
+  kind: 'local' | 'remote',
+  platform: Platform = hostPlatform(),
+): string {
+  const occupiedKeys = new Set<string>();
+  for (const entry of entries) {
+    if (entry.name != null) occupiedKeys.add(transferNameKey(kind, entry.name, platform));
+  }
+  return availableCopyNameFromKeys(name, occupiedKeys, kind, platform);
 }

@@ -99,6 +99,235 @@ fn hash(file: &mut File) -> Result<(u64, [u8; 32])> {
     Ok((count, digest.finalize().into()))
 }
 
+pub(crate) struct StagedMove {
+    #[cfg(unix)]
+    source: std::path::PathBuf,
+    destination: std::path::PathBuf,
+    #[cfg(unix)]
+    stage: std::path::PathBuf,
+    input: File,
+    output: File,
+    #[cfg(unix)]
+    metadata: std::fs::Metadata,
+    #[cfg(unix)]
+    copied: (u64, [u8; 32]),
+    #[cfg(unix)]
+    stage_metadata: std::fs::Metadata,
+    published: bool,
+}
+
+impl Drop for StagedMove {
+    fn drop(&mut self) {
+        if !self.published {
+            #[cfg(windows)]
+            let _ = disposition(&self.output);
+            #[cfg(unix)]
+            if let Ok(meta) = self.output.metadata() {
+                let _ = super::unix_file::remove(&self.stage, &self.output, &meta);
+            }
+        }
+    }
+}
+
+impl StagedMove {
+    pub(crate) fn copy_and_verify(
+        source: std::path::PathBuf,
+        destination: std::path::PathBuf,
+    ) -> Result<Self> {
+        Self::copy_and_verify_with_hook(source, destination, |_, _| Ok(()))
+    }
+
+    fn copy_and_verify_with_hook(
+        source: std::path::PathBuf,
+        destination: std::path::PathBuf,
+        before_verify: impl FnOnce(&File, &mut File) -> Result<()>,
+    ) -> Result<Self> {
+        use super::filesystem_safety::ensure_path_no_reparse_points_now;
+        ensure_path_no_reparse_points_now(&source)?;
+        ensure_path_no_reparse_points_now(&destination)?;
+        // READ + DELETE; deny external writes, rename and deletion for the entire operation.
+        #[cfg(windows)]
+        let mut input = OpenOptions::new()
+            .read(true)
+            .access_mode(0x80010000)
+            .share_mode(1)
+            .custom_flags(0x00200000)
+            .open(&source)?;
+        #[cfg(unix)]
+        let mut input = super::unix_file::open(&source)?;
+        let metadata = input.metadata()?;
+        anyhow::ensure!(
+            metadata.is_file(),
+            "Verified cross-volume Move requires a regular file"
+        );
+        let parent = destination.parent().context("Destination has no parent")?;
+        let stage = parent.join(format!(".ftpeach-move-{}.part", uuid::Uuid::new_v4()));
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(windows)]
+        options
+            .access_mode(0xc0010000)
+            .share_mode(1)
+            .custom_flags(0x00200000);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
+        }
+        let mut output = options.open(&stage)?;
+        #[cfg(unix)]
+        let stage_metadata = output.metadata()?;
+        let copy_result = (|| -> Result<(u64, [u8; 32])> {
+            let mut digest = Sha256::new();
+            let mut count = 0;
+            let mut buffer = vec![0u8; 1024 * 1024];
+            loop {
+                let n = input.read(&mut buffer)?;
+                if n == 0 {
+                    break;
+                }
+                output.write_all(&buffer[..n])?;
+                count += n as u64;
+                digest.update(&buffer[..n]);
+            }
+            anyhow::ensure!(count == metadata.len(), "Source changed during Move");
+            let copied: (u64, [u8; 32]) = (count, digest.finalize().into());
+            output.sync_all()?;
+            before_verify(&input, &mut output)?;
+            anyhow::ensure!(
+                hash(&mut output)? == copied,
+                "Destination verification failed; source retained"
+            );
+            anyhow::ensure!(
+                hash(&mut input)? == copied,
+                "Source changed; source retained"
+            );
+            if let Ok(modified) = metadata.modified() {
+                output.set_modified(modified)?;
+            }
+            #[cfg(unix)]
+            output.set_permissions(metadata.permissions())?;
+            output.sync_all()?;
+            Ok(copied)
+        })();
+        match copy_result {
+            Ok(_copied) => Ok(Self {
+                #[cfg(unix)]
+                source,
+                destination,
+                #[cfg(unix)]
+                stage,
+                input,
+                output,
+                #[cfg(unix)]
+                metadata,
+                #[cfg(unix)]
+                copied: _copied,
+                #[cfg(unix)]
+                stage_metadata,
+                published: false,
+            }),
+            Err(error) => {
+                #[cfg(windows)]
+                let cleanup = disposition(&output);
+                #[cfg(unix)]
+                let cleanup = super::unix_file::remove(&stage, &output, &output.metadata()?)
+                    .map_err(anyhow::Error::from);
+                if let Err(cleanup) = cleanup {
+                    return Err(error.context(format!(
+                        "Source retained; temporary file retained at {}: {cleanup}",
+                        stage.display()
+                    )));
+                }
+                Err(error)
+            }
+        }
+    }
+
+    pub(crate) fn commit_and_delete_source(mut self, overwrite: bool) -> Result<()> {
+        use super::filesystem_safety::ensure_path_no_reparse_points_now;
+        let operation = (|| -> Result<()> {
+            ensure_path_no_reparse_points_now(&self.destination)?;
+            #[cfg(windows)]
+            publish(&self.output, &self.destination, overwrite)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let staged = super::unix_file::open(&self.stage)?.metadata()?;
+                let source_now = super::unix_file::open(&self.source)?.metadata()?;
+                anyhow::ensure!(
+                    staged.dev() == self.stage_metadata.dev()
+                        && staged.ino() == self.stage_metadata.ino(),
+                    "Temporary copy replaced; source retained"
+                );
+                anyhow::ensure!(
+                    self.metadata.dev() == source_now.dev()
+                        && self.metadata.ino() == source_now.ino()
+                        && self.metadata.mtime() == source_now.mtime()
+                        && self.metadata.mtime_nsec() == source_now.mtime_nsec()
+                        && self.metadata.len() == source_now.len(),
+                    "Source changed; source retained"
+                );
+                if overwrite {
+                    std::fs::rename(&self.stage, &self.destination)?;
+                } else {
+                    super::unix_file::rename_no_replace(&self.stage, &self.destination)?;
+                }
+            }
+            self.published = true;
+            // Windows keeps the published destination protected by its open handle.
+            #[cfg(windows)]
+            disposition(&self.input)
+                .context("Verified copy retained, but source deletion failed")?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let target = super::unix_file::open(&self.destination)?;
+                let actual = target.metadata()?;
+                let expected = self.output.metadata()?;
+                anyhow::ensure!(
+                    actual.dev() == expected.dev()
+                        && actual.ino() == expected.ino()
+                        && hash(&mut self.output)? == self.copied,
+                    "Destination changed; source retained"
+                );
+                super::unix_file::remove(&self.source, &self.input, &self.metadata)
+                    .context("Verified copy retained, but source deletion failed")?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = operation {
+            if !self.published {
+                #[cfg(windows)]
+                let cleanup = disposition(&self.output);
+                #[cfg(unix)]
+                let cleanup =
+                    super::unix_file::remove(&self.stage, &self.output, &self.output.metadata()?)
+                        .map_err(anyhow::Error::from);
+                self.published = true; // Drop does not need to retry cleanup.
+                if let Err(cleanup) = cleanup {
+                    #[cfg(unix)]
+                    return Err(error.context(format!(
+                        "Source retained; temporary file retained at {}: {cleanup}",
+                        self.stage.display()
+                    )));
+                    #[cfg(windows)]
+                    return Err(error.context(format!(
+                        "Source retained; temporary file cleanup failed: {cleanup}"
+                    )));
+                }
+            } else {
+                return Err(error.context(format!(
+                    "Verified destination retained at {}",
+                    self.destination.display()
+                )));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn copy_verify_delete(source: &Path, destination: &Path, overwrite: bool) -> Result<()> {
     copy_with_hook(source, destination, overwrite, |_, _| Ok(()))
 }
@@ -109,142 +338,12 @@ fn copy_with_hook(
     overwrite: bool,
     before_verify: impl FnOnce(&File, &mut File) -> Result<()>,
 ) -> Result<()> {
-    use super::filesystem_safety::ensure_path_no_reparse_points_now;
-    ensure_path_no_reparse_points_now(source)?;
-    ensure_path_no_reparse_points_now(destination)?;
-    // READ + DELETE; deny external writes, rename and deletion for the entire operation.
-    #[cfg(windows)]
-    let mut input = OpenOptions::new()
-        .read(true)
-        .access_mode(0x80010000)
-        .share_mode(1)
-        .custom_flags(0x00200000)
-        .open(source)?;
-    #[cfg(unix)]
-    let mut input = super::unix_file::open(source)?;
-    let metadata = input.metadata()?;
-    anyhow::ensure!(
-        metadata.is_file(),
-        "Verified cross-volume Move requires a regular file"
-    );
-    let parent = destination.parent().context("Destination has no parent")?;
-    let stage = parent.join(format!(".ftpeach-move-{}.part", uuid::Uuid::new_v4()));
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create_new(true);
-    #[cfg(windows)]
-    options
-        .access_mode(0xc0010000)
-        .share_mode(1)
-        .custom_flags(0x00200000);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
-    }
-    let mut output = options.open(&stage)?;
-    #[cfg(unix)]
-    let stage_metadata = output.metadata()?;
-    let mut published = false;
-    let operation = (|| -> Result<()> {
-        let mut digest = Sha256::new();
-        let mut count = 0;
-        let mut buffer = vec![0u8; 1024 * 1024];
-        loop {
-            let n = input.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            output.write_all(&buffer[..n])?;
-            count += n as u64;
-            digest.update(&buffer[..n]);
-        }
-        anyhow::ensure!(count == metadata.len(), "Source changed during Move");
-        let copied: (u64, [u8; 32]) = (count, digest.finalize().into());
-        output.sync_all()?;
-        before_verify(&input, &mut output)?;
-        anyhow::ensure!(
-            hash(&mut output)? == copied,
-            "Destination verification failed; source retained"
-        );
-        anyhow::ensure!(
-            hash(&mut input)? == copied,
-            "Source changed; source retained"
-        );
-        if let Ok(modified) = metadata.modified() {
-            output.set_modified(modified)?;
-        }
-        #[cfg(unix)]
-        output.set_permissions(metadata.permissions())?;
-        output.sync_all()?;
-        ensure_path_no_reparse_points_now(destination)?;
-        #[cfg(windows)]
-        publish(&output, destination, overwrite)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            let staged = super::unix_file::open(&stage)?.metadata()?;
-            let source_now = super::unix_file::open(source)?.metadata()?;
-            anyhow::ensure!(
-                staged.dev() == stage_metadata.dev() && staged.ino() == stage_metadata.ino(),
-                "Temporary copy replaced; source retained"
-            );
-            anyhow::ensure!(
-                metadata.dev() == source_now.dev()
-                    && metadata.ino() == source_now.ino()
-                    && metadata.mtime() == source_now.mtime()
-                    && metadata.mtime_nsec() == source_now.mtime_nsec()
-                    && metadata.len() == source_now.len(),
-                "Source changed; source retained"
-            );
-            if overwrite {
-                std::fs::rename(&stage, destination)?;
-            } else {
-                super::unix_file::rename_no_replace(&stage, destination)?;
-            }
-        }
-        published = true;
-        // Windows keeps the published destination protected by its open handle.
-        #[cfg(windows)]
-        disposition(&input).context("Verified copy retained, but source deletion failed")?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            let target = super::unix_file::open(destination)?;
-            let actual = target.metadata()?;
-            let expected = output.metadata()?;
-            anyhow::ensure!(
-                actual.dev() == expected.dev()
-                    && actual.ino() == expected.ino()
-                    && hash(&mut output)? == copied,
-                "Destination changed; source retained"
-            );
-            super::unix_file::remove(source, &input, &metadata)
-                .context("Verified copy retained, but source deletion failed")?;
-        }
-        Ok(())
-    })();
-    if let Err(error) = operation {
-        if !published {
-            #[cfg(windows)]
-            let cleanup = disposition(&output);
-            #[cfg(unix)]
-            let cleanup = super::unix_file::remove(&stage, &output, &output.metadata()?)
-                .map_err(anyhow::Error::from);
-            if let Err(cleanup) = cleanup {
-                return Err(error.context(format!(
-                    "Source retained; temporary file retained at {}: {cleanup}",
-                    stage.display()
-                )));
-            }
-        } else {
-            return Err(error.context(format!(
-                "Verified destination retained at {}",
-                destination.display()
-            )));
-        }
-        return Err(error);
-    }
-    Ok(())
+    let staged = StagedMove::copy_and_verify_with_hook(
+        source.to_path_buf(),
+        destination.to_path_buf(),
+        before_verify,
+    )?;
+    staged.commit_and_delete_source(overwrite)
 }
 
 #[cfg(test)]

@@ -194,7 +194,8 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let stored: Option<JsonMap> = self.read_json_for_write(&path, None).await?;
+        let (stored, previous): (Option<JsonMap>, _) =
+            self.read_json_for_write_with_previous(&path, None).await?;
         let mut current = Self::merge_with_defaults(stored);
 
         let mut patch = patch;
@@ -250,7 +251,8 @@ impl Store {
             }
         }
 
-        self.write_json(&path, &current).await?;
+        self.write_json_with_previous(&path, &current, previous)
+            .await?;
         Ok(current)
     }
 
@@ -387,7 +389,9 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
+        let (mut settings, previous_file): (JsonMap, _) = self
+            .read_json_for_write_with_previous(&path, JsonMap::new())
+            .await?;
         if !Self::has_saved_secret(&settings, "proxyPasswordEnc", "proxyPasswordPlain") {
             return Ok(());
         }
@@ -407,7 +411,10 @@ impl Store {
         settings.remove("proxyPasswordEnc");
         settings.remove("proxyPasswordPlain");
         settings.insert("hasProxyPassword".into(), Value::Bool(true));
-        if let Err(error) = self.write_json(&path, &settings).await {
+        if let Err(error) = self
+            .write_json_with_previous(&path, &settings, previous_file)
+            .await
+        {
             restore_proxy_password(vault, previous.as_deref())
                 .await
                 .with_context(|| {
@@ -427,7 +434,9 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
+        let (mut settings, previous): (JsonMap, _) = self
+            .read_json_for_write_with_previous(&path, JsonMap::new())
+            .await?;
         let secret: Option<Zeroizing<Vec<u8>>> = vault.get_proxy_password().await?;
         let had_flag = settings.remove("hasProxyPassword").is_some();
         match secret {
@@ -442,7 +451,7 @@ impl Store {
             None if !had_flag => return Ok(()),
             None => {}
         }
-        self.write_json(&path, &settings)
+        self.write_json_with_previous(&path, &settings, previous)
             .await
             .context("committing proxy password migration")
     }
@@ -452,11 +461,14 @@ impl Store {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut settings: JsonMap = self.read_json_for_write(&path, JsonMap::new()).await?;
+        let (mut settings, previous): (JsonMap, _) = self
+            .read_json_for_write_with_previous(&path, JsonMap::new())
+            .await?;
         if settings.remove("hasProxyPassword").is_none() {
             return Ok(());
         }
-        self.write_json(&path, &settings).await
+        self.write_json_with_previous(&path, &settings, previous)
+            .await
     }
 
     pub async fn reset_layout_settings(&self) -> Result<JsonMap> {

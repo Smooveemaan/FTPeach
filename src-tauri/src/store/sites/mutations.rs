@@ -31,7 +31,9 @@ impl Store {
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
 
-        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        let (mut sites, previous): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&path, Vec::new())
+            .await?;
         let id = input
             .get("id")
             .and_then(|v| v.as_str())
@@ -98,7 +100,8 @@ impl Store {
                 Some(i) => sites[i] = record,
                 None => sites.push(record),
             }
-            self.write_json(&path, &sites).await?;
+            self.write_json_with_previous(&path, &sites, previous)
+                .await?;
             return Ok(SaveSiteOutcome {
                 id,
                 secret_not_persisted: false,
@@ -121,7 +124,8 @@ impl Store {
             Some(i) => sites[i] = record,
             None => sites.push(record),
         }
-        self.write_json(&path, &sites).await?;
+        self.write_json_with_previous(&path, &sites, previous)
+            .await?;
         Ok(SaveSiteOutcome {
             id,
             secret_not_persisted: password_not_persisted || key_passphrase_not_persisted,
@@ -133,7 +137,9 @@ impl Store {
         for path in [self.sites_file(), self.local_paths_file()] {
             let lock = self.lock_for(&path).await;
             let _guard = lock.lock().await;
-            let sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+            let (sites, previous): (Vec<JsonMap>, _) = self
+                .read_json_for_write_with_previous(&path, Vec::new())
+                .await?;
             let Some(entry) = sites
                 .iter()
                 .find(|s| s.get("id").and_then(Value::as_str) == Some(id))
@@ -150,7 +156,7 @@ impl Store {
                 .into_iter()
                 .filter(|s| s.get("id").and_then(|v| v.as_str()) != Some(id))
                 .collect();
-            return self.write_json(&path, &sites).await;
+            return self.write_json_with_previous(&path, &sites, previous).await;
         }
         Ok(())
     }
@@ -174,7 +180,9 @@ impl Store {
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
 
-        let mut entries: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        let (mut entries, previous): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&path, Vec::new())
+            .await?;
         let id = input
             .get("id")
             .and_then(|v| v.as_str())
@@ -198,7 +206,8 @@ impl Store {
             Some(i) => entries[i] = record,
             None => entries.push(record),
         }
-        self.write_json(&path, &entries).await?;
+        self.write_json_with_previous(&path, &entries, previous)
+            .await?;
         Ok(id)
     }
 
@@ -207,7 +216,9 @@ impl Store {
         for path in [self.sites_file(), self.local_paths_file()] {
             let lock = self.lock_for(&path).await;
             let _guard = lock.lock().await;
-            let mut entries: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+            let (mut entries, previous): (Vec<JsonMap>, _) = self
+                .read_json_for_write_with_previous(&path, Vec::new())
+                .await?;
             let Some(entry) = entries
                 .iter()
                 .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
@@ -231,7 +242,9 @@ impl Store {
                 }
             }
             entries.retain(|e| e.get("id").and_then(|v| v.as_str()) != Some(id));
-            return self.write_json(&path, &entries).await;
+            return self
+                .write_json_with_previous(&path, &entries, previous)
+                .await;
         }
         Ok(())
     }
@@ -260,7 +273,9 @@ impl Store {
         let path = self.layout_target_file(&layout).await?;
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let current: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        let (current, previous): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&path, Vec::new())
+            .await?;
         let mut by_id: HashMap<String, JsonMap> = current
             .into_iter()
             .filter_map(|e| {
@@ -318,7 +333,8 @@ impl Store {
             reordered.push(record);
         }
 
-        self.write_json(&path, &reordered).await
+        self.write_json_with_previous(&path, &reordered, previous)
+            .await
     }
 }
 

@@ -460,3 +460,28 @@ test.each([600, 1200])(
     expect(visible()).toBe(true);
   },
 );
+
+test('MutationObserver stays disconnected while idle and connects only while a tooltip is active', () => {
+  const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+  const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+  try {
+    render(<Harness />);
+    expect(observe).not.toHaveBeenCalled();
+
+    const anchor = screen.getByRole('button', { name: 'anchor' });
+    fireEvent.mouseOver(anchor);
+    expect(observe).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(visible()).toBe(true);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(visible()).toBe(false);
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    observe.mockRestore();
+    disconnect.mockRestore();
+  }
+});

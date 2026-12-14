@@ -156,14 +156,13 @@ export function useTransferLifecycle(
   useTransferNotifications(t);
   useTransferProgressAdapter(cancelIntentRef);
 
-  const { startTransfer, beginAttempt, requeueAttempt, settleTransferResult } =
-    createTransferAttempts({
-      t,
-      cancelIntentRef,
-      shownErrors,
-      setErrorMessage,
-      withdrawErrorMessage,
-    });
+  const { startAttempt, requeueAttempt, settleTransferResult } = createTransferAttempts({
+    t,
+    cancelIntentRef,
+    shownErrors,
+    setErrorMessage,
+    withdrawErrorMessage,
+  });
 
   const executeLocalCopy = async (
     id: string,
@@ -202,18 +201,23 @@ export function useTransferLifecycle(
     size,
     existingId,
   ) => {
-    const id =
-      existingId ||
-      startTransfer({
-        direction: 'local',
-        name: source.split(/[\\/]/).pop()!,
-        localFile: source,
-        localTarget: destination,
-        total: knownByteSize(size),
-      });
-    const attemptId = existingId
-      ? requeueAttempt(id, { keepBytes: false, overwrite })
-      : beginAttempt(id, overwrite);
+    let id: string;
+    let attemptId: string;
+    if (existingId) {
+      id = existingId;
+      attemptId = requeueAttempt(id, { keepBytes: false, overwrite });
+    } else {
+      ({ id, attemptId } = startAttempt(
+        {
+          direction: 'local',
+          name: source.split(/[\\/]/).pop()!,
+          localFile: source,
+          localTarget: destination,
+          total: knownByteSize(size),
+        },
+        overwrite,
+      ));
+    }
     return executeLocalCopy(id, attemptId, source, destination, overwrite, size);
   };
 
@@ -240,7 +244,7 @@ export function useTransferLifecycle(
     reuse?: (row: TransferRow, path: string) => boolean;
     keepBytes?: boolean | ((row: TransferRow) => boolean);
     total?: number | undefined;
-    start: (path: string) => string;
+    start: (path: string, overwrite: boolean) => { id: string; attemptId: string };
     run: (attemptId: string, overwrite: boolean, path: string) => Promise<CommandResult>;
   }) => {
     if (activeTransferForTarget(targetKey(target.path))) return { ok: false, alreadyRunning: true };
@@ -267,14 +271,18 @@ export function useTransferLifecycle(
       // Keep the row attached to its running backend attempt.
       return { ok: false, alreadyRunning: true };
     }
-    const id = existing?.id || start(approval.path);
-    const attemptId = existing
-      ? requeueAttempt(id, {
-          keepBytes: typeof keepBytes === 'function' ? keepBytes(existing) : keepBytes,
-          overwrite: approval.overwrite,
-          ...(total === undefined ? {} : { total }),
-        })
-      : beginAttempt(id, approval.overwrite);
+    let id: string;
+    let attemptId: string;
+    if (existing) {
+      id = existing.id;
+      attemptId = requeueAttempt(id, {
+        keepBytes: typeof keepBytes === 'function' ? keepBytes(existing) : keepBytes,
+        overwrite: approval.overwrite,
+        ...(total === undefined ? {} : { total }),
+      });
+    } else {
+      ({ id, attemptId } = start(approval.path, approval.overwrite));
+    }
     let result: CommandResult;
     try {
       result = await run(attemptId, approval.overwrite, approval.path);
@@ -305,16 +313,19 @@ export function useTransferLifecycle(
         row.localFile === localFile &&
         row.remoteTarget === path,
       total: knownByteSize(localSize),
-      start: (path) =>
-        startTransfer({
-          direction: 'up',
-          name: path.split('/').pop()!,
-          protocol,
-          localFile,
-          remoteTarget: path,
-          connectionId,
-          total: knownByteSize(localSize),
-        }),
+      start: (path, overwrite) =>
+        startAttempt(
+          {
+            direction: 'up',
+            name: path.split('/').pop()!,
+            protocol,
+            localFile,
+            remoteTarget: path,
+            connectionId,
+            total: knownByteSize(localSize),
+          },
+          overwrite,
+        ),
       // Starting an upload always stages fresh, superseding anything a
       // previous paused attempt left for this destination. Resuming is
       // retryTransfer's.
@@ -352,16 +363,19 @@ export function useTransferLifecycle(
         (row.status === 'paused' ||
           (row.status === 'error' && row.errorCode !== 'integrityMismatch')),
       total: knownByteSize(remoteSize),
-      start: (path) =>
-        startTransfer({
-          direction: 'down',
-          name: localPathParts(path).pop()!,
-          protocol,
-          remoteFile,
-          localTarget: path,
-          connectionId,
-          total: knownByteSize(remoteSize),
-        }),
+      start: (path, overwrite) =>
+        startAttempt(
+          {
+            direction: 'down',
+            name: localPathParts(path).pop()!,
+            protocol,
+            remoteFile,
+            localTarget: path,
+            connectionId,
+            total: knownByteSize(remoteSize),
+          },
+          overwrite,
+        ),
       run: (attemptId, overwrite, path) =>
         api.transfer.download(connectionId, attemptId, remoteFile, path, resume, overwrite),
     });
@@ -383,17 +397,20 @@ export function useTransferLifecycle(
       targetKey: (path) => `remote:${targetConnectionId}:${path}`,
       overwriteApproved,
       total: knownByteSize(sourceSize),
-      start: (path) =>
-        startTransfer({
-          direction: 'copy',
-          name: path.split('/').pop()!,
-          protocol: targetProtocol,
-          sourceConnectionId,
-          sourcePath,
-          targetConnectionId,
-          remoteTarget: path,
-          total: knownByteSize(sourceSize),
-        }),
+      start: (path, overwrite) =>
+        startAttempt(
+          {
+            direction: 'copy',
+            name: path.split('/').pop()!,
+            protocol: targetProtocol,
+            sourceConnectionId,
+            sourcePath,
+            targetConnectionId,
+            remoteTarget: path,
+            total: knownByteSize(sourceSize),
+          },
+          overwrite,
+        ),
       run: (attemptId, overwrite, path) =>
         api.transfer.remoteCopy(
           sourceConnectionId,
@@ -413,12 +430,19 @@ export function useTransferLifecycle(
     refreshTarget?: RefreshCallback,
     targetProtocol?: SiteProtocol,
   ) => {
-    const id =
-      existingId ||
-      startTransfer({ direction: 'recursive', name: intent.source.path, intent, targetProtocol });
-    const attemptId = existingId
-      ? requeueAttempt(id, { keepBytes: resumeFrom !== undefined })
-      : beginAttempt(id);
+    let id: string;
+    let attemptId: string;
+    if (existingId) {
+      id = existingId;
+      attemptId = requeueAttempt(id, { keepBytes: resumeFrom !== undefined });
+    } else {
+      ({ id, attemptId } = startAttempt({
+        direction: 'recursive',
+        name: intent.source.path,
+        intent,
+        targetProtocol,
+      }));
+    }
     const stopFollowing = followLanded(id, attemptId, refreshTarget);
     const waiting = new AbortController();
     waitingRecursive.current.set(id, waiting);

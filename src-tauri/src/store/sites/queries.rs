@@ -26,12 +26,25 @@ impl Store {
 
     /// One-time split of legacy `sites.json` into `sites.json` (bookmarks)
     /// and `local_paths_file()` (local paths). No-op once already split.
-    pub(super) async fn ensure_storage_split(&self) -> Result<()> {
+    pub(in crate::store) async fn ensure_storage_split(&self) -> Result<()> {
+        use std::sync::atomic::Ordering;
+        if self.storage_split_checked.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        if self.storage_split_checked.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let (sites, previous_sites): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&path, Vec::new())
+            .await?;
         if !sites.iter().any(is_local_scope_entry) {
+            // Only cache the checked flag if the store itself is not read-only.
+            if self.storage_issues.lock().unwrap().get(&path).is_none() {
+                self.storage_split_checked.store(true, Ordering::Release);
+            }
             return Ok(());
         }
         let (local, bookmarks): (Vec<JsonMap>, Vec<JsonMap>) =
@@ -40,8 +53,9 @@ impl Store {
         let local_path = self.local_paths_file();
         let local_lock = self.lock_for(&local_path).await;
         let _local_guard = local_lock.lock().await;
-        let mut merged_local: Vec<JsonMap> =
-            self.read_json_for_write(&local_path, Vec::new()).await?;
+        let (mut merged_local, previous_local): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&local_path, Vec::new())
+            .await?;
         let existing_ids: std::collections::HashSet<String> = merged_local
             .iter()
             .filter_map(|entry| entry.get("id").and_then(Value::as_str).map(str::to_string))
@@ -52,8 +66,12 @@ impl Store {
                 .and_then(Value::as_str)
                 .is_some_and(|id| existing_ids.contains(id))
         }));
-        self.write_json(&local_path, &merged_local).await?;
-        self.write_json(&path, &bookmarks).await
+        self.write_json_with_previous(&local_path, &merged_local, previous_local)
+            .await?;
+        self.write_json_with_previous(&path, &bookmarks, previous_sites)
+            .await?;
+        self.storage_split_checked.store(true, Ordering::Release);
+        Ok(())
     }
 
     pub async fn has_undecryptable_secret(&self) -> bool {
@@ -79,7 +97,9 @@ impl Store {
         let path = self.sites_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        let (mut sites, previous): (Vec<JsonMap>, _) = self
+            .read_json_for_write_with_previous(&path, Vec::new())
+            .await?;
         let mut changed = false;
 
         for site in &mut sites {
@@ -88,7 +108,8 @@ impl Store {
         }
 
         if changed {
-            self.write_json(&path, &sites).await?;
+            self.write_json_with_previous(&path, &sites, previous)
+                .await?;
         }
         Ok(())
     }

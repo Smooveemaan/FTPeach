@@ -12,8 +12,8 @@ import {
   getBatchTransferIds,
   getEvictedBatchProgress,
   getTransferRevision,
-  getTransfersSnapshot,
   hasActiveOpenTransferBatch,
+  iterBatchTransferRows,
   subscribeTransfers,
 } from '../transferStore.ts';
 
@@ -35,7 +35,7 @@ function TransferOverallProgress({
   const [, bumpSpeed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => subscribeSpeedChanges(bumpSpeed), [subscribeSpeedChanges]);
 
-  const progress = computeOverallTransferProgress(Object.values(getTransfersSnapshot()), {
+  const progress = computeOverallTransferProgress(iterBatchTransferRows(), {
     batchIds: getBatchTransferIds(),
     evictedDone: getEvictedBatchProgress(),
     getSpeed,

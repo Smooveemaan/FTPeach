@@ -21,6 +21,7 @@ use serde_json::Map;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use tokio::sync::Mutex as AsyncMutex;
 
 pub type JsonMap = Map<String, serde_json::Value>;
@@ -32,6 +33,7 @@ pub struct Store {
     corrupt_archive_lock: Arc<AsyncMutex<()>>,
     storage_issues: Arc<std::sync::Mutex<HashMap<PathBuf, (StorageIssue, String)>>>,
     write_locks: Arc<std::sync::Mutex<HashMap<PathBuf, Arc<AsyncMutex<()>>>>>,
+    storage_split_checked: Arc<AtomicBool>,
 }
 
 impl Store {
@@ -65,6 +67,7 @@ impl Store {
             corrupt_archive_lock: Arc::default(),
             storage_issues: Arc::default(),
             write_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            storage_split_checked: Arc::new(AtomicBool::new(false)),
         }
     }
 

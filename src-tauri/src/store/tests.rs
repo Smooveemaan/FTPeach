@@ -2799,3 +2799,75 @@ async fn concurrent_reads_of_a_corrupt_store_keep_one_copy_and_stay_writable() {
     assert_eq!(tmp_leftovers(&root), 0);
     let _ = tokio::fs::remove_dir_all(root).await;
 }
+
+#[tokio::test]
+async fn storage_split_flag_is_per_store_instance_and_rmw_preserves_backup_and_refusals() {
+    use std::sync::atomic::Ordering;
+    let dir_a = std::env::temp_dir().join(format!("ftpeach-split-a-{}", uuid::Uuid::new_v4()));
+    let dir_b = std::env::temp_dir().join(format!("ftpeach-split-b-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+
+    // Put a legacy local bookmark inside dir_b's sites.json.
+    std::fs::write(
+        dir_b.join("sites.json"),
+        serde_json::to_string(&json!([
+            {"id": "loc1", "kind": "local", "name": "Work", "localPath": "C:\\work"}
+        ]))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let store_a = Store::new_at(dir_a.clone());
+    let store_b = Store::new_at(dir_b.clone());
+    store_a.ensure_storage_split().await.unwrap();
+    assert!(store_a.storage_split_checked.load(Ordering::Acquire));
+    assert!(
+        !store_b.storage_split_checked.load(Ordering::Acquire),
+        "flag must be scoped per Store instance, not process-global"
+    );
+
+    // store_b must still split its legacy sites.json into local-paths.json.
+    store_b.ensure_storage_split().await.unwrap();
+    assert!(store_b.storage_split_checked.load(Ordering::Acquire));
+    assert!(dir_b.join("local-paths.json").exists());
+
+    // Normal read-modify-write via set_settings must produce .last-good.bak with previous value.
+    store_a
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("dark"))]))
+        .await
+        .unwrap();
+    store_a
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .await
+        .unwrap();
+    let backup: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir_a.join("settings.last-good.bak")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(backup["data"]["theme"], json!("dark"));
+
+    // A newer schema on disk must still refuse set_settings without overwriting.
+    let newer_dir =
+        std::env::temp_dir().join(format!("ftpeach-newer-rmw-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&newer_dir).unwrap();
+    let newer_body = r#"{"schemaVersion":999,"data":{"theme":"dark"}}"#;
+    std::fs::write(newer_dir.join("settings.json"), newer_body).unwrap();
+    let newer_store = Store::new_at(newer_dir.clone());
+    let err = newer_store
+        .set_settings(JsonMap::from_iter([("theme".into(), json!("light"))]))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&err).code,
+        crate::ipc::ErrorCode::StoreNewer
+    );
+    assert_eq!(
+        std::fs::read_to_string(newer_dir.join("settings.json")).unwrap(),
+        newer_body
+    );
+
+    let _ = std::fs::remove_dir_all(dir_a);
+    let _ = std::fs::remove_dir_all(dir_b);
+    let _ = std::fs::remove_dir_all(newer_dir);
+}

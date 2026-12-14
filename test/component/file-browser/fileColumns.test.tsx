@@ -1,7 +1,9 @@
+import { useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { withTextMetrics } from '../helpers/canvas.ts';
+import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
+import { useClearPaneSelection } from '../../../src/features/file-browser/panes/usePaneRuntimeEffects.ts';
 
 let scale = 1;
 vi.mock('../../../src/platform/interfaceScale.ts', () => ({ getInterfaceScale: () => scale }));
@@ -212,5 +214,142 @@ describe('useFileColumns', () => {
       document.dispatchEvent(new MouseEvent('mouseup'));
     });
     expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(['modifiedAt', 'size']);
+  });
+
+  test('startColumnResize updates draft width live and persists only on onResizeEnd', () => {
+    const onColumnWidthsChange = vi.fn();
+    const { result } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size'],
+        visibleColumns: ['size'],
+        columnWidths: { name: 200, size: 100 },
+        onColumnWidthsChange,
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows: [],
+        columnLabels: COLUMN_LABELS,
+        t: (key) => key,
+      }),
+    );
+
+    const header = document.createElement('div');
+    const handle = document.createElement('span');
+    header.appendChild(handle);
+    document.body.appendChild(header);
+    try {
+      act(() => {
+        result.current.startColumnResize('size')({
+          clientX: 100,
+          currentTarget: handle,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn(),
+        } as unknown as ReactMouseEvent<HTMLElement>);
+      });
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 140, buttons: 1 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 165, buttons: 1 }));
+      });
+      expect(result.current.widthOf('size')).toBe(165);
+      expect(onColumnWidthsChange).not.toHaveBeenCalled();
+
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mouseup'));
+      });
+      expect(onColumnWidthsChange).toHaveBeenCalledTimes(1);
+      expect(onColumnWidthsChange).toHaveBeenCalledWith({ name: 200, size: 165 });
+    } finally {
+      header.remove();
+    }
+  });
+
+  test('autoFitColumn bounds canvas measureText calls on a 100k-row list while finding the widest name', () => {
+    const measureText = vi.fn((text: string) => ({ width: text.length * 8 }));
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      measureText,
+      font: '',
+      letterSpacing: '0px',
+    } as unknown as CanvasRenderingContext2D);
+    const onColumnWidthsChange = vi.fn();
+    const rows = Array.from({ length: 100_000 }, (_, i) => ({
+      name:
+        i === 77_777
+          ? 'a-very-long-filename-that-must-win-autofit-measurement.tar.gz'
+          : `f-${i}.txt`,
+      isDirectory: false,
+      size: i,
+    }));
+    const { result } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size'],
+        visibleColumns: ['size'],
+        columnWidths: { name: 200 },
+        onColumnWidthsChange,
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows,
+        columnLabels: COLUMN_LABELS,
+        t: (key) => key,
+      }),
+    );
+
+    const header = document.createElement('div');
+    const handle = document.createElement('span');
+    header.appendChild(handle);
+    document.body.appendChild(header);
+    try {
+      measureText.mockClear();
+      act(() => {
+        result.current.autoFitColumn('name')({
+          currentTarget: handle,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn(),
+        } as unknown as ReactMouseEvent<HTMLElement>);
+      });
+      expect(measureText.mock.calls.length).toBeLessThanOrEqual(50);
+      expect(onColumnWidthsChange).toHaveBeenCalledWith({
+        name: 'a-very-long-filename-that-must-win-autofit-measurement.tar.gz'.length * 8 + 16,
+      });
+    } finally {
+      header.remove();
+      getContext.mockRestore();
+    }
+  });
+
+  test('useClearPaneSelection skips cloning tabs when both panes have empty selection', () => {
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      const [tabs, setTabs] = useState(() => [makeTab('tab-1')]);
+      useClearPaneSelection('tab-1', setTabs);
+      return { tabs, setTabs };
+    });
+    const initialRenders = renders;
+    const initialTabs = result.current.tabs;
+
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(result.current.tabs).toBe(initialTabs);
+    expect(renders).toBe(initialRenders);
+
+    act(() => {
+      result.current.setTabs((prev) => [
+        {
+          ...prev[0]!,
+          panes: {
+            ...prev[0]!.panes,
+            a: { ...prev[0]!.panes.a, selected: new Set(['file.txt']) },
+          },
+        },
+      ]);
+    });
+    expect(result.current.tabs[0]!.panes.a.selected.size).toBe(1);
+
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    expect(result.current.tabs[0]!.panes.a.selected.size).toBe(0);
   });
 });

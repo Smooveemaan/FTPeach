@@ -4,23 +4,22 @@ import { commandResultError, friendlyError } from '../../shared/errorMessages.ts
 import type { Translate } from '../../shared/translate.ts';
 import type { TransferInput, TransferStatus } from './transferStore.ts';
 import {
+  addTransferRow,
   getTransferRow,
-  getTransfersSnapshot,
   hasTransferCapacity,
   PENDING_TRANSFER_LIMIT,
-  setTransfersStore,
+  updateTransferRow,
 } from './transferStore.ts';
 import type { TransferTarget } from './useOverwriteApproval.ts';
 
 let transferSequence = 0;
 
 function nextTransferId() {
-  const transfers = getTransfersSnapshot();
   let id: string;
   do {
     transferSequence += 1;
     id = `t${transferSequence}`;
-  } while (id in transfers);
+  } while (getTransferRow(id) !== undefined);
   return id;
 }
 
@@ -49,29 +48,40 @@ export function createTransferAttempts({
     if (!hasTransferCapacity())
       throw new Error(t('transferQueue.capacity', { limit: PENDING_TRANSFER_LIMIT }));
     const id = nextTransferId();
-    setTransfersStore((previous) => ({
-      ...previous,
-      [id]: {
-        id,
-        ...input,
-        bytes: 0,
-        status: 'queued',
-        startedAt: Date.now(),
-      },
-    }));
+    addTransferRow({
+      id,
+      ...input,
+      bytes: 0,
+      status: 'queued',
+      startedAt: Date.now(),
+    });
     return id;
+  };
+
+  const startAttempt = (input: TransferInput, overwrite?: boolean) => {
+    if (!hasTransferCapacity())
+      throw new Error(t('transferQueue.capacity', { limit: PENDING_TRANSFER_LIMIT }));
+    const id = nextTransferId();
+    const attemptId = crypto.randomUUID();
+    addTransferRow({
+      id,
+      attemptId,
+      ...input,
+      ...(overwrite === undefined ? {} : { overwrite }),
+      bytes: 0,
+      status: 'queued',
+      startedAt: Date.now(),
+    });
+    return { id, attemptId };
   };
 
   const beginAttempt = (id: string, overwrite?: boolean) => {
     const attemptId = crypto.randomUUID();
-    setTransfersStore((previous) => {
-      const row = previous[id];
-      if (!row) return previous;
-      return {
-        ...previous,
-        [id]: { ...row, attemptId, ...(overwrite === undefined ? {} : { overwrite }) },
-      };
-    });
+    updateTransferRow(id, (row) => ({
+      ...row,
+      attemptId,
+      ...(overwrite === undefined ? {} : { overwrite }),
+    }));
     return attemptId;
   };
 
@@ -90,23 +100,16 @@ export function createTransferAttempts({
       throw new Error(t('transferQueue.capacity', { limit: PENDING_TRANSFER_LIMIT }));
     delete cancelIntentRef.current[id];
     const attemptId = crypto.randomUUID();
-    setTransfersStore((previous) => {
-      const row = previous[id];
-      if (!row) return previous;
-      return {
-        ...previous,
-        [id]: {
-          ...row,
-          attemptId,
-          status: 'queued',
-          bytes: keepBytes ? row.bytes : 0,
-          ...(overwrite === undefined ? {} : { overwrite }),
-          ...(total === undefined ? {} : { total }),
-          errorMessage: undefined,
-          errorCode: undefined,
-        },
-      };
-    });
+    updateTransferRow(id, (row) => ({
+      ...row,
+      attemptId,
+      status: 'queued',
+      bytes: keepBytes ? row.bytes : 0,
+      ...(overwrite === undefined ? {} : { overwrite }),
+      ...(total === undefined ? {} : { total }),
+      errorMessage: undefined,
+      errorCode: undefined,
+    }));
     return attemptId;
   };
 
@@ -134,22 +137,19 @@ export function createTransferAttempts({
       shownErrors.current.delete(id);
       withdrawErrorMessage(shown, `transfer:${id}`);
     }
-    setTransfersStore((previous) =>
-      previous[id]?.attemptId === attemptId
+    updateTransferRow(id, (row) =>
+      row.attemptId === attemptId
         ? {
-            ...previous,
-            [id]: {
-              ...previous[id],
-              status: result.ok ? 'done' : intent || (cancelled ? 'stopped' : 'error'),
-              errorCode: result.ok ? undefined : result.errorCode,
-              // A stopped row keeps the raw message: for `stagingLeft` it is the path.
-              errorMessage: intent && !result.ok ? result.error : message,
-            },
+            ...row,
+            status: result.ok ? 'done' : intent || (cancelled ? 'stopped' : 'error'),
+            errorCode: result.ok ? undefined : result.errorCode,
+            // A stopped row keeps the raw message: for `stagingLeft` it is the path.
+            errorMessage: intent && !result.ok ? result.error : message,
           }
-        : previous,
+        : row,
     );
     return !!(intent || cancelled);
   };
 
-  return { startTransfer, beginAttempt, requeueAttempt, settleTransferResult };
+  return { startTransfer, startAttempt, beginAttempt, requeueAttempt, settleTransferResult };
 }

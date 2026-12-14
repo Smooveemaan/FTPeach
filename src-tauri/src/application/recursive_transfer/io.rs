@@ -31,11 +31,25 @@ pub(super) async fn listing(
             safety::validate_read_source(Path::new(&path)).await?;
             safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
             let mut directory = tokio::fs::read_dir(&path).await?;
+            // Re-check ancestors once the directory handle is open (on Windows the open
+            // handle pins the directory and its ancestors, so children only need their
+            // own reparse attribute checked from DirEntry::metadata()).
+            #[cfg(windows)]
+            safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
             let mut entries = Vec::new();
             while let Some(child) = directory.next_entry().await? {
                 check_cancel(token)?;
+                #[cfg(not(windows))]
                 safety::ensure_path_no_reparse_points_now(&child.path())?;
                 let metadata = child.metadata().await?;
+                #[cfg(windows)]
+                if safety::is_reparse_point(&metadata) {
+                    return Err(crate::ipc::CommandError::new(
+                        crate::ipc::ErrorCode::LinkNotFollowed,
+                        "Refusing to traverse a symbolic link, junction, or reparse point",
+                    )
+                    .into());
+                }
                 let name = child
                     .file_name()
                     .into_string()
@@ -435,4 +449,72 @@ pub(super) async fn remove_local(
     })
     .await
     .context("joining local delete task")?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn local_listing_rejects_reparse_child_and_reparse_parent() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-io-listing-{}", uuid::Uuid::new_v4()));
+        let dir = root.join("dir");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(dir.join("normal.txt"), b"ok").unwrap();
+
+        let sessions = Sessions::default();
+        let token = CancellationToken::new();
+        let endpoint = Endpoint::Local {
+            path: dir.to_string_lossy().into_owned(),
+        };
+        let entries = listing(&sessions, &endpoint, "", &token).await.unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "normal.txt");
+
+        let link = dir.join("link");
+        #[cfg(windows)]
+        let linked = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &link.to_string_lossy(),
+                &outside.to_string_lossy(),
+            ])
+            .status()
+            .is_ok_and(|s| s.success());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &link).is_ok();
+
+        if linked {
+            let err = listing(&sessions, &endpoint, "", &token)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&err).code,
+                crate::ipc::ErrorCode::LinkNotFollowed
+            );
+            // Also verify listing through the link as root is rejected.
+            let linked_endpoint = Endpoint::Local {
+                path: link.to_string_lossy().into_owned(),
+            };
+            let err = listing(&sessions, &linked_endpoint, "", &token)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&err).code,
+                crate::ipc::ErrorCode::LinkNotFollowed
+            );
+            #[cfg(windows)]
+            let _ = std::fs::remove_dir(&link);
+            #[cfg(unix)]
+            let _ = std::fs::remove_file(&link);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

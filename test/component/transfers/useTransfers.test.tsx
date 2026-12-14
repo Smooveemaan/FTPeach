@@ -4221,3 +4221,45 @@ test('re-downloading a stopped row resets bytes to 0 while a paused row keeps it
     });
   });
 });
+
+test('approveBatch resolves 10k conflicts with keepBoth + applyToAll preserving order and NFC/case keys', async () => {
+  const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
+  const count = 10_000;
+  const sources = Array.from({ length: count }, (_, i) => ({
+    name: i === 0 ? 'cafe\u0301.txt' : `file-${i}.txt`,
+    isDirectory: false,
+  }));
+  const targetEntries = Array.from({ length: count }, (_, i) => ({
+    name: i === 0 ? 'CAF\u00c9.txt' : `FILE-${i}.txt`,
+    isDirectory: false,
+    size: 10,
+  }));
+  // Add a type conflict that must be filtered out and reported.
+  sources.push({ name: 'folder-conflict', isDirectory: true });
+  targetEntries.push({ name: 'FOLDER-CONFLICT', isDirectory: false, size: 1 });
+  const names = sources.map((entry) => entry.name);
+  const reportError = vi.fn();
+  const confirmOverwrite = vi.fn().mockResolvedValue({ action: 'keepBoth', applyToAll: true });
+  const { result, unmount } = renderHook(() =>
+    useOverwriteApproval({ overwriteAction: 'ask', confirmOverwrite }, reportError),
+  );
+  try {
+    const approval = await result.current.approveBatch(
+      { kind: 'local', path: '/dst', entries: targetEntries },
+      null,
+      names,
+      sources,
+    );
+    assert.equal(confirmOverwrite.mock.calls.length, 1);
+    assert.equal(reportError.mock.calls.length, 1);
+    assert.equal(approval.names.length, count);
+    assert.equal(approval.names[0], 'cafe\u0301.txt');
+    assert.equal(approval.names[count - 1], `file-${count - 1}.txt`);
+    assert.equal(approval.copies['cafe\u0301.txt'], 'cafe\u0301 (copy).txt');
+    assert.equal(approval.copies['file-1.txt'], 'file-1 (copy).txt');
+    assert.deepEqual(approval.overwrites, []);
+  } finally {
+    unmount();
+    userAgent.mockRestore();
+  }
+});

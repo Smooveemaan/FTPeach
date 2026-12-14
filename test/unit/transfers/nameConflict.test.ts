@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   availableCopyName,
+  availableCopyNameFromKeys,
   namesMatchForTransfer,
+  transferNameKey,
 } from '../../../src/features/transfers/nameConflict.ts';
 
 const entries = (...names: string[]) => names.map((name) => ({ name }));
@@ -32,4 +34,16 @@ test('macOS local name matching treats NFC and NFD forms as equivalent while rem
   assert.equal(namesMatchForTransfer('remote', nfc, nfd, 'macos'), false);
   const occupied = entries('caf\u00e9 (copy).txt');
   assert.equal(availableCopyName(nfd, occupied, 'local', 'macos'), 'cafe\u0301 (copy 2).txt');
+});
+
+test('availableCopyNameFromKeys reserves generated copy names in O(1) per probe across 10k entries', () => {
+  const occupiedKeys = new Set<string>();
+  for (let i = 0; i < 10_000; i++) {
+    occupiedKeys.add(transferNameKey('local', `doc-${i}.txt`, 'windows'));
+  }
+  const first = availableCopyNameFromKeys('doc-0.txt', occupiedKeys, 'local', 'windows');
+  assert.equal(first, 'doc-0 (copy).txt');
+  occupiedKeys.add(transferNameKey('local', first, 'windows'));
+  const second = availableCopyNameFromKeys('DOC-0.TXT', occupiedKeys, 'local', 'windows');
+  assert.equal(second, 'DOC-0 (copy 2).TXT');
 });

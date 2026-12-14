@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildApplicationWorkspaceModel } from '../../../src/app/applicationWorkspaceModel.ts';
+import {
+  buildApplicationWorkspaceModel,
+  paneCounts,
+} from '../../../src/app/applicationWorkspaceModel.ts';
 import { makePane } from '../../../src/features/file-browser/panes/paneModel.ts';
 import type { PaneState } from '../../../src/features/file-browser/panes/paneModel.ts';
 
@@ -153,4 +156,25 @@ test('workspace model excludes hidden and filtered-out entries from pane counts'
   assert.equal(filteredHiddenOn.leftCount, 1);
   assert.equal(filteredHiddenOn.rightCount, 1);
   assert.equal(filteredHiddenOn.rightSelectedCount, 1);
+});
+
+test('paneCounts memoizes by entries, showHiddenFiles, filterText and selected reference', () => {
+  const pane = makePane('a', 'local');
+  pane.entries = [
+    { name: 'visible.txt', isDirectory: false, isHidden: false },
+    { name: '.hidden', isDirectory: false, isHidden: true },
+  ];
+  pane.selected = new Set(['visible.txt']);
+
+  const first = paneCounts(pane, false);
+  const second = paneCounts(pane, false);
+  assert.strictEqual(first, second, 'identical inputs must return the cached counts object');
+
+  const withHidden = paneCounts(pane, true);
+  assert.notStrictEqual(withHidden, first);
+  assert.deepEqual(withHidden, { total: 2, selected: 1 });
+
+  const updatedSelection = { ...pane, selected: new Set<string>() };
+  const afterSelect = paneCounts(updatedSelection, true);
+  assert.deepEqual(afterSelect, { total: 2, selected: 0 });
 });

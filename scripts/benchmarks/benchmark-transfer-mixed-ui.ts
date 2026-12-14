@@ -27,7 +27,19 @@ try {
       const scenario = page.evaluate(
         async ({ count, active }) => {
           const path = '/src/features/transfers/transferStore.ts';
-          const store = await import(/* @vite-ignore */ path);
+          const store =
+            (
+              globalThis as unknown as {
+                transferStore?: {
+                  setTransfersStore: (_rows: object) => void;
+                  updateTransferRow: (
+                    _id: string,
+                    _updater: (_row: object) => object,
+                    _deferred?: boolean,
+                  ) => void;
+                };
+              }
+            ).transferStore ?? (await import(/* @vite-ignore */ path));
           const rows = Object.fromEntries(
             Array.from({ length: count }, (_, i) => {
               const id = `row-${i}`;
@@ -56,7 +68,8 @@ try {
           );
           const samples = [];
           for (let sample = 0; sample < 25; sample++) {
-            const bytes = sample + 1;
+            const percent = sample + 1;
+            const bytes = percent * 1000;
             const duration = await new Promise<number>((resolve, reject) => {
               const start = performance.now();
               const timeout = setTimeout(() => {
@@ -65,9 +78,9 @@ try {
               }, 15_000);
               const observer = new MutationObserver(() => {
                 const text = document.querySelector(
-                  '.transfer-item [data-column-cell="transferred"]',
+                  '.transfer-item [data-column-cell="progress"] .p-pct',
                 )?.textContent;
-                if (!text?.startsWith(`${bytes} `)) return;
+                if (text !== `${percent}%`) return;
                 observer.disconnect();
                 clearTimeout(timeout);
                 resolve(performance.now() - start);

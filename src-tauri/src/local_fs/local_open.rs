@@ -1,13 +1,16 @@
 use crate::ipc::{CommandError, CommandResult, ErrorCode};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
 #[derive(Clone, Default)]
 pub struct ApprovedLocalPaths {
-    paths: Arc<Mutex<HashSet<String>>>,
+    /// Per-pane/tab canonical path sets from `fs_list`, replaced when that pane navigates.
+    pane_paths: Arc<Mutex<HashMap<String, HashSet<String>>>>,
+    /// Paths chosen in native dialogs or explicitly granted per file; never evicted by navigation.
+    persistent_paths: Arc<Mutex<HashSet<String>>>,
     network_paths: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -186,18 +189,21 @@ impl ApprovedLocalPaths {
             return;
         }
         if let Ok(canonical) = std::fs::canonicalize(path) {
-            self.approve_canonical(&canonical);
+            self.approve_canonical_into_persistent(&canonical);
         }
     }
 
-    /// Approves what a listing of `folder` showed. The folder is resolved
-    /// once, and an ordinary entry's canonical path is the folder's with its
-    /// name. A reparse point (a link, a junction, a cloud placeholder) is
-    /// resolved on its own, since its target is what opening it reaches. An
-    /// entry replaced by a link after the listing resolves elsewhere when it
-    /// is opened, so it is refused there.
-    pub fn approve_listed<'a>(
+    /// Approves what a listing of `folder` showed, scoped to `scope` (a pane/tab slot).
+    /// When the same pane navigates to another folder, its previous set is replaced,
+    /// bounding memory to open tabs while keeping background tabs and dialog grants intact.
+    ///
+    /// The folder is resolved once, and an ordinary entry's canonical path is the folder's
+    /// with its name. A reparse point (a link, a junction, a cloud placeholder) is resolved
+    /// on its own, since its target is what opening it reaches. An entry replaced by a link
+    /// after the listing resolves elsewhere when it is opened, so it is refused there.
+    pub fn approve_listed_for_scope<'a>(
         &self,
+        scope: Option<&str>,
         folder: &Path,
         entries: impl IntoIterator<Item = (&'a str, bool)>,
         stopped: impl Fn() -> bool,
@@ -208,19 +214,59 @@ impl ApprovedLocalPaths {
         let Ok(canonical_folder) = std::fs::canonicalize(folder) else {
             return;
         };
+        let network_roots: Vec<String> = self
+            .network_paths
+            .lock()
+            .map(|paths| paths.iter().cloned().collect())
+            .unwrap_or_default();
+        let is_confirmed = |canonical: &Path| -> bool {
+            if !is_network_path(canonical) {
+                return true;
+            }
+            let canonical_key = key(canonical);
+            network_roots
+                .iter()
+                .any(|root| canonical_key_is_within(&canonical_key, root))
+        };
+        let mut scoped = HashSet::new();
         for (name, reparse_point) in entries {
             if stopped() {
-                break;
+                return;
             }
             if reparse_point {
-                self.approve_from_listing(&folder.join(name));
+                let candidate = folder.join(name);
+                if self.preflight(&candidate).is_ok()
+                    && let Ok(canonical) = std::fs::canonicalize(&candidate)
+                    && is_confirmed(&canonical)
+                {
+                    scoped.insert(key(&canonical));
+                }
             } else {
-                self.approve_canonical(&canonical_folder.join(name));
+                let candidate = canonical_folder.join(name);
+                if is_confirmed(&candidate) {
+                    scoped.insert(key(&candidate));
+                }
             }
+        }
+        if let Ok(mut pane_paths) = self.pane_paths.lock() {
+            if stopped() {
+                return;
+            }
+            pane_paths.insert(scope.unwrap_or("").to_string(), scoped);
         }
     }
 
-    fn approve_canonical(&self, canonical: &Path) {
+    #[cfg(test)]
+    pub fn approve_listed<'a>(
+        &self,
+        folder: &Path,
+        entries: impl IntoIterator<Item = (&'a str, bool)>,
+        stopped: impl Fn() -> bool,
+    ) {
+        self.approve_listed_for_scope(None, folder, entries, stopped);
+    }
+
+    fn approve_canonical_into_persistent(&self, canonical: &Path) {
         if is_network_path(canonical) {
             let confirmed = self.network_paths.lock().ok().is_some_and(|paths| {
                 paths
@@ -231,7 +277,7 @@ impl ApprovedLocalPaths {
                 return;
             }
         }
-        if let Ok(mut paths) = self.paths.lock() {
+        if let Ok(mut paths) = self.persistent_paths.lock() {
             paths.insert(key(canonical));
         }
     }
@@ -242,7 +288,7 @@ impl ApprovedLocalPaths {
         }
         if let Ok(canonical) = std::fs::canonicalize(path) {
             let canonical_key = key(&canonical);
-            if let Ok(mut paths) = self.paths.lock() {
+            if let Ok(mut paths) = self.persistent_paths.lock() {
                 paths.insert(canonical_key.clone());
             }
             if is_network_path(&canonical)
@@ -302,11 +348,18 @@ impl ApprovedLocalPaths {
 
     fn validate_canonical(&self, canonical: PathBuf, kind: OpenKind) -> CommandResult<PathBuf> {
         let canonical_key = key(&canonical);
-        let approved = self
-            .paths
+        let in_persistent = self
+            .persistent_paths
             .lock()
             .map_err(|_| denied("Local path authorization is unavailable"))?
             .contains(&canonical_key);
+        let approved = in_persistent
+            || self
+                .pane_paths
+                .lock()
+                .map_err(|_| denied("Local path authorization is unavailable"))?
+                .values()
+                .any(|set| set.contains(&canonical_key));
         if !approved {
             return Err(denied(
                 "The path must be selected in FTPeach or by a native file dialog",
@@ -472,7 +525,7 @@ mod tests {
     fn unc_open_requires_native_dialog_confirmation() {
         let path = PathBuf::from(r"\\server\share\report.pdf");
         let state = ApprovedLocalPaths::default();
-        state.paths.lock().unwrap().insert(key(&path));
+        state.persistent_paths.lock().unwrap().insert(key(&path));
 
         let error = state
             .validate_canonical(path.clone(), OpenKind::Document)
@@ -719,6 +772,47 @@ mod tests {
         );
 
         std::fs::remove_dir(&junction).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn pane_navigation_evicts_old_folder_while_keeping_background_tabs_and_dialogs() {
+        let root = std::env::temp_dir().join(format!("ftpeach-scope-{}", uuid::Uuid::new_v4()));
+        let dir_a = root.join("dir_a");
+        let dir_b = root.join("dir_b");
+        let dir_bg = root.join("dir_bg");
+        std::fs::create_dir_all(&dir_a).unwrap();
+        std::fs::create_dir_all(&dir_b).unwrap();
+        std::fs::create_dir_all(&dir_bg).unwrap();
+        let file_a = dir_a.join("a.txt");
+        let file_b = dir_b.join("b.txt");
+        let file_bg = dir_bg.join("bg.txt");
+        let file_dialog = root.join("dialog.txt");
+        for f in [&file_a, &file_b, &file_bg, &file_dialog] {
+            std::fs::write(f, b"x").unwrap();
+        }
+
+        let state = ApprovedLocalPaths::default();
+        state.approve_from_dialog(&file_dialog);
+        state.approve_listed_for_scope(Some("tab-1:a"), &dir_a, [("a.txt", false)], || false);
+        state.approve_listed_for_scope(Some("tab-2:a"), &dir_bg, [("bg.txt", false)], || false);
+        assert!(state.validate(&file_a, OpenKind::Document).is_ok());
+        assert!(state.validate(&file_bg, OpenKind::Document).is_ok());
+        assert!(state.validate(&file_dialog, OpenKind::Document).is_ok());
+
+        // Navigating tab-1:a to dir_b replaces only tab-1:a's set.
+        state.approve_listed_for_scope(Some("tab-1:a"), &dir_b, [("b.txt", false)], || false);
+        assert!(state.validate(&file_b, OpenKind::Document).is_ok());
+        assert_eq!(
+            state
+                .validate(&file_a, OpenKind::Document)
+                .unwrap_err()
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        // Background tab and native dialog grants remain intact.
+        assert!(state.validate(&file_bg, OpenKind::Document).is_ok());
+        assert!(state.validate(&file_dialog, OpenKind::Document).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

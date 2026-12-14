@@ -167,15 +167,50 @@ export function useTooltip(): void {
     ensureTooltipEl();
     let showTimer: ReturnType<typeof setTimeout> | null = null;
     let current: HTMLElement | null = null;
+    let observing = false;
     // Only meaningful for mouse-driven hovers, not keyboard focus — reset to
     // null on focusin so a focused anchor falls back to dead-center.
     let hoverX: number | null = null;
     let blurredAnchor: HTMLElement | null = null;
 
+    const observer = new MutationObserver(() => {
+      if (!current) return;
+      if (!current.isConnected || isSuppressed(current)) {
+        hide();
+        return;
+      }
+      if (tooltipEl?.classList.contains('visible')) {
+        const text = current.getAttribute('data-tooltip');
+        if (!text) {
+          hide();
+        } else if (tooltipEl.textContent !== text) {
+          position(current, text, !!current.closest('[data-tooltip-below]'), hoverX);
+        }
+      }
+    });
+
+    const startObserving = () => {
+      if (observing) return;
+      observing = true;
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['inert', 'data-tooltip', 'aria-expanded'],
+      });
+    };
+
+    const stopObserving = () => {
+      if (!observing) return;
+      observing = false;
+      observer.disconnect();
+    };
+
     const clearPending = () => {
       if (showTimer != null) clearTimeout(showTimer);
       showTimer = null;
       current = null;
+      stopObserving();
     };
 
     const hide = () => {
@@ -191,11 +226,18 @@ export function useTooltip(): void {
       hide();
       current = anchor;
       hoverX = pointerX;
+      startObserving();
       showTimer = setTimeout(() => {
         showTimer = null;
-        if (isDragging()) return;
+        if (isDragging()) {
+          clearPending();
+          return;
+        }
         const text = anchor.getAttribute('data-tooltip');
-        if (!text || !anchor.isConnected || isSuppressed(anchor)) return;
+        if (!text || !anchor.isConnected || isSuppressed(anchor)) {
+          clearPending();
+          return;
+        }
         if (hideTimer != null) clearTimeout(hideTimer); // don't let a pending flashTooltip() hide us right after we show
         position(anchor, text, !!anchor.closest('[data-tooltip-below]'), hoverX);
         ensureTooltipEl().classList.add('visible');
@@ -299,28 +341,6 @@ export function useTooltip(): void {
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('blur', onWindowBlur);
     window.addEventListener('focus', onWindowFocus);
-
-    const observer = new MutationObserver(() => {
-      if (!current) return;
-      if (!current.isConnected || isSuppressed(current)) {
-        hide();
-        return;
-      }
-      if (tooltipEl?.classList.contains('visible')) {
-        const text = current.getAttribute('data-tooltip');
-        if (!text) {
-          hide();
-        } else if (tooltipEl.textContent !== text) {
-          position(current, text, !!current.closest('[data-tooltip-below]'), hoverX);
-        }
-      }
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['inert', 'data-tooltip', 'aria-expanded'],
-    });
 
     return () => {
       if (cancelPendingShow === clearPending) cancelPendingShow = null;

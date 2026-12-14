@@ -111,15 +111,17 @@ export function useTransfers({
       folder,
       files.map((file) => file.name),
       files,
-      (approval, settled) =>
-        routing.handleOsDropFiles(
+      (approval, settled) => {
+        const approvedNames = new Set(approval.names);
+        return routing.handleOsDropFiles(
           target,
-          files.filter((file) => approval.names.includes(file.name)),
+          files.filter((file) => approvedNames.has(file.name)),
           folder,
           refresh,
           approval,
           settled,
-        ),
+        );
+      },
     );
   const moveWithinPane: TransfersModel['moveWithinPane'] = (pane, names, folder, refresh) =>
     runBatch(
@@ -132,19 +134,16 @@ export function useTransfers({
         const target = dropDestinationPath(pane.kind, pane.path, folder);
         if (pane.kind === 'remote' && !pane.connectionId)
           throw new Error('Remote pane has no active connection');
+        const overwrites = new Set(approval.overwrites);
         const items: TransferItemResult[] = [];
         for (const name of approval.names) {
           const source = join(pane.path, name);
           const destination = join(target, approval.copies[name] ?? name);
+          const overwrite = overwrites.has(name);
           const response =
             pane.kind === 'local'
-              ? await api.fsLocal.rename(source, destination, approval.overwrites.includes(name))
-              : await api.session.rename(
-                  pane.connectionId!,
-                  source,
-                  destination,
-                  approval.overwrites.includes(name),
-                );
+              ? await api.fsLocal.rename(source, destination, overwrite)
+              : await api.session.rename(pane.connectionId!, source, destination, overwrite);
           if (!response.ok)
             setErrorMessage(friendlyError(commandResultError(response)) ?? undefined);
           items.push({

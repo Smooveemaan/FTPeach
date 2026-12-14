@@ -212,16 +212,18 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
   const startNativeDragOut = async (pane: PaneState, names: string[]) => {
     if (!pane.connectionId) return;
     const connectionId = pane.connectionId;
-    const files = names
-      .map((name) => pane.entries.find((entry) => entry.name === name))
-      .filter((entry): entry is NonNullable<typeof entry> => !!entry)
-      .map((entry) => ({
+    const entriesByName = new Map(pane.entries.map((entry) => [entry.name, entry]));
+    const files = [];
+    for (const name of names) {
+      const entry = entriesByName.get(name);
+      if (!entry) return;
+      files.push({
         remotePath: paneJoin(pane, entry.name),
         name: entry.name,
         size: entry.size,
         isDirectory: entry.isDirectory,
-      }));
-    if (files.length !== names.length) return;
+      });
+    }
     outboundDragRef.current = true;
     document.body.classList.add('native-drag-active');
     dragMove.beginNativeDrag();
@@ -243,10 +245,13 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
   // marked outbound, for the same reason the remote drag is -- the cursor
   // re-entering the window mid-drag must not read as an inbound OS drop.
   const startLocalDragOut = async (pane: PaneState, names: string[]) => {
-    const paths = names
-      .filter((name) => pane.entries.some((entry) => entry.name === name))
-      .map((name) => paneJoin(pane, name));
-    if (paths.length !== names.length || paths.length === 0) return;
+    const entryNames = new Set(pane.entries.map((entry) => entry.name));
+    const paths: string[] = [];
+    for (const name of names) {
+      if (!entryNames.has(name)) return;
+      paths.push(paneJoin(pane, name));
+    }
+    if (paths.length === 0) return;
     outboundDragRef.current = true;
     document.body.classList.add('native-drag-active');
     dragMove.beginNativeDrag();

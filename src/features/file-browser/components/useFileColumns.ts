@@ -1,9 +1,10 @@
 import type { MutableRefObject, MouseEvent as ReactMouseEvent } from 'react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useColumnDragReorder } from '../../../hooks/useColumnDragReorder.ts';
 import { useColumnResize } from '../../../hooks/useColumnResize.ts';
 import { getInterfaceScale } from '../../../platform/interfaceScale.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
+import type { DateFormatter } from '../../settings/index.ts';
 import { useDateFormatter } from '../../settings/index.ts';
 import type { ColumnKey, SortKey, Translate } from './fileListModel.ts';
 import { COLUMN_DEFS, MIN_COLUMN_WIDTH, NAME_DEFAULT_WIDTH, isColumnKey } from './fileListModel.ts';
@@ -71,6 +72,83 @@ function computeLabelMinWidth(
   return Math.max(MIN_COLUMN_WIDTH, Math.ceil(textWidth / scale) + 8 + SORT_INDICATOR_RESERVE_PX);
 }
 
+const AUTO_FIT_CANDIDATE_LIMIT = 48;
+
+/** Selects up to `limit` longest distinct strings so canvas `measureText` stays O(1) on 100k rows. */
+function selectLongestCandidates(
+  rows: readonly FileEntry[],
+  key: SortKey,
+  t: Translate,
+  formatDate: DateFormatter,
+): string[] {
+  if (rows.length <= AUTO_FIT_CANDIDATE_LIMIT) {
+    const out: string[] = [];
+    for (const entry of rows) {
+      const text = key === 'name' ? entry.name : COLUMN_DEFS[key].render(entry, t, formatDate);
+      if (text) out.push(text);
+    }
+    return out;
+  }
+
+  if (key === 'modifiedAt' || key === 'createdAt') {
+    const seen = new Set<string>();
+    const stride = Math.max(1, Math.floor(rows.length / AUTO_FIT_CANDIDATE_LIMIT));
+    for (let i = 0; i < rows.length && seen.size < AUTO_FIT_CANDIDATE_LIMIT; i += stride) {
+      const text = COLUMN_DEFS[key].render(rows[i]!, t, formatDate);
+      if (text) seen.add(text);
+    }
+    return [...seen];
+  }
+
+  // Keep the top `AUTO_FIT_CANDIDATE_LIMIT` longest strings without allocating an array of all rows.
+  const top: string[] = [];
+  let minLen = 0;
+  const consider = (text: string) => {
+    if (!text) return;
+    if (top.length < AUTO_FIT_CANDIDATE_LIMIT) {
+      top.push(text);
+      if (top.length === AUTO_FIT_CANDIDATE_LIMIT) {
+        minLen = top.reduce((min, s) => Math.min(min, s.length), Infinity);
+      }
+      return;
+    }
+    if (text.length <= minLen) return;
+    let minIdx = 0;
+    for (let i = 1; i < top.length; i += 1) {
+      if (top[i]!.length < top[minIdx]!.length) minIdx = i;
+    }
+    top[minIdx] = text;
+    minLen = top.reduce((min, s) => Math.min(min, s.length), Infinity);
+  };
+
+  if (key === 'name') {
+    for (const entry of rows) consider(entry.name);
+    return top;
+  }
+
+  const seenRaw = new Set<string | number>();
+  for (const entry of rows) {
+    const raw =
+      key === 'size'
+        ? entry.isDirectory
+          ? -1
+          : (entry.size ?? 0)
+        : key === 'permissions'
+          ? (entry.permissions ?? '')
+          : key === 'owner'
+            ? (entry.owner ?? '')
+            : key === 'group'
+              ? (entry.group ?? '')
+              : entry.isDirectory
+                ? '__dir__'
+                : entry.name.slice(Math.max(0, entry.name.lastIndexOf('.'))).toLowerCase();
+    if (seenRaw.has(raw)) continue;
+    seenRaw.add(raw);
+    consider(COLUMN_DEFS[key].render(entry, t));
+  }
+  return top;
+}
+
 export interface FileColumnsModel {
   activeColumns: (
     'size' | 'modifiedAt' | 'group' | 'createdAt' | 'type' | 'permissions' | 'owner'
@@ -111,6 +189,8 @@ export default function useFileColumns({
   const nameHeaderRef = useRef<HTMLElement | null>(null);
   const autoWidenRef = useRef<AutoWidenRecord | null>(null);
   const prevIndicatorKeyRef = useRef<SortKey | null>(null);
+  const [draftWidths, setDraftWidths] = useState<ColumnWidths | null>(null);
+  const effectiveWidths = draftWidths ?? columnWidths;
 
   const activeColumns = useMemo(
     () => visibleColumns.filter((key) => availableColumns.includes(key)),
@@ -120,7 +200,7 @@ export default function useFileColumns({
   // can simply be missing — that is the one lookup here that still needs a
   // fallback, and the default it falls back to is now compiler-checked.
   const widthOf = (key: SortKey): number =>
-    columnWidths[key] || (key === 'name' ? NAME_DEFAULT_WIDTH : COLUMN_DEFS[key].defaultWidth);
+    effectiveWidths[key] || (key === 'name' ? NAME_DEFAULT_WIDTH : COLUMN_DEFS[key].defaultWidth);
   const columnTracks = activeColumns.map((key) => `${widthOf(key)}px`).join(' ');
   const gridTemplateColumns = `${iconTrackWidth}px ${widthOf('name')}px ${columnTracks} 1fr`;
   const rowGridTemplateColumns = `${iconTrackWidth}px ${widthOf('name')}px ${columnTracks}`;
@@ -291,12 +371,8 @@ export default function useFileColumns({
       ? getComputedStyle(sampleCell).letterSpacing
       : headerCs.letterSpacing;
 
-    const values =
-      key === 'name'
-        ? sorted.map((entry) => entry.name)
-        : sorted.map((entry) => COLUMN_DEFS[key].render(entry, t, formatDate));
-    for (const text of values) {
-      if (!text) continue;
+    const candidates = selectLongestCandidates(sorted, key, t, formatDate);
+    for (const text of candidates) {
       const w = measureTextWidth(text, cellFont, cellLetterSpacing);
       if (w > maxWidth) maxWidth = w;
     }
@@ -316,11 +392,19 @@ export default function useFileColumns({
     const minWidth = headerCs
       ? computeLabelMinWidth(label, headerCs.font, headerCs.letterSpacing, scale)
       : MIN_COLUMN_WIDTH;
+    let latestWidths: ColumnWidths | null = null;
     startResize({
       startWidth: widthOf(key),
       minWidth,
-      onResize: (nextWidth) => onColumnWidthsChange?.({ ...columnWidths, [key]: nextWidth }),
-      onResizeEnd: refreshRects,
+      onResize: (nextWidth) => {
+        latestWidths = { ...columnWidths, [key]: nextWidth };
+        setDraftWidths(latestWidths);
+      },
+      onResizeEnd: () => {
+        setDraftWidths(null);
+        if (latestWidths) onColumnWidthsChange?.(latestWidths);
+        refreshRects();
+      },
     })(e);
   };
 

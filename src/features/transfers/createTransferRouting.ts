@@ -112,10 +112,10 @@ export function createTransferRouting(
   const preApprovedOverwrite = (
     name: string,
     approval: BatchApproval,
+    overwrites: ReadonlySet<string>,
     batchApproved: boolean,
   ): PreApprovedOverwrite =>
-    approval.overwrites.includes(name) ||
-    (!approval.copies[name] && overwriteAction === 'overwrite')
+    overwrites.has(name) || (!approval.copies[name] && overwriteAction === 'overwrite')
       ? true
       : batchApproved
         ? 'create'
@@ -210,12 +210,13 @@ export function createTransferRouting(
     entry: FileEntry,
     targetDir: string,
     approval: BatchApproval,
+    overwrites: ReadonlySet<string>,
   ): Promise<TransferItemOutcome> => {
     if (entry.isDirectory) throw new Error('Folders must use the recursive backend operation');
     return copyLocalFile(
       joinLocalPath(sourceDir, entry.name),
       joinLocalPath(targetDir, approval.copies[entry.name] ?? entry.name),
-      approval.overwrites.includes(entry.name),
+      overwrites.has(entry.name),
       entry.size,
     );
   };
@@ -280,6 +281,7 @@ export function createTransferRouting(
     }: CopyEntriesOptions,
     stopped: () => boolean,
     batchApproved = false,
+    overwrites: ReadonlySet<string> = new Set(approval.overwrites),
   ): Promise<TransferItemResult[]> => {
     if (names.length === 0) return [];
     // Every UI entry point already offers only Copy here; this keeps a caller
@@ -313,6 +315,7 @@ export function createTransferRouting(
           },
           stopped,
           batchApproved,
+          overwrites,
         ),
       );
       return grouped.flat();
@@ -355,7 +358,7 @@ export function createTransferRouting(
                 api.fsLocal.rename(
                   joinLocalPath(sourcePane.path, name),
                   destination,
-                  approval.overwrites.includes(name),
+                  overwrites.has(name),
                 ),
                 destination,
               );
@@ -372,7 +375,7 @@ export function createTransferRouting(
         ...(await runItems(names, RENDERER_FANOUT_LIMIT, false, stopped, async (name) => {
           const entry = sourceEntriesByName.get(name);
           if (!entry) return 'skipped';
-          return copyLocalEntry(sourcePane.path, entry, targetDir, approval);
+          return copyLocalEntry(sourcePane.path, entry, targetDir, approval, overwrites);
         })),
       );
       refreshTarget?.();
@@ -408,13 +411,13 @@ export function createTransferRouting(
                 sourcePane.connectionId!,
                 sourceFull,
                 destFull,
-                approval.overwrites.includes(name),
+                overwrites.has(name),
               ),
               sourceFull,
             );
             return 'moved';
           }
-          const overwrite = preApprovedOverwrite(name, approval, batchApproved);
+          const overwrite = preApprovedOverwrite(name, approval, overwrites, batchApproved);
           const copied = await runRemoteCopy(
             sourcePane.connectionId!,
             joinRemotePath(sourcePane.path, name),
@@ -438,7 +441,7 @@ export function createTransferRouting(
         const entry = sourceEntriesByName.get(name);
         if (!entry) return 'skipped';
         const destinationName = approval.copies[name] ?? name;
-        const overwrite = preApprovedOverwrite(name, approval, batchApproved);
+        const overwrite = preApprovedOverwrite(name, approval, overwrites, batchApproved);
         const report =
           targetPane.kind === 'remote'
             ? await runUpload(
@@ -480,6 +483,7 @@ export function createTransferRouting(
     const targetDir = dropDestinationPath(targetPane.kind, targetPane.path, targetFolder);
     const names = files.map((file) => file.name);
     const fileByName = new Map(files.map((file) => [file.name, file]));
+    const overwrites = new Set(approval.overwrites);
     // A local pane takes an OS drop the same way it takes a pane-to-pane copy:
     // the shell hands us paths that are already on disk, so files are copied
     // straight across and folders go through the recursive walk. Nothing here
@@ -497,7 +501,7 @@ export function createTransferRouting(
               false,
               refreshTarget,
             )
-          : copyLocalFile(file.path, destination, approval.overwrites.includes(name), file.size);
+          : copyLocalFile(file.path, destination, overwrites.has(name), file.size);
       });
       refreshTarget?.();
       return results;
@@ -519,7 +523,7 @@ export function createTransferRouting(
             refreshTarget,
           );
         }
-        const overwrite = preApprovedOverwrite(name, approval, batchApproved);
+        const overwrite = preApprovedOverwrite(name, approval, overwrites, batchApproved);
         const report = await runUpload(
           targetPane.connectionId!,
           targetPane.protocol!,

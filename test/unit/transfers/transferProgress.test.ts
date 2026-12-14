@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeOverallTransferProgress } from '../../../src/features/transfers/transferProgress.ts';
 import {
+  addTransferRow,
   beginTransferBatch,
   COMPLETED_RETENTION,
   getBatchTransferIds,
   getEvictedBatchProgress,
   getTransfersSnapshot,
   hasActiveOpenTransferBatch,
+  iterBatchTransferRows,
   resetTransfersStoreForTests,
   setTransfersStore,
   updateTransferRow,
@@ -279,6 +281,55 @@ test('long batches keep evicted completed rows counted beyond retention limit', 
 
     updateTransferRow('active', (r) => ({ ...r, status: 'done', bytes: 100 }));
     assert.deepEqual(getEvictedBatchProgress(), { count: 0, bytes: 0 });
+  } finally {
+    resetTransfersStoreForTests();
+  }
+});
+
+test('iterBatchTransferRows computes identical progress across add, pause, stop and finish without exposing full snapshot', () => {
+  resetTransfersStoreForTests();
+  try {
+    // Seed 500 old completed rows that must not be scanned by iterBatchTransferRows.
+    const old: Record<string, TransferRow> = {};
+    for (let i = 0; i < 500; i += 1) old[`old-${i}`] = row(`old-${i}`, 'done', 100, 100);
+    setTransfersStore(old);
+
+    addTransferRow(row('a', 'queued', 0, 100));
+    addTransferRow(row('b', 'queued', 0, 200));
+    addTransferRow(row('c', 'queued', 0, 100));
+    assert.equal([...iterBatchTransferRows()].length, 3);
+
+    updateTransferRow('a', (r) => ({ ...r, status: 'progress', bytes: 50 }));
+    updateTransferRow('b', (r) => ({ ...r, status: 'paused', bytes: 100 }));
+    updateTransferRow('c', (r) => ({ ...r, status: 'stopped', bytes: 0 }));
+    const mid = computeOverallTransferProgress(iterBatchTransferRows(), {
+      batchIds: getBatchTransferIds(),
+      evictedDone: getEvictedBatchProgress(),
+    });
+    assert.equal(mid?.state, 'active');
+    assert.equal(mid?.bytes, 150);
+    assert.equal(mid?.total, 300);
+    assert.equal(mid?.percent, 50);
+    assert.equal(mid?.totalCount, 2);
+
+    updateTransferRow('a', (r) => ({ ...r, status: 'done', bytes: 100 }));
+    const pausedOnly = computeOverallTransferProgress(iterBatchTransferRows(), {
+      batchIds: getBatchTransferIds(),
+      evictedDone: getEvictedBatchProgress(),
+    });
+    assert.equal(pausedOnly?.state, 'paused');
+    assert.equal(pausedOnly?.doneCount, 1);
+    assert.equal(pausedOnly?.totalCount, 2);
+    assert.equal(pausedOnly?.bytes, 200);
+
+    updateTransferRow('b', (r) => ({ ...r, status: 'done', bytes: 200 }));
+    assert.equal([...iterBatchTransferRows()].length, 0);
+    assert.equal(
+      computeOverallTransferProgress(iterBatchTransferRows(), {
+        batchIds: getBatchTransferIds(),
+      }),
+      null,
+    );
   } finally {
     resetTransfersStoreForTests();
   }

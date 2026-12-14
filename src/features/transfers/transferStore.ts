@@ -110,6 +110,8 @@ const counts = {
   paused: 0,
   pausable: 0,
   completed: 0,
+  done: 0,
+  failed: 0,
   retryable: 0,
 };
 /**
@@ -174,6 +176,8 @@ function countRow(row: TransferRow, delta: number): void {
   if (['queued', 'progress'].includes(row.status) && canPauseTransfer(row))
     counts.pausable += delta;
   if (['done', 'error', 'stopped'].includes(row.status)) counts.completed += delta;
+  if (row.status === 'done') counts.done += delta;
+  if (row.status === 'error' || row.status === 'stopped') counts.failed += delta;
   if (['error', 'stopped'].includes(row.status) && canRetryTransfer(row)) counts.retryable += delta;
 }
 function refreshSummary(): void {
@@ -191,6 +195,13 @@ export const getTransferStructureRevision = (): number => structureRevision;
 export const getTransferRow = (id: string): TransferRow | undefined => state[id];
 export const getProgressTransferIds = (): ReadonlySet<string> => progressIds;
 export const getBatchTransferIds = (): ReadonlySet<string> => batchRowIds;
+/** Iterates active/paused/current-batch rows without exposing or cloning the full store snapshot. */
+export function* iterBatchTransferRows(): Iterable<TransferRow> {
+  for (const id of batchRowIds) {
+    const row = state[id];
+    if (row) yield row;
+  }
+}
 export const getEvictedBatchProgress = (): Readonly<{ count: number; bytes: number }> =>
   evictedBatchProgress;
 export const hasActiveOpenTransferBatch = (): boolean => hasActiveOpenBatch();
@@ -637,6 +648,12 @@ function replaceRow(id: string, row: TransferRow | undefined): boolean {
   return true;
 }
 
+/** Hot path: add a single new row without scanning or cloning the rest of the queue. */
+export function addTransferRow(row: TransferRow): void {
+  if (!replaceRow(row.id, row)) return;
+  publish();
+}
+
 /** Hot path: touch one row, keeping indexes and summary stable for byte-only updates. */
 export function updateTransferRow(
   id: string,
@@ -650,9 +667,25 @@ export function updateTransferRow(
     if (!deferred) publish();
     return;
   }
-  // Retention and reference cleanup belong to lifecycle changes, never progress ticks.
+  // Retention and reference cleanup belong to lifecycle changes, never progress ticks,
+  // and only scan the queue when a completed bucket actually exceeds COMPLETED_RETENTION.
   if (next.status !== previous.status && ['done', 'error', 'stopped'].includes(next.status)) {
-    setTransfersStore({ ...state });
+    const overRetention =
+      next.status === 'done'
+        ? counts.done > COMPLETED_RETENTION
+        : counts.failed > COMPLETED_RETENTION;
+    if (overRetention) {
+      const retained = retainNewest(
+        state,
+        next.status === 'done' ? ['done'] : ['error', 'stopped'],
+      );
+      if (retained !== state) {
+        for (const existingId of Object.keys(state)) {
+          if (!(existingId in retained)) replaceRow(existingId, undefined);
+        }
+        pruneConnectionMemory();
+      }
+    }
   }
   publish(deferred);
 }

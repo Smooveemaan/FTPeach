@@ -685,3 +685,62 @@ test.each(['local', 'remote'] as const)(
     expect(document.body.classList.contains('native-drag-active')).toBe(false);
   },
 );
+
+test.each(['local', 'remote'] as const)(
+  '%s native drag-out resolves a 10k-entry selection immediately without quadratic lookup',
+  async (kind) => {
+    const count = 10_000;
+    const entries = Array.from({ length: count }, (_, i) => ({
+      name: `item-${i}.txt`,
+      isDirectory: false,
+      size: i,
+    }));
+    const names = entries.map((entry) => entry.name);
+    const tab = makeTab('tab');
+    Object.assign(tab.panes.a, {
+      kind,
+      path: '/work',
+      connectionId: kind === 'remote' ? 'session' : null,
+      protocol: kind === 'remote' ? 'sftp' : null,
+      entries,
+    });
+    const start = vi.fn().mockResolvedValue({ ok: true });
+    window.api = {
+      ...window.api,
+      dragOut: { onMotion, start, startLocal: start },
+    } as unknown as Window['api'];
+    renderHook(() =>
+      useFileClipboard({
+        browser: { panes: tab.panes, canCopyBetween: vi.fn(), refreshPaneIfAt: vi.fn() },
+        transfers: { copyEntries: vi.fn() },
+      }),
+    );
+    const onDragLeaveWindow = vi.mocked(useDragMove).mock.calls.at(-1)?.[1]?.onDragLeaveWindow;
+    // ADR 0004: dragOut.start/startLocal must be invoked synchronously during the gesture.
+    await act(async () => {
+      onDragLeaveWindow?.({
+        side: 'a',
+        entryName: names[0]!,
+        names,
+        isDir: false,
+      });
+      expect(start).toHaveBeenCalledOnce();
+    });
+    if (kind === 'remote') {
+      expect(start.mock.calls[0]?.[2]).toHaveLength(count);
+    } else {
+      expect(start.mock.calls[0]?.[0]).toHaveLength(count);
+    }
+    // A missing entry aborts without starting native drag.
+    start.mockClear();
+    await act(async () => {
+      onDragLeaveWindow?.({
+        side: 'a',
+        entryName: names[0]!,
+        names: [names[0]!, 'missing.txt'],
+        isDir: false,
+      });
+    });
+    expect(start).not.toHaveBeenCalled();
+  },
+);

@@ -107,10 +107,18 @@ test('resizing another column preserves the rendered width of the flexible File 
     const handle = container.querySelector('[data-column-key="route"] .col-resize-handle')!;
     fireEvent.mouseDown(handle, { clientX: 600, button: 0 });
     fireEvent.mouseMove(document, { clientX: 570, buttons: 1 });
-    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ file: 420, route: 130 });
+    expect(onColumnWidthsChange).not.toHaveBeenCalled();
+    expect(
+      container.querySelector<HTMLElement>('.transfer-col-header')?.style.gridTemplateColumns,
+    ).toContain('130px');
     fireEvent.mouseMove(document, { clientX: 640, buttons: 1 });
-    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ file: 420, route: 200 });
+    expect(onColumnWidthsChange).not.toHaveBeenCalled();
+    expect(
+      container.querySelector<HTMLElement>('.transfer-col-header')?.style.gridTemplateColumns,
+    ).toContain('200px');
     fireEvent.mouseUp(document);
+    expect(onColumnWidthsChange).toHaveBeenCalledTimes(1);
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ file: 420, route: 200 });
     fireEvent.doubleClick(handle);
     expect(onColumnWidthsChange.mock.lastCall?.[0].file).toBe(420);
   } finally {

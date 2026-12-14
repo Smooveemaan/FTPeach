@@ -1,10 +1,12 @@
 //! Pushing the saved settings into the running process: the shared rate
-//! limiter, the sleep guard, and the log's date format, folder and file.
+//! limiter, the sleep guard, the tray window flags, and the log's date format,
+//! folder and file.
 //!
 //! [`apply`] is the one rule for all three places that need it: startup, a
 //! save and a settings import.
 
 use crate::runtime::log_emitter::LogEmitter;
+use crate::runtime::tray::TrayState;
 use crate::security::security_policy::chosen_log_folder;
 use crate::store::{JsonMap, Store};
 
@@ -14,8 +16,10 @@ pub fn apply(
     settings: &JsonMap,
     store: &Store,
     log_emitter: &LogEmitter,
+    tray: &TrayState,
     app: Option<&tauri::AppHandle>,
 ) {
+    tray.apply_settings(settings);
     super::app_log::apply_settings(settings, Some(store), app);
     apply_transfer_limits(settings);
     apply_prevent_sleep(settings);
@@ -97,29 +101,40 @@ mod tests {
         let root = std::env::temp_dir().join(format!("ftpeach-apply-{}", uuid::Uuid::new_v4()));
         let store = Store::new_at(root.clone());
         let emitter = LogEmitter::start(root.join("logs"), |_| {});
+        let tray = TrayState::default();
         let settings = |value| serde_json::from_value::<JsonMap>(value).unwrap();
         apply(
             &settings(serde_json::json!({
-                "logToFile": true, "dateFormat": "iso", "logFolder": LOGS
+                "logToFile": true,
+                "dateFormat": "iso",
+                "logFolder": LOGS,
+                "closeToTray": true,
+                "minimizeToTray": true
             })),
             &store,
             &emitter,
+            &tray,
             None,
         );
         assert_eq!(
             emitter.settings_in_use(),
             (true, "iso".into(), std::path::PathBuf::from(LOGS))
         );
+        assert!(tray.close_to_tray());
+        assert!(tray.minimize_to_tray());
         apply(
             &settings(serde_json::json!({"logToFile": false})),
             &store,
             &emitter,
+            &tray,
             None,
         );
         assert_eq!(
             emitter.settings_in_use(),
             (false, "locale".into(), store.logs_dir())
         );
+        assert!(!tray.close_to_tray());
+        assert!(!tray.minimize_to_tray());
         let _ = std::fs::remove_dir_all(root);
     }
 

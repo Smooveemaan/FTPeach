@@ -112,7 +112,7 @@ async fn apply(app: &AppHandle, dir: PathBuf, update: Update) -> anyhow::Result<
     let pubkey = release_pubkey(app)
         .ok_or_else(|| anyhow::anyhow!("Updater public key is not configured"))?;
     let current = app.package_info().version.clone();
-    if !app.state::<ShutdownCoordinator>().begin() {
+    if !shutdown::begin_shutdown(app) {
         return Ok(());
     }
     if let Some(window) = app.get_webview_window("main") {

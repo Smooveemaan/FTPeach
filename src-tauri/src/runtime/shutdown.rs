@@ -19,14 +19,6 @@ const QUIT_PROMPT_TIMEOUT: Duration = Duration::from_secs(10);
 /// away for good. Tabs are the slowest writer at a 400 ms debounce plus a disk
 /// write, so this is generous on purpose: what is not saved here is lost.
 const SHUTDOWN_FLUSH_TIMEOUT: Duration = Duration::from_secs(3);
-/// The same handshake before merely hiding the window to the tray. Nothing is
-/// lost if it times out — the app keeps running and the debounce fires on its
-/// own — and the window has to disappear when the user clicks the close button,
-/// so this waits only long enough to settle the 75 ms settings debounce.
-const TRAY_FLUSH_TIMEOUT: Duration = Duration::from_millis(400);
-/// Upper bound on reading `closeToTray` during a close request so a contended
-/// store lock cannot make the window unclosable.
-const CLOSE_SETTINGS_TIMEOUT: Duration = Duration::from_secs(1);
 /// Safety net after `app.exit(0)`: if tao/WebView2 fails to unwind the process,
 /// terminate cleanly instead of leaving a hidden zombie holding single-instance.
 const EXIT_WATCHDOG_TIMEOUT: Duration = Duration::from_secs(3);
@@ -65,6 +57,27 @@ impl ShutdownCoordinator {
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_ok()
     }
+
+    /// Whether application shutdown has already begun.
+    pub fn is_started(&self) -> bool {
+        self.started.load(Ordering::Acquire)
+    }
+}
+
+/// Whether a second-instance activation may restore the main window.
+/// Blocked once shutdown has begun so a hidden dying window is never resurfaced.
+pub(crate) fn begin_shutdown<R: Runtime>(app: &AppHandle<R>) -> bool {
+    if !app.state::<ShutdownCoordinator>().begin() {
+        return false;
+    }
+    if let Some(tray) = app.try_state::<tray::TrayState>() {
+        tray.mark_shutting_down();
+    }
+    true
+}
+
+pub fn allow_single_instance_restore<R: Runtime>(app: &AppHandle<R>) -> bool {
+    !app.state::<ShutdownCoordinator>().is_started()
 }
 
 /// What a request to quit does.
@@ -120,21 +133,24 @@ pub fn close_action(
     }
 }
 
-async fn read_close_to_tray(store: &Store, deadline: Duration) -> bool {
-    match tokio::time::timeout(deadline, store.get_settings()).await {
-        Ok(settings) => settings
-            .get("closeToTray")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false),
-        Err(_) => {
-            let msg = format!(
-                "close: reading settings timed out after {deadline:?}; proceeding with shutdown"
-            );
-            log::warn!("{msg}");
-            app_log::record_event("lifecycle", &msg);
-            false
-        }
-    }
+/// Evaluates the close decision purely from in-memory runtime state so the
+/// window responds immediately without waiting on disk I/O or renderer IPC.
+fn resolve_close_action<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &WebviewWindow<R>,
+    is_macos: bool,
+) -> CloseAction {
+    let close_to_tray = app.state::<tray::TrayState>().close_to_tray();
+    let active = app.state::<tray::TrayState>().active_transfers();
+    let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
+    let action = close_action(is_macos, close_to_tray, active, unsynced);
+    let win_state = window_bounds::describe_window_state(window);
+    let msg = format!(
+        "close: action={action:?}; closeToTray={close_to_tray}; active={active}; unsynced={unsynced}; window=[{win_state}]"
+    );
+    log::info!("{msg}");
+    app_log::record_event("lifecycle", &msg);
+    action
 }
 
 /// Spawns a detached OS watchdog thread that forces process termination if the
@@ -154,28 +170,15 @@ pub(crate) fn spawn_exit_watchdog() {
 
 /// What a close request means.
 ///
-/// With `closeToTray` on, closing the window hides it to the tray; otherwise it shuts the
-/// application down (or hides the window on macOS), asking first while transfers run.
-/// Reading that setting and choosing between the options is a decision, not wiring,
-/// so it lives with shutdown rather than inside `run()`'s window-event closure.
-pub async fn on_close_requested(app: AppHandle, window: WebviewWindow, store: Store) {
-    log::debug!("close: flushing renderer before reading settings");
-    // The close-to-tray preference itself may still be debounced in the UI, so
-    // ask for it to be stored before reading it -- briefly, because the window
-    // has to go away when the button is clicked and nothing is lost if the
-    // debounce fires by itself a moment later.
-    flush_renderer(&app, TRAY_FLUSH_TIMEOUT).await;
-    log::debug!("close: reading settings");
-    let close_to_tray = read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await;
-    let active = tray::active_transfers(&app);
-    let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
-    let action = close_action(cfg!(target_os = "macos"), close_to_tray, active, unsynced);
-    let win_state = window_bounds::describe_window_state(&window);
-    let msg = format!(
-        "close: action={action:?}; closeToTray={close_to_tray}; active={active}; unsynced={unsynced}; window=[{win_state}]"
-    );
-    log::info!("{msg}");
-    app_log::record_event("lifecycle", &msg);
+/// With `closeToTray` on, closing the window hides it to the tray immediately
+/// without flushing renderer state; otherwise it shuts the application down
+/// (or hides the window on macOS), asking first while transfers or unsynced
+/// edits are in flight.
+pub async fn on_close_requested(app: AppHandle, window: WebviewWindow) {
+    if app.state::<ShutdownCoordinator>().is_started() {
+        return;
+    }
+    let action = resolve_close_action(&app, &window, cfg!(target_os = "macos"));
     match action {
         CloseAction::HideToTray => {
             tray::hide_to_tray(window);
@@ -189,7 +192,7 @@ pub async fn on_close_requested(app: AppHandle, window: WebviewWindow, store: St
             ask_window(&app);
         }
         CloseAction::Shutdown => {
-            if app.state::<ShutdownCoordinator>().begin() {
+            if begin_shutdown(&app) {
                 run(app.clone(), window).await;
             }
         }
@@ -199,6 +202,9 @@ pub async fn on_close_requested(app: AppHandle, window: WebviewWindow, store: St
 /// Quitting from outside the window, such as from the tray icon's menu. With
 /// transfers running the window comes back to ask.
 pub fn quit(app: &AppHandle) {
+    if app.state::<ShutdownCoordinator>().is_started() {
+        return;
+    }
     if quit_route(
         tray::active_transfers(app),
         app.state::<OpenWithWatchers>().unsynced_count(),
@@ -215,6 +221,9 @@ pub fn quit(app: &AppHandle) {
 /// edits in flight the window comes back to confirm using the same quit dialog.
 // coverage: os-wrapper (dispatches tray install-update through Tauri AppHandle)
 pub fn install_update(app: &AppHandle) {
+    if app.state::<ShutdownCoordinator>().is_started() {
+        return;
+    }
     let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
     if quit_route(tray::active_transfers(app), unsynced) == QuitRoute::Ask {
         tray::restore(app);
@@ -229,7 +238,7 @@ pub fn quit_now(app: &AppHandle) {
     app_log::record_event("lifecycle", "shutdown: immediate quit requested");
     match app.get_webview_window("main") {
         Some(window) => {
-            if app.state::<ShutdownCoordinator>().begin() {
+            if begin_shutdown(app) {
                 tauri::async_runtime::spawn(run(app.clone(), window));
             }
         }
@@ -263,12 +272,21 @@ fn ask_window(app: &AppHandle) {
     });
 }
 
-pub async fn run(app: AppHandle, window: WebviewWindow) {
+async fn run_before_exit<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+) -> (bool, bool, u128) {
     log::debug!("shutdown: starting cleanup");
+    if let Some(persister) = app.try_state::<BoundsPersister>() {
+        persister.cancel();
+    }
     let snapshot = window_bounds::capture_window_snapshot(&window);
     let _ = window.hide();
-    let (state_saved, completed, elapsed_ms) =
-        wind_down_detailed(app.clone(), window, Some(snapshot)).await;
+    wind_down_detailed(app, window, Some(snapshot)).await
+}
+
+pub async fn run(app: AppHandle, window: WebviewWindow) {
+    let (state_saved, completed, elapsed_ms) = run_before_exit(app.clone(), window).await;
     let msg = format!(
         "shutdown: finished; completed={completed}; state_saved={state_saved}; elapsed_ms={elapsed_ms}; requesting exit"
     );
@@ -283,7 +301,7 @@ pub async fn run(app: AppHandle, window: WebviewWindow) {
 /// saved, temporary copies removed (edited ones kept for recovery) and the
 /// vault locked. Installing an update needs the same tidy state before it
 /// hands over to the installer.
-#[cfg(any(unix, test, feature = "smoke-test"))]
+#[cfg(any(unix, feature = "smoke-test"))]
 pub async fn wind_down<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) -> bool {
     let (state_saved, completed, elapsed_ms) = wind_down_detailed(app, window, None).await;
     log::info!(
@@ -312,6 +330,17 @@ async fn wind_down_detailed<R: Runtime>(
     pre_hide_snapshot: Option<WindowSnapshot>,
 ) -> (bool, bool, u128) {
     let started = Instant::now();
+    // Ensure tray::restore and hide_to_tray are blocked before any await,
+    // including for updater/smoke wind_down entrypoints.
+    if let Some(tray) = app.try_state::<tray::TrayState>() {
+        tray.mark_shutting_down();
+    }
+    let store = app.state::<Store>().inner().clone();
+    let persister = app
+        .try_state::<BoundsPersister>()
+        .map(|state| state.inner().clone())
+        .unwrap_or_else(|| BoundsPersister::new(store));
+    persister.cancel();
     log::debug!("shutdown: flushing renderer state");
     let state_saved = flush_renderer(&app, SHUTDOWN_FLUSH_TIMEOUT).await;
     log::debug!("shutdown: renderer state flushed; saved={state_saved}");
@@ -323,13 +352,14 @@ async fn wind_down_detailed<R: Runtime>(
     let watchers = app.state::<OpenWithWatchers>().inner().clone();
     let open_with_dir = app.state::<OpenWithSession>().dir.clone();
     let recovery_root = crate::local_fs::edit_recovery::root(&app);
-    let store = app.state::<Store>().inner().clone();
     let vault = app.state::<Vault>().inner().clone();
-
     // These are synchronous signals, so issue them before spending any of the
     // timeout waiting for locks or network disconnects.
     log::debug!("shutdown: canceling connections");
+    sessions.begin_shutdown();
     connecting.cancel_all();
+    let slots = sessions.all_slots();
+    let slot_ids: Vec<String> = slots.iter().map(|(id, _)| id.clone()).collect();
     if let Some(terminals) = terminals {
         log::debug!("shutdown: closing terminals");
         terminals.close_all();
@@ -349,7 +379,6 @@ async fn wind_down_detailed<R: Runtime>(
     let vault_flag = vault_done.clone();
 
     let cleanup = async move {
-        let persister = BoundsPersister::new(store);
         let persist = async {
             log::debug!("shutdown: saving window bounds");
             if let Some(snapshot) = pre_hide_snapshot {
@@ -363,10 +392,10 @@ async fn wind_down_detailed<R: Runtime>(
         let disconnect = async {
             log::debug!("shutdown: disconnecting sessions");
             let mut tasks = tokio::task::JoinSet::new();
-            for (connection_id, slot) in sessions.all_slots() {
+            for (connection_id, slot) in slots {
                 tasks.spawn(async move {
                     let mut guard = slot.lock().await;
-                    session::teardown_session(&mut guard, &connection_id, None).await;
+                    session::teardown_session_for_shutdown(&mut guard, &connection_id).await;
                 });
             }
             while tasks.join_next().await.is_some() {}
@@ -406,6 +435,12 @@ async fn wind_down_detailed<R: Runtime>(
         .await
         .is_ok();
     if !cleanup_finished {
+        // Any session whose slot lock was still held when SHUTDOWN_TIMEOUT fired
+        // never reached teardown's StagingRelease guard; persist its active
+        // set-aside replacements so the next connection restores the originals.
+        for connection_id in &slot_ids {
+            crate::transfer::upload_staging::retain_for_connection(connection_id);
+        }
         let mut unfinished = Vec::new();
         if !persist_done.load(Ordering::Acquire) {
             unfinished.push("persist_bounds");
@@ -486,6 +521,37 @@ async fn wait_for_flush(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn setup_mock_app(
+        dir: &std::path::Path,
+        bounds_debounce: Duration,
+    ) -> (
+        tauri::App<tauri::test::MockRuntime>,
+        tauri::WebviewWindow<tauri::test::MockRuntime>,
+    ) {
+        let app = tauri::test::mock_app();
+        let store = Store::new_at(dir.join("store"));
+        let session = crate::local_fs::open_with::OpenWithSession {
+            dir: dir.join("session"),
+        };
+        app.manage(ShutdownCoordinator::default());
+        app.manage(ConnectingClients::default());
+        app.manage(Sessions::default());
+        app.manage(OpenWithWatchers::new(session.dir.clone()));
+        app.manage(session);
+        app.manage(tray::TrayState::default());
+        app.manage(BoundsPersister::with_debounce(
+            store.clone(),
+            bounds_debounce,
+        ));
+        app.manage(store);
+        app.manage(Vault::new(dir.join("store")));
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        (app, window)
+    }
 
     #[test]
     fn quitting_asks_for_transfers_or_unsynced_edits() {
@@ -516,7 +582,9 @@ mod tests {
     #[test]
     fn shutdown_can_only_begin_once() {
         let coordinator = ShutdownCoordinator::default();
+        assert!(!coordinator.is_started());
         assert!(coordinator.begin());
+        assert!(coordinator.is_started());
         assert!(!coordinator.begin());
     }
 
@@ -532,65 +600,175 @@ mod tests {
         assert!(!coordinator.state_flushed(&current, true));
     }
 
-    #[test]
-    fn hiding_to_tray_waits_far_less_than_quitting_does() {
-        // Closing to the tray loses nothing if the handshake times out, so the
-        // window must not appear to hang while it waits; a quit has to wait,
-        // because whatever the renderer still holds is gone afterwards.
-        assert!(TRAY_FLUSH_TIMEOUT < SHUTDOWN_FLUSH_TIMEOUT / 4);
-        assert!(TRAY_FLUSH_TIMEOUT >= Duration::from_millis(200));
-    }
-
-    /// Winding down waits for the renderer to say it saved, then saves the
-    /// window's size and place.
+    /// Winding down flushes the renderer exactly once, cancels any pending
+    /// debounced resize write, and saves settings, tabs and window bounds.
     #[tokio::test]
-    async fn winding_down_waits_for_the_renderer_and_saves_the_window() {
+    async fn shutdown_flushes_once_cancels_pending_bounds_debounce_and_saves_state() {
         use tauri::Listener;
         let dir = std::env::temp_dir().join(format!("ftpeach-wind-down-{}", uuid::Uuid::new_v4()));
-        let app = tauri::test::mock_app();
-        let session = crate::local_fs::open_with::OpenWithSession {
-            dir: dir.join("session"),
-        };
-        app.manage(ShutdownCoordinator::default());
-        app.manage(ConnectingClients::default());
-        app.manage(Sessions::default());
-        app.manage(OpenWithWatchers::new(session.dir.clone()));
-        app.manage(session);
-        app.manage(Store::new_at(dir.join("store")));
-        app.manage(Vault::new(dir.join("store")));
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+        let flush_count = Arc::new(AtomicUsize::new(0));
+        let flush_count_listener = flush_count.clone();
         let handle = app.handle().clone();
         app.listen_any("app:flush-state", move |event| {
+            flush_count_listener.fetch_add(1, Ordering::SeqCst);
+            let request: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            let id = request["requestId"].as_str().unwrap().to_owned();
+            let app = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let store = app.state::<Store>().inner().clone();
+                store
+                    .set_settings(
+                        serde_json::from_value(serde_json::json!({ "theme": "light" })).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                store
+                    .set_tabs(serde_json::json!({
+                        "activeTabId": "tab-1",
+                        "tabs": [{ "id": "tab-1", "name": "Saved on exit" }]
+                    }))
+                    .await
+                    .unwrap();
+                app.state::<ShutdownCoordinator>().state_flushed(&id, true);
+            });
+        });
+
+        // Simulate a resize less than 400 ms before clicking Close.
+        let scheduled_handle = app.state::<BoundsPersister>().schedule(window.clone());
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::Shutdown
+        );
+        assert!(app.state::<ShutdownCoordinator>().begin());
+        let (state_saved, completed, _) = run_before_exit(app.handle().clone(), window).await;
+        assert!(state_saved);
+        assert!(completed);
+        assert_eq!(flush_count.load(Ordering::SeqCst), 1);
+
+        // Wait for the cancelled debounce task to exit and verify it did not clobber anything.
+        scheduled_handle.await.unwrap();
+        let settings = app.state::<Store>().get_settings().await;
+        assert_eq!(settings.get("theme"), Some(&serde_json::json!("light")));
+        assert!(settings.contains_key("windowMaximized"));
+        let tabs = app.state::<Store>().get_tabs().await;
+        assert_eq!(tabs["activeTabId"], serde_json::json!("tab-1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Hiding to tray must not emit `app:flush-state`, preserving `tabs.json`
+    /// even when `saveSessionOnExit` is false.
+    #[tokio::test]
+    async fn hide_to_tray_skips_renderer_flush_and_preserves_tabs_file() {
+        use tauri::Listener;
+        let dir = std::env::temp_dir().join(format!("ftpeach-tray-close-{}", uuid::Uuid::new_v4()));
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+        let store = app.state::<Store>().inner().clone();
+        store
+            .set_tabs(serde_json::json!({
+                "activeTabId": "t1",
+                "tabs": [{ "id": "t1", "name": "Keep me" }]
+            }))
+            .await
+            .unwrap();
+        app.state::<tray::TrayState>().apply_settings(
+            &serde_json::from_value(serde_json::json!({
+                "closeToTray": true,
+                "saveSessionOnExit": false
+            }))
+            .unwrap(),
+        );
+        let flush_count = Arc::new(AtomicUsize::new(0));
+        let flush_count_listener = flush_count.clone();
+        let store_for_listener = store.clone();
+        app.listen_any("app:flush-state", move |_event| {
+            flush_count_listener.fetch_add(1, Ordering::SeqCst);
+            let store = store_for_listener.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = store.clear_tabs().await;
+            });
+        });
+
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::HideToTray
+        );
+        assert_eq!(flush_count.load(Ordering::SeqCst), 0);
+        assert!(!app.state::<ShutdownCoordinator>().is_started());
+        let tabs = store.get_tabs().await;
+        assert_eq!(tabs["tabs"][0]["name"], serde_json::json!("Keep me"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Once shutdown begins, a second-instance activation must not restore the
+    /// hidden dying window during `wind_down`.
+    #[tokio::test]
+    async fn single_instance_restore_is_blocked_while_shutdown_is_active() {
+        use tauri::Listener;
+        let dir =
+            std::env::temp_dir().join(format!("ftpeach-single-inst-{}", uuid::Uuid::new_v4()));
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+        assert!(allow_single_instance_restore(app.handle()));
+
+        let saw_blocked_during_wind_down = Arc::new(AtomicBool::new(false));
+        let flag = saw_blocked_during_wind_down.clone();
+        let handle = app.handle().clone();
+        app.listen_any("app:flush-state", move |event| {
+            flag.store(!allow_single_instance_restore(&handle), Ordering::SeqCst);
             let request: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
             let id = request["requestId"].as_str().unwrap();
             handle
                 .state::<ShutdownCoordinator>()
                 .state_flushed(id, true);
         });
-        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
 
-        assert!(wind_down(app.handle().clone(), window).await);
-        let settings = app.state::<Store>().get_settings().await;
-        assert!(settings.contains_key("windowMaximized"));
+        assert!(app.state::<ShutdownCoordinator>().begin());
+        assert!(!allow_single_instance_restore(app.handle()));
+        let (state_saved, _, _) = run_before_exit(app.handle().clone(), window).await;
+        assert!(state_saved);
+        assert!(saw_blocked_during_wind_down.load(Ordering::SeqCst));
+        assert!(!allow_single_instance_restore(app.handle()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Active transfers (local or remote) or unsynced OpenWith edits ask before
+    /// quitting instead of starting shutdown.
     #[tokio::test]
-    async fn read_close_to_tray_reads_store_within_timeout() {
-        let dir = std::env::temp_dir().join(format!("ftpeach-close-tray-{}", uuid::Uuid::new_v4()));
-        let store = Store::new_at(dir.clone());
-        assert!(!read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await);
-        store
-            .set_settings(
-                serde_json::json!({ "closeToTray": true })
-                    .as_object()
-                    .unwrap()
-                    .clone(),
-            )
-            .await
-            .unwrap();
-        assert!(read_close_to_tray(&store, CLOSE_SETTINGS_TIMEOUT).await);
+    async fn close_asks_to_quit_when_transfers_or_unsynced_open_with_edits_exist() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-ask-quit-{}", uuid::Uuid::new_v4()));
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+
+        // 1. Active transfer reported through TrayState (covers local copies, recursive scan, drag-out, remote).
+        app.state::<tray::TrayState>()
+            .set_active_transfers_for_test(1);
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::AskQuit
+        );
+        app.state::<tray::TrayState>()
+            .set_active_transfers_for_test(0);
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::Shutdown
+        );
+
+        // 2. Unsynced OpenWith edit.
+        let edit_dir = app.state::<OpenWithSession>().dir.join("doc");
+        std::fs::create_dir_all(&edit_dir).unwrap();
+        let file = edit_dir.join("notes.txt");
+        std::fs::write(&file, b"before").unwrap();
+        app.state::<OpenWithWatchers>().register(
+            "conn-1",
+            std::fs::canonicalize(&file).unwrap(),
+            "/notes.txt".into(),
+        );
+        std::fs::write(&file, b"modified locally").unwrap();
+        assert_eq!(app.state::<OpenWithWatchers>().unsynced_count(), 1);
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::AskQuit
+        );
+        app.state::<OpenWithWatchers>().stop_all();
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -607,5 +785,548 @@ mod tests {
         let (sender, receiver) = tokio::sync::oneshot::channel();
         drop(sender);
         assert!(!wait_for_flush(receiver, Duration::from_millis(10)).await);
+    }
+    #[derive(Default)]
+    struct MockBehavior {
+        list_started: Option<Arc<tokio::sync::Notify>>,
+        hang_list: bool,
+        hang_disconnect: bool,
+        hang_remove: bool,
+        rename_delay: Option<Duration>,
+        hang_rename: bool,
+    }
+
+    struct ShutdownMockBackend {
+        server: String,
+        files: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>>,
+        removed: Arc<Mutex<Vec<String>>>,
+        behavior: MockBehavior,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::protocol::ProtocolBackend for ShutdownMockBackend {
+        fn server(&self) -> &str {
+            &self.server
+        }
+        fn is_connected(&self) -> bool {
+            true
+        }
+        fn set_log_sink(
+            &mut self,
+            _: Option<
+                Arc<dyn Fn(crate::protocol::LogText, crate::protocol::LogKind) + Send + Sync>,
+            >,
+        ) {
+        }
+        async fn disconnect(&mut self) -> crate::protocol::BackendResult<()> {
+            if self.behavior.hang_disconnect {
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        }
+        async fn list(
+            &mut self,
+            _: &str,
+        ) -> crate::protocol::BackendResult<Vec<crate::protocol::EntryInfo>> {
+            if let Some(notify) = &self.behavior.list_started {
+                notify.notify_waiters();
+            }
+            if self.behavior.hang_list {
+                std::future::pending::<()>().await;
+            }
+            Ok(vec![])
+        }
+        async fn remove(&mut self, path: &str, _: bool) -> crate::protocol::BackendResult<()> {
+            self.removed.lock().unwrap().push(path.to_owned());
+            if self.behavior.hang_remove {
+                std::future::pending::<()>().await;
+            }
+            self.files.lock().unwrap().remove(path);
+            Ok(())
+        }
+        async fn rename_no_replace(
+            &mut self,
+            old_path: &str,
+            new_path: &str,
+        ) -> crate::protocol::BackendResult<()> {
+            if self.behavior.hang_rename {
+                std::future::pending::<()>().await;
+            }
+            if let Some(delay) = self.behavior.rename_delay {
+                tokio::time::sleep(delay).await;
+            }
+            let mut files = self.files.lock().unwrap();
+            if files.contains_key(new_path) {
+                return Err(crate::protocol::fail(
+                    crate::ipc::ErrorCode::AlreadyExists,
+                    "target exists",
+                ));
+            }
+            let Some(bytes) = files.remove(old_path) else {
+                return Err(crate::protocol::fail(
+                    crate::ipc::ErrorCode::NotFound,
+                    "source missing",
+                ));
+            };
+            files.insert(new_path.to_owned(), bytes);
+            Ok(())
+        }
+        async fn connect(
+            &mut self,
+            _: &crate::protocol::config::ConnectionConfig,
+        ) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn mkdir(&mut self, _: &str) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn create_file(&mut self, _: &str) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn rename(&mut self, _: &str, _: &str) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn known_size(&mut self, _: &str) -> Option<u64> {
+            None
+        }
+        async fn upload(
+            &mut self,
+            _: &std::path::Path,
+            _: &str,
+            _: bool,
+            _: crate::protocol::ProgressSink,
+        ) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn download(
+            &mut self,
+            _: &str,
+            _: &std::path::Path,
+            _: bool,
+            _: crate::protocol::ProgressSink,
+        ) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn download_to_writer(
+            &mut self,
+            _: &str,
+            _: &mut (dyn tokio::io::AsyncWrite + Unpin + Send),
+        ) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+        async fn upload_from_reader(
+            &mut self,
+            _: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
+            _: &str,
+        ) -> crate::protocol::BackendResult<()> {
+            unimplemented!()
+        }
+    }
+
+    fn attach_immediate_flush_ack<R: Runtime>(app: &tauri::App<R>) {
+        use tauri::Listener;
+        let handle = app.handle().clone();
+        app.listen_any("app:flush-state", move |event| {
+            let request: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            if let Some(id) = request["requestId"].as_str() {
+                handle
+                    .state::<ShutdownCoordinator>()
+                    .state_flushed(id, true);
+            }
+        });
+    }
+
+    async fn install_mock_session(
+        sessions: &Sessions,
+        conn_id: &str,
+        backend: ShutdownMockBackend,
+        pool: crate::transfer::transfer_pool::TransferPool,
+    ) {
+        let server = backend.server.clone();
+        let slot = sessions.slot_for(conn_id);
+        assert!(sessions.register_pool(conn_id, &slot, pool.clone()));
+        *slot.lock().await = Some(crate::session::Session {
+            browse_client: Box::new(backend),
+            server,
+            origin_base: String::new(),
+            transfer_pool: pool,
+            browse_timeout_ms: 30_000,
+        });
+    }
+
+    fn unused_pool() -> crate::transfer::transfer_pool::TransferPool {
+        crate::transfer::transfer_pool::TransferPool::new(
+            Arc::new(|| Box::pin(async { Err(anyhow::anyhow!("unused")) })),
+            crate::transfer::transfer_pool::PoolSize::Fixed(1),
+        )
+    }
+
+    async fn remember_staging(
+        dir: &std::path::Path,
+        conn_id: &str,
+        server: &str,
+        remote_path: &str,
+        staging: &str,
+    ) {
+        let local = dir.join(format!("pin-{}.bin", uuid::Uuid::new_v4()));
+        std::fs::write(&local, b"data").unwrap();
+        let pin = crate::transfer::upload_staging::pin(&local).await.unwrap();
+        crate::transfer::upload_staging::remember_on_server(
+            crate::transfer::upload_staging::Key {
+                connection_id: conn_id.into(),
+                remote_path: remote_path.into(),
+            },
+            staging.into(),
+            server.into(),
+            local.to_string_lossy().into_owned(),
+            pin,
+            4,
+        );
+    }
+
+    struct SetAsideFixture {
+        dir: std::path::PathBuf,
+        app: tauri::App<tauri::test::MockRuntime>,
+        window: WebviewWindow<tauri::test::MockRuntime>,
+        server: String,
+        staging: String,
+        aside: String,
+        target: &'static str,
+        files: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>>,
+        removed: Arc<Mutex<Vec<String>>>,
+    }
+
+    async fn setup_set_aside_shutdown_fixture(
+        prefix: &str,
+        behavior: MockBehavior,
+    ) -> SetAsideFixture {
+        let dir = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+        attach_immediate_flush_ack(&app);
+
+        let server = format!("{prefix}-srv-{}", uuid::Uuid::new_v4());
+        let staging = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        let aside = format!("/dir/.ftpeach-{}.old", uuid::Uuid::new_v4());
+        let target = "/dir/report.txt";
+        let files = Arc::new(Mutex::new(std::collections::HashMap::from([
+            (aside.clone(), b"original-version".to_vec()),
+            (staging.clone(), b"partial-new".to_vec()),
+        ])));
+        let removed = Arc::new(Mutex::new(Vec::new()));
+        let sessions = app.state::<Sessions>().inner().clone();
+        install_mock_session(
+            &sessions,
+            "conn-sa",
+            ShutdownMockBackend {
+                server: server.clone(),
+                files: files.clone(),
+                removed: removed.clone(),
+                behavior,
+            },
+            unused_pool(),
+        )
+        .await;
+        remember_staging(&dir, "conn-sa", &server, target, &staging).await;
+        crate::protocol::record_set_aside_for_test(&server, &staging, &aside, target);
+
+        SetAsideFixture {
+            dir,
+            app,
+            window,
+            server,
+            staging,
+            aside,
+            target,
+            files,
+            removed,
+        }
+    }
+
+    /// Hung browse listing, hung recursive scan, hung transfer worker, and hung
+    /// staging removal must all unwind promptly without stalling 5 s on
+    /// `slot.lock()`, 2 s on `STOPPED_LISTING_GRACE`, or 10 staging retries.
+    #[tokio::test]
+    async fn shutdown_cancels_hung_listing_and_transfer_without_five_second_stall() {
+        use crate::transfer::transfer_pool::{PoolSize, TransferPool};
+
+        let dir = std::env::temp_dir().join(format!("ftpeach-hung-exit-{}", uuid::Uuid::new_v4()));
+        let local_target = dir.join("recursive-target");
+        std::fs::create_dir_all(&local_target).unwrap();
+        let (app, window) = setup_mock_app(&dir, Duration::from_millis(80));
+        attach_immediate_flush_ack(&app);
+
+        let sessions = app.state::<Sessions>().inner().clone();
+        let connecting = app.state::<ConnectingClients>().inner().clone();
+
+        let browse_started = Arc::new(tokio::sync::Notify::new());
+        install_mock_session(
+            &sessions,
+            "conn-browse",
+            ShutdownMockBackend {
+                server: "hung-browse".into(),
+                files: Default::default(),
+                removed: Default::default(),
+                behavior: MockBehavior {
+                    list_started: Some(browse_started.clone()),
+                    hang_list: true,
+                    hang_disconnect: true,
+                    ..Default::default()
+                },
+            },
+            unused_pool(),
+        )
+        .await;
+
+        let scan_started = Arc::new(tokio::sync::Notify::new());
+        install_mock_session(
+            &sessions,
+            "conn-scan",
+            ShutdownMockBackend {
+                server: "hung-scan".into(),
+                files: Default::default(),
+                removed: Default::default(),
+                behavior: MockBehavior {
+                    list_started: Some(scan_started.clone()),
+                    hang_list: true,
+                    hang_disconnect: true,
+                    ..Default::default()
+                },
+            },
+            unused_pool(),
+        )
+        .await;
+
+        let transfer_started = Arc::new(tokio::sync::Notify::new());
+        let worker_pool = TransferPool::new(
+            Arc::new(|| {
+                Box::pin(async {
+                    Ok(Box::new(ShutdownMockBackend {
+                        server: "hung-transfer".into(),
+                        files: Default::default(),
+                        removed: Default::default(),
+                        behavior: MockBehavior {
+                            hang_disconnect: true,
+                            ..Default::default()
+                        },
+                    })
+                        as crate::transfer::transfer_pool::BoxBackend)
+                })
+            }),
+            PoolSize::Fixed(1),
+        );
+        let removed_plain = Arc::new(Mutex::new(Vec::new()));
+        install_mock_session(
+            &sessions,
+            "conn-transfer",
+            ShutdownMockBackend {
+                server: "hung-transfer".into(),
+                files: Default::default(),
+                removed: removed_plain.clone(),
+                behavior: MockBehavior {
+                    hang_disconnect: true,
+                    hang_remove: true,
+                    ..Default::default()
+                },
+            },
+            worker_pool.clone(),
+        )
+        .await;
+        remember_staging(
+            &dir,
+            "conn-transfer",
+            "hung-transfer",
+            "/up/plain.bin",
+            &format!("/up/.ftpeach-{}.part", uuid::Uuid::new_v4()),
+        )
+        .await;
+
+        let browse_wait = browse_started.notified();
+        tokio::pin!(browse_wait);
+        browse_wait.as_mut().enable();
+        let app_for_browse = app.handle().clone();
+        let browse_task = tokio::spawn(async move {
+            crate::commands::session::browse::session_list(
+                app_for_browse.state::<Sessions>(),
+                app_for_browse.state::<ConnectingClients>(),
+                "conn-browse".into(),
+                Some("/".into()),
+            )
+            .await
+        });
+
+        let scan_wait = scan_started.notified();
+        tokio::pin!(scan_wait);
+        scan_wait.as_mut().enable();
+        let sessions_for_scan = sessions.clone();
+        let target_str = local_target.to_string_lossy().into_owned();
+        let scan_task = tokio::spawn(async move {
+            crate::application::recursive_transfer::run(
+                &sessions_for_scan,
+                None,
+                crate::application::recursive_transfer::Intent {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    source: crate::application::recursive_transfer::Endpoint::Remote {
+                        connection_id: "conn-scan".into(),
+                        path: "/src".into(),
+                    },
+                    target: crate::application::recursive_transfer::Endpoint::Local {
+                        path: target_str,
+                    },
+                    moving: false,
+                    overwrite: false,
+                    skip_existing: false,
+                    resume_from: None,
+                },
+            )
+            .await
+        });
+
+        let transfer_wait = transfer_started.notified();
+        tokio::pin!(transfer_wait);
+        transfer_wait.as_mut().enable();
+        let transfer_started_for_task = transfer_started.clone();
+        let transfer_task = tokio::spawn(async move {
+            worker_pool
+                .run(
+                    "hung-tx".into(),
+                    Box::new(move |_| {
+                        Box::pin(async move {
+                            transfer_started_for_task.notify_waiters();
+                            std::future::pending::<()>().await;
+                            Ok(())
+                        })
+                    }),
+                )
+                .await
+        });
+
+        tokio::time::timeout(Duration::from_secs(2), async {
+            browse_wait.await;
+            scan_wait.await;
+            transfer_wait.await;
+        })
+        .await
+        .expect("all three hung operations should enter flight");
+
+        let started = Instant::now();
+        let (state_saved, completed, _) = run_before_exit(app.handle().clone(), window).await;
+        let elapsed = started.elapsed();
+
+        assert!(state_saved);
+        assert!(
+            completed,
+            "shutdown must finish cleanly without hitting SHUTDOWN_TIMEOUT"
+        );
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "expected prompt shutdown under 2s, took {elapsed:?}"
+        );
+
+        let browse_err = match tokio::time::timeout(Duration::from_secs(1), browse_task)
+            .await
+            .unwrap()
+            .unwrap()
+        {
+            Err(err) => err,
+            Ok(_) => panic!("expected hung browse listing to return Cancelled"),
+        };
+        assert_eq!(browse_err.code, crate::ipc::ErrorCode::Cancelled);
+
+        let scan_report = tokio::time::timeout(Duration::from_secs(1), scan_task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!scan_report.ok);
+        let _ = tokio::time::timeout(Duration::from_secs(1), transfer_task).await;
+
+        assert_eq!(removed_plain.lock().unwrap().len(), 1);
+        assert!(connecting.start("late").is_cancelled());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// On a live slow server, shutdown allocates its priority budget to
+    /// `put_back_set_aside` so the original file is restored in place instead of
+    /// staying stranded.
+    #[tokio::test]
+    async fn shutdown_restores_active_set_aside_on_slow_live_server() {
+        let fx = setup_set_aside_shutdown_fixture(
+            "ftpeach-sa-live",
+            MockBehavior {
+                rename_delay: Some(Duration::from_millis(450)),
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let (state_saved, completed, _) = run_before_exit(fx.app.handle().clone(), fx.window).await;
+        assert!(state_saved);
+        assert!(completed);
+
+        let files_after = fx.files.lock().unwrap();
+        assert_eq!(
+            files_after.get(fx.target).map(Vec::as_slice),
+            Some(b"original-version".as_slice())
+        );
+        assert!(!files_after.contains_key(&fx.aside));
+        assert!(!files_after.contains_key(&fx.staging));
+        assert!(crate::protocol::stranded_on(&fx.server).is_empty());
+        assert!(!crate::protocol::has_set_aside(&fx.server, &fx.staging));
+
+        crate::protocol::clear_set_aside_for_test(&fx.server, &fx.staging);
+        let _ = std::fs::remove_dir_all(fx.dir);
+    }
+
+    /// When a server with an active `SET_ASIDE` replacement is completely
+    /// unresponsive, shutdown spends only the priority budget, leaves the staging
+    /// file untouched, and records the replacement for `stranded-replacements.json`.
+    #[tokio::test]
+    async fn shutdown_strands_active_set_aside_when_server_is_unresponsive() {
+        let fx = setup_set_aside_shutdown_fixture(
+            "ftpeach-sa-dead",
+            MockBehavior {
+                hang_disconnect: true,
+                hang_remove: true,
+                hang_rename: true,
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let started = Instant::now();
+        let (state_saved, completed, _) = run_before_exit(fx.app.handle().clone(), fx.window).await;
+        let elapsed = started.elapsed();
+
+        assert!(state_saved);
+        assert!(
+            completed,
+            "shutdown must finish via bounded budget without hitting SHUTDOWN_TIMEOUT"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(1800) && elapsed < Duration::from_millis(4800),
+            "expected ~2s SET_ASIDE budget + short disconnect cap, took {elapsed:?}"
+        );
+        assert!(fx.removed.lock().unwrap().is_empty());
+        assert_eq!(
+            crate::protocol::stranded_on(&fx.server),
+            vec![crate::protocol::StrandedEntry {
+                key: fx.staging.clone(),
+                delete_staging: true,
+            }]
+        );
+
+        let stranded_file = fx.dir.join("stranded-replacements.json");
+        crate::protocol::write_stranded_for_test(&stranded_file).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&stranded_file).unwrap()).unwrap();
+        assert!(json.as_array().unwrap().iter().any(|r| {
+            r["server"] == fx.server
+                && r["staging"] == fx.staging
+                && r["aside"] == fx.aside
+                && r["name"] == fx.target
+        }));
+
+        crate::protocol::clear_set_aside_for_test(&fx.server, &fx.staging);
+        let _ = std::fs::remove_dir_all(fx.dir);
     }
 }

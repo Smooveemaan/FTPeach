@@ -9,6 +9,10 @@ interface SettingPersister {
   status: () => { pending: boolean; writing: boolean };
 }
 
+// Tray close/minimize flags are read synchronously in Rust on window events,
+// so toggling them must not sit behind the 75 ms debounce timer.
+const IMMEDIATE_SETTING_KEYS = new Set(['closeToTray', 'minimizeToTray']);
+
 // Merge rapid UI changes and serialize writes so an older response cannot
 // persist after a newer revision. Commands never run inside React updaters.
 export function createSettingPersister({
@@ -74,6 +78,10 @@ export function createSettingPersister({
     function persistSetting(patch: Record<string, unknown>): void {
       pending = { ...pending, ...patch };
       revision += 1;
+      if (Object.keys(patch).some((key) => IMMEDIATE_SETTING_KEYS.has(key))) {
+        void flush().catch(() => {});
+        return;
+      }
       if (timer !== undefined) cancel(timer);
       timer = schedule(() => {
         void flush().catch(() => {});

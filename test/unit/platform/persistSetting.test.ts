@@ -134,3 +134,28 @@ test('a refused save is reported, and taken back once a later save works', async
   await settle();
   assert.deepEqual(h.withdrawn, h.errors);
 });
+
+test('closeToTray and minimizeToTray flush immediately without waiting for the debounce timer', async () => {
+  for (const key of ['closeToTray', 'minimizeToTray'] as const) {
+    const h = harness();
+    h.persist({ theme: 'dark' });
+    assert.equal(h.timers.size, 1);
+    assert.equal(h.calls.length, 0);
+
+    h.persist({ [key]: true });
+    assert.equal(h.timers.size, 0);
+    assert.equal(h.calls.length, 1);
+    assert.deepEqual(h.calls[0]!.patch, { theme: 'dark', [key]: true });
+
+    // A second toggle while the first write is still in flight drains immediately afterwards.
+    h.persist({ [key]: false });
+    assert.equal(h.timers.size, 0);
+    h.calls[0]!.resolve({ ok: true });
+    await settle();
+    assert.equal(h.calls.length, 2);
+    assert.deepEqual(h.calls[1]!.patch, { [key]: false });
+    h.calls[1]!.resolve({ ok: true });
+    await settle();
+    assert.deepEqual(h.persist.status(), { pending: false, writing: false });
+  }
+});

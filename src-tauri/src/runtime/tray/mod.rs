@@ -4,6 +4,7 @@ pub(crate) mod model;
 use crate::runtime::{app_log, window_bounds};
 use menu::{LiveMenu, MenuCommand};
 use model::{AppState, TrayAction, TrayModel};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::{
@@ -129,6 +130,9 @@ fn any_window_focused(app: &AppHandle) -> bool {
 #[derive(Default)]
 pub struct TrayState {
     inner: Mutex<TrayInner>,
+    close_to_tray: AtomicBool,
+    minimize_to_tray: AtomicBool,
+    shutting_down: AtomicBool,
 }
 
 #[derive(Default)]
@@ -166,6 +170,55 @@ impl TrayInner {
 impl TrayState {
     fn lock(&self) -> MutexGuard<'_, TrayInner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Updates the in-memory close/minimize-to-tray flags from a settings snapshot.
+    pub fn apply_settings(&self, settings: &crate::store::JsonMap) {
+        let close = settings
+            .get("closeToTray")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        let minimize = settings
+            .get("minimizeToTray")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        self.close_to_tray.store(close, Ordering::Release);
+        self.minimize_to_tray.store(minimize, Ordering::Release);
+    }
+
+    /// Whether closing the main window hides it to the tray.
+    pub fn close_to_tray(&self) -> bool {
+        self.close_to_tray.load(Ordering::Acquire)
+    }
+
+    /// Whether minimizing the main window hides it to the tray.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn minimize_to_tray(&self) -> bool {
+        self.minimize_to_tray.load(Ordering::Acquire)
+    }
+
+    pub fn mark_shutting_down(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        self.shutting_down.load(Ordering::Acquire)
+    }
+
+    /// How many transfers the renderer last reported as running.
+    pub fn active_transfers(&self) -> u32 {
+        self.lock()
+            .model
+            .as_ref()
+            .map_or(0, |model| model.transfers.active)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_active_transfers_for_test(&self, active: u32) {
+        let mut inner = self.lock();
+        let mut model = inner.model.clone().unwrap_or_default();
+        model.transfers.active = active;
+        inner.model = Some(model);
     }
 }
 
@@ -316,12 +369,7 @@ pub fn set_model(app: &AppHandle, model: TrayModel) {
 /// has reported anything, so a renderer that never started cannot hold up
 /// quitting.
 pub fn active_transfers(app: &AppHandle) -> u32 {
-    let state = app.state::<TrayState>();
-    let inner = state.lock();
-    inner
-        .model
-        .as_ref()
-        .map_or(0, |model| model.transfers.active)
+    app.state::<TrayState>().active_transfers()
 }
 
 /// Changes whenever the renderer sends a model.
@@ -443,11 +491,18 @@ fn send_action(app: &AppHandle, action: &TrayAction) {
 /// Puts the icon in the tray, then hides the window. Runs on the main thread,
 /// which owns the icon's hidden window.
 pub fn hide_to_tray(window: WebviewWindow) {
-    log::debug!("window: hide to tray requested");
     let app = window.app_handle().clone();
+    if app.state::<TrayState>().is_shutting_down() {
+        log::debug!("window: hide to tray ignored while shutdown is in progress");
+        return;
+    }
+    log::debug!("window: hide to tray requested");
     let handle = app.clone();
     let result = app.run_on_main_thread(move || {
         let state = handle.state::<TrayState>();
+        if state.is_shutting_down() {
+            return;
+        }
         let mut inner = state.lock();
         if inner.live.is_none() {
             match create(&handle, &inner.model()) {
@@ -565,6 +620,13 @@ pub fn set_macos_menu_bar_icon(app: &AppHandle, visible: bool) {
 
 /// Restores the window and hides its tray icon unless it is pinned on macOS.
 pub fn restore(app: &AppHandle) {
+    if app
+        .try_state::<TrayState>()
+        .is_some_and(|tray| tray.is_shutting_down())
+    {
+        log::debug!("window: restore ignored while shutdown is in progress");
+        return;
+    }
     show_and_focus(app);
     let persistent = {
         let state = app.state::<TrayState>();
@@ -969,5 +1031,31 @@ mod tests {
             linux.restore_on_left_click,
             "Linux left click restores the window"
         );
+    }
+
+    #[test]
+    fn tray_state_atomic_flags_follow_settings_snapshots() {
+        let state = TrayState::default();
+        assert!(!state.close_to_tray());
+        assert!(!state.minimize_to_tray());
+
+        let enabled: crate::store::JsonMap = serde_json::from_value(serde_json::json!({
+            "closeToTray": true,
+            "minimizeToTray": true
+        }))
+        .unwrap();
+        state.apply_settings(&enabled);
+        assert!(state.close_to_tray());
+        assert!(state.minimize_to_tray());
+
+        // Missing or non-boolean keys default back to false.
+        let mixed: crate::store::JsonMap = serde_json::from_value(serde_json::json!({
+            "closeToTray": "yes",
+            "minimizeToTray": false
+        }))
+        .unwrap();
+        state.apply_settings(&mixed);
+        assert!(!state.close_to_tray());
+        assert!(!state.minimize_to_tray());
     }
 }

@@ -572,6 +572,7 @@ pub async fn app_import_apply(
                 next,
                 &store,
                 &tauri::Manager::state::<crate::runtime::log_emitter::LogEmitter>(&app),
+                &tauri::Manager::state::<crate::runtime::tray::TrayState>(&app),
                 Some(&app),
             );
             crate::runtime::tray::apply_menu_bar_setting(&app, next);

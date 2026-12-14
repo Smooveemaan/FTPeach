@@ -1264,3 +1264,117 @@ async fn export_preview_apply_and_discard_cycle_enforces_window_isolation() {
     let _ = tokio::fs::remove_dir_all(src_dir).await;
     let _ = tokio::fs::remove_dir_all(dst_dir).await;
 }
+
+#[tokio::test]
+async fn import_apply_updates_in_memory_tray_flags_via_settings_apply() {
+    use crate::security::sensitive::{AuthorizationState, SensitiveOperation, issue_test_token};
+
+    let src_dir =
+        std::env::temp_dir().join(format!("ftpeach-tray-import-src-{}", uuid::Uuid::new_v4()));
+    let dst_dir =
+        std::env::temp_dir().join(format!("ftpeach-tray-import-dst-{}", uuid::Uuid::new_v4()));
+    let out_path = src_dir
+        .join("tray-export.json")
+        .to_string_lossy()
+        .into_owned();
+    let src_store = Store::new_at(src_dir.clone());
+    let src_vault = Vault::new(src_dir.clone());
+    let dst_store = Store::new_at(dst_dir.clone());
+    let dst_vault = Vault::new(dst_dir.clone());
+    src_store
+        .set_settings(
+            serde_json::from_value(serde_json::json!({
+                "closeToTray": true,
+                "minimizeToTray": true
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let app = tauri::test::mock_app();
+    let main_win = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let src_auth = AuthorizationState::new(src_vault.clone());
+    let dst_auth = AuthorizationState::new(dst_vault.clone());
+    let export_token = issue_test_token(
+        &src_auth,
+        "main",
+        SensitiveOperation::AppExportSettings,
+        export_target(false),
+    );
+    export_settings_with_path(
+        &main_win,
+        &src_auth,
+        &export_token,
+        "0.8.2",
+        &src_store,
+        &src_vault,
+        ExportSettingsOptions {
+            include_settings: true,
+            include_bookmarks: false,
+            include_local_paths: false,
+            include_secrets: false,
+            skip_unreadable: false,
+        },
+        None,
+        || async { Some(out_path.clone()) },
+    )
+    .await
+    .unwrap();
+
+    let staged = StagedImport::default();
+    let preview_token = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportPreview,
+        "native-dialog",
+    );
+    import_preview_with_path(
+        &main_win,
+        &dst_auth,
+        &preview_token,
+        &staged,
+        ImportSettingsOptions {
+            include_settings: true,
+            include_bookmarks: false,
+            include_local_paths: false,
+        },
+        || async { Some(out_path.clone()) },
+    )
+    .await
+    .unwrap();
+
+    let emitter = crate::runtime::log_emitter::LogEmitter::start(dst_dir.join("logs"), |_| {});
+    let tray = crate::runtime::tray::TrayState::default();
+    assert!(!tray.close_to_tray());
+    assert!(!tray.minimize_to_tray());
+
+    let apply_token = issue_test_token(
+        &dst_auth,
+        "main",
+        SensitiveOperation::AppImportApply,
+        "staged-import",
+    );
+    import_apply_inner(
+        &main_win,
+        &dst_auth,
+        &apply_token,
+        &dst_store,
+        &dst_vault,
+        &staged,
+        None,
+        |next| {
+            crate::runtime::settings_apply::apply(next, &dst_store, &emitter, &tray, None);
+        },
+    )
+    .await
+    .unwrap();
+
+    assert!(tray.close_to_tray());
+    assert!(tray.minimize_to_tray());
+
+    let _ = tokio::fs::remove_dir_all(src_dir).await;
+    let _ = tokio::fs::remove_dir_all(dst_dir).await;
+}

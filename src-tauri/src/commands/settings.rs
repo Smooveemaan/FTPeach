@@ -2,13 +2,14 @@ use crate::domain::AppSettings;
 use crate::ipc::{CommandError, CommandResult, ErrorCode};
 use crate::local_fs::local_open::ApprovedLocalPaths;
 use crate::runtime::log_emitter::LogEmitter;
+use crate::runtime::tray::TrayState;
 use crate::runtime::vault_auto_lock::apply_idle_timeout;
 use crate::security::auto_lock::AutoLock;
 use crate::security::security_policy;
 use crate::security::vault::Vault;
 use crate::store::{JsonMap, Store};
 use serde_json::Value;
-use tauri::State;
+use tauri::{Manager, State};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, Store>) -> CommandResult<AppSettings> {
@@ -66,7 +67,30 @@ pub async fn settings_set(
     approved_paths: State<'_, ApprovedLocalPaths>,
     patch: AppSettings,
 ) -> CommandResult<AppSettings> {
-    let mut patch = patch.0;
+    let tray = app.state::<TrayState>();
+    let next = settings_set_inner(
+        &store,
+        &vault,
+        &log_emitter,
+        &approved_paths,
+        tray.inner(),
+        Some(&app),
+        patch.0,
+    )
+    .await?;
+    crate::runtime::tray::apply_menu_bar_setting(&app, &next);
+    Ok(AppSettings(strip_proxy_secret(next)))
+}
+
+async fn settings_set_inner(
+    store: &Store,
+    vault: &Vault,
+    log_emitter: &LogEmitter,
+    approved_paths: &ApprovedLocalPaths,
+    tray: &TrayState,
+    app: Option<&tauri::AppHandle>,
+    mut patch: JsonMap,
+) -> CommandResult<JsonMap> {
     if security_policy::needs_confirmation_path(&store.get_settings().await, &patch) {
         return Err(CommandError::new(
             ErrorCode::PermissionDenied,
@@ -76,7 +100,7 @@ pub async fn settings_set(
     if let Some(value) = patch.get("logFolder") {
         match value {
             Value::String(folder) => {
-                security_policy::validated_log_folder(folder, &store, &approved_paths).await?;
+                security_policy::validated_log_folder(folder, store, approved_paths).await?;
             }
             Value::Null => {}
             _ => {
@@ -91,10 +115,9 @@ pub async fn settings_set(
     if let Some(Value::String(folder)) = patch.get_mut("logFolder") {
         *folder = crate::local_fs::portable::stored_path(folder, crate::local_fs::portable::root());
     }
-    let next = store.set_settings_with_vault(patch, &vault).await?;
-    crate::runtime::settings_apply::apply(&next, &store, &log_emitter, Some(&app));
-    crate::runtime::tray::apply_menu_bar_setting(&app, &next);
-    Ok(AppSettings(strip_proxy_secret(next)))
+    let next = store.set_settings_with_vault(patch, vault).await?;
+    crate::runtime::settings_apply::apply(&next, store, log_emitter, tray, app);
+    Ok(next)
 }
 
 /// Applies the protected settings: security confirmations, the vault idle
@@ -199,5 +222,53 @@ mod tests {
         assert!(!serialized.contains("proxyPasswordEnc"));
         assert!(!serialized.contains("proxyPasswordPlain"));
         assert!(!serialized.contains("hasProxyPassword"));
+    }
+
+    #[tokio::test]
+    async fn settings_set_immediately_updates_in_memory_tray_flags() {
+        let root = std::env::temp_dir().join(format!(
+            "ftpeach-settings-tray-flags-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let store = Store::new_at(root.clone());
+        let vault = Vault::new(root.clone());
+        let emitter = LogEmitter::start(root.join("logs"), |_| {});
+        let approved = ApprovedLocalPaths::default();
+        let tray = TrayState::default();
+
+        assert!(!tray.close_to_tray());
+        assert!(!tray.minimize_to_tray());
+
+        let enable = serde_json::from_value::<JsonMap>(serde_json::json!({
+            "closeToTray": true,
+            "minimizeToTray": true
+        }))
+        .unwrap();
+        settings_set_inner(&store, &vault, &emitter, &approved, &tray, None, enable)
+            .await
+            .unwrap();
+        assert!(tray.close_to_tray());
+        assert!(tray.minimize_to_tray());
+
+        // Partial update keeps the unchanged flag true and flips the updated one immediately.
+        let disable_close = serde_json::from_value::<JsonMap>(serde_json::json!({
+            "closeToTray": false
+        }))
+        .unwrap();
+        settings_set_inner(
+            &store,
+            &vault,
+            &emitter,
+            &approved,
+            &tray,
+            None,
+            disable_close,
+        )
+        .await
+        .unwrap();
+        assert!(!tray.close_to_tray());
+        assert!(tray.minimize_to_tray());
+
+        let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -2,7 +2,7 @@ use crate::runtime::app_log;
 use crate::store::{JsonMap, Store};
 use serde_json::Value;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -354,6 +354,8 @@ pub(crate) fn capture_window_snapshot<R: tauri::Runtime>(
 pub struct BoundsPersister {
     store: Store,
     generation: Arc<AtomicU64>,
+    disarmed: Arc<AtomicBool>,
+    write_lock: Arc<tokio::sync::Mutex<()>>,
     debounce: Duration,
 }
 
@@ -362,6 +364,8 @@ impl BoundsPersister {
         Self {
             store,
             generation: Arc::new(AtomicU64::new(0)),
+            disarmed: Arc::new(AtomicBool::new(false)),
+            write_lock: Arc::new(tokio::sync::Mutex::new(())),
             debounce: Duration::from_millis(DEBOUNCE_MS),
         }
     }
@@ -371,6 +375,8 @@ impl BoundsPersister {
         Self {
             store,
             generation: Arc::new(AtomicU64::new(0)),
+            disarmed: Arc::new(AtomicBool::new(false)),
+            write_lock: Arc::new(tokio::sync::Mutex::new(())),
             debounce,
         }
     }
@@ -379,8 +385,18 @@ impl BoundsPersister {
         &self,
         window: WebviewWindow<R>,
     ) -> tauri::async_runtime::JoinHandle<()> {
+        if self.disarmed.load(Ordering::Acquire) {
+            return tauri::async_runtime::spawn(async {});
+        }
         let r#gen = self.next_generation();
         tauri::async_runtime::spawn(self.clone().run_scheduled(r#gen, window))
+    }
+
+    /// Permanently disarms debounced writes and invalidates any pending task so
+    /// resize/move events around closing or hiding cannot overwrite the shutdown snapshot.
+    pub fn cancel(&self) {
+        self.disarmed.store(true, Ordering::Release);
+        self.next_generation();
     }
 
     fn next_generation(&self) -> u64 {
@@ -389,10 +405,17 @@ impl BoundsPersister {
 
     async fn run_scheduled<R: tauri::Runtime>(self, r#gen: u64, window: WebviewWindow<R>) {
         tokio::time::sleep(self.debounce).await;
-        if self.generation.load(Ordering::SeqCst) != r#gen {
-            return; // superseded by a later move/resize
+        if self.disarmed.load(Ordering::Acquire) || self.generation.load(Ordering::SeqCst) != r#gen
+        {
+            return; // superseded by a later move/resize or cancelled for shutdown
         }
-        self.persist_now(&window).await;
+        let snapshot = capture_window_snapshot(&window);
+        let _guard = self.write_lock.lock().await;
+        if self.disarmed.load(Ordering::Acquire) || self.generation.load(Ordering::SeqCst) != r#gen
+        {
+            return;
+        }
+        self.write_snapshot(snapshot).await;
     }
 
     pub async fn persist_now<R: tauri::Runtime>(&self, window: &WebviewWindow<R>) {
@@ -401,6 +424,11 @@ impl BoundsPersister {
     }
 
     pub(crate) async fn persist_snapshot(&self, snapshot: WindowSnapshot) {
+        let _guard = self.write_lock.lock().await;
+        self.write_snapshot(snapshot).await;
+    }
+
+    async fn write_snapshot(&self, snapshot: WindowSnapshot) {
         log::debug!("window: bounds settled; {}", snapshot.state_description);
         app_log::record_event(
             "window",
@@ -783,6 +811,38 @@ mod tests {
         assert_eq!(after_min.get("windowMaximized"), Some(&Value::Bool(true)));
         assert_eq!(after_min.get("windowBounds"), Some(&saved_bounds));
 
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn cancel_suppresses_a_pending_debounced_bounds_write() {
+        let dir =
+            std::env::temp_dir().join(format!("ftpeach-bounds-cancel-{}", uuid::Uuid::new_v4()));
+        let store = Store::new_at(dir.clone());
+        let persister = BoundsPersister::with_debounce(store.clone(), Duration::from_millis(40));
+        let app = tauri::test::mock_app();
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+
+        store
+            .set_settings(JsonMap::from_iter([(
+                "windowMaximized".into(),
+                Value::Bool(true),
+            )]))
+            .await
+            .unwrap();
+
+        let handle = persister.schedule(window.clone());
+        persister.cancel();
+        handle.await.unwrap();
+        persister.schedule(window).await.unwrap();
+
+        assert_eq!(
+            store.get_settings().await.get("windowMaximized"),
+            Some(&Value::Bool(true)),
+            "cancelled debounced write and post-cancel schedules must not overwrite saved bounds"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

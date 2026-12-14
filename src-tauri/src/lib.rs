@@ -97,6 +97,12 @@ pub fn run() {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if !shutdown::allow_single_instance_restore(app) {
+                let msg = "single-instance: ignored while shutdown is in progress";
+                log::info!("{msg}");
+                runtime::app_log::record_event("lifecycle", msg);
+                return;
+            }
             let before_hidden = runtime::tray::is_hidden(app);
             let before = app
                 .get_webview_window("main")
@@ -122,6 +128,7 @@ pub fn run() {
             .build(),
     );
     let store = open_store();
+    let bounds_persister = runtime::window_bounds::BoundsPersister::new(store.clone());
     protocol::keep_stranded_in(store.data_dir());
     let vault = vault::Vault::new(store.data_dir().to_path_buf());
     builder
@@ -130,6 +137,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(store)
+        .manage(bounds_persister)
         .manage(vault.clone())
         .manage(vault_guard::VaultGuard::default())
         .manage(Sessions::default())

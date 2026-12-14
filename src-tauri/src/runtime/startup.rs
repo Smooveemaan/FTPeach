@@ -73,6 +73,15 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     app.manage(LogEmitter::start(logs_dir, move |batch| {
         let _ = panel.emit("protocol:log", batch);
     }));
+    // Apply loaded settings synchronously before tray/window events or IPC can
+    // race a newer settings_set with the startup snapshot.
+    settings_apply::apply(
+        &loaded_settings,
+        &store,
+        app.state::<LogEmitter>().inner(),
+        app.state::<tray::TrayState>().inner(),
+        Some(app.handle()),
+    );
     #[cfg(windows)]
     if std::env::var_os("FTPEACH_SMOKE_TEST").is_none()
         && let Some(main_window) = app.get_webview_window("main")
@@ -97,7 +106,10 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         #[cfg(target_os = "macos")]
         super::window_zoom::install(main_window);
         super::window_scale::refresh(main_window);
-        let persister = window_bounds::BoundsPersister::new(store.clone());
+        let persister = app
+            .state::<window_bounds::BoundsPersister>()
+            .inner()
+            .clone();
         let window_for_events = main_window.clone();
         let last_scale = Mutex::new(main_window.scale_factor().unwrap_or(1.0));
         main_window.on_window_event(move |event| match event {
@@ -119,23 +131,14 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
                     app_log::record_event("window", "minimized");
                     super::vault_auto_lock::enforce_now(window_for_events.app_handle());
                     #[cfg(not(target_os = "macos"))]
+                    if window_for_events
+                        .state::<tray::TrayState>()
+                        .minimize_to_tray()
                     {
                         // The title bar button asks for the tray itself; this
                         // covers minimizing from outside the page: the window
                         // menu, Win+Down, the taskbar button.
-                        let window = window_for_events.clone();
-                        let store = window.state::<Store>().inner().clone();
-                        tauri::async_runtime::spawn(async move {
-                            let to_tray = store
-                                .get_settings()
-                                .await
-                                .get("minimizeToTray")
-                                .and_then(|value| value.as_bool())
-                                .unwrap_or(false);
-                            if to_tray {
-                                tray::hide_to_tray(window);
-                            }
-                        });
+                        tray::hide_to_tray(window_for_events.clone());
                     }
                 }
             }
@@ -148,8 +151,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
                 api.prevent_close();
                 let app = window_for_events.app_handle().clone();
                 let window = window_for_events.clone();
-                let store = app.state::<Store>().inner().clone();
-                tauri::async_runtime::spawn(shutdown::on_close_requested(app, window, store));
+                tauri::async_runtime::spawn(shutdown::on_close_requested(app, window));
             }
             tauri::WindowEvent::Focused(true) => {
                 tray::clear_user_attention(&window_for_events);
@@ -163,7 +165,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         });
     }
 
-    let log_emitter_for_apply = app.state::<LogEmitter>().inner().clone();
     let app_for_apply = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let monitor_count = if let Some(main_window) = main_window {
@@ -173,12 +174,6 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
         } else {
             0
         };
-        settings_apply::apply(
-            &loaded_settings,
-            &store,
-            &log_emitter_for_apply,
-            Some(&app_for_apply),
-        );
         let ready = format!(
             "startup: ready; version={}; os={}; arch={}; portable={}; pid={}; monitors={monitor_count}; extendedLogging={}",
             env!("CARGO_PKG_VERSION"),

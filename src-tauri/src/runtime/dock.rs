@@ -83,6 +83,12 @@ pub fn set_dock_title(name: &str) {
 /// Handles `tauri::RunEvent::Reopen` on macOS.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn handle_reopen(app: &AppHandle, has_visible_windows: bool) {
+    if app
+        .try_state::<crate::runtime::tray::TrayState>()
+        .is_some_and(|tray| tray.is_shutting_down())
+    {
+        return;
+    }
     match reopen_action(has_visible_windows) {
         ReopenAction::Restore => {
             crate::runtime::tray::restore(app);

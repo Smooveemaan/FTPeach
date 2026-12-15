@@ -433,6 +433,12 @@ fn linux_content_size<R: tauri::Runtime>(
     sf: f64,
 ) -> Option<PhysicalSize<u32>> {
     use gtk::prelude::{BinExt, WidgetExt};
+    // Tauri's MockRuntime panics with `unimplemented!()` on `gtk_window()`;
+    // only query GTK when running under the real Wry runtime.
+    if std::any::TypeId::of::<R>() != std::any::TypeId::of::<tauri::Wry>() || !gtk::is_initialized()
+    {
+        return None;
+    }
     // On GTK3 with client-side decorations (linux_window_frame.rs),
     // window.inner_size() includes the CSD shadow margins, causing the saved
     // window to grow by the shadow size on every restart. The GTK window's

@@ -4,6 +4,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Flatpak packaging (`com.ftpeach.FTPeach`) for Flathub, using Linux desktop portals for Trash,
+  opening files, revealing folders, notifications, and sleep inhibition.
+
+### Fixed
+
+- The Linux window keeps its saved size across restarts instead of growing by its shadow border.
+- The Transfers and Log panels keep their saved heights when the window starts hidden on Wayland.
+
 ## [0.8.3] - 2026-12-15
 
 ### Changed

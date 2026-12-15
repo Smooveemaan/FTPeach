@@ -109,9 +109,10 @@ pub fn reveal_via_portal(path: &Path) -> anyhow::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     use zbus::zvariant::{Fd, Value};
 
+    // xdg-desktop-portal rejects O_PATH descriptors; O_RDONLY works for both files and directories.
     let file = std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
         .open(path)?;
     let connection = zbus::blocking::Connection::session()?;
     let options: HashMap<&str, Value<'_>> = HashMap::new();

@@ -32,7 +32,7 @@ modules:
       - npm run build
       - |
         export TAURI_CONFIG="$(cat src-tauri/tauri.flatpak.conf.json)"
-        cargo build --manifest-path src-tauri/Cargo.toml --release --offline --ignore-rust-version --features flatpak
+        cargo build --manifest-path src-tauri/Cargo.toml --release --offline --ignore-rust-version --features flatpak,tauri/custom-protocol
       - install -Dm755 src-tauri/target/release/FTPeach /app/bin/ftpeach
       - install -Dm644 packaging/flatpak/com.ftpeach.FTPeach.desktop /app/share/applications/com.ftpeach.FTPeach.desktop
       - install -Dm644 packaging/flatpak/com.ftpeach.FTPeach.metainfo.xml /app/share/metainfo/com.ftpeach.FTPeach.metainfo.xml

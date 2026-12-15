@@ -853,10 +853,20 @@ fn usable_trash_directory(path: &Path, volume: u64) -> bool {
 fn flatpak_trash_file(target: &Path) -> anyhow::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
 
-    let file = std::fs::OpenOptions::new()
+    // xdg-desktop-portal rejects O_PATH descriptors and requires O_RDWR on
+    // regular files to prove write access; directories open O_RDONLY.
+    let file = match std::fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(target)?;
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(target)
+    {
+        Ok(file) => file,
+        Err(_) => std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(target)?,
+    };
     let connection = zbus::blocking::Connection::session()?;
     let reply = connection.call_method(
         Some("org.freedesktop.portal.Desktop"),

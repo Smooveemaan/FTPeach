@@ -40,6 +40,7 @@ const SWATCH_LIGHT: Record<string, string> = { onyx: '#32302d', ash: '#827f7a' }
 const SITE_ASSETS = [
   'ftpeach-dark.png',
   'ftpeach-light.png',
+  'ftpeach-appstream.png',
   'ftpeach-dark.mp4',
   'ftpeach-dark-poster.webp',
   'ftpeach-light.mp4',
@@ -54,7 +55,9 @@ const SITE_ASSETS = [
 export function resolveSiteSource(name: string): string {
   if (name === 'icon.png') return 'src-tauri/icons/128x128.png';
   if (name === 'favicon.ico') return 'public/favicon.ico';
-  if (name === 'og.jpg' || name === 'search-thumb.jpg') return `site/images/${name}`;
+  if (name === 'og.jpg' || name === 'search-thumb.jpg' || name === 'ftpeach-appstream.png') {
+    return `site/images/${name}`;
+  }
   if (name === 'ftpeach-dark.png' || name === 'ftpeach-light.png') {
     return `assets/screenshots/${name}`;
   }

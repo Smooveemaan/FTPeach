@@ -18,6 +18,8 @@ test/
     transfers/           Queue state, speed and recursive traversal
     settings/            Date formatting and layout reset
     logs/                Log buffer retention
+    open-with/           Open with helpers
+    terminal/            SSH terminal helpers
     platform/            IPC contracts, errors and native window helpers
     shared/              Formatting, paths, locale helpers and resize reducer
     tooling/             Repository boundary checker tests
@@ -30,13 +32,19 @@ test/
     settings/            Settings dialog
     logs/                Log panel and connection labels
     open-with/           Open with dialog and edit recovery
+    terminal/            SSH terminal panel and integration
     updater/             Update checks and installation
     platform/            Interface scale and Tauri adapter tests
     shared/              Dialogs, menus, drag and resize hooks
     helpers/             Global setup and Tauri test adapter
   visual/                Playwright scenarios, browser harness and snapshots
   e2e/                   The real application driven through its window (CDP); installer tests
-  fixtures/updater/      Signed sample update and local fixture server
+  fixtures/              Static test fixtures
+    profiles/            Whole %APPDATA%\FTPeach profile fixtures for upgrade tests
+    settings-transfer/   Export/import JSON fixtures
+    site-compat/         Site compatibility fixtures
+    updater/             Signed sample update and local fixture server
+    windows-names.json   Windows filename edge cases
 ```
 
 ## Commands
@@ -58,12 +66,13 @@ node --experimental-strip-types --test test/unit/file-browser/paneNavigation.tes
 npm run test:components -- test/component/sites/siteManager.test.tsx
 ```
 
-`npm run check` includes the project checks and test runners. The
-`check:ci-parity` command compares its npm steps with `checks.yml`, with explicit
-exclusions; it does not measure code coverage or cover every workflow. `npm run coverage` runs both suites with coverage, see
-[docs/coverage.md](../docs/coverage.md).
-Packaged smoke, Rust coverage, the layout audit and the installer tests run
-separately. The end-to-end and server suites are closed and run before every release;
+`npm run check` includes the project checks, test runners, `i18n:audit`,
+`rust:coverage`, and packaged smoke (`build:packaged-smoke` / `test:packaged-smoke`).
+The `check:ci-parity` command compares its npm steps with `checks.yml`, with explicit
+exclusions; it does not measure code coverage or cover every workflow. `npm run coverage`
+runs both frontend suites with coverage, see [docs/coverage.md](../docs/coverage.md).
+The installer tests (`test:e2e:vm`) run separately on a disposable Windows VM.
+The end-to-end and server suites are closed and run before every release;
 see [how releases are verified](../docs/release-trust.md#how-releases-are-verified).
 
 Linux native drag tests need `fuse3`, `xvfb`, `weston`, `python3-gi`, `libxtst6`,

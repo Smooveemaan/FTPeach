@@ -23,7 +23,8 @@ with a `FTPeach patch:` comment.
    `src/wkwebview/drag_drop.rs`). `DragOver` answered copy everywhere in the
    window, so Explorer and Finder showed a copy cursor over spots that take
    nothing. The new `wry::set_drop_allowed` sets a flag the app updates as
-   the pointer moves; `DragOver`/`draggingUpdated` and `Drop`/`performDragOperation`
-   answer `DROPEFFECT_NONE` or `NSDragOperation::None` while it is off.
+   the pointer moves; `DragOver`/`draggingEntered`/`draggingUpdated` answer
+   `DROPEFFECT_NONE` or `NSDragOperation::None`, and `Drop`/`performDragOperation`
+   answer `DROPEFFECT_NONE` or `Bool::NO` while it is off.
 
 Drop this copy once a released wry does all three itself.

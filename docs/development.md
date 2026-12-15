@@ -4,12 +4,16 @@ FTPeach uses **React and TypeScript** for the interface and **Rust with Tauri** 
 
 ## Prerequisites
 
-Use Windows 10/11 x64 with:
+All platforms require:
 
 - Node.js 24 and npm;
-- Rust installed through rustup, using the pinned MSVC toolchain in [rust-toolchain.toml](../rust-toolchain.toml);
-- Visual Studio Build Tools with the C++ build tools and Windows SDK;
-- the WebView2 Runtime.
+- Rust installed through rustup, using the pinned toolchain in [rust-toolchain.toml](../rust-toolchain.toml).
+
+Platform-specific prerequisites:
+
+- **Windows 10/11 x64:** Visual Studio Build Tools with the C++ build tools and Windows SDK, and the WebView2 Runtime.
+- **macOS:** Xcode Command Line Tools.
+- **Linux:** GTK 3, WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`), `libayatana-appindicator3-dev`, `librsvg2-dev`, and `pkg-config`.
 
 The pinned Rust toolchain includes `clippy` and `rustfmt`, keeping local builds and CI checks consistent.
 
@@ -26,7 +30,7 @@ npm ci
 Start the desktop app with hot reload:
 
 ```powershell
-npm run tauri -- dev --config src-tauri/tauri.dev.conf.json
+npm run dev
 ```
 
 The npm commands below are plain Cargo and Tauri commands; a few that need their own target directory or more than one step go through [scripts/cargo.ts](../scripts/cargo.ts).

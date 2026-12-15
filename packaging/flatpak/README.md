@@ -17,8 +17,9 @@ flatpak-cargo-generator src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.
 flatpak-node-generator npm package-lock.json -o packaging/flatpak/node-sources.json
 ```
 
-Verify that `org.freedesktop.Sdk.Extension.rust-stable` in the target GNOME runtime provides a
-Rust toolchain compatible with `rust-toolchain.toml` (`edition = "2024"`).
+Verify that `org.freedesktop.Sdk.Extension.rust-stable` in the target GNOME runtime (`51`) provides a
+Rust toolchain compatible with `src-tauri/Cargo.toml` (`edition = "2024"`) and `rust-toolchain.toml`
+(the manifest passes `--ignore-rust-version` when the SDK extension lags slightly behind `rust-version`).
 
 ## Local build and lint (Linux)
 

@@ -30,3 +30,5 @@ keypair for a production release.
 
 `server.cjs` serves `latest.json` as a local updater feed for manual
 end-to-end checks of the update flow without touching GitHub.
+
+Signed macOS and Linux package fixtures live in [`unix/`](unix/README.md).

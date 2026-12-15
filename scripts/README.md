@@ -6,6 +6,7 @@ Run commands from the repository root. TypeScript entry points run with Node's
 | Location | Purpose | Entry points |
 | --- | --- | --- |
 | `checks/` | Repository, architecture, locale, and release validation | `npm run check`, `npm run lint`, `npm run i18n:check` |
+| `coverage/` | Coverage runner, diff-coverage checks, and per-module floors | `npm run coverage`, `npm run rust:coverage` |
 | `benchmarks/` | Frontend models, transfer history, and browser measurements | `npm run benchmark:frontend`, `npm run benchmark:transfer-history`, `npm run benchmark:transfer-ui` |
 | `release/` | Release notes, license notices, SBOMs, advisory reports, the release-environment gate and the trust report | `npm run licenses:check`, `npm run sbom:generate`; CI runs the rest |
 | `packaged-smoke/` | Native application smoke harness | [Instructions](packaged-smoke/README.md) |
@@ -13,6 +14,7 @@ Run commands from the repository root. TypeScript entry points run with Node's
 | `test-servers/` | The IIS FTP and WebDAV sites and the OpenSSH server the installer tests connect to, on the Windows host | `iis.ps1 install`, then `openssh.ps1 install`, in an elevated PowerShell |
 | `site/` | Builds the website for GitHub Pages and draws its link previews | `npm run site:build`, `npm run site:social` |
 | `cargo.ts` | Cargo and Tauri commands that need their own target directory or more than one step | `npm run build:tauri`, `npm run rust:coverage` |
+| `dev-error.ts` | Triggers a sample error screen in development | `npm run dev:error` |
 | `clean.ts` | Build output and cache cleanup | `npm run clean` |
 
 Checks report failures with a nonzero exit code. The boundary checkers also export

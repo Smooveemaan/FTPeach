@@ -39,13 +39,13 @@ name tests or manual checks and do not prove every sentence correct.
 | Document | Source or owner | Type | Current control |
 | --- | --- | --- | --- |
 | [Architecture](architecture.md) | `src/`, `src-tauri/src/` ownership and IPC | B | Import, command-ACL and Rust-boundary checks; review |
-| [Frontend architecture](frontend-architecture.md) | `src/` | B | `check-feature-boundaries`; review |
+| [Frontend architecture](frontend-architecture.md) | `src/` | B | `npm run lint` (`check-feature-boundaries.ts`); review |
 | [Storage](storage.md) | `src-tauri/src/store/`, `src/shared/settingsDefaults.json` | B | Storage tests |
 | [Transfer safety](transfer-safety.md) | `src-tauri/src/transfer/`, `src-tauri/src/application/` | B | Transfer tests |
 | [Resilience](resilience.md) | Transfer, session and resource-budget owners | B | Named Rust and frontend tests; review |
 | [Networking](networking.md) | `src-tauri/src/protocol/transport*`, `proxy*`, `webdav*` | B | Protocol tests |
 | [Security design](security.md) | `src-tauri/src/security/`, capabilities, updater | B | Security tests; manual release checks |
-| [IPC permissions](ipc-permissions.md) | Command registries, `build.rs`, capabilities | A/B | `check:docs`; `check-command-acl`; packaged smoke test |
+| [IPC permissions](ipc-permissions.md) | Command registries, `build.rs`, capabilities | A/B | `check:docs`; `check:command-acl`; packaged smoke test |
 | [Glossary](CONTEXT.md) | Product terminology and `src/i18n/locales/en.json` | B | Terminology review |
 
 ## Development, checks and releases
@@ -71,9 +71,5 @@ Navigation pages, link-preservation stubs (`docs/user-guide.md` and
 `docs/protocol-support.md`), historical ADRs and generated legal notices are not
 behavior inventories and are omitted from the tables.
 
-Frontend changes do not have a dedicated doc-impact mapping: a broad mapping
-would fire on most interface edits without identifying the correct page. The
-changelog gate, `verified-by` and review remain necessary. Protocol, security,
-transfer and performance prose also needs semantic review even when its named
-checks still exist. Add a narrower mapping only when a repeated, identifiable
-miss justifies it.
+Frontend, protocol, security, transfer and performance prose still requires
+semantic review even when its `verified-by` links and automated checks pass.

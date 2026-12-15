@@ -1,3 +1,3 @@
-# The app animates whatever the system motion setting says
+# No global `prefers-reduced-motion` override
 
-The application has no `prefers-reduced-motion` rules: its fades and transitions run even with Windows animation effects turned off. Under the old global rule, status notices and settings errors vanished at once, before anyone could read them. What must not move, such as the selection rectangle under the pointer, gets no transition at all rather than a media query. The website is separate and does honor reduced motion.
+FTPeach does not apply a global `prefers-reduced-motion: reduce` rule that zeroes all animation and transition durations. Under the old global rule, status notices and settings errors vanished at once, before anyone could read them. Instead, what must not move (such as the selection rectangle under the pointer) gets no transition at all, and targeted `@media (prefers-reduced-motion: reduce)` rules are added only where skipping a specific transition or pulse is safe (such as scrollbars, notice fades, and status pulses). The website is separate and honors reduced motion globally.

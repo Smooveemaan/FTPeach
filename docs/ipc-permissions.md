@@ -5,8 +5,9 @@ Tauri an application manifest for them. Without that manifest Tauri leaves app
 commands unpermissioned, and an unpermissioned command is reachable from every
 window of the application. With it, each window reaches only what its capability
 file grants: the `main` WebView receives the core window/event permissions and one
-`allow-` permission per app command in `src-tauri/capabilities/default.json`, and
-the confirmation window receives neither.
+`allow-` permission per app command in `src-tauri/capabilities/default.json`, while
+the confirmation window receives no app commands and only `core:window:allow-set-size`
+plus its three confirmation plugin commands in `src-tauri/capabilities/security-confirmation.json`.
 
 The main window also grants `core:webview:allow-set-webview-background-color` so
 theme changes can recolor WebView2's default background as well as the host window.
@@ -184,7 +185,7 @@ that follow explain security behavior rather than repeat command groupings.
   needs a token issued only after the confirmation window verified the master password.
   `vault_note_activity` takes no argument and only records that the window has seen the
   user; it can postpone the backend's idle lock but cannot disable it, and it has no effect
-  on the lock that follows a Windows session lock or a hidden window.
+  on the lock that follows a desktop session lock or a hidden window.
 - Ordinary list/edit IPC returns only secret-presence flags. The reveal commands,
   `sites_reveal_secret` and `settings_reveal_proxy_password`, require a one-use confirmation token; enhanced protection additionally requires reauthentication with the master password or Windows Hello where enabled before the token is issued.
 - Local path operations: `fs_reveal_path`, `fs_open_document`,
@@ -221,8 +222,8 @@ that follow explain security behavior rather than repeat command groupings.
   is confirmed in the backend window first.
 
 The main window asks for a token with `authorize_sensitive`. A confirmation window uses
-`sensitive_confirmation_prompt`, `sensitive_confirmation_ready` and
-`respond_sensitive_confirmation`, and nothing else. The `smoke_*` commands exist only in the
+`sensitive_confirmation_prompt`, `sensitive_confirmation_ready`,
+`respond_sensitive_confirmation` and `core:window:allow-set-size`, and nothing else. The `smoke_*` commands exist only in the
 `smoke-test` build that the packaged smoke test runs.
 
 Shutdown sends `app:flush-state` only to `main`. The acknowledgement command
@@ -254,9 +255,9 @@ of user presence for those operations. Their path, schema, protected-target,
 and native-dialog invariants are enforced independently in Rust.
 
 Confirmation windows match `security-confirmation-*` and receive a separate capability
-that can only read their own pending prompt and answer it. They cannot invoke the
-sensitive operation, no application command and no other plugin command, and the main
-window cannot invoke their approve command.
+that can only read their own pending prompt, answer it and resize the confirmation
+window. They cannot invoke the sensitive operation, any application command or any
+other plugin command, and the main window cannot invoke their approve command.
 
 Calling an old top-level command cannot reach these handlers. Calling the plugin
 without a valid token, from another window, for another target, after expiry, or a

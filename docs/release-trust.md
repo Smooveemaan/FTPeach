@@ -39,7 +39,7 @@ and stapled for offline Gatekeeper verification. Universal packages
 (`universal-apple-darwin`) bundle both `arm64` and `x86_64` slices.
 
 Hardened runtime is enabled by default. To support moving items to Trash via
-Finder AppleScript (task A-5), `Entitlements.plist` declares
+Finder AppleScript, `Entitlements.plist` declares
 `com.apple.security.automation.apple-events`, and `Info.plist` declares
 `NSAppleEventsUsageDescription`.
 
@@ -139,18 +139,12 @@ and logs remain in the private repository.
 
 A `master` push whose last commit contains the exact standalone line
 `Release-Check: true` starts the full public and closed checks. Their success
-continues directly into `release.yml`:
-- For `0.6.x`, `build-windows` builds and signs the Windows x64 NSIS and
-  portable packages and attests them, followed by `acceptance` on
-  `windows-2025` (running `portable` and full installer/updater scenarios as
-  the blocking gate, plus `shell` and `notification` in parallel non-blocking
-  diagnostics on the saved candidate bytes).
-- Starting with `0.7.0`, `build-macos` (`macos-15`), `build-linux`
-  (`ubuntu-22.04`) and `build-windows` (`windows-2025`, including Microsoft
-  Store MSIX) build, sign and attest all target packages into a single unified
-  `release-candidate` artifact, followed in parallel by `acceptance`
-  (`windows-2025`), `acceptance-macos` (`macos-15`) and `acceptance-linux`
-  (`ubuntu-22.04`).
+continues directly into `release.yml`: `build-macos` (`macos-15`), `build-linux`
+(`ubuntu-22.04`) and `build-windows` (`windows-2025`, including Microsoft Store
+MSIX) build, sign and attest all target packages into a single unified
+`release-candidate` artifact, followed in parallel by `acceptance`
+(`windows-2025`), `acceptance-macos` (`macos-15`) and `acceptance-linux`
+(`ubuntu-22.04`).
 
 Once automatic acceptance succeeds, `tag-and-draft` automatically pauses in
 `Waiting` on the protected `release-tag` environment. There is no manual-check

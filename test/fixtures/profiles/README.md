@@ -8,14 +8,15 @@ and for any later test of an upgrade.
   bare JSON value without the `{ schemaVersion, data }` envelope, a password is
   in plain text (`plain`), a local path is still in `sites.json`, and one
   password is an Electron-era ciphertext that cannot be read.
-- `system`: schema 1 with system protection, as 0.1.0 to 0.4.0 write it: the
+- `system`: schema 1 with system protection, as 0.1.0 and later write it: the
   password protected by DPAPI (`enc`), a trusted SSH host key, local paths in
   their own file and a saved session of two tabs.
 - `vault`: schema 1 with a master password (`profile fixture master 2026`).
-  `vault.json` and `vault.hold` hold the password of the IIS FTP test account
+  `vault.json` and `vault.hold` (the 0.5-era Stronghold snapshot format that
+  current versions migrate on unlock) hold the password of the IIS FTP test account
   (`FTPeach-test-2026!`) for the bookmark `vault-ftp`. They were made once by
   the application's own `vault_setup`, and are kept as they are so a change
-  that cannot read them shows.
+  that cannot read or migrate them shows.
 
 A string value that is a whole placeholder is replaced when a test writes the
 profile: `$ftp.host`, `$ftp.port`, `$ftp.user` and `$ftp.password` from the

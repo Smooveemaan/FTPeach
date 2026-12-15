@@ -14,16 +14,16 @@ guarantees are in [transfer safety](transfer-safety.md),
 ## Processes and windows
 
 ```text
-┌────────────── WebView2: main window ──────────────┐   ┌─ WebView2: confirmation ─┐
-│ React renderer (src/)                             │   │ same bundle, loaded with │
-│   app/ ── features/* ── platform/api ── invoke ───┼─┐ │ ?security-confirmation=  │
-└───────────────────────────────────────────────────┘ │ │ narrow capability only   │
-                                                      │ └────────────┬─────────────┘
-                     Tauri IPC: commands + events     │              │
-┌──────────────────────── Rust process (src-tauri/src) ┴──────────────┴─────────────┐
-│ commands/ ─ application/ ─ session.rs ─ transfer/ ─ protocol/ ── network          │
-│            local_fs/ ─ store/ ─ security/ ─ runtime/ (tray, window, updater, log) │
-└───────────────────────────────────────────────────────────────────────────────────┘
+┌────────────── WebView: main window ───────────────┐   ┌── WebView: confirmation ───┐
+│ React renderer (src/)                             │   │ confirmation.html          │
+│   app/ ── features/* ── platform/api ── invoke ───┼─┐ │ (src/confirmationMain.tsx) │
+└───────────────────────────────────────────────────┘ │ │ narrow capability only     │
+                                                      │ └─────────────┬──────────────┘
+                     Tauri IPC: commands + events     │               │
+┌──────────────────────── Rust process (src-tauri/src) ┴──────────────┴──────────────┐
+│ commands/ ─ application/ ─ session.rs ─ transfer/ ─ protocol/ ── network           │
+│            local_fs/ ─ store/ ─ security/ ─ runtime/ (tray, window, updater, log)  │
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Main window.** The whole interface. It is treated as untrusted input: a
@@ -32,10 +32,11 @@ guarantees are in [transfer safety](transfer-safety.md),
   also require backend-owned confirmation when the policy calls for it.
   See [renderer trust limits](security.md#renderer-and-taurirust).
 - **Confirmation window.** A second window the backend opens for sensitive
-  operations. It loads the same bundle, renders only
-  `platform/SecurityConfirmation.tsx` and has its own capability file
-  (`src-tauri/capabilities/security-confirmation.json`) that allows almost
-  nothing.
+  operations. It loads a separate `confirmation.html` entrypoint
+  (`src/confirmationMain.tsx`), renders only `platform/SecurityConfirmation.tsx`,
+  and has its own capability file
+  (`src-tauri/capabilities/security-confirmation.json`) that allows only its
+  confirmation commands and window sizing.
 - **Backend.** One process, one Tokio runtime. Global state is registered in
   `lib.rs` with `.manage(...)`; `runtime/startup.rs` wires the tray, window
   events and emitters after that.
@@ -159,12 +160,17 @@ registration, its capability entry, and a wrapper in `platform/api/`.
 | Event | Payload |
 | --- | --- |
 | `transfer:progress` | Batched progress, completion and failure for transfers. |
-| `transfer:dragOutStarted` | A download Explorer began pulling during a drag-out. |
-| `protocol:log` | Batches of protocol log lines. |
+| `transfer:dragOutStarted`, `transfer:dragOutBatch` | Downloads the OS file manager began pulling during a drag-out. |
+| `protocol:log`, `log:extendedExpired` | Batches of protocol log lines; notice that extended logging expired. |
 | `openWith:progress`, `openWith:changed` | Open-with downloads and edited copies. |
+| `fs:directoryChanged` | Local directory watcher notifications for open panes. |
 | `vault:locked` | A lock, a reset or a switch of protection has finished, with the reason. Listeners drop revealed values and read the vault state again. |
 | `vault:unlocked` | The vault was opened: by setup, by an unlock command, or by a confirmation window that asked for the master password. Listeners read the vault state again. |
-| `updater:status`, `tray:action` | Updater state; tray menu clicks. |
+| `updater:status`, `tray:action`, `app:menu-action` | Updater state; tray and native menu actions. |
+| `app:flush-state`, `app:system-theme` | Shutdown/hide state flush handshake; OS theme changes. |
+
+SSH terminal output, exit and close notifications stream over a per-terminal
+Tauri `Channel<TerminalEvent>` rather than `app.emit`.
 
 **Sensitive commands** (delete, reveal a secret, trust a host key, execute a
 file, relax protection, import/export settings, …) are served by the
@@ -322,8 +328,11 @@ decisions before a transfer starts. [Transfer safety](transfer-safety.md) and
 
 ## Persistence
 
-`store::Store` owns `%APPDATA%\FTPeach` for an installed copy, or `data\`
-beside a portable program:
+`store::Store` owns the application data directory: `%APPDATA%\FTPeach` for an
+installed Windows copy (`data\` beside a portable Windows program),
+`~/Library/Application Support/com.smooveemaan.ftpeach` on macOS, and
+`$XDG_DATA_HOME/com.smooveemaan.ftpeach` (default `~/.local/share/com.smooveemaan.ftpeach`)
+on Linux:
 
 | File | Content |
 | --- | --- |

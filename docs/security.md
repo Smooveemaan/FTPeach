@@ -28,13 +28,14 @@ Sensitive file, reset, secret-reveal, and import/export operations are registere
 The production CSP is defined only in `tauri.conf.json`. Scripts are restricted to `self`, without `unsafe-inline`, `unsafe-eval`, or external script sources. Styles allow `self` and `unsafe-inline` without external sources because `@xterm/xterm`'s DOM renderer injects runtime `<style>` sheets and inline style attributes for selection highlights, ANSI/RGB colors, and cursor styling; external network origins remain blocked by `default-src`, `style-src`, `img-src`, and `connect-src`. `npm run check:release-config` rejects broad `*:default` permissions, a duplicate HTML CSP, a weakened script policy, or external style sources.
 
 Confirmation windows require the main window as their native parent (an owner
-on Windows, a child relationship on macOS, a transient parent on Linux). On
-Windows and macOS, the backend disables the main window's input through Tauri
-before showing a confirmation and restores input when the last confirmation
-closes or is destroyed. Repeated readiness notifications do not disable an
-already disabled window again, since macOS implements this through an attached
-blocking sheet. Tao's Linux backend does not implement `set_enabled`, so the
-transient confirmation currently does not block main-window input there.
+on Windows, a sheet parent on macOS, a transient parent on Linux). On Windows,
+the backend disables the main window's input through Tauri's `set_enabled`
+before showing a confirmation and restores it when the last confirmation closes
+or is destroyed. On macOS, the backend attaches the confirmation directly as a
+native AppKit sheet (`beginSheet_completionHandler` / `endSheet`), which blocks
+main-window input until dismissed. On Linux, the backend calls `set_enabled`
+and applies a DOM overlay (`native-confirmation-visible`), though Tao's Linux
+backend does not enforce `set_enabled` at the native-window level.
 This controls native interaction, not IPC authorization: the main renderer's
 permissions remain as described above.
 
@@ -102,7 +103,7 @@ A portable copy's `data\` folder holds what `%APPDATA%\FTPeach` holds, so whoeve
 
 ### FTPeach and external applications
 
-**Open with** downloads an untrusted remote file to a persistent per-run edit directory and passes it to the Windows-registered application. FTPeach removes its unchanged temporary copies on a best-effort basis but cannot control editor vulnerabilities, recent-file history, backups, or cloud synchronization. A file modified by the external application may be offered for upload to the server; a modified copy that was never uploaded is moved to the recovery folder described in [storage](storage.md) instead of being deleted.
+**Open with** downloads an untrusted remote file to a persistent per-run edit directory and passes it to the OS-registered or user-selected application. FTPeach removes its unchanged temporary copies on a best-effort basis but cannot control editor vulnerabilities, recent-file history, backups, or cloud synchronization. A file modified by the external application may be offered for upload to the server; a modified copy that was never uploaded is moved to the recovery folder described in [storage](storage.md) instead of being deleted.
 
 ## Secret storage modes
 
@@ -164,19 +165,21 @@ Every credential FTPeach holds in memory — a site password, an SSH key passphr
 
 This does not mean the bytes are gone from the process. A `String` that grew leaves its old buffer behind, `serde_json` held the password while parsing the IPC request, and the TLS, HTTP and SSH libraries, the WebView and Windows itself keep copies of their own on the way to the wire. What is bounded is how long FTPeach's own copies live and where they can be printed.
 
-Manual or automatic locking drops and zeroizes the in-memory secrets and data key and withdraws every unused authorization grant. The auto-lock is enforced in the backend (`security::auto_lock` decides, `runtime::vault_auto_lock` acts) on a one-second timer, so it does not depend on the renderer's event loop: a WebView that has hung, reloaded or never finished loading cannot keep the vault open. Two rules apply. The idle timeout defaults to 15 minutes and can be disabled; the renderer only reports that it has seen the user, at most once a second, which can postpone that timeout but never remove it. Separately, and whatever the timeout is set to, the vault locks when the Windows desktop session is locked, queried through `WTSQuerySessionInformationW`, or when the main window is hidden to the tray or minimized; a session state the platform cannot report counts as not locked and leaves the idle timeout in charge. Existing network connections remain active because a protocol backend may already have obtained a secret, and a session that is already open may still open further transfer connections with the credentials it authenticated with; what a lock does take away is access to a secret it does not already hold, so saving or revealing one asks for an unlock. Normal shutdown explicitly locks the vault.
+Manual or automatic locking drops and zeroizes the in-memory secrets and data key and withdraws every unused authorization grant. The auto-lock is enforced in the backend (`security::auto_lock` decides, `runtime::vault_auto_lock` acts) on a one-second timer, so it does not depend on the renderer's event loop: a WebView that has hung, reloaded or never finished loading cannot keep the vault open. Two rules apply. The idle timeout defaults to 15 minutes and can be disabled; the renderer only reports that it has seen the user, at most once a second, which can postpone that timeout but never remove it. Separately, and whatever the timeout is set to, the vault locks when the desktop session is locked (queried via `WTSQuerySessionInformationW` on Windows, `CGSessionCopyCurrentDictionary` / `CGSSessionScreenIsLocked` on macOS, and systemd-logind D-Bus `org.freedesktop.login1.Session` `LockedHint` on Linux), or when the main window is hidden to the tray or minimized; a session state the platform cannot report counts as not locked and leaves the idle timeout in charge. Existing network connections remain active because a protocol backend may already have obtained a secret, and a session that is already open may still open further transfer connections with the credentials it authenticated with; what a lock does take away is access to a secret it does not already hold, so saving or revealing one asks for an unlock. Normal shutdown explicitly locks the vault.
 
 A forgotten master password cannot be recovered. Reset requires the dedicated backend confirmation and the exact `RESET` phrase; it deletes `vault.dat`, `vault.json` and any snapshot or backup of an earlier version, and clears saved-secret flags, including the proxy password's, but does not require the forgotten password. A corrupt vault file fails closed and is not silently replaced with an empty vault.
 
-### Windows Hello system unlock
+### System unlock (Windows Hello and macOS Touch ID)
 
-On supported Windows 10/11 systems, system unlock is available only when Windows Hello and the Microsoft Platform Crypto Provider are available for the current user. Enabling it first asks Windows to verify the user, then creates a persisted 2048-bit RSA key in the platform provider and wraps the vault data key with RSA-OAEP/SHA-256. Unlock asks Windows Hello again before the platform key can unwrap that data key. FTPeach receives only the success/failure result; the PIN, face image, and fingerprint remain inside Windows.
+On supported Windows 10/11 systems, system unlock is available only when Windows Hello and the Microsoft Platform Crypto Provider are available for the current user. Enabling it first asks Windows to verify the user, then creates a persisted 2048-bit RSA key in the platform provider and wraps the vault data key with RSA-OAEP/SHA-256. Unlock asks Windows Hello again before the platform key can unwrap that data key.
 
-The credential is tied to the current Windows user and platform provider. A policy change, removed credential, unavailable device, or Windows Hello cancellation makes system unlock fail closed. The master password remains the recovery path. Disabling system unlock deletes the persisted platform key and its wrapped-key metadata.
+On macOS, system unlock uses LocalAuthentication (`LAContext`) and a Keychain item protected with `kSecAccessControlUserPresence` (Touch ID or the Mac login password). Enabling it prompts for user presence and stores the wrapped vault data key in the Keychain; unlock requires user presence again to read it back. In both implementations, FTPeach receives only the success/failure result; PINs, passwords, face images, and fingerprints remain inside the OS.
 
-A vault can be carried to another computer or restored onto a new one, and the platform key cannot. `vault.json` therefore keeps one credential per computer, at most eight, and treats as its own the one whose key the platform provider opens here; that lookup is silent and proves nothing by itself, since unwrapping still requires Windows Hello. Enabling adds a credential for this computer and leaves the others; disabling removes this computer's credential and key only. A credential whose key is gone, after a TPM reset or on another computer, is simply not this computer's: it cannot block enabling or disabling. Dropping the oldest entry past the bound, like any entry whose computer is never seen again, leaves an unused key in that computer's provider, inert without the vault files.
+The credential is tied to the current OS user and platform store. A policy change, removed credential, unavailable device, or cancelled prompt makes system unlock fail closed. The master password remains the recovery path. Disabling system unlock deletes the persisted platform key or Keychain item and its wrapped-key metadata.
 
-System unlock uses the same process-wide serialization, rolling attempt limit, and generic authentication failure as password unlock. It improves convenience and resistance to copied vault files, but it does not protect against malware already controlling the logged-in Windows session or the FTPeach process.
+A vault can be carried to another computer or restored onto a new one, and the platform key cannot. `vault.json` therefore keeps one credential per computer, at most eight, and treats as its own the one whose key the local platform opens here; that lookup is silent and proves nothing by itself, since unwrapping still requires OS authentication. Enabling adds a credential for this computer and leaves the others; disabling removes this computer's credential and key only. A credential whose key is gone, after a TPM reset or on another computer, is simply not this computer's: it cannot block enabling or disabling. Dropping the oldest entry past the bound, like any entry whose computer is never seen again, leaves an unused key in that computer's store, inert without the vault files.
+
+System unlock uses the same process-wide serialization, rolling attempt limit, and generic authentication failure as password unlock. It improves convenience and resistance to copied vault files, but it does not protect against malware already controlling the logged-in OS session or the FTPeach process.
 
 ### A saved password and its recipient
 
@@ -222,7 +225,7 @@ Under enhanced protection, DPAPI fields migrate into the vault only while it is 
 | Untrusted external-editor file | Isolated temporary copy and safe filename | External application behavior is outside FTPeach control |
 | Oversized renderer/remote input | Typed validation and explicit byte/count/depth limits with `resourceLimit` errors | Limits bound individual operations, not total activity by a compromised renderer or server |
 | Online vault guessing/Argon2 DoS | One process-wide KDF slot, exponential backoff, and rolling failure limit | Limits are process-local and reset when the application restarts |
-| Windows Hello credential loss | Master-password recovery and fail-closed platform errors | Windows account/provider compromise is outside the application boundary |
+| System unlock credential loss (Windows Hello / Touch ID) | Master-password recovery and fail-closed platform errors | OS account/provider compromise is outside the application boundary |
 
 ## Local file launch policy
 
@@ -309,9 +312,9 @@ The capability ACL prevents arbitrary windows and ungranted Tauri plugins from r
 
 Vault throttling and resource ceilings prevent straightforward parallel KDF exhaustion and unbounded single-response allocation. They are not an account-wide lockout or global traffic quota: restarting the application resets attempt history, and repeated bounded operations can still consume CPU, disk, memory, or network capacity.
 
-### Windows Hello and platform trust
+### System unlock and platform trust
 
-System unlock trusts the current Windows account, Windows Hello, and the Microsoft Platform Crypto Provider. Loss or reset of that platform credential disables convenience unlock but does not replace the master-password recovery path. Malware acting as the signed-in user or code executing inside the FTPeach process remains outside this protection.
+System unlock trusts the current OS account and its platform authentication provider (Windows Hello and the Microsoft Platform Crypto Provider on Windows, or LocalAuthentication and Keychain on macOS). Loss or reset of that platform credential disables convenience unlock but does not replace the master-password recovery path. Malware acting as the signed-in user or code executing inside the FTPeach process remains outside this protection.
 
 ### RSA SSH client keys
 

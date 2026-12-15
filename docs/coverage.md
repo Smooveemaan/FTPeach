@@ -46,8 +46,7 @@ that did not run. The last results are historical, not checks of the current tre
 `scripts/coverage/coverage-floors.json` gives the modules behind the P0/P1 guarantees a floor on
 line coverage, per runner. The command fails when such a file drops below its floor, disappears
 from its report or is in it with no measured lines (the unit report lists modules the Node suite
-never loaded with zero lines, which must not pass as 100%), so a rename has to move its floor too. The original floors sat two points below the historical baseline
-below. The JSON file records the current floors: slack for a harmless refactor, not for a lost test. There is deliberately no floor for the
+never loaded with zero lines, which must not pass as 100%), so a rename has to move its floor too. The original floors sat two points below the 24 September 2026 baseline. The JSON file records the current floors: slack for a harmless refactor, not for a lost test. There is deliberately no floor for the
 whole project and no 100% target.
 
 Off CI every floor, whole-file and changed-line, needs one point more than it says. A line that
@@ -61,7 +60,7 @@ and settling — are checked by the end-to-end and server suites a release waits
 ([How releases are verified](release-trust.md#how-releases-are-verified)) and listed per protocol
 in the [guarantee matrix](transfer-safety.md#guarantee-matrix).
 
-CI runs the frontend command in `lint-test-build` and the Rust command in `rust-coverage`, and keeps
+CI runs `npm run coverage` in `lint-test-build` on full and release runs (`force-all`; ordinary PR runs execute `npm test`) and `npm run rust:coverage` in `rust-coverage`, keeping
 both `coverage/` directories as artifacts. `npm run check` runs both too; off CI the changed
 lines are compared with `origin/master`, what CI compares a push with, unless
 `COVERAGE_DIFF_BASE` names another commit. `check:ci-parity` checks that every npm step in
@@ -97,6 +96,8 @@ duplicating the individual navigation helpers' Node tests.
 - [Native manifest tests](../src-tauri/src/native_drag/manifest_tests.rs) run without a server:
   unsafe or duplicate Windows root names, UTF-16 descriptor lengths and excessive root counts
   fail before connecting. Recursive folder enumeration is checked against a real server.
+
+Initial floored modules from the 24 September 2026 baseline (`scripts/coverage/coverage-floors.json` holds the current list):
 
 | Floored module | Runner | Baseline lines |
 | --- | --- | ---: |

@@ -57,19 +57,20 @@ be reconstructed from `sites.json`. `vault.hold.backup`, the vault of 0.5 and
 earlier, opens with the same `vault.json`: renamed back to `vault.hold` with
 `vault.dat` removed, it is moved again at the next unlock, as it stood then.
 
-When Windows Hello system unlock is enabled, `vault.json` also contains, for
-each computer it was enabled on, the wrapped vault data key and an identifier
-for a persisted key in the Microsoft Platform Crypto Provider. It contains no
-Windows PIN or biometric material. The persisted private key remains under
-that Windows user's platform provider; copying `vault.json` and `vault.dat`
+When system unlock (Windows Hello or macOS Touch ID) is enabled, `vault.json`
+also contains, for each computer it was enabled on, the wrapped vault data key
+and an identifier for a persisted platform credential (a key in the Microsoft
+Platform Crypto Provider on Windows, or a user-presence-protected Keychain item
+on macOS). It contains no PIN or biometric material. The persisted credential
+remains under that OS user's platform store; copying `vault.json` and `vault.dat`
 to another account or machine does not copy that key. System unlock therefore
 counts as enabled only where the key can be opened: elsewhere the master
-password unlocks the vault and Windows Hello can be enabled again for that
+password unlocks the vault and system unlock can be enabled again for that
 computer, without disturbing the others. Disabling it removes that computer's
 entry and key. The list holds eight computers; a ninth replaces the oldest.
 A single entry written by an earlier version is still read. Keep the master
-password as the recovery method if the Hello credential, TPM/provider, or
-Windows account changes.
+password as the recovery method if the platform credential, TPM/Keychain, or
+OS account changes.
 
 `tabs.json` contains UI session data only: pane type, local or remote path,
 saved site id, tab metadata, and synchronized-browsing state. It never stores
@@ -117,7 +118,7 @@ handshake, but waits only 400 ms for it: hiding to the tray loses nothing if the
 debounce fires by itself a moment later, and the window has to disappear when the
 button is clicked. Hiding preserves the session. Quit and immediate update installation use the same
 handshake. Abrupt termination and an unresponsive renderer cannot guarantee the last
-unsent change (HF-12).
+unsent change.
 
 ## Protocol log budgets
 
@@ -135,7 +136,7 @@ translated event (`log.droppedRecords`), so the panel shows it in the interface
 language while the log file and diagnostic bundle keep the English sentence. Renderer history and
 live batches waiting for a history response also have 5,000-entry/4 MiB limits.
 Quit and immediate update installation drain admitted log records with a two-second
-deadline. Daily rotation, age and directory-size policies still apply (HF-15).
+deadline. Daily rotation, age and directory-size policies still apply.
 
 ## Application log and diagnostic bundle
 

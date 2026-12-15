@@ -30,7 +30,7 @@ passed" in each fixture's output and stop before the scan when it is absent.
 Rules cover:
 
 - IPC parameters reaching direct filesystem calls, including directory
-  reading/removal, link and open/create operations; Tauri-provided `State`,
+  reading/creation/removal, link and open/create operations; Tauri-provided `State`,
   `AppHandle` and `WebviewWindow` parameters are not IPC data sources;
 - disabled TLS verification;
 - a derived `Debug` on a struct or enum holding a password, passphrase, secret,
@@ -53,13 +53,11 @@ commands with the manifest and both capability files.
 Adjacent Rust and TSX fixtures test both vulnerable and safe examples before
 every scan. This is a focused baseline, not comprehensive proof of security:
 Community Edition taint analysis does not trace across arbitrary application
-functions. `create_dir`/`create_dir_all` are not sinks yet because intentional
-creation of an arbitrary user-selected directory needs a separate trust
-classification. Add regression fixtures with each new source/sink or sanitizer.
+functions. Add regression fixtures with each new source/sink or sanitizer.
 
 The existing WebDAV `allowInvalidCert` opt-in has one narrow, explained inline
 suppression. New suppressions and rule changes require security-owner review.
-`safe_temp_name` is the path sanitizer; merely joining or normalizing a
+`safe_temp_name` and `validated_log_folder` are the path sanitizers; merely joining or normalizing a
 user-supplied path is not containment validation. `OpenWithIntent::resolve`
 leaves `remote_path` untrusted and sanitizes only `local_name`. `application`
 is separately validated as an approved canonical program path for launch,

@@ -41,11 +41,6 @@ The `rsa` exception (RUSTSEC-2023-0071) was removed on 2026-11-21: `russh` 0.65.
 and `ssh-key` 0.7.0-rc.12 accept `rsa ^0.10`, updating the lockfile to `rsa` 0.10.0,
 which RustSec lists as patched.
 
-The five `rust-unic` exceptions (RUSTSEC-2025-0075, -0080, -0081, -0098 and
--0100) were removed on 2026-10-02: Tauri 2.12 uses `urlpattern` 0.6.0, which no
-longer depends on those crates, and `cargo deny` reported each advisory as not
-encountered.
-
 The `paste` (RUSTSEC-2024-0436) and `bincode` (RUSTSEC-2025-0141) exceptions were removed
 on 2026-10-23: both came only through Stronghold, which FTPeach no longer uses. The vault
 of 0.5 and earlier is read by FTPeach's own code once, to move it to the current format.
@@ -54,6 +49,11 @@ The three `zip` exceptions (RUSTSEC-2026-0367, -0368 and -0369, all in `extract`
 removed on 2026-10-23. `tauri-plugin-updater` needed `zip` 4 only for its `install`, which
 FTPeach never calls: it is built without its `zip` feature, and FTPeach's own unpacking of
 the portable update (`runtime/update_staging.rs`) uses `zip` 9.
+
+The five `rust-unic` exceptions (RUSTSEC-2025-0075, -0080, -0081, -0098 and
+-0100) were removed on 2026-10-02: Tauri 2.12 uses `urlpattern` 0.6.0, which no
+longer depends on those crates, and `cargo deny` reported each advisory as not
+encountered.
 
 ## Dependency advisory review, 2026-12-01
 
@@ -170,7 +170,7 @@ Fresh cargo deny check advisories licenses passed with the eight existing except
 
 In protocol/sftp.rs, key authentication calls load_secret_key on the selected path and passes that key to russh authenticate_publickey. RSA private signing is therefore reachable when the user selects an RSA key; password authentication does not take this private-key branch. Host-key verification is a separate public-key operation. This source review does not establish exploitability or constant-time behavior, and the Ed25519 warning does not eliminate the vulnerable compatibility path. Review remains due by 2026-11-30; no exception was extended.
 
-Recorded evidence: .local/logs/p3-cargo-deny.log and .local/logs/p3-{rsa,paste,unic,bincode}-tree.log; release CI reruns the database check rather than relying on this dated result.
+Release CI reruns the live `cargo deny` database check rather than relying on this dated result.
 
 The [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2023-0071.html), checked on 2026-09-07, still lists no patched versions.
 

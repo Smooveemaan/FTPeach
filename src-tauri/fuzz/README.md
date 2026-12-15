@@ -27,11 +27,12 @@ Rust sources change, so harness compilation failures are caught before the weekl
 
 `names_paths` takes one name per line through `local_fs/windows_names.rs`, and
 a tab-separated source and destination through `protocol/remote_path.rs`; seeds
-are `test/fixtures/windows-names.json` and remote path pairs. `update_package`
-runs `runtime/update_staging.rs` on the bytes as a portable zip and as an
-installer, and unpacks a zip into a temporary folder to check that nothing lands
-outside the program folder or under `data`; seeds are stored zips with a
-versioned `FTPeach.exe`, `..`, absolute and `Data/` entries.
+are `test/fixtures/windows-names.json` and remote path pairs. `update_package` runs `runtime/update_staging.rs` on the bytes as a Windows
+portable zip, a Windows installer, and Unix packages (`MacApp`, `AppImage`,
+`Deb`), and unpacks a zip into a temporary folder to check that nothing lands
+outside the program folder or under `data`; seeds cover stored zips (with a
+versioned `FTPeach.exe`, `..`, absolute and `Data/` entries), an installer
+version seed, and Unix package samples (`unix-mac`, `unix-appimage`, `unix-deb`).
 
 Stores, settings import files, resume records and recovered edit descriptions
 are JSON read back by code too entangled with the application to compile here.

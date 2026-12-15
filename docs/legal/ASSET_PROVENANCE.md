@@ -13,7 +13,7 @@ dark Peach palette and logo by `scripts/release/dmg-background.ts` and
 
 These project-specific assets are distributed as part of FTPeach under the
 project's Apache License, Version 2.0. This statement does not apply to the
-third-party interface icons identified in `THIRD_PARTY_NOTICES.txt`.
+third-party interface icons identified in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 ## README, website and release-note media
 
@@ -48,7 +48,7 @@ Apache License.
 
 Orchid (Dracula), Bluebell (Catppuccin), Frost (Nord) and Lagoon (Solarized) in
 `src/styles/palettes.css` adapt the upstream palettes identified in
-`THIRD_PARTY_NOTICES.txt`. The original names remain their stored identifiers. Their original MIT
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). The original names remain their stored identifiers. Their original MIT
 licenses and copyright notices are included there and shipped with the application.
 These are FTPeach adaptations, not official ports or endorsements.
 
@@ -58,7 +58,8 @@ Dracula palette, not Dracula PRO or Alucard. Nord light uses the Snow Storm base
 Some surface, muted-text and accent shades are adjusted for readable file-manager
 controls. Status and file-type colors retain FTPeach semantics.
 
-Onyx (stored as `black`), Ash (stored as `gray`), Sand, Rose, Grass, Midnight,
-Plum, Amber, Linen, Emerald, Storm and Ruby are original FTPeach palettes under
-the project license. Onyx and Ash use achromatic surfaces, borders, text and primary controls; status
-and file-type colors keep their existing meanings.
+Peach, Graphite, Ocean, Forest, Onyx (stored as `black`), Ash (stored as `gray`),
+Sand, Rose, Grass (stored as `leaves`), Midnight, Plum, Amber, Linen, Emerald,
+Storm and Ruby are original FTPeach palettes under the project license. Onyx and
+Ash use achromatic surfaces, borders, text and primary controls; status and
+file-type colors keep their existing meanings.

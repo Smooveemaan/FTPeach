@@ -66,17 +66,20 @@ chunks intentionally share common dialog code rather than forcing a manual vendo
 dependency.
 
 `npm run build` runs `scripts/checks/check-bundle-budget.ts` after Vite. The entry chunk alone is
-a few KiB and says nothing about startup: `src/main.tsx` awaits `react-dom/client`, the window's UI
-and, in Tauri, the IPC adapter before the first render. The check therefore follows the Vite
-manifest from the entry through those awaited imports (`STARTUP_IMPORTS`) and their static
-imports, counting each shared chunk and stylesheet once, separately for the main window and the
-security confirmation window. Everything no window awaits is reported as deferred, apart from
+a few KiB and says nothing about startup: each HTML entrypoint (`index.html` for the main window
+and `confirmation.html` for the security confirmation window, listed in `WINDOW_ENTRIES`) pulls in
+its static-import closure before the first render. The check follows the Vite manifest from each
+entrypoint through its static imports (`staticClosure`), counting each shared chunk and stylesheet
+once per window. Everything neither window loads statically is reported as deferred, apart from
 the startup figures.
 
 Budgets are `scripts/checks/bundle-baseline.json` plus 10%, raw and gzip alike; any single
 JavaScript chunk above 950 KiB also fails. An intended increase updates the baseline in the same
-change. Baseline of 24 September 2026, with the security confirmation measurement
-updated on 11 October 2026 for shared appearance synchronization and twelve palettes:
+change (`npm run check:bundle-budget -- --write`).
+
+Historical baseline of 24 September 2026 (with the security confirmation measurement updated on
+11 October 2026 for shared appearance synchronization and twelve palettes; superseded by
+`scripts/checks/bundle-baseline.json`):
 
 | Graph | Raw | Gzip |
 | --- | ---: | ---: |
@@ -99,7 +102,7 @@ budget remain the reproducible regression signals; they are not presented as wal
 `npm run benchmark:cold-start` measures a built app instead: it launches the release exe from
 `npm run build:tauri` several times and reads the paint timings over WebView2's DevTools port.
 `#root` starts empty, so first-contentful-paint is React's first frame of the full main window. On
-24.09.2026 (release build of `5db31b4`, Windows 11, six launches), from process spawn:
+24 September 2026 (release build of `5db31b4`, Windows 11, six launches), from process spawn:
 navigation starts after 294–361 ms, and the UI paints after 515–645 ms (median 594 ms). The first
 launch followed the build, so the OS file cache was warm; a launch after a reboot was not measured.
 

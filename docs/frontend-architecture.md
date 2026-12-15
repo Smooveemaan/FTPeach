@@ -67,7 +67,7 @@ write pixel dimensions back into inherited root custom properties from JavaScrip
   Move to uses native rename. Skipped batch names remain in the result so a partially moved cut
   stays on the clipboard. `TransferQueue` owns queue layout and scrolling; `components/TransferItemRow` renders
   one transfer; `transferColumns` and `transferPresentation` define column and label contracts;
-- `features/settings/`, `logs/`, `open-with/`, `connections/`, `updater/` own their workflows;
+- `features/settings/`, `logs/`, `open-with/`, `connections/`, `terminal/`, `updater/` own their workflows;
 - `components/` contains reusable leaf UI without feature-specific state or feature imports;
 - `hooks/` contains reusable UI mechanics: overlays, measurements, column dragging and generic
   drag sessions. Workspace persistence and file-drag payloads belong to their domain owners;
@@ -78,7 +78,7 @@ write pixel dimensions back into inherited root custom properties from JavaScrip
   `platform/useWindowControls` owns native window commands and resize subscriptions, including
   disposal when asynchronous registration finishes after unmount;
 - `i18n/` and `styles/` are shared localization and cascade entrypoints;
-- `src/` itself holds `App.tsx` and `main.tsx` and nothing else; every other module belongs to
+- `src/` itself holds `App.tsx`, `main.tsx` and `confirmationMain.tsx` and nothing else; every other module belongs to
   a feature, to a shared layer or to `app/`.
 
 ## Import rules
@@ -170,8 +170,9 @@ different runtime environments. See `test/README.md` for the test layout and com
 | `features/connections` | `connectionBar`, `protocolSelect` | `connection.css` |
 | `features/logs` | `log`, `logPanel` | `panels.css` (log additions) |
 | `features/open-with` | `openWithDialog`, `openWithChanged`, `recoveredEdits` | `dialogs/open-with.css` |
+| `features/terminal` | `terminal` | `panels.css`, `dialogs/settings-fields.css` |
 | `features/updater` | `update` | `panels.css` (banner) |
-| `app/` | `menu`, `tray`, `quitDialog`, `statusBar`, `titleBar`, `viewToolbar`, `confirm`, `chmodDialog`, `newFolder`, `newFile`, `moveToDialog`, `saveSite`, `resize`, `dragMove`, `legacyPasswordNotice`, `plaintextSecretNotice`, `secretNotPersistedNotice` | `shell.css`, `workspace/controls.css` |
+| `app/` | `menu`, `tray`, `quitDialog`, `statusBar`, `titleBar`, `viewToolbar`, `confirm`, `chmodDialog`, `newFolder`, `newFile`, `moveToDialog`, `saveSite`, `resize`, `dragMove`, `legacyPasswordNotice`, `plaintextSecretNotice`, `secretNotPersistedNotice`, `storageWarnings` | `shell.css`, `workspace/controls.css` |
 | `components/` | `promptDialog`, `exportSettingsDialog`, `importSettingsDialog`, `aboutDialog`, `toolbarOverflowMenu`, `errorBoundary` | `dialogs/modal.css`, `dialogs/about.css`, `dialogs/menus.css`, `dialogs/move-to.css`, `dialogs/error-boundary.css`, `workspace/controls.css`, `workspace/status.css` |
 | `platform/` | `securityConfirmation` | `security-confirmation.css` |
 | `shared/` | `errors`, and `common` — the only namespace every zone reads | `foundation.css` |
@@ -243,5 +244,4 @@ queried, so Shift and Ctrl remain the explicit move and copy choices.
 Download prechecks and the backend apply Windows device-name and character
 restrictions only on Windows; Unix filesystem operations enforce their own naming
 rules. These behaviors are covered by the local-path component tests and the
-backend download-name tests. This is development behavior for the forthcoming
-macOS/Linux builds; the published guide continues to describe the released app.
+backend download-name tests.

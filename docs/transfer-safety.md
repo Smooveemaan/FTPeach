@@ -163,10 +163,10 @@ standard v3 RENAME for no-replace, never the overwriting posix-rename extension;
 Overwrite: F. Servers that violate SFTP v3 no-replace semantics can still replace a target
 created after the preliminary lstat. Server behavior requires compatibility testing.
 
-The accepted HF-02 policy keeps ordinary FTP rename available: a free
+The accepted policy keeps ordinary FTP rename available: a free
 name does not trigger an overwrite question, and a detected conflict requires confirmation.
 FTPeach checks the destination immediately before rename but does not claim atomic protection
-against another client creating it in that interval. Closing HF-02 accepts this protocol
+against another client creating it in that interval. This policy accepts that protocol
 limitation; it does not mean the race was eliminated or that tests prove its absence.
 
 Resume compatibility is metadata-based, not a content hash or a guarantee that a server updates
@@ -206,7 +206,7 @@ because an older upload is still running also keeps the newer revision retryable
 Later dismisses the
 question without marking the copy synced; disconnect retains unsynced copies for
 recovery. Queue and revision regressions live in `openWithRecovery.test.tsx` and
-`local_fs::open_with::tests` (HF-07).
+`local_fs::open_with::tests`.
 
 ## Drag and drop contracts
 
@@ -218,7 +218,7 @@ The cursor badge shows the source icon and name/count plus Move or Copy over a v
 
 Incoming Explorer drops support the same address segments and remain Copy-only; outgoing native drags also advertise Copy only. Editing the address or hovering its separators does not select a destination.
 
-Local single-file moves use filesystem rename with explicit overwrite approval, rather than copying and later deleting by path. Only a cross-volume rename error activates the verified file fallback: the source is held open denying writes/deletes, bytes are copied into a unique destination-side temporary file, flushed, and SHA-256 plus length are checked against rereads of both files. The temporary file is published by its still-protected handle, then the source is deleted through its original protected handle. This works without USN support and uses bounded buffers for large files. Other rename errors do not activate the fallback. Before publication, failure removes only the owned temporary object; after publication, a source-deletion failure retains the verified destination and reports an error. Existing ancestor-path, memory-mapped-write and power-loss limitations still apply. Recursive local folder moves retain the verified P0 route.
+Local single-file moves use filesystem rename with explicit overwrite approval, rather than copying and later deleting by path. Only a cross-volume rename error activates the verified file fallback: the source is held open denying writes/deletes, bytes are copied into a unique destination-side temporary file, flushed, and SHA-256 plus length are checked against rereads of both files. The temporary file is published by its still-protected handle, then the source is deleted through its original protected handle. This works without USN support and uses bounded buffers for large files. Other rename errors do not activate the fallback. Before publication, failure removes only the owned temporary object; after publication, a source-deletion failure retains the verified destination and reports an error. Existing ancestor-path, memory-mapped-write and power-loss limitations still apply. Recursive local folder moves retain the verified recursive route.
 
 Rename and single-file copy request replacement only when the caller passes `overwrite: true`, after the user resolves a detected conflict (MoveTo, paste, drag or remote F2). A missing or `false` flag selects the no-replace path locally and in `session_rename`, subject to the remote protocol limitations above. Remote F2, including a change of letter case, first requests no-replace and retries with overwrite only after confirmation of an `alreadyExists` response. A successful rename to a free name needs no extra confirmation.
 

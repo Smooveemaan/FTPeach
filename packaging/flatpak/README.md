@@ -13,6 +13,7 @@ manifests on Linux:
 
 ```bash
 flatpak-cargo-generator src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
+# Use flatpak-node-generator from flatpak/flatpak-builder-tools master (supports npm lockfileVersion 3):
 flatpak-node-generator npm package-lock.json -o packaging/flatpak/node-sources.json
 ```
 

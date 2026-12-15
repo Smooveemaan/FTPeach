@@ -120,6 +120,18 @@ a {
   border-bottom: 1px solid transparent;
   transition: border-color 0.2s;
 }
+/* Cover the top inset above sticky top:0 (e.g. iOS in-app browsers like Telegram)
+   so scrolled content cannot peek out above the header. */
+.top::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: 160px;
+  background: var(--bg);
+  pointer-events: none;
+}
 .top.stuck {
   border-bottom-color: var(--edge);
 }
@@ -1716,12 +1728,18 @@ section[id] {
 @media (pointer: coarse) {
   .support,
   .header-dl,
-  .demo-toggle,
+  .demo-controls,
   .give .btn,
   .palette-step,
   .palette-modes button {
     min-height: 44px;
     height: 44px;
+  }
+  .demo-controls[data-active] .demo-toggle {
+    padding: 0 14.5px;
+  }
+  .demo-controls[data-active] .demo-stop {
+    width: 43px;
   }
   .demo-step {
     min-height: 44px;

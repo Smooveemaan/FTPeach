@@ -343,6 +343,27 @@ test.describe('touch preview', () => {
       style: '.site-header { visibility: hidden; }',
     });
   });
+
+  test('demo controls keep Watch demo centered inside the 44px touch target', async ({ page }) => {
+    await openSite(page);
+    const controls = page.locator('.demo-controls');
+    const toggle = page.locator('.demo-toggle');
+    const label = page.locator('.demo-toggle-label');
+    await expect(controls).toBeVisible();
+    const [controlsBox, toggleBox, labelBox] = await Promise.all([
+      controls.boundingBox(),
+      toggle.boundingBox(),
+      label.boundingBox(),
+    ]);
+    expect(controlsBox).not.toBeNull();
+    expect(toggleBox).not.toBeNull();
+    expect(labelBox).not.toBeNull();
+    expect(controlsBox!.height).toBeGreaterThanOrEqual(44);
+    expect(toggleBox!.height).toBeLessThanOrEqual(controlsBox!.height);
+    const controlsCenter = controlsBox!.y + controlsBox!.height / 2;
+    const labelCenter = labelBox!.y + labelBox!.height / 2;
+    expect(Math.abs(controlsCenter - labelCenter)).toBeLessThanOrEqual(2);
+  });
 });
 
 test('palette arrows wrap around in both directions', async ({ page }) => {

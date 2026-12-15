@@ -4,14 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FTPeach vs FileZilla vs WinSCP · FTPeach</title>
-    <meta name="description" content="Should you switch from FileZilla or WinSCP to FTPeach? Compare everyday workflows, benefits, limitations and the work needed to move your connections." />
+    <meta name="description" content="Should you switch from FileZilla or WinSCP to FTPeach? Compare platforms, protocols, panes, password storage, scripts and what it takes to move your connections." />
     <link rel="canonical" href="https://ftpeach.com/compare.html" />
     <link rel="icon" href="favicon.ico" />
     <meta name="color-scheme" content="light dark" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="FTPeach" />
     <meta property="og:title" content="FTPeach vs FileZilla vs WinSCP · FTPeach" />
-    <meta property="og:description" content="Should you switch from FileZilla or WinSCP to FTPeach? Compare everyday workflows, benefits, limitations and the work needed to move your connections." />
+    <meta property="og:description" content="Should you switch from FileZilla or WinSCP to FTPeach? Compare platforms, protocols, panes, password storage, scripts and what it takes to move your connections." />
     <meta property="og:url" content="https://ftpeach.com/compare.html" />
     <meta property="og:image" content="https://ftpeach.com/og.jpg" />
     <script src="theme-init.js"></script>
@@ -55,8 +55,8 @@
       <article>
         <header class="compare-head wrap">
           <h1>FTPeach vs FileZilla vs WinSCP</h1>
-          <p class="compare-lead">All three are free and move files over FTP, FTPS and SFTP. They differ in whether you can open two servers side by side, who has scripts and a built-in editor, and how they look.</p>
-          <p class="compare-meta">Written by the developer of FTPeach. Checked against each project's own documentation on <time datetime="2026-11-24">24 November 2026</time>. This is not an independent review or a speed test.</p>
+          <p class="compare-lead">All three are free and move files over FTP, FTPS and SFTP. They differ in whether you can open two servers at once, whether they include an SSH terminal, who has scripts and a built-in editor, and how they look.</p>
+          <p class="compare-meta">Written by the developer of FTPeach. Checked against each project's own documentation on <time datetime="2026-12-15">15 December 2026</time>. This is not an independent review or a speed test.</p>
         </header>
 
         <section class="compare-fit wrap" aria-labelledby="choose">
@@ -65,8 +65,9 @@
             <h3>Try FTPeach if you want</h3>
             <ul>
               <li>Two servers open at once, one in each pane, both visible while you copy between them.</li>
+              <li>A built-in interactive SSH terminal inside SFTP panes, without opening a separate app or re-entering credentials.</li>
               <li>WebDAV without paying for it, on Windows, macOS and Linux. FileZilla keeps WebDAV for the Pro edition; WinSCP runs on Windows only.</li>
-              <li>A modern, minimal design, with 20 color schemes in light and dark and an adjustable interface size.</li>
+              <li>20 color schemes in light and dark, plus an adjustable interface size.</li>
               <li>Saved passwords protected by your system (Windows, macOS Keychain, or Linux Secret Service) even without a master password, plus Windows Hello or Touch ID when you use a vault.</li>
             </ul>
           </div>
@@ -82,7 +83,7 @@
         </section>
 
         <section class="compare-table-section wrap" aria-labelledby="comparison">
-          <h2 id="comparison">Side by side</h2>
+          <h2 id="comparison">Comparison</h2>
           <p class="compare-note">FileZilla here means the free FileZilla Client. <a href="#editions">FileZilla Pro and CLI</a> are separate paid products.</p>
           <div class="comparison-table" role="region" aria-label="Client capability comparison" tabindex="0">
             <table>
@@ -90,8 +91,9 @@
               <tbody>
                 <tr><th scope="row">Runs on</th><td data-label="FTPeach">Windows, macOS, Linux</td><td data-label="FileZilla Client">Windows, macOS, Linux</td><td data-label="WinSCP">Windows</td></tr>
                 <tr><th scope="row">Connections</th><td data-label="FTPeach">FTP, explicit FTPS, SFTP, WebDAV</td><td data-label="FileZilla Client">FTP, FTPS, SFTP</td><td data-label="WinSCP">FTP, FTPS, SFTP, SCP, WebDAV, S3</td></tr>
-                <tr><th scope="row">Panes</th><td data-label="FTPeach">Your computer or a server in either pane, so two servers side by side; tabs</td><td data-label="FileZilla Client">A local and a remote view; connections in tabs</td><td data-label="WinSCP">Local and remote, or two local panes; sessions in tabs</td></tr>
-                <tr><th scope="row">Look and feel</th><td data-label="FTPeach">20 color schemes, each light or dark or following your system; adjustable interface size</td><td data-label="FileZilla Client">Icon sets and four window layouts</td><td data-label="WinSCP">Light or dark theme, or following Windows</td></tr>
+                <tr><th scope="row">Panes</th><td data-label="FTPeach">Local folder or server in either pane, including two servers at once; tabs</td><td data-label="FileZilla Client">Local and remote panes; connections in tabs</td><td data-label="WinSCP">Local and remote, or two local panes; sessions in tabs</td></tr>
+                <tr><th scope="row">SSH terminal</th><td data-label="FTPeach">Built-in interactive shell inside SFTP panes</td><td data-label="FileZilla Client">None</td><td data-label="WinSCP">Command console without terminal emulation; opens PuTTY for an interactive shell</td></tr>
+                <tr><th scope="row">Look and feel</th><td data-label="FTPeach">20 color schemes in light, dark or system mode; adjustable interface, file list and terminal font sizes</td><td data-label="FileZilla Client">Icon sets and four window layouts</td><td data-label="WinSCP">Light or dark theme, or following Windows</td></tr>
                 <tr><th scope="row">Editing files</th><td data-label="FTPeach">Your own editor; asks before uploading changes</td><td data-label="FileZilla Client">Your own editor</td><td data-label="WinSCP">Built-in editor or your own</td></tr>
                 <tr><th scope="row">Scripts and folder sync</th><td data-label="FTPeach">None</td><td data-label="FileZilla Client">Folder comparison; scripts only in a paid CLI</td><td data-label="WinSCP">Scripts, .NET library, folder sync</td></tr>
                 <tr><th scope="row">Passwords without a master password</th><td data-label="FTPeach">Protected by Windows account, macOS Keychain, or Linux Secret Service</td><td data-label="FileZilla Client">Stored in a reversible form</td><td data-label="WinSCP">Easy to decrypt, as WinSCP warns</td></tr>
@@ -125,13 +127,13 @@
           <h2 id="editions">FileZilla Pro and CLI</h2>
           <p><a href="https://filezillapro.com/filezilla-pro/">FileZilla Pro</a> adds WebDAV and cloud storage. <a href="https://filezillapro.com/cli/">FileZilla CLI and Pro CLI</a> are paid command-line products for automation. The table above covers only the free client.</p>
           <h2 id="limits">How this was checked</h2>
-          <p>Covers FTPeach 0.7.0, FileZilla Client 3.x and WinSCP 6.7. FileZilla and WinSCP were checked against their official documentation, not by running them side by side. FTPeach's own claims come from its tested <a href="guide/index.html">user guide</a> and source. I have not measured speed, memory use or reliability against the others. Something out of date? <a href="https://github.com/Smooveemaan/ftpeach/issues">Send a correction with a source</a>.</p>
+          <p>Covers FTPeach 0.8.3, FileZilla Client 3.72 and WinSCP 6.7.2. FileZilla and WinSCP were checked against their official documentation, not by testing them directly. FTPeach's own claims come from its tested <a href="guide/index.html">user guide</a> and source. I have not measured speed, memory use or reliability against the others. Something out of date? <a href="https://github.com/Smooveemaan/ftpeach/issues">Send a correction with a source</a>.</p>
           <details>
             <summary>Sources</summary>
             <ul>
-              <li><strong>FTPeach:</strong> <a href="guide/interface.html#appearance">appearance</a>, <a href="guide/protocol-reference.html">protocols</a>, <a href="guide/interface.html">panes</a>, <a href="guide/editing.html">editing</a>, <a href="guide/passwords.html">passwords</a>, <a href="guide/transfers.html#before-a-full-exit-or-restart">transfers after exit</a>, <a href="guide/portable.html">portable</a>, <a href="https://github.com/Smooveemaan/ftpeach/blob/master/src-tauri/src/commands/app_settings_transfer.rs">settings import</a>, <a href="https://github.com/Smooveemaan/ftpeach/blob/master/LICENSE">license</a>.</li>
-              <li><strong>FileZilla:</strong> <a href="https://filezillapro.com/docs/v3/faq/change-the-icon-set/">icon sets</a>, <a href="https://filezillapro.com/docs/v3/advanced/change-layout/">layouts</a>, <a href="https://wiki.filezilla-project.org/Client_Installation">platforms and portable</a>, <a href="https://filezillapro.com/docs/v3/video-tutorials/the-ultimate-filezilla-video-tutorial/">features, tabs and editing</a>, <a href="https://filezillapro.com/docs/v3/features-v3/local-remote-files/">directory comparison</a>, <a href="https://filezillapro.com/docs/v3/advanced/master-password/">passwords</a>, <a href="https://filezillapro.com/docs/v3/advanced/repeat-file-transfers/">retry</a>, <a href="https://filezillapro.com/docs/v3/advanced/export-import-transferqueue/">queue export</a>, <a href="https://filezillapro.com/docs/v3/basic-usage-instructions/speed-up-file-transfers/">resume</a>, <a href="https://filezillapro.com/docs/v3/filezilla-product-comparisons/filezilla-pro-vs-filezilla-pro-cli-ui-based-transfers-vs-command-line-automation/">editions</a>.</li>
-              <li><strong>WinSCP:</strong> <a href="https://winscp.net/eng/docs/ui_pref_interface">theme</a>, <a href="https://winscp.net/eng/docs/introduction">platform</a>, <a href="https://winscp.net/eng/docs/protocols">protocols</a>, <a href="https://winscp.net/eng/docs/ui_commander">panes</a>, <a href="https://winscp.net/eng/docs/task_move_duplicate">copying between servers</a>, <a href="https://winscp.net/eng/docs/task_edit">editing</a>, <a href="https://winscp.net/eng/docs/scripting">scripting</a>, <a href="https://winscp.net/eng/docs/task_synchronize">sync</a>, <a href="https://winscp.net/eng/docs/master_password">passwords</a>, <a href="https://winscp.net/eng/docs/resume">resume</a>, <a href="https://winscp.net/eng/docs/portable">portable</a>, <a href="https://winscp.net/eng/docs/license">license</a>, <a href="https://winscp.net/updatenews.php">version</a>.</li>
+              <li><strong>FTPeach:</strong> <a href="guide/interface.html#appearance">appearance</a>, <a href="guide/protocol-reference.html">protocols</a>, <a href="guide/interface.html">panes</a>, <a href="guide/sftp.html#use-the-ssh-terminal">SSH terminal</a>, <a href="guide/editing.html">editing</a>, <a href="guide/passwords.html">passwords</a>, <a href="guide/transfers.html#before-a-full-exit-or-restart">transfers after exit</a>, <a href="guide/portable.html">portable</a>, <a href="https://github.com/Smooveemaan/ftpeach/blob/master/src-tauri/src/commands/app_settings_transfer.rs">settings import</a>, <a href="https://github.com/Smooveemaan/ftpeach/blob/master/LICENSE">license</a>.</li>
+              <li><strong>FileZilla:</strong> <a href="https://filezilla-project.org/versions.php">versions</a>, <a href="https://filezillapro.com/docs/v3/faq/change-the-icon-set/">icon sets</a>, <a href="https://filezillapro.com/docs/v3/advanced/change-layout/">layouts</a>, <a href="https://wiki.filezilla-project.org/Client_Installation">platforms and portable</a>, <a href="https://filezillapro.com/docs/v3/video-tutorials/the-ultimate-filezilla-video-tutorial/">features, tabs and editing</a>, <a href="https://filezillapro.com/docs/v3/features-v3/local-remote-files/">directory comparison</a>, <a href="https://filezillapro.com/docs/v3/advanced/master-password/">passwords</a>, <a href="https://filezillapro.com/docs/v3/advanced/repeat-file-transfers/">retry</a>, <a href="https://filezillapro.com/docs/v3/advanced/export-import-transferqueue/">queue export</a>, <a href="https://filezillapro.com/docs/v3/basic-usage-instructions/speed-up-file-transfers/">resume</a>, <a href="https://filezillapro.com/docs/v3/filezilla-product-comparisons/filezilla-pro-vs-filezilla-pro-cli-ui-based-transfers-vs-command-line-automation/">editions</a>.</li>
+              <li><strong>WinSCP:</strong> <a href="https://winscp.net/eng/docs/ui_pref_interface">theme</a>, <a href="https://winscp.net/eng/docs/introduction">platform</a>, <a href="https://winscp.net/eng/docs/protocols">protocols</a>, <a href="https://winscp.net/eng/docs/ui_commander">panes</a>, <a href="https://winscp.net/eng/docs/ui_console">console window</a>, <a href="https://winscp.net/eng/docs/integration_putty">PuTTY integration</a>, <a href="https://winscp.net/eng/docs/task_move_duplicate">copying between servers</a>, <a href="https://winscp.net/eng/docs/task_edit">editing</a>, <a href="https://winscp.net/eng/docs/scripting">scripting</a>, <a href="https://winscp.net/eng/docs/task_synchronize">sync</a>, <a href="https://winscp.net/eng/docs/master_password">passwords</a>, <a href="https://winscp.net/eng/docs/resume">resume</a>, <a href="https://winscp.net/eng/docs/portable">portable</a>, <a href="https://winscp.net/eng/docs/license">license</a>, <a href="https://winscp.net/updatenews.php">version</a>.</li>
             </ul>
           </details>
         </section>

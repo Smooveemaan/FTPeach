@@ -114,6 +114,11 @@ fingerprint independently before choosing **Trust the new key**.
 SFTP panes include a terminal button beside **Save Connection**. It is available
 only for SFTP connections; FTP, FTPS and WebDAV panes leave it disabled.
 
+[![SFTP pane with the terminal button active and the TERMINAL panel open below the file list.](../../site/images/guide/ssh-terminal.png)](../../site/images/guide/ssh-terminal.png)
+
+The active terminal button in the pane header toggles the **TERMINAL** dock below
+the file list.
+
 - On a connected SFTP pane, select the terminal button to open or hide the
   **TERMINAL** dock in the lower half of the pane. It opens a shell over the
   same SSH session as your file listing.

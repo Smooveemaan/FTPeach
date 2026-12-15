@@ -1,7 +1,7 @@
 # Editing remote files
 
-Use this workflow to change a text file or configuration on a server with a
-program installed on your computer. FTPeach downloads an **edit copy**, a file
+Edit a text file or configuration on a server with a program installed on your
+computer. FTPeach downloads an **edit copy**, a file
 on your computer that it watches for changes while the connection stays open;
 saving in the editor and sending that revision to the server are separate steps.
 

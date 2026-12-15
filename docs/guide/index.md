@@ -16,7 +16,7 @@ from connection details to checking that a small file reached its destination.
 
 [![The computer's files on the left and a connected server's files on the right.](../../site/images/guide/file-panes.png)](../../site/images/guide/file-panes.png)
 
-Two locations side by side: choose where a file comes from and where it should go.
+Two panes: choose where a file comes from and where it should go.
 The illustrations throughout this guide use example connections and files.
 
 > [!NOTE]

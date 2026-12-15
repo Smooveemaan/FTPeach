@@ -59,10 +59,11 @@ Files without a conflict transfer without a question.
 
 ## Pausing, stopping and resuming transfers
 
-[![Transfers panel with Pause and Stop controls at the right of each active job.](../../site/images/guide/transfers.png)](../../site/images/guide/transfers.png)
+[![Transfers panel showing a paused upload with Resume and Stop controls and an active upload with Pause and Stop controls.](../../site/images/guide/transfers.png)](../../site/images/guide/transfers.png)
 
-Example jobs with some columns hidden. **Pause** (two bars) and **Stop** (a square)
-are at the right of an active row.
+Example jobs with some columns hidden. **Resume** (a triangle) appears on a
+paused row, **Pause** (two bars) on an active row, and **Stop** (a square) on
+both.
 
 **Pause** keeps what has arrived so far, and **Resume** carries the job on later in
 this session. **Stop** cancels the job; **Retry** on a stopped job starts it over.

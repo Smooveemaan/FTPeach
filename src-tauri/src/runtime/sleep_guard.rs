@@ -9,6 +9,11 @@ const APP_NAME: &str = "FTPeach";
 const APP_ID: &str = "com.smooveemaan.ftpeach";
 const INHIBIT_REASON: &str = "File transfers in progress";
 
+#[cfg(any(target_os = "linux", test))]
+fn effective_app_id(flatpak_id: Option<&str>) -> &str {
+    flatpak_id.unwrap_or(APP_ID)
+}
+
 struct Inner {
     active: usize,
     enabled: bool,
@@ -138,7 +143,7 @@ fn combine_inhibitors<S, L>(
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use super::{APP_ID, APP_NAME, INHIBIT_REASON, combine_inhibitors, try_in_order};
+    use super::{APP_NAME, INHIBIT_REASON, combine_inhibitors, try_in_order};
     use dbus::arg::Variant;
     use dbus::blocking::Connection;
     use std::collections::HashMap;
@@ -215,10 +220,12 @@ mod linux {
             "/org/gnome/SessionManager",
             DBUS_TIMEOUT,
         );
+        let flatpak_id = crate::app_config::flatpak_app_id();
+        let app_id = super::effective_app_id(flatpak_id.as_deref());
         let (cookie,): (u32,) = proxy.method_call(
             "org.gnome.SessionManager",
             "Inhibit",
-            (APP_ID, 0u32, INHIBIT_REASON, INHIBIT_SUSPEND),
+            (app_id, 0u32, INHIBIT_REASON, INHIBIT_SUSPEND),
         )?;
         Ok(SessionRelease::Gnome(cookie))
     }
@@ -262,11 +269,19 @@ mod linux {
         let gnome = || inhibit_gnome(&connection);
         let power_management = || inhibit_power_management(&connection);
         let portal = || inhibit_portal(&connection);
-        let release = try_in_order(&[
-            ("org.gnome.SessionManager", &gnome),
-            ("org.freedesktop.PowerManagement.Inhibit", &power_management),
-            ("org.freedesktop.portal.Inhibit", &portal),
-        ])?;
+        let release = if crate::app_config::is_flatpak() {
+            try_in_order(&[
+                ("org.freedesktop.portal.Inhibit", &portal),
+                ("org.gnome.SessionManager", &gnome),
+                ("org.freedesktop.PowerManagement.Inhibit", &power_management),
+            ])?
+        } else {
+            try_in_order(&[
+                ("org.gnome.SessionManager", &gnome),
+                ("org.freedesktop.PowerManagement.Inhibit", &power_management),
+                ("org.freedesktop.portal.Inhibit", &portal),
+            ])?
+        };
         Ok(SessionInhibitor {
             connection,
             release,
@@ -274,11 +289,13 @@ mod linux {
     }
 
     fn create_logind_inhibitor() -> anyhow::Result<keepawake::KeepAwake> {
+        let flatpak_id = crate::app_config::flatpak_app_id();
+        let app_id = super::effective_app_id(flatpak_id.as_deref());
         Ok(keepawake::Builder::default()
             .idle(true)
             .reason(INHIBIT_REASON)
             .app_name(APP_NAME)
-            .app_reverse_domain(APP_ID)
+            .app_reverse_domain(app_id)
             .create()?)
     }
 
@@ -519,5 +536,14 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.to_string(), "session: no session; logind: no logind");
+    }
+
+    #[test]
+    fn effective_app_id_prefers_flatpak_id() {
+        assert_eq!(effective_app_id(None), APP_ID);
+        assert_eq!(
+            effective_app_id(Some("com.ftpeach.FTPeach")),
+            "com.ftpeach.FTPeach"
+        );
     }
 }

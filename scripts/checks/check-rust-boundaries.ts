@@ -44,6 +44,7 @@ export const ALLOWED: Record<string, readonly string[]> = {
   app_config: [],
   // The Tauri command layer: the one zone that may call into all the others.
   commands: [
+    'app_config',
     'application',
     'domain',
     'ipc',
@@ -60,6 +61,7 @@ export const ALLOWED: Record<string, readonly string[]> = {
   // Process and window lifecycle. `runtime::sensitive_plugin` registers the
   // commands that need a confirmed grant, so it names them.
   runtime: [
+    'app_config',
     'commands',
     'local_fs',
     'protocol',

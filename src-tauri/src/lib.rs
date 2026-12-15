@@ -1,4 +1,3 @@
-#[cfg(not(windows))]
 mod app_config;
 #[cfg(not(feature = "test-utils"))]
 mod application;
@@ -195,6 +194,7 @@ pub fn run() {
             commands::vault::vault_change_password,
             commands::vault::vault_note_activity,
             commands::app::app_version,
+            commands::app::app_is_flatpak,
             commands::app::app_window_ready,
             commands::app::clipboard::app_write_clipboard_text,
             commands::app::clipboard::app_read_clipboard_text,

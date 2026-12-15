@@ -124,6 +124,7 @@ declare global {
       };
       app: {
         version: () => Promise<string>;
+        isFlatpak: () => Promise<boolean>;
         doubleClickTime: () => Promise<number | null>;
         systemHourCycle: () => Promise<'h12' | 'h23' | null>;
         setWindowTheme: (

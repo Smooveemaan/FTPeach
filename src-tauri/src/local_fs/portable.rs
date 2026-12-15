@@ -15,12 +15,16 @@ pub fn root_for(dir: &Path) -> Option<PathBuf> {
 
 /// The program's folder when this copy is portable.
 pub fn root() -> Option<&'static Path> {
-    if cfg!(feature = "ms-store") {
+    if !portable_allowed(cfg!(feature = "ms-store"), crate::app_config::is_flatpak()) {
         return None;
     }
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
     ROOT.get_or_init(|| root_for(std::env::current_exe().ok()?.parent()?))
         .as_deref()
+}
+
+fn portable_allowed(ms_store: bool, flatpak: bool) -> bool {
+    !ms_store && !flatpak
 }
 
 /// What `%APPDATA%\FTPeach` holds in an installed copy.
@@ -139,5 +143,13 @@ mod tests {
         std::fs::write(dir.join("blocked"), b"").unwrap();
         assert!(prepare(&dir.join("blocked")).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn store_and_flatpak_builds_disable_portable_mode() {
+        assert!(portable_allowed(false, false));
+        assert!(!portable_allowed(true, false));
+        assert!(!portable_allowed(false, true));
+        assert!(!portable_allowed(true, true));
     }
 }

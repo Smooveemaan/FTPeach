@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.ftpeach.FTPeach</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>FTPeach</name>
+  <summary>FTP, FTPS, SFTP and WebDAV file transfer client</summary>
+  <description>
+    <p>FTPeach is a lightweight dual-pane desktop file transfer client supporting FTP, FTPS, SFTP, and WebDAV across Windows, macOS, and Linux.</p>
+    <ul>
+      <li>Dual-pane local and remote file browsing, including direct server-to-server transfers</li>
+      <li>Built-in SSH terminal for SFTP connections</li>
+      <li>Encrypted local credential vault with system keyring integration</li>
+      <li>Transfer queue with pause, resume, speed limits, and atomic file replacement</li>
+    </ul>
+  </description>
+  <developer id="com.ftpeach">
+    <name>Leonid Lozovskii</name>
+  </developer>
+  <launchable type="desktop-id">com.ftpeach.FTPeach.desktop</launchable>
+  <url type="homepage">https://ftpeach.com</url>
+  <url type="bugtracker">https://github.com/Smooveemaan/FTPeach/issues</url>
+  <url type="vcs-browser">https://github.com/Smooveemaan/FTPeach</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#f5d6c6</color>
+    <color type="primary" scheme_preference="dark">#3a241d</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Dual-pane local and SFTP file browser with transfer queue in dark theme</caption>
+      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/main-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dual-pane file browser and transfer queue in light theme</caption>
+      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/main-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Built-in SSH terminal docked inside an SFTP pane</caption>
+      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/ssh-terminal.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.8.3" date="2026-12-15">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.3</url>
+    </release>
+    <release version="0.8.2" date="2026-12-09">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.2</url>
+    </release>
+    <release version="0.8.1" date="2026-12-08">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.1</url>
+    </release>
+    <release version="0.8.0" date="2026-12-01">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.0</url>
+    </release>
+    <release version="0.7.0" date="2026-11-28">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.7.0</url>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

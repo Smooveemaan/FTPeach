@@ -407,6 +407,7 @@
     "editsRetained": "Los cambios que no se subieron ocupan más de 1 GB o tienen más de 30 días. Súbelos o elimínalos primero.",
     "resumeExpired": "Esta transferencia en pausa no se puede reanudar. Vuelve a iniciarla.",
     "programUnavailable": "No se encontró el programa o no se puede ejecutar.",
+    "remoteDragOutUnavailable": "Arrastrar archivos remotos fuera de FTPeach no está disponible en Flatpak. Descárgalos en el panel local en su lugar.",
     "secretNotProtected": "No se pudo cifrar la contraseña, así que no se guardó el cambio. Para guardar contraseñas, configura una contraseña maestra en Configuración > Seguridad.",
     "serverRefused": "El servidor rechazó la operación: {{reply}}",
     "importRefused": "El archivo no se puede importar.",

@@ -57,6 +57,7 @@ export const COMMAND_ERROR_CODES = [
   'editsRetained',
   'resumeExpired',
   'programUnavailable',
+  'remoteDragOutUnavailable',
   'secretNotProtected',
   'serverRefused',
   'internal',

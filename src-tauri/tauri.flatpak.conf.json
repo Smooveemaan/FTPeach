@@ -1,0 +1,8 @@
+{
+  "identifier": "com.ftpeach.FTPeach",
+  "bundle": {
+    "active": false,
+    "createUpdaterArtifacts": false,
+    "targets": []
+  }
+}

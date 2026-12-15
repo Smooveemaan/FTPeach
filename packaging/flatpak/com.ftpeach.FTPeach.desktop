@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FTPeach
+Comment=FTP, FTPS, SFTP and WebDAV file transfer client
+Exec=ftpeach
+Icon=com.ftpeach.FTPeach
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupWMClass=FTPeach
+StartupNotify=false
+X-GNOME-UsesNotifications=true

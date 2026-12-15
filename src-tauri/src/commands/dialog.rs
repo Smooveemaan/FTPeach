@@ -134,6 +134,9 @@ pub async fn dialog_select_application(
     approved: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
     store: tauri::State<'_, crate::store::Store>,
 ) -> Result<Option<String>, crate::ipc::CommandError> {
+    if crate::app_config::is_flatpak() {
+        return Ok(None);
+    }
     let selected = picked(|tx| {
         let mut builder = dialog_builder(&app);
         #[cfg(target_os = "macos")]

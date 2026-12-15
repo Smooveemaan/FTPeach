@@ -55,3 +55,11 @@ export const api: Window['api'] = {
     return window.api.vault;
   },
 };
+
+/** Whether the app runs inside a Flatpak sandbox; resolves to false when omitted in test mocks. */
+export function queryIsFlatpak(): Promise<boolean> {
+  const host = (
+    globalThis as { window?: { api?: { app?: { isFlatpak?: () => Promise<boolean> } } } }
+  ).window?.api?.app;
+  return typeof host?.isFlatpak === 'function' ? host.isFlatpak() : Promise.resolve(false);
+}

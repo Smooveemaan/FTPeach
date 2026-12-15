@@ -5,6 +5,11 @@ use std::path::{Path, PathBuf};
 
 /// Lists desktop applications for the name's MIME type, with the default first.
 pub fn query_applications(file_name: &str) -> Vec<ApplicationCandidate> {
+    if crate::app_config::is_flatpak() {
+        // Host desktop entries cannot be launched directly from inside Flatpak;
+        // opening goes through org.freedesktop.portal.OpenURI instead.
+        return Vec::new();
+    }
     let (content_type, _) = gio::content_type_guess(Some(file_name), None);
     let default = gio::AppInfo::default_for_type(&content_type, false);
     let mut apps = gio::AppInfo::all_for_type(&content_type);
@@ -58,11 +63,78 @@ fn launch_chosen(
     Ok(application)
 }
 
+/// Opens `path` via `org.freedesktop.portal.OpenURI` (`OpenFile`), requesting
+/// the system application chooser when `ask` is true.
+pub fn open_via_portal(path: &Path, ask: bool) -> anyhow::Result<()> {
+    use std::collections::HashMap;
+    use std::os::unix::fs::OpenOptionsExt;
+    use zbus::zvariant::{Fd, Value};
+
+    // xdg-desktop-portal grants write access to sandboxed editors only when
+    // the caller holds an O_RDWR descriptor; fall back to read-only otherwise.
+    let (file, writable) = match std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)
+    {
+        Ok(file) => (file, true),
+        Err(_) => (
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                .open(path)?,
+            false,
+        ),
+    };
+    let connection = zbus::blocking::Connection::session()?;
+    let options = HashMap::from([
+        ("ask", Value::from(ask)),
+        ("writable", Value::from(writable)),
+    ]);
+    connection.call_method(
+        Some("org.freedesktop.portal.Desktop"),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.portal.OpenURI"),
+        "OpenFile",
+        &("", Fd::from(&file), options),
+    )?;
+    Ok(())
+}
+
+/// Reveals `path` in the host file manager via `org.freedesktop.portal.OpenURI`
+/// (`OpenDirectory`), which selects the item inside its parent folder.
+pub fn reveal_via_portal(path: &Path) -> anyhow::Result<()> {
+    use std::collections::HashMap;
+    use std::os::unix::fs::OpenOptionsExt;
+    use zbus::zvariant::{Fd, Value};
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)?;
+    let connection = zbus::blocking::Connection::session()?;
+    let options: HashMap<&str, Value<'_>> = HashMap::new();
+    connection.call_method(
+        Some("org.freedesktop.portal.Desktop"),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.portal.OpenURI"),
+        "OpenDirectory",
+        &("", Fd::from(&file), options),
+    )?;
+    Ok(())
+}
+
 /// Opens a modal system chooser without changing the default application.
 pub async fn choose<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
     path: &Path,
 ) -> anyhow::Result<Option<PathBuf>> {
+    if crate::app_config::is_flatpak() {
+        let target = path.to_path_buf();
+        tokio::task::spawn_blocking(move || open_via_portal(&target, true)).await??;
+        return Ok(None);
+    }
     let owner = window.clone();
     let path = path.to_path_buf();
     let (tx, rx) = tokio::sync::oneshot::channel();

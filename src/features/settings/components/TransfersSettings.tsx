@@ -55,6 +55,8 @@ interface TransfersSettingsProps {
   setOpenWithAssociationRows: (
     update: (rows: OpenWithAssociationRow[]) => OpenWithAssociationRow[],
   ) => void;
+  /** Hides custom host binary associations in sandboxed Flatpak builds. */
+  hideOpenWithAssociations?: boolean;
   /** Native application picker. Injected so this section stays presentational. */
   selectApplication: () => Promise<string | null>;
 }
@@ -79,6 +81,7 @@ export default function TransfersSettings({
   openWithAssociationRows,
   openWithRowErrors = {},
   setOpenWithAssociationRows,
+  hideOpenWithAssociations = false,
   selectApplication,
 }: TransfersSettingsProps) {
   const { t } = useTranslation();
@@ -265,125 +268,127 @@ export default function TransfersSettings({
           {t('settings.preventSleep')}
         </label>
       </div>
-      <div className="settings-option-group">
-        <div className="settings-openwith-heading">
-          <span className="settings-group-title">{t('settings.openWithAssociations.title')}</span>
-          <button
-            type="button"
-            className="btn btn-icon settings-openwith-add"
-            aria-label={t('settings.openWithAssociations.add')}
-            data-tooltip={t('settings.openWithAssociations.add')}
-            onClick={() =>
-              setOpenWithAssociationRows((current) => [
-                ...current,
-                { extension: '', application: '' },
-              ])
-            }
-          >
-            <Icon name="plus" size={14} />
-          </button>
-        </div>
-        <p className="settings-hint">{t('settings.openWithAssociations.hint')}</p>
-        {openWithAssociationRows.length > 0 && (
-          <div className="settings-openwith-list">
-            <div className="settings-openwith-columns" aria-hidden="true">
-              <span>{t('settings.openWithAssociations.extension')}</span>
-              <span>{t('settings.openWithAssociations.application')}</span>
-              <span />
-            </div>
-            {openWithAssociationRows.map((row, index) => {
-              const rowError = openWithRowErrors[index];
-              return (
-                <div className="settings-openwith-row" key={index}>
-                  <div className="settings-openwith-field settings-openwith-extension">
-                    <div className="settings-openwith-extension-input">
-                      <span aria-hidden="true">.</span>
+      {!hideOpenWithAssociations && (
+        <div className="settings-option-group">
+          <div className="settings-openwith-heading">
+            <span className="settings-group-title">{t('settings.openWithAssociations.title')}</span>
+            <button
+              type="button"
+              className="btn btn-icon settings-openwith-add"
+              aria-label={t('settings.openWithAssociations.add')}
+              data-tooltip={t('settings.openWithAssociations.add')}
+              onClick={() =>
+                setOpenWithAssociationRows((current) => [
+                  ...current,
+                  { extension: '', application: '' },
+                ])
+              }
+            >
+              <Icon name="plus" size={14} />
+            </button>
+          </div>
+          <p className="settings-hint">{t('settings.openWithAssociations.hint')}</p>
+          {openWithAssociationRows.length > 0 && (
+            <div className="settings-openwith-list">
+              <div className="settings-openwith-columns" aria-hidden="true">
+                <span>{t('settings.openWithAssociations.extension')}</span>
+                <span>{t('settings.openWithAssociations.application')}</span>
+                <span />
+              </div>
+              {openWithAssociationRows.map((row, index) => {
+                const rowError = openWithRowErrors[index];
+                return (
+                  <div className="settings-openwith-row" key={index}>
+                    <div className="settings-openwith-field settings-openwith-extension">
+                      <div className="settings-openwith-extension-input">
+                        <span aria-hidden="true">.</span>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoCapitalize="off"
+                          aria-label={t('settings.openWithAssociations.extension')}
+                          aria-invalid={rowError?.extension ? true : undefined}
+                          placeholder={t('settings.openWithAssociations.extensionPlaceholder')}
+                          value={row.extension}
+                          onChange={(event) =>
+                            setOpenWithAssociationRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, extension: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="settings-openwith-field">
                       <input
                         type="text"
                         autoComplete="off"
                         spellCheck={false}
                         autoCapitalize="off"
-                        aria-label={t('settings.openWithAssociations.extension')}
-                        aria-invalid={rowError?.extension ? true : undefined}
-                        placeholder={t('settings.openWithAssociations.extensionPlaceholder')}
-                        value={row.extension}
+                        className="settings-openwith-application-input"
+                        aria-label={t('settings.openWithAssociations.application')}
+                        aria-invalid={rowError?.application ? true : undefined}
+                        placeholder={t('settings.openWithAssociations.applicationPlaceholder')}
+                        value={row.application}
                         onChange={(event) =>
                           setOpenWithAssociationRows((current) =>
                             current.map((item, itemIndex) =>
                               itemIndex === index
-                                ? { ...item, extension: event.target.value }
+                                ? { ...item, application: event.target.value }
                                 : item,
                             ),
                           )
                         }
                       />
                     </div>
-                  </div>
-                  <div className="settings-openwith-field">
-                    <input
-                      type="text"
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoCapitalize="off"
-                      className="settings-openwith-application-input"
-                      aria-label={t('settings.openWithAssociations.application')}
-                      aria-invalid={rowError?.application ? true : undefined}
-                      placeholder={t('settings.openWithAssociations.applicationPlaceholder')}
-                      value={row.application}
-                      onChange={(event) =>
-                        setOpenWithAssociationRows((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, application: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="settings-openwith-actions">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon settings-shortcut-icon-btn settings-openwith-browse"
-                      aria-label={t('settings.openWithAssociations.browse')}
-                      data-tooltip={t('settings.openWithAssociations.browse')}
-                      onClick={handler(async () => {
-                        const application = await selectApplication();
-                        if (application)
+                    <div className="settings-openwith-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon settings-shortcut-icon-btn settings-openwith-browse"
+                        aria-label={t('settings.openWithAssociations.browse')}
+                        data-tooltip={t('settings.openWithAssociations.browse')}
+                        onClick={handler(async () => {
+                          const application = await selectApplication();
+                          if (application)
+                            setOpenWithAssociationRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, application } : item,
+                              ),
+                            );
+                        })}
+                      >
+                        <Icon name="folder" size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-icon settings-shortcut-icon-btn"
+                        aria-label={t('settings.openWithAssociations.remove')}
+                        data-tooltip={t('settings.openWithAssociations.remove')}
+                        onClick={() =>
                           setOpenWithAssociationRows((current) =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === index ? { ...item, application } : item,
-                            ),
-                          );
-                      })}
-                    >
-                      <Icon name="folder" size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-icon settings-shortcut-icon-btn"
-                      aria-label={t('settings.openWithAssociations.remove')}
-                      data-tooltip={t('settings.openWithAssociations.remove')}
-                      onClick={() =>
-                        setOpenWithAssociationRows((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {openWithErrorMessages.map((message) => (
-          <p key={message} className="settings-hint settings-warning" role="alert">
-            {message}
-          </p>
-        ))}
-      </div>
+                );
+              })}
+            </div>
+          )}
+          {openWithErrorMessages.map((message) => (
+            <p key={message} className="settings-hint settings-warning" role="alert">
+              {message}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

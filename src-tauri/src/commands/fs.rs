@@ -1255,6 +1255,16 @@ async fn open_validated_path<R: tauri::Runtime>(
         return Ok(());
     }
     if kind == crate::local_fs::local_open::OpenKind::Reveal {
+        #[cfg(target_os = "linux")]
+        if crate::app_config::is_flatpak() {
+            let target = canonical.clone();
+            return tokio::task::spawn_blocking(move || {
+                crate::local_fs::open_with_applications::linux::reveal_via_portal(&target)
+            })
+            .await
+            .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+            .map_err(|error| CommandError::from_anyhow(&error));
+        }
         #[cfg(windows)]
         let result = reveal_in_explorer(shell, select).await;
         #[cfg(not(windows))]
@@ -1271,6 +1281,16 @@ async fn open_validated_path<R: tauri::Runtime>(
             result
         };
         return Ok(result.map_err(anyhow::Error::from)?);
+    }
+    #[cfg(target_os = "linux")]
+    if crate::app_config::is_flatpak() {
+        let target = canonical.clone();
+        return tokio::task::spawn_blocking(move || {
+            crate::local_fs::open_with_applications::linux::open_via_portal(&target, false)
+        })
+        .await
+        .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+        .map_err(|error| CommandError::from_anyhow(&error));
     }
     use tauri_plugin_opener::OpenerExt;
     Ok(app

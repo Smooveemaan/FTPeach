@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderGuide } from '../../../scripts/site/guide.ts';
 import {
+  copyWellKnown,
   countDownloads,
   DOWNLOADS_SHOWN_FROM,
   fetchAllReleases,
@@ -250,4 +253,24 @@ test('palette swatches are generated from palettes/index.json in the same order 
   );
   assert.equal(swatches[0]?.getAttribute('aria-pressed'), 'true');
   assert.ok(swatches.slice(1).every((node) => node.getAttribute('aria-pressed') === 'false'));
+});
+
+test('copyWellKnown copies site/.well-known into dist-site when present and skips when absent', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ftpeach-well-known-'));
+  try {
+    const out = path.join(dir, 'dist-site');
+    await mkdir(out, { recursive: true });
+    assert.equal(await copyWellKnown(dir, out), false);
+
+    const wellKnown = path.join(dir, 'site', '.well-known');
+    await mkdir(wellKnown, { recursive: true });
+    await writeFile(path.join(wellKnown, 'org.flathub.VerifiedApps.txt'), 'token-123\n', 'utf8');
+    assert.equal(await copyWellKnown(dir, out), true);
+    assert.equal(
+      await readFile(path.join(out, '.well-known', 'org.flathub.VerifiedApps.txt'), 'utf8'),
+      'token-123\n',
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

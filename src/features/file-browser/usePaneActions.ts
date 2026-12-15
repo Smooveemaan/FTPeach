@@ -99,6 +99,7 @@ interface PaneActionsOptions {
     FileClipboardModel,
     'copyToClipboard' | 'cutToClipboard' | 'canPaste' | 'pasteClipboard'
   >;
+  isFlatpak?: boolean;
 }
 
 export function moveToFolders(names: readonly string[], folderOrder: readonly string[]): string[] {
@@ -139,6 +140,7 @@ export function usePaneActions({
   shell,
   clipboard = systemClipboard,
   fileClipboard,
+  isFlatpak = false,
 }: PaneActionsOptions): PaneActionsModel {
   const {
     panes,
@@ -272,30 +274,38 @@ export function usePaneActions({
           disabled: disabledForRemote,
           onClick: () => (pane.kind === 'local' ? openLocalFile(path, id) : openFile()),
         });
-        const candidates = getOpenWithCandidates(entry.name);
-        const defaultApp = candidates.find((app) => app.isDefault);
-        const otherApps = candidates.filter((app) => !app.isDefault);
-        const submenu: MenuItem[] = [];
-        if (defaultApp) {
-          submenu.push({
-            label: t('paneMenu.openWithSubmenu.default', { name: defaultApp.name }),
-            onClick: () => openFile(defaultApp.path),
+        if (isFlatpak) {
+          open.push({
+            label: t('paneMenu.openWith'),
+            disabled: disabledForRemote || (pane.kind === 'remote' && !pane.connectionId),
+            onClick: () => openFile(undefined, true),
           });
-          if (otherApps.length > 0) submenu.push({ separator: true });
+        } else {
+          const candidates = getOpenWithCandidates(entry.name);
+          const defaultApp = candidates.find((app) => app.isDefault);
+          const otherApps = candidates.filter((app) => !app.isDefault);
+          const submenu: MenuItem[] = [];
+          if (defaultApp) {
+            submenu.push({
+              label: t('paneMenu.openWithSubmenu.default', { name: defaultApp.name }),
+              onClick: () => openFile(defaultApp.path),
+            });
+            if (otherApps.length > 0) submenu.push({ separator: true });
+          }
+          for (const app of otherApps) {
+            submenu.push({ label: app.name, onClick: () => openFile(app.path) });
+          }
+          if (submenu.length > 0) submenu.push({ separator: true });
+          submenu.push({
+            label: t('paneMenu.openWithSubmenu.other'),
+            onClick: () => openFile(undefined, true),
+          });
+          open.push({
+            label: t('paneMenu.openWith'),
+            disabled: disabledForRemote || (pane.kind === 'remote' && !pane.connectionId),
+            submenu,
+          });
         }
-        for (const app of otherApps) {
-          submenu.push({ label: app.name, onClick: () => openFile(app.path) });
-        }
-        if (submenu.length > 0) submenu.push({ separator: true });
-        submenu.push({
-          label: t('paneMenu.openWithSubmenu.other'),
-          onClick: () => openFile(undefined, true),
-        });
-        open.push({
-          label: t('paneMenu.openWith'),
-          disabled: disabledForRemote || (pane.kind === 'remote' && !pane.connectionId),
-          submenu,
-        });
       }
 
       if (pane.kind === 'local') {

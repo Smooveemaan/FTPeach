@@ -464,6 +464,7 @@ export const visualTestApi = {
   },
   app: {
     version: () => resolved('0.2.0-visual'),
+    isFlatpak: () => resolved(false),
     doubleClickTime: () => resolved(null),
     systemHourCycle: () => resolved<'h23'>('h23'),
     setWindowTheme: () => {},

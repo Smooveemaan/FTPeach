@@ -76,6 +76,12 @@ pub async fn drag_out_start(
     }
     #[cfg(target_os = "linux")]
     {
+        if crate::app_config::is_flatpak() {
+            return Err(CommandError::new(
+                ErrorCode::RemoteDragOutUnavailable,
+                "Dragging remote files out of FTPeach is unavailable in Flatpak",
+            ));
+        }
         use crate::application::recursive_transfer::{self, Endpoint, Intent};
         let _ = pool;
         let origin_base = sessions.origin_base_for(&connection_id).await;

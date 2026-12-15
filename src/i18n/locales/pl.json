@@ -410,6 +410,7 @@
     "editsRetained": "Nieprzesłane zmiany zajmują ponad 1 GB lub są starsze niż 30 dni. Najpierw je prześlij lub usuń.",
     "resumeExpired": "Tego wstrzymanego transferu nie można wznowić. Uruchom go ponownie.",
     "programUnavailable": "Nie znaleziono programu lub nie można go uruchomić.",
+    "remoteDragOutUnavailable": "Przeciąganie zdalnych plików poza FTPeach jest niedostępne w Flatpaku. Zamiast tego pobierz je do panelu lokalnego.",
     "secretNotProtected": "Nie udało się zaszyfrować hasła, więc zmiana nie została zapisana. Aby zapisywać hasła, ustaw hasło główne w Ustawienia > Bezpieczeństwo.",
     "serverRefused": "Serwer odrzucił operację: {{reply}}",
     "importRefused": "Nie można zaimportować pliku.",

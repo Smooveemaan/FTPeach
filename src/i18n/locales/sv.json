@@ -404,6 +404,7 @@
     "editsRetained": "Ändringar som inte laddades upp tar mer än 1 GB eller är äldre än 30 dagar. Ladda upp eller ta bort dem först.",
     "resumeExpired": "Den här pausade överföringen kan inte återupptas. Starta den igen.",
     "programUnavailable": "Programmet hittades inte eller kan inte köras.",
+    "remoteDragOutUnavailable": "Det går inte att dra fjärrfiler ut ur FTPeach i Flatpak. Ladda ner dem till den lokala panelen i stället.",
     "secretNotProtected": "Lösenordet kunde inte krypteras, så ändringen sparades inte. Ställ in ett huvudlösenord under Inställningar > Säkerhet för att spara lösenord.",
     "serverRefused": "Servern avvisade åtgärden: {{reply}}",
     "importRefused": "Filen kan inte importeras.",

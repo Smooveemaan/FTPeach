@@ -49,6 +49,7 @@ fn emit_sccache_embed_cfg() {
         "tauri.conf.json",
         "tauri.macos.conf.json",
         "tauri.linux.conf.json",
+        "tauri.flatpak.conf.json",
     ] {
         let path = std::path::Path::new(name);
         if path.is_file() {
@@ -158,6 +159,7 @@ fn main() {
         "vault_change_password",
         "vault_note_activity",
         "app_version",
+        "app_is_flatpak",
         "app_window_ready",
         "app_write_clipboard_text",
         "app_read_clipboard_text",

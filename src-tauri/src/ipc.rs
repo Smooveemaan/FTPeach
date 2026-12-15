@@ -103,6 +103,8 @@ pub enum ErrorCode {
     ResumeExpired,
     /// The program chosen for Open with is gone or cannot be run.
     ProgramUnavailable,
+    /// Dragging remote files out to the host desktop is unavailable in this sandbox (e.g. Flatpak).
+    RemoteDragOutUnavailable,
     /// A new password could not be encrypted, so the change was not saved.
     SecretNotProtected,
     /// A server reply no other code explains; the message is that reply.
@@ -547,6 +549,9 @@ impl CommandError {
             ErrorCode::EditsRetained => "Too many edits weren't uploaded",
             ErrorCode::ResumeExpired => "This paused transfer can't be resumed",
             ErrorCode::ProgramUnavailable => "The program wasn't found or can't be run",
+            ErrorCode::RemoteDragOutUnavailable => {
+                "Dragging remote files out of FTPeach isn't available in Flatpak"
+            }
             ErrorCode::SecretNotProtected => "The password couldn't be encrypted",
             ErrorCode::ServerRefused => "The server refused",
         };

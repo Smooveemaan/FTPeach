@@ -197,6 +197,16 @@ async fn open_in<R: tauri::Runtime>(
     {
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
+    if crate::app_config::is_flatpak() {
+        let target = local_path.to_path_buf();
+        return tokio::task::spawn_blocking(move || {
+            crate::local_fs::open_with_applications::linux::open_via_portal(&target, choose)
+        })
+        .await
+        .map_err(|err| CommandError::new(ErrorCode::Internal, err.to_string()))?
+        .map_err(|err| CommandError::from_anyhow(&err));
+    }
     if choose && application.is_none() {
         return open_with_chooser(window, local_path)
             .await

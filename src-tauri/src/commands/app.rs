@@ -43,6 +43,12 @@ pub fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Whether this process runs inside a Flatpak sandbox or Flatpak build.
+#[tauri::command]
+pub fn app_is_flatpak() -> bool {
+    crate::app_config::is_flatpak()
+}
+
 /// Reveals the initially hidden main window once the renderer has mounted its
 /// first frame so startup does not flash an empty background rectangle.
 #[tauri::command]

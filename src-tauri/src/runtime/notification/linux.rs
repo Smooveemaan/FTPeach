@@ -16,6 +16,16 @@ const DESTINATION: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const DESKTOP_ENTRY: &str = "FTPeach";
 
+fn notification_identity<'a>(
+    flatpak_id: Option<&'a str>,
+    resource_icon: &'a str,
+) -> (&'a str, &'a str) {
+    match flatpak_id {
+        Some(id) => (id, id),
+        None => (DESKTOP_ENTRY, resource_icon),
+    }
+}
+
 #[derive(Default)]
 struct Notifications(Mutex<Option<Arc<Client>>>);
 
@@ -198,7 +208,9 @@ impl Client {
     }
 
     fn show(&self, title: &str, body: &str, icon: &str) -> Result<()> {
-        let hints = HashMap::from([("desktop-entry", Value::from(DESKTOP_ENTRY))]);
+        let flatpak_id = crate::app_config::flatpak_app_id();
+        let (desktop_entry, icon) = notification_identity(flatpak_id.as_deref(), icon);
+        let hints = HashMap::from([("desktop-entry", Value::from(desktop_entry))]);
         let actions: Vec<&str> = if self.capabilities.actions {
             vec!["default", ""]
         } else {
@@ -298,10 +310,15 @@ pub fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
                 }
             })
         })?;
-        let icon = app
-            .path()
-            .resolve("icons/app-icon.png", tauri::path::BaseDirectory::Resource)?;
-        let outcome = active.show(title, body, &icon.to_string_lossy());
+        let icon = match crate::app_config::flatpak_app_id() {
+            Some(id) => id,
+            None => app
+                .path()
+                .resolve("icons/app-icon.png", tauri::path::BaseDirectory::Resource)?
+                .to_string_lossy()
+                .into_owned(),
+        };
+        let outcome = active.show(title, body, &icon);
         if !active.is_alive() {
             state.invalidate_if_same(&active);
         }

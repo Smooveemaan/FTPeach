@@ -407,6 +407,7 @@
     "editsRetained": "Modificările neîncărcate ocupă peste 1 GB sau sunt mai vechi de 30 de zile. Încărcați-le sau ștergeți-le mai întâi.",
     "resumeExpired": "Acest transfer în pauză nu poate fi reluat. Porniți-l din nou.",
     "programUnavailable": "Programul nu a fost găsit sau nu poate fi rulat.",
+    "remoteDragOutUnavailable": "Tragerea fișierelor de pe server în afara FTPeach nu este disponibilă în Flatpak. Descărcați-le în panoul local în schimb.",
     "secretNotProtected": "Parola nu a putut fi criptată, așa că modificarea nu a fost salvată. Pentru a salva parolele, configurați o parolă principală în Setări > Securitate.",
     "serverRefused": "Serverul a refuzat operația: {{reply}}",
     "importRefused": "Fișierul nu poate fi importat.",

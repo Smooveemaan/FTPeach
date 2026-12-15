@@ -472,6 +472,15 @@ export const tauriApi: Window['api'] = {
       const result = await invoke<string | null>('app_system_hour_cycle');
       return result === 'h12' || result === 'h23' ? result : null;
     },
+    isFlatpak: (() => {
+      let cached: Promise<boolean> | null = null;
+      return (): Promise<boolean> => {
+        cached ??= invoke<boolean>('app_is_flatpak')
+          .then((result) => result === true)
+          .catch(() => false);
+        return cached;
+      };
+    })(),
     /*
      * Native appearance, which CSS cannot reach, has to follow
      * the theme the document just switched to:

@@ -92,10 +92,14 @@ pub enum UpdaterStatus {
     StoreManaged,
 }
 
-/// Microsoft Store updates the package itself, so built-in update UI and
-/// checks stay disabled.
+/// Store-distributed packages (Microsoft Store, Flatpak) receive updates from
+/// the store itself, so built-in update UI and checks stay disabled.
 pub fn is_store_managed() -> bool {
-    cfg!(feature = "ms-store")
+    store_managed(cfg!(feature = "ms-store"), crate::app_config::is_flatpak())
+}
+
+fn store_managed(ms_store: bool, flatpak: bool) -> bool {
+    ms_store || flatpak
 }
 
 /// Updates need a packaged build: a development build has no installer to
@@ -800,6 +804,14 @@ mod serde_field_casing {
         assert_eq!(app_err.state::<UpdaterState>().downloaded(), None);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ms_store_and_flatpak_are_store_managed() {
+        assert!(!store_managed(false, false));
+        assert!(store_managed(true, false));
+        assert!(store_managed(false, true));
+        assert!(store_managed(true, true));
     }
 
     #[cfg(windows)]

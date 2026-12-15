@@ -410,6 +410,7 @@
     "editsRetained": "Neodeslané úpravy zabírají více než 1 GB nebo jsou starší než 30 dní. Nejprve je nahrajte nebo odstraňte.",
     "resumeExpired": "V tomto pozastaveném přenosu nelze pokračovat. Spusťte ho znovu.",
     "programUnavailable": "Program nebyl nalezen nebo ho nelze spustit.",
+    "remoteDragOutUnavailable": "Přetahování vzdálených souborů mimo FTPeach není ve Flatpaku k dispozici. Místo toho je stáhněte do místního panelu.",
     "secretNotProtected": "Heslo se nepodařilo zašifrovat, proto změna nebyla uložena. Chcete-li ukládat hesla, nastavte hlavní heslo v Nastavení > Zabezpečení.",
     "serverRefused": "Server operaci odmítl: {{reply}}",
     "importRefused": "Soubor nelze importovat.",

@@ -76,6 +76,7 @@
     "allow-vault-change-password",
     "allow-vault-note-activity",
     "allow-app-version",
+    "allow-app-is-flatpak",
     "allow-app-window-ready",
     "allow-app-write-clipboard-text",
     "allow-app-read-clipboard-text",

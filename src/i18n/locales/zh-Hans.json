@@ -404,6 +404,7 @@
     "editsRetained": "未上传的修改超过 1 GB 或已超过 30 天。请先上传或删除它们。",
     "resumeExpired": "此已暂停的传输无法继续。请重新开始。",
     "programUnavailable": "找不到该程序或无法运行。",
+    "remoteDragOutUnavailable": "在 Flatpak 中无法将远程文件拖出 FTPeach。请改为将其下载到本地窗格。",
     "secretNotProtected": "无法加密密码，因此未保存更改。要保存密码，请在“设置 > 安全”中设置主密码。",
     "serverRefused": "服务器拒绝了此操作：{{reply}}",
     "importRefused": "无法导入该文件。",

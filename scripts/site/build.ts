@@ -4,7 +4,7 @@
 // fetched here, not by the page, so visitors' browsers never call GitHub's API.
 // The Pages workflow runs it on a push, when a release is published and once a
 // day; `npm run site:build` runs it locally.
-import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildChangelog } from './changelog.ts';
 import { buildGuide } from './guide.ts';
@@ -175,6 +175,19 @@ export async function fetchAllReleases(
   return releases;
 }
 
+/** Copies `site/.well-known/` into `dist-site/.well-known/` when present (e.g. Flathub verification). */
+export async function copyWellKnown(root: string, out: string): Promise<boolean> {
+  const source = path.join(root, 'site/.well-known');
+  try {
+    if (!(await stat(source)).isDirectory()) return false;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+  await cp(source, path.join(out, '.well-known'), { recursive: true });
+  return true;
+}
+
 async function main() {
   const root = path.resolve(import.meta.dirname, '../..');
   const out = path.join(root, 'dist-site');
@@ -198,10 +211,14 @@ async function main() {
   await cp(path.join(root, 'site/images/palettes'), path.join(out, 'palettes'), {
     recursive: true,
   });
+  await cp(path.join(root, 'site/images/flathub'), path.join(out, 'flathub'), {
+    recursive: true,
+  });
   await cp(path.join(root, 'assets/platforms'), path.join(out, 'platforms'), {
     recursive: true,
   });
   await cp(path.join(root, 'site/fonts'), path.join(out, 'fonts'), { recursive: true });
+  await copyWellKnown(root, out);
   for (const file of ['robots.txt', 'palettes.js', 'guide.css', 'theme-init.js', 'guide.js']) {
     await copyFile(path.join(root, 'site', file), path.join(out, file));
   }

@@ -404,6 +404,7 @@
     "editsRetained": "Perubahan yang belum diunggah memakan lebih dari 1 GB atau berusia lebih dari 30 hari. Unggah atau hapus terlebih dahulu.",
     "resumeExpired": "Transfer yang dijeda ini tidak dapat dilanjutkan. Mulai lagi.",
     "programUnavailable": "Program tidak ditemukan atau tidak dapat dijalankan.",
+    "remoteDragOutUnavailable": "Menyeret file jarak jauh keluar dari FTPeach tidak tersedia di Flatpak. Unduh ke panel lokal sebagai gantinya.",
     "secretNotProtected": "Kata sandi tidak dapat dienkripsi, sehingga perubahan tidak disimpan. Untuk menyimpan kata sandi, atur kata sandi utama di Pengaturan > Keamanan.",
     "serverRefused": "Server menolak operasi: {{reply}}",
     "importRefused": "File tidak dapat diimpor.",

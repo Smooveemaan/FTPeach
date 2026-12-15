@@ -669,6 +669,11 @@ async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [Com
                 outcomes.push((idx, Err(CommandError::from(error))));
                 continue;
             }
+            #[cfg(target_os = "linux")]
+            if crate::app_config::is_flatpak() {
+                queued.push((idx, target));
+                continue;
+            }
             if !has_trash(&target) {
                 outcomes.push((idx, Err(no_bin())));
                 continue;
@@ -676,6 +681,20 @@ async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [Com
             queued.push((idx, target));
         }
         if queued.is_empty() {
+            return outcomes;
+        }
+        #[cfg(target_os = "linux")]
+        if crate::app_config::is_flatpak() {
+            for (idx, target) in queued {
+                let item_result = flatpak_trash_file(&target).map_err(|item_err| {
+                    log::warn!(
+                        "could not move {} to the host Trash via portal: {item_err}",
+                        target.display()
+                    );
+                    no_bin()
+                });
+                outcomes.push((idx, item_result));
+            }
             return outcomes;
         }
         // The crate never deletes for good: a failure leaves the item where it
@@ -826,6 +845,38 @@ fn usable_trash_directory(path: &Path, volume: u64) -> bool {
     };
     // SAFETY: `path` is NUL-terminated and remains alive for the call.
     unsafe { libc::access(path.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+}
+
+/// Moves `target` to the host Trash through `org.freedesktop.portal.Trash` so
+/// Flatpak builds do not trash into the private sandbox data directory.
+#[cfg(target_os = "linux")]
+fn flatpak_trash_file(target: &Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(target)?;
+    let connection = zbus::blocking::Connection::session()?;
+    let reply = connection.call_method(
+        Some("org.freedesktop.portal.Desktop"),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.portal.Trash"),
+        "TrashFile",
+        &(zbus::zvariant::Fd::from(&file),),
+    )?;
+    let status: u32 = reply.body().deserialize()?;
+    interpret_portal_trash_status(status)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn interpret_portal_trash_status(status: u32) -> anyhow::Result<()> {
+    // org.freedesktop.portal.Trash returns 1 on success and 0 on failure.
+    if status == 1 {
+        Ok(())
+    } else {
+        anyhow::bail!("org.freedesktop.portal.Trash refused the file (status {status})")
+    }
 }
 
 /// Whether the item's volume has a Trash (a share or a disk image may have
@@ -1353,5 +1404,12 @@ mod tests {
             assert_eq!(keep_content.as_deref(), Some(b"external-data".as_slice()));
             assert!(!sibling_exists, "sibling should be removed");
         }
+    }
+
+    #[test]
+    fn portal_trash_status_accepts_only_success_code() {
+        assert!(interpret_portal_trash_status(1).is_ok());
+        assert!(interpret_portal_trash_status(0).is_err());
+        assert!(interpret_portal_trash_status(2).is_err());
     }
 }

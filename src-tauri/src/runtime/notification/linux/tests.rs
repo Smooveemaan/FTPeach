@@ -265,3 +265,15 @@ fn notifications_reconnects_after_client_becomes_dead() {
     second.show("Done", "Recovered", "/icon.png").unwrap();
     worker2.join().unwrap();
 }
+
+#[test]
+fn notification_identity_uses_flatpak_id_for_entry_and_icon() {
+    assert_eq!(
+        notification_identity(None, "/usr/share/ftpeach/app-icon.png"),
+        ("FTPeach", "/usr/share/ftpeach/app-icon.png")
+    );
+    assert_eq!(
+        notification_identity(Some("com.ftpeach.FTPeach"), "/app/lib/ftpeach/app-icon.png"),
+        ("com.ftpeach.FTPeach", "com.ftpeach.FTPeach")
+    );
+}

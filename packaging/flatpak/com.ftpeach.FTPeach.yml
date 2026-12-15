@@ -1,0 +1,58 @@
+id: com.ftpeach.FTPeach
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node24
+command: ftpeach
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=ssh-auth
+  - --device=dri
+  - --filesystem=host
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+
+modules:
+  - name: ftpeach
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin
+      env:
+        CARGO_HOME: /run/build/ftpeach/cargo
+        npm_config_offline: 'true'
+        npm_config_cache: /run/build/ftpeach/flatpak-node/npm-cache
+    build-commands:
+      - npm ci --offline --ignore-scripts
+      - npm run build
+      - |
+        export TAURI_CONFIG="$(cat src-tauri/tauri.flatpak.conf.json)"
+        cargo build --manifest-path src-tauri/Cargo.toml --release --offline --features flatpak
+      - install -Dm755 src-tauri/target/release/FTPeach /app/bin/ftpeach
+      - install -Dm644 packaging/flatpak/com.ftpeach.FTPeach.desktop /app/share/applications/com.ftpeach.FTPeach.desktop
+      - install -Dm644 packaging/flatpak/com.ftpeach.FTPeach.metainfo.xml /app/share/metainfo/com.ftpeach.FTPeach.metainfo.xml
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/com.ftpeach.FTPeach.png
+      - install -Dm644 src-tauri/icons/48x48.png /app/share/icons/hicolor/48x48/apps/com.ftpeach.FTPeach.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/com.ftpeach.FTPeach.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/com.ftpeach.FTPeach.png
+      - install -Dm644 LICENSE /app/share/licenses/com.ftpeach.FTPeach/LICENSE
+      - install -Dm644 NOTICE /app/share/licenses/com.ftpeach.FTPeach/NOTICE
+      - install -Dm644 docs/legal/ASSET_PROVENANCE.md /app/share/licenses/com.ftpeach.FTPeach/ASSET_PROVENANCE.md
+      - install -Dm644 docs/legal/THIRD_PARTY_NOTICES.txt /app/share/licenses/com.ftpeach.FTPeach/THIRD_PARTY_NOTICES.txt
+      - install -Dm644 docs/legal/NPM_THIRD_PARTY_LICENSES.txt /app/share/licenses/com.ftpeach.FTPeach/NPM_THIRD_PARTY_LICENSES.txt
+      - install -Dm644 docs/legal/RUST_THIRD_PARTY_LICENSES.txt /app/share/licenses/com.ftpeach.FTPeach/RUST_THIRD_PARTY_LICENSES.txt
+    sources:
+      - type: git
+        url: https://github.com/Smooveemaan/FTPeach.git
+        tag: v0.8.3
+        # Replace with the release commit SHA when submitting to Flathub.
+        commit: REPLACE_WITH_RELEASE_COMMIT_SHA
+      # Generated before submission with flatpak-cargo-generator and flatpak-node-generator
+      # (see packaging/flatpak/README.md).
+      - cargo-sources.json
+      - node-sources.json

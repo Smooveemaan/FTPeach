@@ -53,6 +53,7 @@ const ERROR_CODE_KEYS = {
   editsRetained: 'errors.editsRetained',
   resumeExpired: 'errors.resumeExpired',
   programUnavailable: 'errors.programUnavailable',
+  remoteDragOutUnavailable: 'errors.remoteDragOutUnavailable',
   secretNotProtected: 'errors.secretNotProtected',
   serverRefused: 'errors.serverRefused',
   internal: 'errors.internal',

@@ -964,7 +964,11 @@ test.describe('hero demo playback', () => {
         await expect
           .poll(() =>
             page.evaluate(() => {
-              const header = document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom;
+              const top = document.querySelector('.top')!;
+              const header =
+                getComputedStyle(top).position === 'sticky'
+                  ? document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom
+                  : 0;
               const row = document.querySelector('.hero .row')!.getBoundingClientRect();
               const demoView = document.querySelector('.demo-view')!;
               const maxGap = parseFloat(getComputedStyle(demoView).marginTop) || 0;

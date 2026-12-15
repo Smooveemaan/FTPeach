@@ -407,10 +407,12 @@
 
       // The screenshot shows until the visitor plays the demo; the video is fetched on that click.
       // Pause freezes the current frame so details can be inspected; scrolling away pauses and resumes on return.
-      const headerBar = document.querySelector('.top > .wrap');
+      const topBar = document.querySelector('.top');
+      const headerBar = topBar.querySelector(':scope > .wrap');
+      const stickyHeaderHeight = () => (getComputedStyle(topBar).position === 'sticky' ? headerBar.offsetHeight : 0);
       function scrollBelowHeader(top, gap = 0) {
         moved = true;
-        scrollTo({ top: scrollY + top - headerBar.offsetHeight - gap });
+        scrollTo({ top: scrollY + top - stickyHeaderHeight() - gap });
       }
       const demoView = document.querySelector('.demo-view');
       const frame = demoView.querySelector('.stage');
@@ -646,7 +648,7 @@
         const { top, height } = demoView.getBoundingClientRect();
         // Never leave a larger gap above the demo than its own top margin, or the last line of hero text peeks out under the header.
         const maxGap = parseFloat(getComputedStyle(demoView).marginTop) || 0;
-        const gap = Math.min(maxGap, Math.max(0, (innerHeight - headerBar.offsetHeight - height) / 2));
+        const gap = Math.min(maxGap, Math.max(0, (innerHeight - stickyHeaderHeight() - height) / 2));
         scrollBelowHeader(top, gap);
       });
       stopBtn.addEventListener('click', stopDemo);
@@ -751,7 +753,7 @@
         const mark = () => {
           queued = false;
           top.classList.toggle('stuck', scrollY > 0);
-          const headerHeight = headerBar.offsetHeight;
+          const headerHeight = stickyHeaderHeight();
           const downloadBounds = download.getBoundingClientRect();
           const atDownload = downloadBounds.top <= headerHeight + 1 && downloadBounds.bottom > headerHeight;
           top.classList.toggle('scrolled', !keepDownloadCompact && !atDownload && heroDownload.getBoundingClientRect().bottom <= headerHeight);
@@ -825,7 +827,7 @@
         const land = () => {
           const s = document.getElementById(location.hash.slice(1));
           if (!s) return;
-          scrollTo({ top: s.getBoundingClientRect().top + scrollY - headerBar.offsetHeight, behavior: 'instant' });
+          scrollTo({ top: s.getBoundingClientRect().top + scrollY - stickyHeaderHeight(), behavior: 'instant' });
         };
         land();
         const again = () => moved || land();

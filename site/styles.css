@@ -798,6 +798,15 @@ section[id] {
   flex-shrink: 0;
 }
 @media (max-width: 680px) {
+  .top {
+    position: relative;
+  }
+  .top.stuck {
+    border-bottom-color: transparent;
+  }
+  section[id] {
+    scroll-margin-top: 16px;
+  }
   .demo-strip {
     gap: 8px;
   }

@@ -437,7 +437,7 @@ fn linux_content_size<R: tauri::Runtime>(
     // window.inner_size() includes the CSD shadow margins, causing the saved
     // window to grow by the shadow size on every restart. The GTK window's
     // direct child allocation is the true content size matching set_size().
-    let read = |handle: &WebviewWindow<R>| -> Option<PhysicalSize<u32>> {
+    let read = move |handle: &WebviewWindow<R>| -> Option<PhysicalSize<u32>> {
         let gtk_win = handle.gtk_window().ok()?;
         let child = gtk_win.child()?;
         let width = child.allocated_width();

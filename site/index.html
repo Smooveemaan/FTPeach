@@ -125,13 +125,12 @@
           <h1 id="title">A proper FTP client</h1>
           <div class="row">
             <p class="what">
-              FTPeach is a free FTP, FTPS, SFTP and WebDAV client for Windows, macOS and Linux. Open
-              your computer or any server in two panes, side by side, then drag files from one to the
-              other.
+              Desktop client for FTP, FTPS, SFTP and WebDAV. Open a local folder or a server in two
+              panes and drag files between them.
             </p>
             <ul class="facts">
+              <li class="fact-license"><strong class="fact-accent">Free and open source</strong>, Apache-2.0</li>
               <li>Windows, macOS and Linux</li>
-              <li>Free and open source, Apache-2.0</li>
             </ul>
             <div class="act">
               <a class="btn" id="hero-download" href="#download">
@@ -144,11 +143,16 @@
           <div class="demo-view">
             <div class="demo-strip">
               <p class="demo-caption">Dual panes, built-in SSH terminal, resumable queue and server-to-server transfers</p>
-              <button class="play demo-toggle" type="button" aria-pressed="false" hidden>
-                <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
-                <svg class="i-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1" /><rect x="9.3" y="2.5" width="3.2" height="11" rx="1" /></svg>
-                <span class="demo-toggle-label">Watch demo</span>
-              </button>
+              <div class="demo-controls" hidden>
+                <button class="play demo-toggle" type="button" aria-pressed="false">
+                  <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4c0 .6.6.9 1.1.6l8-5.2c.5-.3.5-1 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" /></svg>
+                  <svg class="i-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1" /><rect x="9.3" y="2.5" width="3.2" height="11" rx="1" /></svg>
+                  <span class="demo-toggle-label">Watch demo</span>
+                </button>
+                <button class="demo-stop" type="button" aria-label="Stop" title="Stop" tabindex="-1">
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.2" /></svg>
+                </button>
+              </div>
               <div class="demo-steps" role="group" aria-label="Demo chapters" hidden>
                 <button class="demo-step" type="button" data-step="connect" data-at="0.0" aria-pressed="false">Bookmarks &amp; drag</button>
                 <button class="demo-step" type="button" data-step="pause" data-at="5.0" aria-pressed="false">Pause &amp; resume</button>
@@ -412,8 +416,10 @@
       const demoView = document.querySelector('.demo-view');
       const frame = demoView.querySelector('.stage');
       const demos = [...frame.querySelectorAll('.demo')]; // dark, light
-      const play = document.querySelector('.play');
+      const demoControls = document.querySelector('.demo-controls');
+      const play = demoControls.querySelector('.play');
       const playLabel = play.querySelector('.demo-toggle-label');
+      const stopBtn = demoControls.querySelector('.demo-stop');
       const demoCaption = document.querySelector('.demo-caption');
       const demoSteps = document.querySelector('.demo-steps');
       const stepButtons = [...demoSteps.querySelectorAll('.demo-step')];
@@ -425,7 +431,14 @@
       let secondQueued = false;
       function setToggle(playing, label) {
         play.setAttribute('aria-pressed', String(playing));
-        playLabel.textContent = label;
+        if (demoState === 'idle') {
+          play.removeAttribute('aria-label');
+          play.removeAttribute('title');
+          playLabel.textContent = label;
+        } else {
+          play.setAttribute('aria-label', label);
+          play.setAttribute('title', label);
+        }
       }
       function ensureSrc(demo, preload = '') {
         if (demo.hasAttribute('src') || !canPlayDemo) return false;
@@ -549,6 +562,8 @@
         if (wasIdle) {
           frame.dataset.demo = '';
           frame.tabIndex = 0;
+          demoControls.dataset.active = '';
+          stopBtn.removeAttribute('tabindex');
         }
         setToggle(true, 'Pause');
         run(first, at);
@@ -584,6 +599,26 @@
         markStep(at, first.duration || 0);
         startStepLoop();
       }
+      function stopDemo() {
+        if (demoState === 'idle') return;
+        const restoreFocus = document.activeElement === stopBtn || document.activeElement === frame;
+        demoState = 'idle';
+        pausedByScroll = false;
+        stopStepLoop();
+        for (const demo of demos) {
+          pendingPlay.delete(demo);
+          pendingSeek.delete(demo);
+          demo.pause();
+          if (demo.readyState >= 1) demo.currentTime = 0;
+        }
+        delete frame.dataset.demo;
+        frame.removeAttribute('tabindex');
+        delete demoControls.dataset.active;
+        stopBtn.tabIndex = -1;
+        setToggle(false, 'Watch demo');
+        markStep(0, 0);
+        if (restoreFocus) play.focus();
+      }
       function seekBy(delta) {
         if (demoState === 'idle') return;
         const lead = shown();
@@ -610,16 +645,22 @@
         }
         startDemo();
         const { top, height } = demoView.getBoundingClientRect();
-        const gap = Math.max(0, (innerHeight - headerBar.offsetHeight - height) / 2);
+        // Never leave a larger gap above the demo than its own top margin, or the last line of hero text peeks out under the header.
+        const maxGap = parseFloat(getComputedStyle(demoView).marginTop) || 0;
+        const gap = Math.min(maxGap, Math.max(0, (innerHeight - headerBar.offsetHeight - height) / 2));
         scrollBelowHeader(top, gap);
       });
+      stopBtn.addEventListener('click', stopDemo);
       frame.addEventListener('click', () => {
         if (demoState === 'playing') pauseDemo(false);
         else if (demoState === 'paused') resumeDemo();
       });
       demoView.addEventListener('keydown', (e) => {
         if (demoState === 'idle' || e.altKey || e.ctrlKey || e.metaKey) return;
-        if (e.key === 'ArrowLeft') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          stopDemo();
+        } else if (e.key === 'ArrowLeft') {
           e.preventDefault();
           seekBy(-2);
         } else if (e.key === 'ArrowRight') {
@@ -678,7 +719,7 @@
         });
       }
       if (canPlayDemo) {
-        play.hidden = false;
+        demoControls.hidden = false;
         demoSteps.hidden = false;
         demoCaption.hidden = true;
       }

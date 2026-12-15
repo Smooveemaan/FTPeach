@@ -35,7 +35,7 @@ const LINUX_DEB = '_amd64.deb';
 const LINUX_APPIMAGE = '_amd64.AppImage';
 const DOWNLOAD_SUFFIXES = [SETUP, PORTABLE, MACOS, LINUX_DEB, LINUX_APPIMAGE];
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-const SWATCH_LIGHT: Record<string, string> = { black: '#32302d', gray: '#827f7a' };
+const SWATCH_LIGHT: Record<string, string> = { onyx: '#32302d', ash: '#827f7a' };
 
 const SITE_ASSETS = [
   'ftpeach-dark.png',

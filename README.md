@@ -7,7 +7,7 @@ A desktop file transfer client for Windows, macOS, and Linux.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/3AXgJH7naW)
 
-Browse local and remote folders side by side, copy files between servers, and keep track of every transfer in one window. FTPeach supports **FTP, FTPS, SFTP, and WebDAV**, with tabs, saved connections, and an interface available in 27 languages.
+Open a local folder or a server in two panes and drag files between them. Supports **FTP, FTPS, SFTP, and WebDAV**, with tabs, saved connections, a resumable queue, and a built-in SSH terminal.
 
 **[Download FTPeach](https://github.com/Smooveemaan/ftpeach/releases/latest)** · [Website](https://ftpeach.com/) · [Release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Report a bug](https://github.com/Smooveemaan/ftpeach/issues)
 
@@ -49,14 +49,15 @@ Once installed:
 
 With automatic updates enabled, FTPeach checks for updates at startup and daily, downloads them in the background, and verifies signatures before installing. A downloaded update installs on the next launch or when you choose **Restart and Install**.
 
-## Made for everyday file transfers
+## Features
 
-- **Work side by side.** Two independent file panes with tabs, search, and sorting help you find and organize files.
-- **Move files where you need them.** Upload, download, or copy between servers through FTPeach, with drag and drop into and out of your desktop file manager.
-- **Stay in control.** Run concurrent transfers, pause or cancel transfers, and set speed limits from the transfer queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
-- **Use your own editor.** Open remote files in an external application and upload your changes back to the server.
-- **Make it comfortable.** Choose from 20 color schemes in light or dark mode, and use the interface in any of 27 languages.
-- **Keep connections handy.** Save server details, protect stored passwords with your operating system or a master password, and unlock the vault with Windows Hello or Touch ID.
+- **Two panes and tabs.** Open local folders or remote servers in either pane, with tabs, search, and sorting.
+- **Drag-and-drop and server-to-server transfers.** Upload, download, or copy files between two servers through FTPeach, or drag directly into and out of your OS file manager.
+- **Built-in SSH terminal.** Open a shell inside any SFTP connection without switching windows or re-entering credentials.
+- **Transfer queue and speed limits.** Run concurrent transfers, pause, resume, or cancel items, and set speed limits from the queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
+- **External editor.** Open remote files in your local editor and upload saved changes back to the server.
+- **Saved connections and vault.** Store bookmarks with OS-level password protection, an optional master-password vault, and Windows Hello or Touch ID unlock.
+- **Themes and languages.** 20 light and dark color schemes and 27 hand-translated languages, including RTL.
 
 ## Keyboard shortcuts
 
@@ -81,12 +82,12 @@ On macOS, the application menus live in the system menu bar, with `⌘Q` to quit
 
 ## Color schemes
 
-Make FTPeach your own with 20 color schemes, from warm Peach and leafy greens to cool blues and neutral grays. Every scheme supports light and dark mode; Peach is the default. Choose yours in **Settings > Interface**.
+FTPeach includes 20 color schemes, each with light and dark modes (Peach is the default). Switch schemes in **Settings > Interface**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-palettes-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/ftpeach-palettes-light.webp">
-  <img alt="FTPeach in Peach, Onyx, Sand, Grass, Lagoon, Bluebell and Ruby, shown in diagonal strips." src="assets/screenshots/ftpeach-palettes-light.webp">
+  <img alt="FTPeach in Peach, Forest, Lagoon, and Bluebell color schemes." src="assets/screenshots/ftpeach-palettes-dark.webp">
 </picture>
 
 [Try the color schemes on the website](https://ftpeach.com/#themes).

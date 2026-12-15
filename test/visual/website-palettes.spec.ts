@@ -7,6 +7,11 @@ import { fillPage, resolveSiteSource } from '../../scripts/site/build.ts';
 import { COLOR_SCHEMES } from '../../src/shared/appearance.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
+const paletteIds = (
+  JSON.parse(await readFile(path.join(root, 'site/images/palettes/index.json'), 'utf8')) as Array<{
+    id: string;
+  }>
+).map((item) => item.id);
 const html = fillPage(
   await readFile(path.join(root, 'site/index.html'), 'utf8'),
   {
@@ -181,7 +186,7 @@ test('swatch colors preserve their hue in dark mode without polar oklch drift', 
       const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
       return { r, g, b };
     };
-    return { ocean: sample('ocean'), bluebell: sample('catppuccin') };
+    return { ocean: sample('ocean'), bluebell: sample('bluebell') };
   });
   expect(rgb.ocean.b).toBeGreaterThan(rgb.ocean.r + 30);
   expect(rgb.ocean.b).toBeGreaterThan(rgb.ocean.g);
@@ -193,7 +198,8 @@ for (const mode of ['dark', 'light'] as const) {
   test(`all palette previews load in ${mode}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' });
     await openSite(page);
-    for (const [index, id] of COLOR_SCHEMES.entries()) {
+    expect(paletteIds).toHaveLength(COLOR_SCHEMES.length);
+    for (const [index, id] of paletteIds.entries()) {
       if (index > 0) await page.getByRole('button', { name: 'Next color scheme' }).click();
       if (id === 'amber') await expect(page.locator('#palette-name')).toHaveText('Amber');
       await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
@@ -230,7 +236,7 @@ test('the preview appearance switches independently while the header switch sync
   await expect(darkBtn).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
     'src',
-    'palettes/black-light.webp',
+    'palettes/onyx-light.webp',
   );
 
   // Switching the whole site from the header also brings the preview back in step.
@@ -240,7 +246,7 @@ test('the preview appearance switches independently while the header switch sync
     await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
     await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
       'src',
-      'palettes/black-' + appearance + '.webp',
+      'palettes/onyx-' + appearance + '.webp',
     );
     await expect(page.locator('.palette-modes [data-mode="' + appearance + '"]')).toHaveAttribute(
       'aria-pressed',
@@ -253,7 +259,7 @@ test('the preview appearance switches independently while the header switch sync
     await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
     await expect(page.locator('.palette-preview > img').last()).toHaveAttribute(
       'src',
-      'palettes/black-' + opposite + '.webp',
+      'palettes/onyx-' + opposite + '.webp',
     );
   }
   await expect(page.locator('#palette-name')).toHaveText('Onyx');
@@ -299,7 +305,7 @@ test('only the shown preview, its neighbours and its other appearance are fetche
   await openSite(page);
   await expect
     .poll(() => [...requested].sort())
-    .toEqual(['black-dark.webp', 'peach-dark.webp', 'peach-light.webp', 'rose-dark.webp']);
+    .toEqual(['onyx-dark.webp', 'peach-dark.webp', 'peach-light.webp', 'rose-dark.webp']);
   await page.getByRole('button', { name: 'Previous color scheme' }).click();
   await expect(page.locator('#palette-name')).toHaveText('Rose');
   await expect.poll(() => requested.has('ruby-dark.webp')).toBe(true);
@@ -412,13 +418,13 @@ test('homepage sections keep their address and browser history, the other screen
     'href',
     'compare.html',
   );
-  expect(images.some((url) => url.endsWith('/ftpeach-light.png'))).toBe(true);
+  expect(images.some((url) => /\/ftpeach-light(?:-1(?:\.5)?x)?\.png$/.test(url))).toBe(true);
   // The dark screenshot is fetched ahead for a switch, only once the page has loaded.
   const timing = await page.evaluate(() => {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
     const dark = performance
       .getEntriesByType('resource')
-      .find((entry) => entry.name.endsWith('/ftpeach-dark.png'));
+      .find((entry) => /\/ftpeach-dark(?:-1(?:\.5)?x)?\.png$/.test(entry.name));
     return { load: navigation.loadEventStart, dark: dark?.startTime };
   });
   expect(timing.dark).toBeGreaterThanOrEqual(timing.load);
@@ -442,11 +448,13 @@ test('a theme switch after the load downloads nothing and fades the page as one'
     // Everything the switch needs is fetched ahead; wait until it has been.
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          ['/ftpeach-light.png', '/palettes/peach-light.webp'].every((name) =>
-            performance.getEntriesByType('resource').some((entry) => entry.name.endsWith(name)),
-          ),
-        ),
+        page.evaluate(() => {
+          const resources = performance.getEntriesByType('resource');
+          return (
+            resources.some((entry) => /\/ftpeach-light(?:-1(?:\.5)?x)?\.png$/.test(entry.name)) &&
+            resources.some((entry) => entry.name.endsWith('/palettes/peach-light.webp'))
+          );
+        }),
       )
       .toBe(true);
     recordLate = true;
@@ -466,7 +474,7 @@ test('a theme switch after the load downloads nothing and fades the page as one'
     );
     await expect(page.locator('html')).not.toHaveClass(/theme-switch/);
     // After the switch only the next pictures ahead are fetched: the neighbours in the light appearance.
-    expect(late.sort()).toEqual(['/palettes/black-light.webp', '/palettes/rose-light.webp']);
+    expect(late.sort()).toEqual(['/palettes/onyx-light.webp', '/palettes/rose-light.webp']);
   } finally {
     site.close();
   }
@@ -477,7 +485,7 @@ test('a theme switch before the other screenshot arrives waits for it only brief
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   // Never answered: a phone on a slow network that clicks before the picture came.
-  await openSite(page, () => page.route('**/ftpeach-light.png', () => {}));
+  await openSite(page, () => page.route('**/ftpeach-light*.png', () => {}));
   const took = await page.evaluate(async () => {
     const started = performance.now();
     document.getElementById('theme')!.click();
@@ -755,10 +763,19 @@ test.describe('hero demo playback', () => {
         'true',
       );
       await expect(terminalStep).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.demo-stop')).toBeVisible();
+      await expect
+        .poll(() =>
+          page.locator('.demo-toggle').evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return Math.abs(r.width - r.height);
+          }),
+        )
+        .toBeLessThan(1.5);
       const stepsLeftPlaying = await page
         .locator('.demo-steps')
         .evaluate((el) => el.getBoundingClientRect().left);
-      expect(Math.abs(stepsLeftPlaying - stepsLeftBefore)).toBeLessThan(1);
+      expect(stepsLeftPlaying).toBeLessThan(stepsLeftBefore);
       await expect
         .poll(() =>
           page
@@ -788,7 +805,7 @@ test.describe('hero demo playback', () => {
       const stepsLeftPaused = await page
         .locator('.demo-steps')
         .evaluate((el) => el.getBoundingClientRect().left);
-      expect(Math.abs(stepsLeftPaused - stepsLeftBefore)).toBeLessThan(1);
+      expect(Math.abs(stepsLeftPaused - stepsLeftPlaying)).toBeLessThan(1);
       expect(
         await page
           .locator('.demo')
@@ -838,6 +855,26 @@ test.describe('hero demo playback', () => {
           .locator('.demo')
           .evaluateAll((videos: HTMLVideoElement[]) => videos.every((v) => v.paused)),
       ).toBe(true);
+
+      // Stop returns to the static screenshot without shifting the chapter strip.
+      await page.getByRole('button', { name: 'Stop', exact: true }).click();
+      await expect(page.locator('.stage')).not.toHaveAttribute('data-demo');
+      await expect(page.getByRole('button', { name: 'Watch demo', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await expect(page.locator('.demo-stop')).toBeHidden();
+      await expect(terminalStep).toHaveAttribute('aria-pressed', 'false');
+      await expect
+        .poll(() =>
+          page
+            .locator('.demo-steps')
+            .evaluate(
+              (el, before) => Math.abs(el.getBoundingClientRect().left - before),
+              stepsLeftBefore,
+            ),
+        )
+        .toBeLessThan(1);
 
       // Watch demo loads the Constrained Baseline H.264 recording even on browsers without AV1.
       await page.emulateMedia({ colorScheme: 'dark' });
@@ -899,14 +936,22 @@ test.describe('hero demo playback', () => {
           .poll(() =>
             page.evaluate(() => {
               const header = document.querySelector('.top > .wrap')!.getBoundingClientRect().bottom;
+              const row = document.querySelector('.hero .row')!.getBoundingClientRect();
+              const demoView = document.querySelector('.demo-view')!;
+              const maxGap = parseFloat(getComputedStyle(demoView).marginTop) || 0;
               const controls = document.querySelector('.demo-strip')!.getBoundingClientRect();
               const video = document.querySelector('.stage')!.getBoundingClientRect();
-              const above = controls.top - header;
-              const below = innerHeight - video.bottom;
-              return Math.abs(above - Math.max(0, below));
+              const target = Math.min(
+                maxGap,
+                Math.max(0, (innerHeight - header - (video.bottom - controls.top)) / 2),
+              );
+              return {
+                gapError: Math.abs(controls.top - header - target) < 2,
+                rowHidden: row.bottom <= header + 1,
+              };
             }),
           )
-          .toBeLessThan(2);
+          .toEqual({ gapError: true, rowHidden: true });
       }
     } finally {
       site.close();

@@ -5,12 +5,12 @@
     "color": "#ff9d72"
   },
   {
-    "id": "black",
+    "id": "onyx",
     "name": "Onyx",
     "color": "#f2f2f2"
   },
   {
-    "id": "gray",
+    "id": "ash",
     "name": "Ash",
     "color": "#e8e8e8"
   },
@@ -35,7 +35,7 @@
     "color": "#f2a94b"
   },
   {
-    "id": "leaves",
+    "id": "grass",
     "name": "Grass",
     "color": "#e5ca76"
   },
@@ -50,12 +50,12 @@
     "color": "#9ed678"
   },
   {
-    "id": "solarized",
+    "id": "lagoon",
     "name": "Lagoon",
     "color": "#65d5c4"
   },
   {
-    "id": "nord",
+    "id": "frost",
     "name": "Frost",
     "color": "#a1dce5"
   },
@@ -75,12 +75,12 @@
     "color": "#a7a0f7"
   },
   {
-    "id": "catppuccin",
+    "id": "bluebell",
     "name": "Bluebell",
     "color": "#89b4fa"
   },
   {
-    "id": "dracula",
+    "id": "orchid",
     "name": "Orchid",
     "color": "#bd93f9"
   },

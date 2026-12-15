@@ -110,7 +110,10 @@ test('a Windows-only release keeps coming notes for missing packages', () => {
 
 test('search metadata describes the released app and the FTPeach project', () => {
   assert.equal(resolveSiteSource('search-thumb.jpg'), 'site/images/search-thumb.jpg');
-  assert.equal(resolveSiteSource('ftpeach-appstream.png'), 'site/images/ftpeach-appstream.png');
+  assert.equal(
+    resolveSiteSource('ftpeach-appstream.png'),
+    'site/images/gallery/linux/01-main-dark.png',
+  );
   for (const tag of ['v1.2.3', '1.2.3']) {
     const page = fillPage(
       html,

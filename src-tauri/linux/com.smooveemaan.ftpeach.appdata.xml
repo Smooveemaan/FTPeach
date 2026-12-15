@@ -17,8 +17,28 @@
   <url type="bugtracker">https://github.com/Smooveemaan/FTPeach/issues</url>
   <screenshots>
     <screenshot type="default">
-      <caption>Local and remote file panes, connection tabs and the transfer queue</caption>
-      <image>https://ftpeach.com/ftpeach-appstream.png</image>
+      <caption>Dual-pane local and SFTP file browser with transfer queue in dark theme</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/01-main-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dual-pane file browser and transfer queue in light theme</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/02-main-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Built-in SSH terminal docked inside an SFTP pane</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/03-ssh-terminal.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Bookmark manager with folders for SFTP, FTPS, WebDAV, and FTP servers</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/04-bookmarks.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Interface settings with themes, 20 color schemes, and display scaling</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/05-settings-interface.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Security settings with Secret Service integration, master password, and SSH key checks</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/06-settings-security.png</image>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>

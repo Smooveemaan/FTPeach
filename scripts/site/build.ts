@@ -48,6 +48,7 @@ const SITE_ASSETS = [
   'icon.png',
   'og.jpg',
   'search-thumb.jpg',
+  'favicon-192.png',
   'favicon.ico',
 ] as const;
 
@@ -55,7 +56,10 @@ const SITE_ASSETS = [
 export function resolveSiteSource(name: string): string {
   if (name === 'icon.png') return 'src-tauri/icons/128x128.png';
   if (name === 'favicon.ico') return 'public/favicon.ico';
-  if (name === 'og.jpg' || name === 'search-thumb.jpg' || name === 'ftpeach-appstream.png') {
+  if (name === 'ftpeach-appstream.png') {
+    return 'site/images/gallery/linux/01-main-dark.png';
+  }
+  if (name === 'og.jpg' || name === 'search-thumb.jpg' || name === 'favicon-192.png') {
     return `site/images/${name}`;
   }
   if (name === 'ftpeach-dark.png' || name === 'ftpeach-light.png') {
@@ -211,7 +215,7 @@ async function main() {
   await cp(path.join(root, 'site/images/palettes'), path.join(out, 'palettes'), {
     recursive: true,
   });
-  await cp(path.join(root, 'site/images/flathub'), path.join(out, 'flathub'), {
+  await cp(path.join(root, 'site/images/gallery'), path.join(out, 'gallery'), {
     recursive: true,
   });
   await cp(path.join(root, 'assets/platforms'), path.join(out, 'platforms'), {

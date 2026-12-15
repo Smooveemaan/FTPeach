@@ -28,15 +28,27 @@
   <screenshots>
     <screenshot type="default">
       <caption>Dual-pane local and SFTP file browser with transfer queue in dark theme</caption>
-      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/main-dark.png</image>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/01-main-dark.png</image>
     </screenshot>
     <screenshot>
       <caption>Dual-pane file browser and transfer queue in light theme</caption>
-      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/main-light.png</image>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/02-main-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Built-in SSH terminal docked inside an SFTP pane</caption>
-      <image type="source" width="2480" height="1600">https://ftpeach.com/flathub/ssh-terminal.png</image>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/03-ssh-terminal.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Bookmark manager with folders for SFTP, FTPS, WebDAV, and FTP servers</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/04-bookmarks.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Interface settings with themes, 20 color schemes, and display scaling</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/05-settings-interface.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Security settings with Secret Service integration, master password, and SSH key checks</caption>
+      <image type="source" width="2560" height="1440">https://ftpeach.com/gallery/linux/06-settings-security.png</image>
     </screenshot>
   </screenshots>
   <releases>

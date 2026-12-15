@@ -117,6 +117,14 @@ body {
 <img class="peach" src="data:image/png;base64,${icon}" alt="">
 </body></html>`;
 
+const favicon192 = `<!doctype html><html><head><meta charset="utf-8"><style>
+* { margin: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; background: transparent; display: grid; place-items: center; overflow: hidden; }
+img { width: 138px; height: 138px; object-fit: contain; display: block; }
+</style></head><body>
+<img src="data:image/png;base64,${icon}" alt="">
+</body></html>`;
+
 const browser = await chromium.launch();
 try {
   for (const [target, width, height, html, quality] of [
@@ -134,6 +142,14 @@ try {
     });
     console.log(`Wrote ${target}`);
   }
+  const favTab = await browser.newPage({ viewport: { width: 192, height: 192 } });
+  await favTab.setContent(favicon192);
+  await favTab.screenshot({
+    path: path.join(root, 'site/images/favicon-192.png'),
+    type: 'png',
+    omitBackground: true,
+  });
+  console.log('Wrote site/images/favicon-192.png');
 } finally {
   await browser.close();
 }

@@ -427,6 +427,39 @@ pub(crate) struct WindowSnapshot {
     state_description: String,
 }
 
+#[cfg(target_os = "linux")]
+fn linux_content_size<R: tauri::Runtime>(
+    window: &WebviewWindow<R>,
+    sf: f64,
+) -> Option<PhysicalSize<u32>> {
+    use gtk::prelude::{BinExt, WidgetExt};
+    // On GTK3 with client-side decorations (linux_window_frame.rs),
+    // window.inner_size() includes the CSD shadow margins, causing the saved
+    // window to grow by the shadow size on every restart. The GTK window's
+    // direct child allocation is the true content size matching set_size().
+    let read = |handle: &WebviewWindow<R>| -> Option<PhysicalSize<u32>> {
+        let gtk_win = handle.gtk_window().ok()?;
+        let child = gtk_win.child()?;
+        let width = child.allocated_width();
+        let height = child.allocated_height();
+        (width > 1 && height > 1).then_some(PhysicalSize::new(
+            (f64::from(width) * sf).round() as u32,
+            (f64::from(height) * sf).round() as u32,
+        ))
+    };
+    if gtk::is_initialized_main_thread() {
+        return read(window);
+    }
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let handle = window.clone();
+    window
+        .run_on_main_thread(move || {
+            let _ = tx.send(read(&handle));
+        })
+        .ok()?;
+    rx.recv_timeout(Duration::from_millis(200)).ok().flatten()
+}
+
 pub(crate) fn capture_window_snapshot<R: tauri::Runtime>(
     window: &WebviewWindow<R>,
 ) -> WindowSnapshot {
@@ -435,8 +468,13 @@ pub(crate) fn capture_window_snapshot<R: tauri::Runtime>(
     let geometry = if minimized || maximized {
         None
     } else {
-        match (window.outer_position(), window.inner_size()) {
-            (Ok(pos), Ok(size)) => Some((pos, size, window.scale_factor().unwrap_or(1.0))),
+        let sf = window.scale_factor().unwrap_or(1.0);
+        #[cfg(target_os = "linux")]
+        let size = linux_content_size(window, sf).or_else(|| window.inner_size().ok());
+        #[cfg(not(target_os = "linux"))]
+        let size = window.inner_size().ok();
+        match (window.outer_position(), size) {
+            (Ok(pos), Some(size)) => Some((pos, size, sf)),
             _ => None,
         }
     };

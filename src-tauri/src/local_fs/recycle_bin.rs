@@ -924,7 +924,9 @@ fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
         .to_string_lossy();
     let info_dir = trash_root.join("info");
     let files_dir = trash_root.join("files");
-    let timestamp = jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string();
+    let timestamp = jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%dT%H:%M:%S")
+        .to_string();
     let info_body = format_trash_info(target.as_os_str().as_bytes(), &timestamp);
 
     for suffix in 0..1000u32 {

@@ -21,12 +21,16 @@ The master-password-encrypted store that holds saved secrets under enhanced prot
 _Avoid_: protected storage, Stronghold (the library versions up to 0.5 kept it in; see ADR 0008)
 
 **Saved secret**:
-A password or passphrase FTPeach keeps between launches: a saved site's password, an SSH-key passphrase, or the proxy password. Passwords typed for an unsaved connection are not saved secrets.
+A password or passphrase FTPeach keeps between launches: a bookmark's password, an SSH-key passphrase, or the proxy password. Passwords typed for an unsaved connection are not saved secrets.
 _Avoid_: credential, stored password
 
 **System unlock**:
-Unlocking the vault with Windows Hello or Touch ID instead of the master password. It belongs to enhanced protection and is unrelated to system protection despite the similar name.
+Unlocking the vault with Windows Hello, Touch ID, or your Mac password instead of the master password. It belongs to enhanced protection and is unrelated to system protection despite the similar name.
 _Avoid_: Windows Hello unlock, biometric unlock
+
+**Security confirmation**:
+The separate, backend-owned prompt that asks the user to approve a sensitive action such as revealing a saved secret, exporting passwords, trusting an SSH host key, or running an executable. In architecture documents it is called a _confirmation window_.
+_Avoid_: native confirmation, security dialog
 
 **Accepted risk**:
 A known weakness the project keeps on purpose and documents in the threat model. A report that only demonstrates an accepted risk is not a vulnerability.
@@ -35,7 +39,7 @@ _Avoid_: known issue, won't fix
 ## Editing server files
 
 **Edit copy**:
-The local copy of a server file that Open with hands to another program. FTPeach watches it while the file's connection stays open and offers each save for upload back to the same file. A server file (the same server, account and path, whichever tab opens it) has at most one watched edit copy: opening it again, in any program, reuses that copy. Once its connection closes, the next Open with makes a new edit copy.
+The local copy of a server file that Open or Open with hands to another program, watched for saves while its connection stays open. A server file has at most one watched edit copy at a time across tabs.
 _Avoid_: open-with copy, temp file, local copy
 
 ## Interface and code
@@ -43,7 +47,7 @@ _Avoid_: open-with copy, temp file, local copy
 The interface's English words are the ones in `src/i18n/locales/en.json`; translations use each language's word for the same thing, kept consistent across its strings. Code may use its own name for a thing only where this glossary gives one.
 
 **Pane**:
-One of the two file lists in a tab, local or remote. Its settings, history and search belong to it.
+One of the two file lists in a tab, showing either **Computer** (local files) or a **Server** (remote files). Its settings, history and search belong to it.
 _Avoid_: panel, window, side
 
 **Tab**:
@@ -71,9 +75,25 @@ One upload, download or copy between servers, as one row of the Transfers list. 
 _Avoid_: job, task (except the pool's task in code)
 
 **Pause / Resume / Stop / Retry**:
-Pause keeps what a transfer wrote so Resume carries on from it; Stop ends it and takes back what it wrote; Retry runs a failed or stopped transfer again.
-_Avoid_: cancel (for Stop), continue (for Resume), restart
+Pause keeps a transfer's partial progress so Resume carries on from it; Stop ends it and discards its unfinished temporary file while keeping files already delivered in a folder transfer; Retry runs a failed or stopped transfer again.
+_Avoid_: cancel (for the Stop action), continue (for Resume), restart
 
 **Log**:
 The protocol log panel: the commands and replies of each connection, and FTPeach's own lines about them.
 _Avoid_: console, history
+
+**SSH terminal**:
+The interactive shell panel built into an SFTP pane, sharing its SSH connection. The panel title is **Terminal**.
+_Avoid_: console, command prompt
+
+**Theme**:
+The light, dark, or system appearance of the interface.
+_Avoid_: mode (in user-facing text), color scheme
+
+**Color scheme**:
+One of the named color sets (such as Peach or Forest) that applies across light and dark themes. In code and stylesheets it is called a _palette_.
+_Avoid_: palette (in user-facing text), theme
+
+**Portable copy**:
+The Windows ZIP distribution that keeps FTPeach and its `data` folder beside the executable, as opposed to an installed copy.
+_Avoid_: portable version, portable build, portable mode (except when naming the storage mode)

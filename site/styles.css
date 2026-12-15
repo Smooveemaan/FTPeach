@@ -587,35 +587,25 @@ section[id] {
   pointer-events: none;
   z-index: 2;
 }
-/* Native 1180x740 window box: the 200%-DPI screenshot (2364x1484) has a 2 device-pixel border,
-   so inset: -1px trims it with zero subpixel shift (exact 2:1 at 100% DPI, 1:1 at 200% DPI).
-   The 200%-DPI video keeps its 3 px trim so window edges stay flush. */
+/* Native 1180x740 window box: both the 200%-DPI screenshot and video (2364x1484) carry a
+   2 device-pixel border, so one shared inset: -1px trims it cleanly with zero subpixel shift
+   (exact 2:1 at 100% DPI, 1:1 at 200% DPI) and keeps screenshot and video pixel-aligned. */
 .crop {
-  --iw: 2364;
-  --ih: 1484;
-  --x: 3;
-  --y: 3;
-  --w: 2358;
-  --h: 1478;
   position: relative;
   border-radius: inherit;
   overflow: hidden;
   aspect-ratio: 1180 / 740;
 }
-.crop::before {
-  content: '';
+.crop::before,
+.demo {
   position: absolute;
   inset: -1px;
   width: calc(100% + 2px);
   height: calc(100% + 2px);
-  background: var(--shot) 0 0 / 100% 100% no-repeat;
 }
-.demo {
-  position: absolute;
-  top: calc(-100% * var(--y) / var(--h));
-  left: calc(-100% * var(--x) / var(--w));
-  width: calc(100% * var(--iw) / var(--w));
-  height: calc(100% * var(--ih) / var(--h));
+.crop::before {
+  content: '';
+  background: var(--shot) 0 0 / 100% 100% no-repeat;
 }
 /* The demo is downloaded only when its button is pressed and fades in over the screenshot;
    both theme videos play in step and only the current theme's one is opaque. */

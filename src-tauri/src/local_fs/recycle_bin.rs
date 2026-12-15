@@ -847,10 +847,27 @@ fn usable_trash_directory(path: &Path, volume: u64) -> bool {
     unsafe { libc::access(path.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
 }
 
-/// Moves `target` to the host Trash through `org.freedesktop.portal.Trash` so
-/// Flatpak builds do not trash into the private sandbox data directory.
+/// Moves `target` to the host Trash through `org.freedesktop.portal.Trash`,
+/// falling back to the host's `$HOME/.local/share/Trash` (FreeDesktop Trash 1.0)
+/// on the same volume when the portal refuses (e.g. KDE Plasma without gvfs).
 #[cfg(target_os = "linux")]
 fn flatpak_trash_file(target: &Path) -> anyhow::Result<()> {
+    match flatpak_portal_trash_file(target) {
+        Ok(()) => Ok(()),
+        Err(portal_err) => {
+            log::debug!(
+                "org.freedesktop.portal.Trash failed for {} ({portal_err}); trying host home Trash",
+                target.display()
+            );
+            move_to_host_home_trash(target).map_err(|home_err| {
+                anyhow::anyhow!("{portal_err}; host home Trash fallback failed: {home_err}")
+            })
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn flatpak_portal_trash_file(target: &Path) -> anyhow::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
 
     // xdg-desktop-portal rejects O_PATH descriptors and requires O_RDWR on
@@ -877,6 +894,84 @@ fn flatpak_trash_file(target: &Path) -> anyhow::Result<()> {
     )?;
     let status: u32 = reply.body().deserialize()?;
     interpret_portal_trash_status(status)
+}
+
+/// Same-volume atomic move into the host's `$HOME/.local/share/Trash` per the
+/// FreeDesktop Trash 1.0 specification. Never copies across volumes and never
+/// deletes permanently.
+#[cfg(target_os = "linux")]
+fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| anyhow::anyhow!("HOME is not set"))?;
+    let target_meta = std::fs::symlink_metadata(target)?;
+    let volume = target_meta.dev();
+    let trash_root = home.join(".local").join("share").join("Trash");
+    if let Err(error) = std::fs::create_dir_all(&trash_root) {
+        anyhow::bail!("could not prepare {}: {error}", trash_root.display());
+    }
+    if !prepare_trash_directory(&trash_root, volume) {
+        anyhow::bail!("host home Trash is on a different volume or not writable");
+    }
+    let base_name = target
+        .file_name()
+        .ok_or_else(|| anyhow::anyhow!("target has no file name"))?
+        .to_string_lossy();
+    let info_dir = trash_root.join("info");
+    let files_dir = trash_root.join("files");
+    let timestamp = jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S").to_string();
+    let info_body = format_trash_info(target.as_os_str().as_bytes(), &timestamp);
+
+    for suffix in 0..1000u32 {
+        let candidate = if suffix == 0 {
+            base_name.to_string()
+        } else {
+            format!("{base_name}.{suffix}")
+        };
+        let info_path = info_dir.join(format!("{candidate}.trashinfo"));
+        let dest_path = files_dir.join(&candidate);
+        let mut info_file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&info_path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.into()),
+        };
+        if let Err(error) = info_file
+            .write_all(info_body.as_bytes())
+            .and_then(|()| info_file.sync_all())
+        {
+            let _ = std::fs::remove_file(&info_path);
+            return Err(error.into());
+        }
+        drop(info_file);
+        match std::fs::rename(target, &dest_path) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                let _ = std::fs::remove_file(&info_path);
+                return Err(error.into());
+            }
+        }
+    }
+    anyhow::bail!("could not allocate a unique Trash entry name")
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn format_trash_info(path_bytes: &[u8], deletion_date: &str) -> String {
+    const TRASH_ENCODE_SET: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+        .add(b' ')
+        .add(b'%')
+        .add(b'#')
+        .add(b'?');
+    let encoded = percent_encoding::percent_encode(path_bytes, TRASH_ENCODE_SET);
+    format!("[Trash Info]\nPath={encoded}\nDeletionDate={deletion_date}\n")
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -1421,5 +1516,13 @@ mod tests {
         assert!(interpret_portal_trash_status(1).is_ok());
         assert!(interpret_portal_trash_status(0).is_err());
         assert!(interpret_portal_trash_status(2).is_err());
+    }
+
+    #[test]
+    fn format_trash_info_encodes_spaces_and_special_characters() {
+        assert_eq!(
+            format_trash_info(b"/home/alex/my file #1?.txt", "2026-12-16T00:30:00"),
+            "[Trash Info]\nPath=/home/alex/my%20file%20%231%3F.txt\nDeletionDate=2026-12-16T00:30:00\n"
+        );
     }
 }

@@ -204,6 +204,32 @@ test.each([
   },
 );
 
+test.each([0, 200])(
+  'unmapped/collapsed app-shell height (%ipx) does not collapse saved section heights',
+  (shellHeight) => {
+    box('app-shell', 0, shellHeight);
+    box('status-bar', Math.max(0, shellHeight - 26), 26);
+    const panes = box('panes', 136, Math.max(0, shellHeight - 162));
+    const { result, rerender } = renderHook(
+      ({ windowNarrow }) =>
+        useSectionResize({
+          showTransferQueue: true,
+          logEnabled: true,
+          paneOrientation: 'horizontal',
+          windowNarrow,
+        }),
+      { initialProps: { windowNarrow: false } },
+    );
+    result.current.panesRef.current = panes;
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    rerender({ windowNarrow: false });
+    expect(result.current.transferQueueHeight).toBe(118);
+    expect(result.current.logPanelHeight).toBe(118);
+  },
+);
+
 test.each(['ltr', 'rtl'])(
   'column reorder crosses the logical midpoint and Escape restores order in %s',
   (direction) => {

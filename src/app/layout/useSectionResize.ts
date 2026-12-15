@@ -35,6 +35,10 @@ const PANE_MIN_WIDTH_FALLBACK = 120;
 // The log starts as tall as the transfer list, narrow or not.
 const NARROW_TRANSFER_QUEUE_MAX = 96;
 const NARROW_LOG_PANEL_MAX = 96;
+// Real windows have minHeight 520px; a much smaller shell (0px or GTK3's
+// 200x200 pre-map default on Wayland) is hidden/unmapped and must not clamp
+// saved section heights down to their collapsed headers.
+const MIN_USABLE_SHELL_HEIGHT = 260;
 
 export interface SectionResizeModel {
   hydrateFromSettings: (s: AppSettings) => void;
@@ -429,9 +433,10 @@ export function useSectionResize({
       (document.querySelector<HTMLElement>('.app-banners')?.getBoundingClientRect().height ?? 0) /
       scale;
     const bottomChrome = statusBarHeight + bannersHeight;
-    const shellBottom =
-      (document.querySelector<HTMLElement>('.app-shell')?.getBoundingClientRect().bottom ??
-        window.innerHeight) / scale;
+    const shellRect = document.querySelector<HTMLElement>('.app-shell')?.getBoundingClientRect();
+    const rawShellHeight = shellRect ? shellRect.height : window.innerHeight;
+    if (rawShellHeight < MIN_USABLE_SHELL_HEIGHT) return null;
+    const shellBottom = (shellRect?.bottom ?? window.innerHeight) / scale;
     const rawResizerHeight =
       document.querySelector<HTMLElement>('.section-resizer')?.getBoundingClientRect().height ?? 0;
     const resizerHeight = rawResizerHeight > 0 ? rawResizerHeight / scale : SECTION_RESIZER_HEIGHT;

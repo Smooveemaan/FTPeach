@@ -43,7 +43,10 @@ export function useWorkspaceLayout({
   const effectivePaneOrientation = windowNarrow ? 'vertical' : paneOrientation;
 
   useEffect(() => {
-    const checkWidth = () => setWindowNarrow(window.innerWidth < PANE_STACK_BREAKPOINT);
+    const checkWidth = () => {
+      if (window.innerWidth <= 0) return;
+      setWindowNarrow(window.innerWidth < PANE_STACK_BREAKPOINT);
+    };
     checkWidth();
     window.addEventListener('resize', checkWidth);
     return () => window.removeEventListener('resize', checkWidth);

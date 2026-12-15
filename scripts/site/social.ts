@@ -32,13 +32,9 @@ ${fonts}
 * { margin: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; }
 body {
-  background: #12100e; color: #f2efe9; font-family: 'Albert Sans', sans-serif;
+  background: #11100e; color: #f2efe9; font-family: 'Albert Sans', sans-serif;
   position: relative; overflow: hidden; -webkit-font-smoothing: antialiased;
   padding: 38px 64px 0; display: flex; flex-direction: column;
-}
-body::after {
-  content: ''; position: absolute; inset: 0; opacity: 0.055; mix-blend-mode: screen;
-  background-image: url("${grain}"); pointer-events: none;
 }
 .top {
   display: flex; align-items: center; justify-content: space-between;
@@ -61,7 +57,7 @@ h1 {
 .stage {
   margin-top: 24px; flex: 1; min-height: 0; position: relative;
   border-radius: 12px 12px 0 0; overflow: hidden; background: #1a1815;
-  box-shadow: 0 18px 54px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(242, 239, 233, 0.09);
+  border: 1px solid rgba(242, 239, 233, 0.08); border-bottom: 0;
 }
 .stage img {
   display: block; width: 100%; height: auto;
@@ -73,7 +69,7 @@ h1 {
   <div class="meta">Free &amp; open source · Apache-2.0</div>
 </div>
 <h1>A proper FTP client</h1>
-<p class="sub">FTP, FTPS, SFTP and WebDAV for Windows, macOS and Linux</p>
+<p class="sub">Move files over FTP, FTPS, SFTP and WebDAV on Windows, macOS and Linux.</p>
 <div class="stage"><img src="data:image/png;base64,${shot}" alt=""></div>
 </body></html>`;
 

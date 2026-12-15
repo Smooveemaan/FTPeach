@@ -2007,7 +2007,7 @@ async fn a_paused_upload_carries_on_from_its_staging_file() {
     let landed_early = Arc::new(Mutex::new(None::<u64>));
     let (watched, landed) = (first_id.clone(), landed_early.clone());
     let watching = ProgressEmitter::for_tests(move |payload| {
-        if payload.status == "progress" && !payload.id.ends_with(":file") {
+        if payload.status == "progress" && !payload.id.contains(":file:") {
             watched.lock().unwrap().get_or_insert(payload.id.clone());
             if let Some(count) = payload.landed {
                 landed.lock().unwrap().get_or_insert(count);

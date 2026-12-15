@@ -206,12 +206,14 @@ for (const mode of ['dark', 'light'] as const) {
         'src',
         `palettes/${id}-${mode}.webp`,
       );
-      expect(
-        await page
-          .locator('.palette-preview > img')
-          .last()
-          .evaluate((img: HTMLImageElement) => img.naturalWidth),
-      ).toBeGreaterThan(2000);
+      await expect
+        .poll(() =>
+          page
+            .locator('.palette-preview > img')
+            .last()
+            .evaluate((img: HTMLImageElement) => img.naturalWidth),
+        )
+        .toBeGreaterThan(2000);
     }
   });
 }
@@ -924,7 +926,13 @@ test.describe('hero demo playback', () => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ reducedMotion });
         await page.goto(site.origin);
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          const animated = document.querySelectorAll('.hero .row, .demo-strip, .stage');
+          await Promise.all(
+            [...animated].flatMap((node) => node.getAnimations().map((a) => a.finished)),
+          );
+        });
         const scroll = await clickAndInspectScroll(
           page.getByRole('button', { name: 'Watch demo' }),
         );

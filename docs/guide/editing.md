@@ -48,7 +48,7 @@ after that upload finishes.
 Edits that never reached the server stay on your computer, and FTPeach lists them
 at startup. To send one:
 
-[![Edits that were not uploaded dialog listing recovered files, with Show files, Later and Delete actions.](../../site/images/guide/recovered-edits.png)](../../site/images/guide/recovered-edits.png)
+[![Edits that were not uploaded dialog listing recovered files, with Show files, Later and Delete files actions.](../../site/images/guide/recovered-edits.png)](../../site/images/guide/recovered-edits.png)
 
 1. Choose **Show files** and find the edit copy you need. Open it to check its
    contents, then copy it to a separate local folder you can find again.
@@ -63,7 +63,7 @@ at startup. To send one:
 5. Wait for **Done** in **Transfers** and check the server result. Once you are
    satisfied, you can delete the recovered copy.
 
-**Show files** sends nothing to the server; **Delete** discards the recovered work.
+**Show files** sends nothing to the server; **Delete files** discards the recovered work.
 
 <!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::recovered edits are offered at start and stay unless deleted -->
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::a folder, and a whole selection, can be sent to the other pane from the menu -->

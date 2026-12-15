@@ -21,7 +21,7 @@ have not created a bookmark yet.
 <!-- verified-by: pr src-tauri/src/security/vault_tests.rs::setup_lock_unlock_and_password_change_preserve_secrets -->
 <!-- verified-by: pr test/component/settings/settingsTransfer.test.tsx::an export with the saved passwords needs a long password typed twice -->
 
-[![Security settings with Enhanced protection selected and Windows Hello unlock enabled.](../../site/images/guide/security.png)](../../site/images/guide/security.png)
+[![Security settings with Enhanced protection selected and system unlock enabled.](../../site/images/guide/security.png)](../../site/images/guide/security.png)
 
 **Edit > Settings > Security** contains password protection and unlock settings.
 
@@ -38,15 +38,15 @@ Open **Edit > Settings > Security**.
   master password on Windows, macOS and Linux, including when you carry a
   Windows [portable copy](portable.md) to another computer.
 
+> [!WARNING]
+> **A forgotten master password cannot be recovered.** Resetting the vault deletes
+> its saved passwords and SSH key passphrases; it does not recover them.
+
 1. Select **Enhanced protection**.
 2. Enter at least 12 characters in **Master password**, then repeat it in
    **Confirm master password**. Keep a safe record outside FTPeach.
 3. Select **Protect saved passwords**. Wait for the status to say the vault is
    secured and unlocked.
-
-> [!WARNING]
-> **A forgotten master password cannot be recovered.** Resetting the vault deletes
-> its saved passwords and SSH key passphrases; it does not recover them.
 
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Security walks from first setup through locking and changing the master password -->
 <!-- verified-by: pr src-tauri/src/security/vault_tests.rs::setup_lock_unlock_and_password_change_preserve_secrets -->
@@ -71,7 +71,7 @@ password**, then select **Change password**. The new password must have at least
 
 ## After updating from FTPeach 0.5
 
-FTPeach 0.6 keeps the vault in a new file. The first time you unlock it after the
+FTPeach 0.6 and later keep the vault in a new file. The first time you unlock it after the
 update, with the master password or Windows Hello, FTPeach moves your saved
 secrets there; the password and Windows Hello stay as they were. FTPeach 0.5
 cannot open the vault after that, so do not go back to it.
@@ -89,9 +89,9 @@ refused, FTPeach asks for the master password.
 
 Before starting over, make sure you can get your server credentials again
 from their providers, or have a usable password-protected export. When you are
-ready to discard the stored secrets, use **Settings > Security > Reset vault**.
+ready to discard the saved secrets, use **Settings > Security > Reset vault**.
 Read the confirmation, type `RESET` and choose **Delete vault**. Set up protection
-again and re-enter or import the credentials you still need.
+again and re-enter or import the saved secrets you still need.
 
 <!-- verified-by: pr src-tauri/src/security/sensitive_tests.rs::vault_reset_requires_typed_confirmation -->
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::a vault reset tells the owner that the saved secrets are gone -->
@@ -118,6 +118,12 @@ instead of the usual controls.
 
 ## Moving bookmarks and passwords to another computer
 
+> [!WARNING]
+> **Only saved passwords are encrypted in the export.** Addresses, usernames and
+> other settings remain readable. Keep the file and its password separately;
+> a forgotten file password cannot be recovered. The proxy password and private
+> SSH key files are not included: move key files separately and check their paths.
+
 1. On the old computer, open **File > Export Settings** or **Export** in
    **Manage Bookmarks**.
 2. Select **Bookmarks**. To carry their saved passwords and SSH key passphrases,
@@ -126,12 +132,6 @@ instead of the usual controls.
 3. Select **Export**, complete the security confirmation and save the file.
 4. On the new computer, use **File > Import Settings**, choose the file and
    enter its file password. Clear **Import saved passwords** to import bookmarks alone.
-
-> [!WARNING]
-> **Only saved passwords are encrypted in the export.** Addresses, usernames and
-> other settings remain readable. Keep the file and its password separately;
-> a forgotten file password cannot be recovered. The proxy password and private
-> SSH key files are not included: move key files separately and check their paths.
 
 [![Export Settings with Bookmarks and Include saved passwords selected, and empty file-password fields.](../../site/images/guide/export-settings.png)](../../site/images/guide/export-settings.png)
 
@@ -164,7 +164,7 @@ between Windows, macOS and Linux.
 <!-- verified-by: pr src-tauri/src/store/sites/transfer_tests.rs::passwords_carry_between_every_kind_of_protection -->
 
 Import warnings name bookmarks whose saved passwords could not be matched safely.
-Check those connections and enter their credentials again if needed.
+Check those bookmarks and enter their saved passwords again if needed.
 
 <!-- verified-by: pr src-tauri/src/store/sites/transfer_tests.rs::a_bookmark_sent_elsewhere_than_its_secret_leaves_the_secret_behind -->
 

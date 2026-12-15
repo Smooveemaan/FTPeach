@@ -9,7 +9,7 @@ non-sensitive file with a new name so there is no existing file to replace.
 Download FTPeach for your operating system from the [official website](https://ftpeach.com/):
 
 - **Windows:** run the installer for a regular installation, or read
-  [Portable version](portable.md) if you want to keep the application and its
+  [Portable copy](portable.md) if you want to keep the application and its
   settings together in a folder.
 - **macOS:** open the `.dmg` disk image and drag **FTPeach** into
   **Applications**.

@@ -61,9 +61,9 @@ Manage Bookmarks**, choose **New Bookmark**, give it a recognizable **Name**,
 fill in the connection details and choose **Save**. Use the bookmark's edit
 button when its address or account details change.
 
-[![Manage Bookmarks with three saved connections and its search and action toolbar.](../../site/images/guide/bookmarks.png)](../../site/images/guide/bookmarks.png)
+[![Manage Bookmarks with three bookmarks and its search and action toolbar.](../../site/images/guide/bookmarks.png)](../../site/images/guide/bookmarks.png)
 
-The bookmark manager keeps your saved connections together. The star with a plus
+The bookmark manager keeps your bookmarks together. The star with a plus
 opens **New Bookmark**; hover over a row to find its edit action.
 
 [![Edit Bookmark showing its name, SFTP address, account and default folder.](../../site/images/guide/bookmark-editor.png)](../../site/images/guide/bookmark-editor.png)
@@ -81,7 +81,7 @@ and test servers before you start copying files.
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::Enter connects a focused site row and toggles a focused folder row -->
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::search filters bookmarks by name, host, user and folder, and connects from results -->
 
-See [Protect passwords and move settings](passwords.md) before moving saved connections to
+See [Protect passwords and move settings](passwords.md) before moving bookmarks to
 another computer. If connecting fails, start with the [connection checklist](troubleshooting.md#i-cannot-connect).
 
 ## Connecting safely

@@ -1,6 +1,6 @@
 # Security policy
 
-## Supported versions
+## Supported release
 
 Only the latest published release is supported. Security fixes ship as a new release and reach users through the built-in updater; older releases and unreleased commits do not receive fixes.
 
@@ -22,10 +22,10 @@ If private reporting is unavailable, open an issue without technical details and
 The threat model in [`docs/security.md`](../docs/security.md) documents the risks FTPeach accepts on purpose. A report that only demonstrates one of them will be closed, though we still welcome reports that bypass a mitigation described there. See [Explicitly accepted risks](../docs/security.md#explicitly-accepted-risks) for the reasoning.
 
 - Plain FTP sends passwords and files unencrypted.
-- A connection with **Allow invalid certificates** enabled can be intercepted.
+- A connection with **Verify certificate** turned off can be intercepted.
 - With **Confirm a new SSH server key** turned off, the first SFTP connection to a host trusts its key; in any mode a user can approve a changed host key.
-- Malware running as the signed-in Windows user, or with access to the FTPeach process memory, can reach saved secrets.
-- Under system protection, saved secrets are readable by anyone signed in as that Windows user, without a master password.
+- Malware running as the signed-in OS user, or with access to the FTPeach process memory, can reach saved secrets.
+- Under system protection, saved secrets are readable by anyone signed in as that OS user, without a master password.
 - An application opened through **Open with** can keep, sync, or leak the file it received.
 - Failed vault unlock attempts are counted per application run and reset on restart.
 - With routine security confirmations turned off, executable launches can proceed without a prompt. Mandatory confirmations, including vault reset, host-key trust and protection weakening, still apply.

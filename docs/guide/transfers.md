@@ -25,7 +25,7 @@ folder open on the other side.
    press `F8` / `⌥⌘C` with that pane focused using the default shortcuts.
 3. If asked about existing files, decide whether those destination copies should
    be replaced. A matching name does not mean that the contents are the same.
-4. Follow the job in **Transfers** and check its final result before closing the
+4. Follow the transfer in **Transfers** and check its final result before closing the
    connection or removing the source.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::a folder, and a whole selection, can be sent to the other pane from the menu -->
@@ -61,12 +61,12 @@ Files without a conflict transfer without a question.
 
 [![Transfers panel showing a paused upload with Resume and Stop controls and an active upload with Pause and Stop controls.](../../site/images/guide/transfers.png)](../../site/images/guide/transfers.png)
 
-Example jobs with some columns hidden. **Resume** (a triangle) appears on a
+Example transfers with some columns hidden. **Resume** (a triangle) appears on a
 paused row, **Pause** (two bars) on an active row, and **Stop** (a square) on
 both.
 
-**Pause** keeps what has arrived so far, and **Resume** carries the job on later in
-this session. **Stop** cancels the job; **Retry** on a stopped job starts it over.
+**Pause** keeps what has arrived so far, and **Resume** carries the transfer on later while
+the connection stays open. **Stop** ends the transfer; **Retry** on a stopped transfer starts it over.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryTransfer resumes paused uploads and downloads, but restarts stopped ones -->
 
@@ -76,7 +76,7 @@ insufficient space or a changed source need attention first. See
 
 A paused FTP, FTPS or SFTP upload resumes when FTPeach confirms that neither the source nor the part already
 on the server has changed; otherwise it starts again. WebDAV uploads, including folder uploads, do not
-offer Pause because they cannot continue a partly uploaded file.
+offer Pause because they cannot resume a partly uploaded file.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryTransfer resumes paused uploads and downloads, but restarts stopped ones -->
 <!-- verified-by: pr src-tauri/src/application/upload_resume_tests.rs::staged_prefix_of_an_unchanged_source_resumes_at_its_length -->
@@ -102,12 +102,12 @@ is unavailable.
 
 If FTPeach is still in the system tray (Windows and Linux) or running in the
 Dock or menu bar (macOS), reopen it and check **Transfers** before starting
-another copy of the same job. The instructions below concern a full application
+another copy of the same transfer. The instructions below concern a full application
 exit, not just a hidden window.
 
 Finish important transfers before exiting FTPeach or restarting your computer.
 The transfer queue does not return in a fresh application process. A paused
-upload is not a saved job for the next launch: keep its server connection open
+upload is not saved for the next launch: keep its server connection open
 if you want to resume it. After exiting, select the source again and start
 a new upload. A download can carry on after an exit; see
 [Interrupted downloads](#interrupted-downloads).
@@ -152,16 +152,16 @@ Errors are reported while other transfers continue; errors arriving close
 together share one notification. When the queue finishes, FTPeach sends one
 final notification for the run; if any error remains unresolved, both its title
 and text note the failure alongside the transferred file count. Open
-**Transfers** to read the reason beside each failed job.
+**Transfers** to read the reason beside each failed transfer.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::OS notification combines mixed success and error immediately with notifyBoth -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::close errors arrive together during a long transfer and unresolved failures stay in the final summary -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a real (non-user-initiated) transfer failure reports the error and marks the row -->
 
 A retry replaces the previous attempt's result. If it succeeds, the final total
-counts that success without repeating the old error. Paused jobs hold the final
+counts that success without repeating the old error. Paused transfers hold the final
 total until they resume or are stopped; they do not hold back errors from other
-jobs.
+transfers.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a retry after an announced error replaces it instead of announcing it again -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a pause is not the end of the queue, so it sends no notification -->
@@ -289,16 +289,16 @@ move and changes nothing. Copy the files instead.
 
 ## Delete files and folders
 
+> [!WARNING]
+> **Deleting from a server is permanent in FTPeach:** remote files do not go to
+> your computer's Recycle Bin or Trash. Download a backup first if you may need
+> them again.
+
 Select the entries, right-click and choose **Delete**. Read the confirmation
 and check the location and selection before approving it. Local files normally
 go to the Recycle Bin (Windows) or Trash (macOS and Linux). If that location has
 no Recycle Bin or Trash, FTPeach asks again before permanently deleting them;
 cancelling keeps the files.
-
-> [!WARNING]
-> **Deleting from a server is permanent in FTPeach:** remote files do not go to
-> your computer's Recycle Bin or Trash. Download a backup first if you may need
-> them again.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Shift on this computer turns Delete into Delete permanently; a server has no bin to skip -->
 <!-- verified-by: pr test/unit/file-browser/paneFileOperations.test.ts::what has no Recycle Bin is offered for a permanent delete, the rest goes to the bin -->

@@ -48,7 +48,7 @@ The illustrations throughout this guide use example connections and files.
 | Move bookmarks and saved passwords to another computer | [Move your settings](passwords.md#moving-bookmarks-and-passwords-to-another-computer) |
 | Set up a master password | [Password protection](passwords.md#set-up-a-master-password) |
 | Recover access after forgetting the master password | [Recovery and reset](passwords.md#if-you-forget-the-master-password) |
-| Carry FTPeach on a removable drive (Windows) | [Portable version](portable.md) |
+| Carry FTPeach on a removable drive (Windows) | [Portable copy](portable.md) |
 | Understand an error or recover unfinished work | [Troubleshooting](troubleshooting.md) |
 
 ## Words used in this guide

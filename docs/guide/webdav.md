@@ -92,7 +92,7 @@ WebDAV uploads do not offer **Pause**. If an upload is stopped, retrying starts
 it again from the beginning. Downloads can resume only when the remote version
 and the server's response make resuming safe; otherwise they restart. Read
 [pause and resume behavior](transfers.md#pausing-stopping-and-resuming-transfers)
-before stopping a large job.
+before stopping a large transfer.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::pauseAllTransfers only pauses uploads that can prove a resume, but stopAllTransfers reaches everything active -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryTransfer resumes paused uploads and downloads, but restarts stopped ones -->

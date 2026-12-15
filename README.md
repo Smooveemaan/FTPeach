@@ -7,7 +7,7 @@ A desktop file transfer client for Windows, macOS, and Linux.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/3AXgJH7naW)
 
-Open a local folder or a server in two panes and drag files between them. Supports **FTP, FTPS, SFTP, and WebDAV**, with tabs, saved connections, a resumable queue, and a built-in SSH terminal.
+Open a local folder or a server in two panes and drag files between them. Supports **FTP, FTPS, SFTP, and WebDAV**, with tabs, bookmarks, a resumable queue, and a built-in SSH terminal.
 
 **[Download FTPeach](https://github.com/Smooveemaan/ftpeach/releases/latest)** · [Website](https://ftpeach.com/) · [Release notes](CHANGELOG.md) · [Documentation](docs/README.md) · [Report a bug](https://github.com/Smooveemaan/ftpeach/issues)
 
@@ -32,16 +32,16 @@ If it saves you time, a donation helps keep it going, or star the repository to 
 
 - **Two panes and multiple tabs.** Open local folders or remote servers in either pane, with tabs, search, and sorting.
 - **Drag-and-drop and server-to-server transfers.** Upload, download, or copy files between two servers through FTPeach, or drag directly into and out of your OS file manager.
-- **Built-in SSH terminal.** Open a shell inside any SFTP connection without switching windows or re-entering credentials.
-- **Transfer queue and speed limits.** Run concurrent transfers, pause, resume, or cancel items, and set speed limits from the queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
+- **Built-in SSH terminal.** Open a shell inside an SFTP connection when the server allows it, without switching windows or re-entering credentials.
+- **Transfer queue and speed limits.** Run concurrent transfers, pause, resume, or stop items, and set speed limits from the queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
 - **External editor.** Open remote files in your local editor and upload saved changes back to the server.
-- **Saved connections and vault.** Store bookmarks with OS-level password protection, an optional master-password vault, and Windows Hello or Touch ID unlock.
+- **Bookmarks and vault.** Save bookmarks with OS-level password protection, an optional master-password vault, and Windows Hello or Touch ID unlock.
 - **Customizable shortcuts.** Familiar defaults including `F2` and `F5`–`F8`, standard macOS `⌘` bindings, and full customization in **Settings > Shortcuts** (see the [shortcut list](docs/guide/interface.md#useful-default-shortcuts)).
 - **Themes and languages.** 20 light and dark color schemes and 27 hand-translated languages, including RTL.
 
 ## Color schemes
 
-FTPeach includes 20 color schemes, each with light and dark modes (Peach is the default). Switch schemes in **Settings > Interface**.
+FTPeach includes 20 color schemes, each with light and dark themes (Peach is the default). Switch schemes in **Settings > Interface**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-palettes-dark.webp">
@@ -87,7 +87,7 @@ FTPS uses explicit TLS (`AUTH TLS`); implicit FTPS is not supported. WebDAV uplo
 
 For WebDAV, enter a full `https://` URL, including the server's WebDAV path. Signing in over unencrypted HTTP requires an explicit opt-in for that connection.
 
-See [protocol support](docs/protocol-support.md) for the full compatibility matrix, or [networking](docs/networking.md) for proxy and connection settings.
+See the [protocol reference](docs/guide/protocol-reference.md) for the full compatibility matrix, or [networking](docs/networking.md) for proxy and connection settings.
 
 ## Passwords and server verification
 
@@ -109,12 +109,12 @@ For implementation details, see the [security design](docs/security.md). To repo
 | Connect, transfer and edit files, or solve a common problem | [User guide](docs/guide/index.md) |
 | Build from source | [Development setup](docs/development.md) |
 | Understand the code structure | [Architecture](docs/architecture.md) and [frontend architecture](docs/frontend-architecture.md) |
-| Understand connections and transfers | [Protocol support](docs/protocol-support.md), [networking](docs/networking.md), and [transfer safety](docs/transfer-safety.md) |
-| Learn how settings and credentials are handled | [Storage](docs/storage.md) and [security design](docs/security.md) |
+| Understand connections and transfers | [Protocol reference](docs/guide/protocol-reference.md), [networking](docs/networking.md), and [transfer safety](docs/transfer-safety.md) |
+| Learn how settings and saved secrets are handled | [Storage](docs/storage.md) and [security design](docs/security.md) |
 | Investigate performance | [Frontend measurements and benchmarks](docs/frontend-performance.md) |
 | Work on releases | [Updater signing](docs/updater-signing.md) and [dependency policy](docs/dependency-policy.md) |
 
-The [documentation index](docs/README.md) includes validation reports, IPC permissions, and the workspace layout.
+The [documentation index](docs/README.md) includes manual checks, coverage, IPC permissions, and the workspace layout.
 
 ## Help and contributions
 

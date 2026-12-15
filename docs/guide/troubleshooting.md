@@ -57,9 +57,9 @@ condition before retrying:
 <!-- verified-by: pr src-tauri/src/application/transfer_service_tests.rs::a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so -->
 
 If **Pause** is unavailable for a WebDAV upload, this is expected: that upload
-cannot continue a partly sent file. A stopped upload starts over when retried.
+cannot resume a partly sent file. A stopped upload starts over when retried.
 See [pause and resume behavior](transfers.md#pausing-stopping-and-resuming-transfers)
-before deciding to stop a large job.
+before deciding to stop a large transfer.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::pauseAllTransfers only pauses uploads that can prove a resume, but stopAllTransfers reaches everything active -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryTransfer resumes paused uploads and downloads, but restarts stopped ones -->
@@ -104,7 +104,7 @@ Check whether the prompt wants the FTPeach master password, a server password or
 an export file password. If Windows Hello or Touch ID fails, try the master
 password. For a forgotten password, read
 [recovery and reset](passwords.md#if-you-forget-the-master-password) before
-deleting anything: resetting the vault loses its stored secrets.
+deleting anything: resetting the vault loses its saved secrets.
 
 <!-- verified-by: pr test/component/settings/vaultSettings.test.tsx::a refused Windows Hello asks for the password, ready to type, and a later success clears unlockInvalid -->
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::a vault reset tells the owner that the saved secrets are gone -->
@@ -126,7 +126,7 @@ for "Permission denied".
 
 <!-- verified-by: pr test/component/logs/logPanel.test.tsx::search expands from its grouped toggle, keeps actions visible, and Escape clears and closes it -->
 
-Use **Copy log to clipboard** or **Save log to file** in the log toolbar to
+Use **Copy log to clipboard** or **Save the lines shown to a .txt file** in the log toolbar to
 collect the relevant lines. Check the copied or saved text before sharing it;
 the privacy precautions below apply to logs and screenshots too.
 

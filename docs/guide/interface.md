@@ -8,7 +8,7 @@ download folder.
 
 ## Work with tabs
 
-Use **File > New Tab** or `Ctrl+T` / `⌘T` to open another workspace.
+Use **File > New Tab** or `Ctrl+T` / `⌘T` to open another tab.
 `Ctrl+Tab` / `⌃Tab` switches to the next tab; `Ctrl+Shift+Tab` / `⌃⇧Tab` goes to
 the previous one. Use **File > Close Tab** or `Ctrl+W` / `⌘W` to close the
 current tab, and `Ctrl+Shift+T` / `⇧⌘T` to reopen the most recently closed tab.
@@ -26,15 +26,13 @@ tab is open. Check running transfers before closing a server connection.
 Read each pane from top to bottom: connection or computer, open folder, then files.
 
 Double-click a folder to open it, or press `Enter` / `⌘↓`. `Backspace` / `⌘↑`
-goes up one directory level. Click a column heading to sort the listing. The
+goes up one folder. Click a column heading to sort the listing. The
 file filter helps narrow the current list; use it after opening the folder you
 want to search.
 
 <!-- verified-by: pr test/component/file-browser/paneWiring.test.tsx::a folder opens in the pane and a server file opens with its program -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::Backspace navigates the pane up one directory level -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::selects, sorts, filters and supports keyboard actions -->
-
-## Selecting files
 
 In a **Computer** pane, right-click a file or folder and choose **Show in File Explorer**
 (Windows), **Show in Finder** (macOS), or **Open containing folder** (Linux),
@@ -45,6 +43,8 @@ instead. The command uses only the entry you right-clicked, even when several
 entries are selected. Server panes do not have this command.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Reveal location targets only the clicked local file or folder -->
+
+## Selecting files
 
 Click a file to select it. `Ctrl+click` / `⌘+click` adds or removes individual
 files from the selection; `Ctrl+A` / `⌘A` selects the list. Right-click a file
@@ -76,9 +76,9 @@ refresh automatically when files are moved or changed outside FTPeach.
 
 ## Follow work in Transfers
 
-The **Transfers** list identifies the file, route and status of a job. Check the
-route when several servers are open. Running and paused jobs appear before
-completed ones, and a job keeps naming its server even after that connection
+The **Transfers** list identifies the file, route and status of a transfer. Check the
+route when several servers are open. Running and paused transfers appear before
+completed ones, and a transfer keeps naming its server even after that connection
 closes. See [Transfers and files](transfers.md) for pausing and recovery.
 
 <!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::direction arrow is pinned before Route and File, while Status stays sortable -->
@@ -146,7 +146,7 @@ hide FTPeach.
 
 [![Settings with the Interface category selected and theme, color scheme, language and scale controls.](../../site/images/guide/appearance.png)](../../site/images/guide/appearance.png)
 
-Open **Edit > Settings > Interface** (or select the **Settings** button in the
+Open **Edit > Settings > Interface** (or select the **Open settings** button in the
 toolbar) to find the appearance controls shown here.
 
 Choose **Theme** (light, dark or system) and **Color scheme** separately. Changes

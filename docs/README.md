@@ -16,7 +16,7 @@
 
 ## Runtime behavior
 
-- [User guide](guide/index.md): first connection and transfer, everyday file tasks, saved connections and troubleshooting. Behavior statements are backed by checks ([manual checks](manual-checks.md) record the ones a person ran).
+- [User guide](guide/index.md): first connection and transfer, everyday file tasks, bookmarks and troubleshooting. Behavior statements are backed by checks ([manual checks](manual-checks.md) record the ones a person ran).
 - [Protocol reference](guide/protocol-reference.md) and [networking](networking.md).
 - [Storage](storage.md) and [transfer safety](transfer-safety.md).
 - [Resilience and resource budgets](resilience.md).
@@ -35,8 +35,6 @@ translations follow the ownership maps above. Root-level tool configuration stay
 next to `package.json` so existing commands and editor discovery work directly.
 
 `dist/`, `test-results/`, `playwright-report/` and `release/` are generated output.
-`private/` is where the maintainer clones the closed test suites.
 `.tools/` contains native SDKs and build tools; `.local/` contains private working
-material, with audit logs grouped in `.local/logs/`. These directories are ignored
-by Git. Use the documented cleanup command rather than removing SDKs or dependency
-caches during routine housekeeping.
+material. These directories are ignored by Git. Use the documented cleanup command
+rather than removing SDKs or dependency caches during routine housekeeping.

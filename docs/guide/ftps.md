@@ -78,4 +78,4 @@ protection. Confirm the correct service with your provider instead.
 
 Once connected, try [a small first transfer](getting-started.md), then
 [save a bookmark](connecting.md#save-a-connection-you-will-use-again) for next time.
-For interrupted jobs, see [Transfers and files](transfers.md).
+For interrupted transfers, see [Transfers and files](transfers.md).

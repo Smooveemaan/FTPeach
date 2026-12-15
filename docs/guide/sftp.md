@@ -114,17 +114,17 @@ fingerprint independently before choosing **Trust the new key**.
 SFTP panes include a terminal button beside **Save Connection**. It is available
 only for SFTP connections; FTP, FTPS and WebDAV panes leave it disabled.
 
-[![SFTP pane with the terminal button active and the TERMINAL panel open below the file list.](../../site/images/guide/ssh-terminal.png)](../../site/images/guide/ssh-terminal.png)
+[![SFTP pane with the terminal button active and the Terminal panel open below the file list.](../../site/images/guide/ssh-terminal.png)](../../site/images/guide/ssh-terminal.png)
 
-The active terminal button in the pane header toggles the **TERMINAL** dock below
+The active terminal button in the pane header toggles the **Terminal** dock below
 the file list.
 
 - On a connected SFTP pane, select the terminal button to open or hide the
-  **TERMINAL** dock in the lower half of the pane. It opens a shell over the
+  **Terminal** dock in the lower half of the pane. It opens a shell over the
   same SSH session as your file listing.
 - On a disconnected SFTP form, selecting the terminal button connects to the
   server and opens the terminal as soon as SFTP signs in.
-- Drag the divider above **TERMINAL** to resize the split (double-click it to
+- Drag the divider above **Terminal** to resize the split (double-click it to
   return to an equal split), or use the terminal header buttons to collapse,
   maximize or close the shell. Switching tabs keeps the shell running until you
   close it or disconnect the pane.
@@ -150,7 +150,8 @@ the file list.
 | The key or certificate file was not found | The file may have moved or its drive may be unavailable. Select it again from its current location. |
 | The server's host key has changed, so FTPeach didn't connect. | Follow the fingerprint checks above before trusting a replacement key. |
 | The server and FTPeach have no SSH algorithm in common. | Ask the administrator to check the server's SSH configuration and compatibility. |
-| Connection refused / Server is not responding | Confirm the SSH port, server availability and any VPN or network access requirements. See the [connection checklist](troubleshooting.md#i-cannot-connect). |
+| The server refused the connection. Check the address and port. | Confirm the SSH port, server availability and any VPN or network access requirements. See the [connection checklist](troubleshooting.md#i-cannot-connect). |
+| The server isn't responding. Check the address, port and network. | Check that the server is running and reachable on the SSH port, and check any firewall or VPN rules. See the [connection checklist](troubleshooting.md#i-cannot-connect). |
 
 <!-- verified-by: pr test/unit/platform/errorMessages.test.ts::friendlyError localizes every structured command error code -->
 <!-- verified-by: pr src-tauri/src/protocol/sftp_tests.rs::openssh_private_keys_load_with_and_without_a_passphrase -->

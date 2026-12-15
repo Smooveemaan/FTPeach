@@ -1,4 +1,4 @@
-# Portable version
+# Portable copy
 
 Choose the Windows portable download when you want to keep FTPeach and its
 settings in one folder, for example on a removable drive.

@@ -15,7 +15,7 @@ export const GUIDE_PAGES = [
   {
     slug: 'index',
     description:
-      'Learn to connect to a server, transfer and edit files, manage saved connections and solve common problems in FTPeach.',
+      'Learn to connect to a server, transfer and edit files, manage bookmarks and solve common problems in FTPeach.',
   },
   {
     slug: 'getting-started',

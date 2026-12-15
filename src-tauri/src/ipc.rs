@@ -104,6 +104,7 @@ pub enum ErrorCode {
     /// The program chosen for Open with is gone or cannot be run.
     ProgramUnavailable,
     /// Dragging remote files out to the host desktop is unavailable in this sandbox (e.g. Flatpak).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     RemoteDragOutUnavailable,
     /// A new password could not be encrypted, so the change was not saved.
     SecretNotProtected,

@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { queryIsFlatpak } from '../../platform/api/index.ts';
+import { useIsFlatpak } from '../../platform/useIsFlatpak.ts';
 
 import FilePane from './FilePane.tsx';
 import PaneConnectEmptyState from './components/PaneConnectEmptyState.tsx';
@@ -108,16 +108,7 @@ function FileBrowserPane({
   const { layout } = settings;
   const { keyboardShortcuts } = settings.shortcuts;
   const fileListScale = settings.interface?.fileListScale ?? FILE_LIST_SCALE_DEFAULT;
-  const [isFlatpak, setIsFlatpak] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void queryIsFlatpak().then((value) => {
-      if (active) setIsFlatpak(value === true);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const isFlatpak = useIsFlatpak();
   const actions = usePaneActions({
     t,
     keyboardShortcuts,

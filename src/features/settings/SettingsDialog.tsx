@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 import UnsavedChangesDialog from '../../components/UnsavedChangesDialog.tsx';
-import { api, queryIsFlatpak } from '../../platform/api/index.ts';
+import { api } from '../../platform/api/index.ts';
+import { useIsFlatpak } from '../../platform/useIsFlatpak.ts';
 import type { UpdaterStatus } from '../../platform/ipcContracts.ts';
 import type { PaneOrientation, SettingsPatch } from './useSettings.ts';
 import { useSettingsDraft } from './hooks/useSettingsDraft.ts';
@@ -60,16 +61,7 @@ export default function SettingsDialog({
   ...draftValues
 }: SettingsDialogProps) {
   const { t } = useTranslation();
-  const [isFlatpak, setIsFlatpak] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void queryIsFlatpak().then((value) => {
-      if (active) setIsFlatpak(value === true);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const isFlatpak = useIsFlatpak();
   const hideUpdates = updateStatus?.state === 'store-managed';
   const CATEGORIES = useMemo(
     () => buildSettingsCategories(t).filter((item) => !hideUpdates || item.key !== 'updates'),

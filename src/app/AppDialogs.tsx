@@ -2,7 +2,11 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import ContextMenu from '../components/ContextMenu.tsx';
+import MoveToFolderDialog from '../components/MoveToFolderDialog.tsx';
+import NameConflictDialog from '../components/NameConflictDialog.tsx';
+import PromptDialog from '../components/PromptDialog.tsx';
 import { parentRemotePath } from '../features/file-browser/index.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
 import type { SiteProtocol } from '../shared/siteContracts.ts';
@@ -14,10 +18,6 @@ import { api } from '../platform/api/index.ts';
 import type { NoticeMessage } from '../hooks/useStatusNotice.ts';
 
 const AboutDialog = lazy(() => import('../components/AboutDialog.tsx'));
-const ConfirmDialog = lazy(() => import('../components/ConfirmDialog.tsx'));
-const MoveToFolderDialog = lazy(() => import('../components/MoveToFolderDialog.tsx'));
-const NameConflictDialog = lazy(() => import('../components/NameConflictDialog.tsx'));
-const PromptDialog = lazy(() => import('../components/PromptDialog.tsx'));
 const VaultUnlockDialog = lazy(() => import('../components/VaultUnlockDialog.tsx'));
 const SettingsTransferDialog = lazy(() =>
   import('../features/settings/ui.ts').then(({ SettingsTransferDialog }) => ({
@@ -351,50 +351,48 @@ export default function AppDialogs({ model }: AppDialogsProps) {
           />
         )}
         {changedWatch && (
-          <Suspense fallback={null}>
-            <ConfirmDialog
-              title={t('openWithChanged.title')}
-              message={t('openWithChanged.message', { name: changedWatch.name })}
-              confirmLabel={t('common.upload')}
-              cancelLabel={t('recoveredEdits.later')}
-              danger={false}
-              onConfirm={() => {
-                const watch = changedWatch;
-                const change = changed;
-                if (!change) return;
-                const targetPane = tabs.find((tab) => tab.id === watch.tabId)?.panes[watch.paneId];
-                if (!targetPane?.protocol) return;
-                // Held until this upload settles, so a save made in the meantime is
-                // asked about afterwards rather than refused for colliding with it.
-                openWith.uploadStarted(change);
-                const upload = runUpload(
-                  watch.connectionId,
-                  targetPane.protocol,
-                  watch.localPath,
-                  watch.name,
-                  parentRemotePath(watch.remotePath),
-                  undefined,
-                  true,
-                );
-                reportRejection(
-                  upload
-                    .catch((error: unknown) => {
-                      openWith.retryChanged(change);
-                      throw error;
-                    })
-                    .then((result) => {
-                      // Only the revision the question was about counts as uploaded;
-                      // a later save is asked about on its own.
-                      if (result.ok) openWith.confirmUploaded(change);
-                      else if (!result.skipped) openWith.retryChanged(change);
-                      return refreshPane(watch.paneId, targetPane.path, targetPane, watch.tabId);
-                    })
-                    .finally(() => openWith.uploadSettled(change)),
-                );
-              }}
-              onClose={() => changed && openWith.dismissChanged(changed)}
-            />
-          </Suspense>
+          <ConfirmDialog
+            title={t('openWithChanged.title')}
+            message={t('openWithChanged.message', { name: changedWatch.name })}
+            confirmLabel={t('common.upload')}
+            cancelLabel={t('recoveredEdits.later')}
+            danger={false}
+            onConfirm={() => {
+              const watch = changedWatch;
+              const change = changed;
+              if (!change) return;
+              const targetPane = tabs.find((tab) => tab.id === watch.tabId)?.panes[watch.paneId];
+              if (!targetPane?.protocol) return;
+              // Held until this upload settles, so a save made in the meantime is
+              // asked about afterwards rather than refused for colliding with it.
+              openWith.uploadStarted(change);
+              const upload = runUpload(
+                watch.connectionId,
+                targetPane.protocol,
+                watch.localPath,
+                watch.name,
+                parentRemotePath(watch.remotePath),
+                undefined,
+                true,
+              );
+              reportRejection(
+                upload
+                  .catch((error: unknown) => {
+                    openWith.retryChanged(change);
+                    throw error;
+                  })
+                  .then((result) => {
+                    // Only the revision the question was about counts as uploaded;
+                    // a later save is asked about on its own.
+                    if (result.ok) openWith.confirmUploaded(change);
+                    else if (!result.skipped) openWith.retryChanged(change);
+                    return refreshPane(watch.paneId, targetPane.path, targetPane, watch.tabId);
+                  })
+                  .finally(() => openWith.uploadSettled(change)),
+              );
+            }}
+            onClose={() => changed && openWith.dismissChanged(changed)}
+          />
         )}
         {dialogs.showSaveSite && (
           <SiteManagerDialog
@@ -509,21 +507,19 @@ export default function AppDialogs({ model }: AppDialogsProps) {
           </Suspense>
         )}
         {dialogs.confirmState && (
-          <Suspense fallback={null}>
-            <ConfirmDialog
-              title={dialogs.confirmState.title}
-              message={dialogs.confirmState.message}
-              onConfirm={dialogs.confirmState.onConfirm}
-              confirmLabel={dialogs.confirmState.confirmLabel}
-              danger={dialogs.confirmState.danger}
-              defaultFocus={dialogs.confirmState.defaultFocus}
-              onCancel={dialogs.confirmState.onCancel}
-              onClose={() => {
-                const current = dialogs.confirmState;
-                dialogs.setConfirmState((prev) => (prev === current ? null : prev));
-              }}
-            />
-          </Suspense>
+          <ConfirmDialog
+            title={dialogs.confirmState.title}
+            message={dialogs.confirmState.message}
+            onConfirm={dialogs.confirmState.onConfirm}
+            confirmLabel={dialogs.confirmState.confirmLabel}
+            danger={dialogs.confirmState.danger}
+            defaultFocus={dialogs.confirmState.defaultFocus}
+            onCancel={dialogs.confirmState.onCancel}
+            onClose={() => {
+              const current = dialogs.confirmState;
+              dialogs.setConfirmState((prev) => (prev === current ? null : prev));
+            }}
+          />
         )}
       </Suspense>
       {dialogs.driveMenu && (

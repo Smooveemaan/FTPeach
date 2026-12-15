@@ -28,6 +28,29 @@ If it saves you time, a donation helps keep it going, or star the repository to 
 
 <a href="https://ko-fi.com/smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/kofi-button-dark.svg"><img src="assets/badges/kofi-button-light.svg" alt="Support FTPeach on Ko-fi" height="36" align="absmiddle"></picture></a>&ensp;<a href="https://www.patreon.com/Smooveemaan"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/patreon-button-dark.svg"><img src="assets/badges/patreon-button-light.svg" alt="Support FTPeach on Patreon" height="36" align="absmiddle"></picture></a>
 
+## Features
+
+- **Two panes and multiple tabs.** Open local folders or remote servers in either pane, with tabs, search, and sorting.
+- **Drag-and-drop and server-to-server transfers.** Upload, download, or copy files between two servers through FTPeach, or drag directly into and out of your OS file manager.
+- **Built-in SSH terminal.** Open a shell inside any SFTP connection without switching windows or re-entering credentials.
+- **Transfer queue and speed limits.** Run concurrent transfers, pause, resume, or cancel items, and set speed limits from the queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
+- **External editor.** Open remote files in your local editor and upload saved changes back to the server.
+- **Saved connections and vault.** Store bookmarks with OS-level password protection, an optional master-password vault, and Windows Hello or Touch ID unlock.
+- **Customizable shortcuts.** Familiar defaults including `F2` and `F5`–`F8`, standard macOS `⌘` bindings, and full customization in **Settings > Shortcuts** (see the [shortcut list](docs/guide/interface.md#useful-default-shortcuts)).
+- **Themes and languages.** 20 light and dark color schemes and 27 hand-translated languages, including RTL.
+
+## Color schemes
+
+FTPeach includes 20 color schemes, each with light and dark modes (Peach is the default). Switch schemes in **Settings > Interface**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-palettes-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/ftpeach-palettes-light.webp">
+  <img alt="FTPeach in Peach, Forest, Lagoon, and Bluebell color schemes." src="assets/screenshots/ftpeach-palettes-dark.webp">
+</picture>
+
+[Try the color schemes on the website](https://ftpeach.com/#themes).
+
 ## Get started
 
 Download the package for your operating system from the [latest release](https://github.com/Smooveemaan/ftpeach/releases/latest):
@@ -48,49 +71,6 @@ Once installed:
 3. Save connections you use often as bookmarks.
 
 With automatic updates enabled, FTPeach checks for updates at startup and daily, downloads them in the background, and verifies signatures before installing. A downloaded update installs on the next launch or when you choose **Restart and Install**.
-
-## Features
-
-- **Two panes and tabs.** Open local folders or remote servers in either pane, with tabs, search, and sorting.
-- **Drag-and-drop and server-to-server transfers.** Upload, download, or copy files between two servers through FTPeach, or drag directly into and out of your OS file manager.
-- **Built-in SSH terminal.** Open a shell inside any SFTP connection without switching windows or re-entering credentials.
-- **Transfer queue and speed limits.** Run concurrent transfers, pause, resume, or cancel items, and set speed limits from the queue, the system tray (Windows and Linux), or the menu bar icon (macOS).
-- **External editor.** Open remote files in your local editor and upload saved changes back to the server.
-- **Saved connections and vault.** Store bookmarks with OS-level password protection, an optional master-password vault, and Windows Hello or Touch ID unlock.
-- **Themes and languages.** 20 light and dark color schemes and 27 hand-translated languages, including RTL.
-
-## Keyboard shortcuts
-
-Windows and Linux share the same default shortcuts. macOS uses standard `⌘` bindings, while keeping function-key aliases (`F2`, `F5`–`F8`) working until you customize them in **Settings > Shortcuts**.
-
-| Action | Windows / Linux | macOS |
-| --- | --- | --- |
-| Search in left / right pane | `Ctrl+F` / `Ctrl+Shift+F` | `⌘F` / `⇧⌘F` |
-| New connection (left / right pane) | `Ctrl+N` / `Ctrl+Shift+N` | `⌘K` / `⇧⌘K` |
-| Open Settings | `Ctrl+,` | `⌘,` |
-| Open selected file or folder | `Enter` | `⌘↓` or `⌘O` |
-| Rename selected item | `F2` | `Return` (also `F2`) |
-| Move to Recycle Bin / Trash | `Delete` | `⌘⌫` |
-| Delete permanently | `Shift+Delete` | `⌥⌘⌫` |
-| Go up / back / forward | `Backspace` / `Alt+←` / `Alt+→` | `⌘↑` / `⌘[` / `⌘]` |
-| Toggle hidden files | `Ctrl+H` | `⇧⌘.` |
-| Refresh both panes | `F5` | `⌘R` (also `F5`) |
-| New tab / close tab | `Ctrl+T` / `Ctrl+W` | `⌘T` / `⌘W` |
-| New folder / copy to other pane | `F7` / `F8` | `⇧⌘N` / `⌥⌘C` |
-
-On macOS, the application menus live in the system menu bar, with `⌘Q` to quit and `⌘H` to hide FTPeach. See the [interface guide](docs/guide/interface.md#useful-default-shortcuts) for the full shortcut list.
-
-## Color schemes
-
-FTPeach includes 20 color schemes, each with light and dark modes (Peach is the default). Switch schemes in **Settings > Interface**.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/ftpeach-palettes-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/ftpeach-palettes-light.webp">
-  <img alt="FTPeach in Peach, Forest, Lagoon, and Bluebell color schemes." src="assets/screenshots/ftpeach-palettes-dark.webp">
-</picture>
-
-[Try the color schemes on the website](https://ftpeach.com/#themes).
 
 ## Protocols and compatibility
 

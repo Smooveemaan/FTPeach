@@ -222,11 +222,15 @@ export async function findReusablePrivateCheck(
   return undefined;
 }
 
-export async function findExistingParentRun(
+function isCompletedFailure(run: CheckRun): boolean {
+  return run.status === 'completed' && run.conclusion !== 'success';
+}
+
+async function findParentRuns(
   api: Api,
   parent: ParentCheck,
   workflow: string,
-): Promise<CheckRun | undefined> {
+): Promise<CheckRun[]> {
   const matches: CheckRun[] = [];
   for (let page = 1; ; page++) {
     const response = (await api(
@@ -238,8 +242,25 @@ export async function findExistingParentRun(
     if (response.workflow_runs.length < 100) break;
     assert.ok(page < 10, 'Too many closed runs to establish an unambiguous parent link');
   }
-  assert.ok(matches.length <= 1, 'Multiple closed runs claim the same parent');
-  return matches[0];
+  matches.sort((a, b) => a.id - b.id);
+  const seenShas = new Set<string>();
+  for (let i = 0; i < matches.length; i++) {
+    const current = matches[i]!;
+    assert.ok(!seenShas.has(current.head_sha), 'Multiple closed runs claim the same parent');
+    seenShas.add(current.head_sha);
+    if (i < matches.length - 1) {
+      assert.ok(isCompletedFailure(current), 'Multiple closed runs claim the same parent');
+    }
+  }
+  return matches;
+}
+
+export async function findExistingParentRun(
+  api: Api,
+  parent: ParentCheck,
+  workflow: string,
+): Promise<CheckRun | undefined> {
+  return (await findParentRuns(api, parent, workflow)).at(-1);
 }
 
 // GitHub returns workflow_run_id from POST /dispatches before GET /actions/runs/{id} propagates.
@@ -270,10 +291,15 @@ export async function findOrDispatch(
   ref: string,
   options: { sleep?: (_ms: number) => Promise<void>; pollDelaysMs?: readonly number[] } = {},
 ): Promise<CheckRun> {
-  const existing = await findExistingParentRun(api, parent, workflow);
-  if (existing) return existing;
+  const existingRuns = await findParentRuns(api, parent, workflow);
+  const latest = existingRuns.at(-1);
+  if (latest && !isCompletedFailure(latest)) return latest;
   const commit = (await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string };
   assert.match(commit.sha, /^[0-9a-f]{40}$/);
+  // Re-dispatch only when the closed test ref moved past every failed run for this parent.
+  if (latest && existingRuns.some((candidate) => candidate.head_sha === commit.sha)) {
+    return latest;
+  }
   const dispatched = (await api(`actions/workflows/${workflow}/dispatches`, {
     ref,
     inputs: { commit: parent.sha, 'public-repo': parent.repository, 'parent-run-id': parent.runId },
@@ -413,7 +439,7 @@ export async function runPrivateCheck(
   assert.equal(
     run.conclusion,
     'success',
-    'Closed check failed; rerun only its failed jobs, then this waiting job',
+    'Closed check failed; rerun only its failed jobs (or update the closed test ref), then rerun this waiting job',
   );
   const receipt = await downloadReceipt(config.repository, run, token);
   assert.ok(receipt, 'The exact closed-check receipt is missing, expired or unreadable');

@@ -258,3 +258,101 @@ test('reusable receipt matches unchanged appTreeHash and current testSha across 
     ),
   );
 });
+
+test('failed closed check dispatches once when private ref advances, then reconnects to the newer run', async () => {
+  const oldSha = '1'.repeat(40);
+  const newSha = '2'.repeat(40);
+  const failedRun: CheckRun = {
+    ...run,
+    id: 450,
+    head_sha: oldSha,
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  const freshRun: CheckRun = {
+    ...run,
+    id: 457,
+    head_sha: newSha,
+    status: 'in_progress',
+    conclusion: null,
+  };
+
+  let dispatches = 0;
+  const advanceApi: Api = async (route, body) => {
+    if (route.includes('/runs?')) return { workflow_runs: [failedRun] };
+    if (route === 'commits/main') return { sha: newSha };
+    if (route.endsWith('/dispatches')) {
+      dispatches++;
+      assert.deepEqual(body, {
+        ref: 'main',
+        inputs: { commit: parent.sha, 'public-repo': parent.repository, 'parent-run-id': '123' },
+      });
+      return { workflow_run_id: freshRun.id };
+    }
+    assert.equal(route, `actions/runs/${freshRun.id}`);
+    return freshRun;
+  };
+  assert.equal((await findOrDispatch(advanceApi, parent, 'checks.yml', 'main')).id, freshRun.id);
+  assert.equal(dispatches, 1);
+
+  // Reconnecting after the fresh dispatch returns the newer run regardless of API order.
+  const reconnectApi: Api = async (_route, body) => {
+    assert.equal(body, undefined);
+    return { workflow_runs: [freshRun, failedRun] };
+  };
+  assert.equal((await findOrDispatch(reconnectApi, parent, 'checks.yml', 'main')).id, freshRun.id);
+});
+
+test('failed closed check never re-dispatches an already-tried ref, active run, or ambiguous history', async () => {
+  const oldSha = '1'.repeat(40);
+  const secondSha = '2'.repeat(40);
+  const failedOld: CheckRun = {
+    ...run,
+    id: 450,
+    head_sha: oldSha,
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  const failedSecond: CheckRun = {
+    ...run,
+    id: 451,
+    head_sha: secondSha,
+    status: 'completed',
+    conclusion: 'cancelled',
+  };
+
+  // Unchanged ref or revert back to an earlier failed ref returns the latest failed run without dispatching.
+  for (const currentSha of [secondSha, oldSha]) {
+    const api: Api = async (route, body) => {
+      assert.equal(body, undefined);
+      if (route.includes('/runs?')) return { workflow_runs: [failedSecond, failedOld] };
+      if (route === 'commits/main') return { sha: currentSha };
+      throw new Error(`Unexpected route: ${route}`);
+    };
+    assert.equal((await findOrDispatch(api, parent, 'checks.yml', 'main')).id, failedSecond.id);
+  }
+
+  // An in-progress run is awaited even if private main moves ahead.
+  const activeRun: CheckRun = { ...failedOld, status: 'in_progress', conclusion: null };
+  const activeApi: Api = async (route, body) => {
+    assert.equal(body, undefined);
+    assert.ok(route.includes('/runs?'));
+    return { workflow_runs: [activeRun] };
+  };
+  assert.equal((await findOrDispatch(activeApi, parent, 'checks.yml', 'main')).id, activeRun.id);
+
+  // Duplicate head_sha or an earlier non-failed run still fails closed.
+  const duplicateSha: CheckRun = { ...failedOld, id: 452, conclusion: 'success' };
+  const earlierSuccess: CheckRun = { ...failedOld, conclusion: 'success' };
+  const earlierActive: CheckRun = { ...failedOld, status: 'in_progress', conclusion: null };
+  for (const workflow_runs of [
+    [failedOld, duplicateSha],
+    [earlierSuccess, failedSecond],
+    [earlierActive, failedSecond],
+  ]) {
+    await assert.rejects(
+      findOrDispatch(async () => ({ workflow_runs }), parent, 'checks.yml', 'main'),
+      /Multiple closed runs claim the same parent/,
+    );
+  }
+});

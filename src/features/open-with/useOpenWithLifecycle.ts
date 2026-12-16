@@ -9,7 +9,7 @@ import type {
 import { reportAsyncFailure, reportRejection } from '../../shared/asyncFailure.ts';
 import { commandResultError } from '../../shared/errorMessages.ts';
 import type { PaneId } from '../../shared/paneContracts.ts';
-import { activeTransferForTarget, subscribeTransferStructure } from '../transfers/transferStore.ts';
+import { activeTransferForTarget, subscribeTransferStructure } from '../transfers/index.ts';
 
 interface ConnectionTab {
   panes: Record<PaneId, { kind: string; status: string; connectionId: string | null }>;

@@ -1,4 +1,5 @@
 export {
+  activeTransferForTarget,
   adoptClosedConnections,
   getBatchTransferIds,
   getEvictedBatchProgress,
@@ -9,6 +10,7 @@ export {
   retainConnectionRequest,
   rememberConnectionLabels,
   subscribeTransfers,
+  subscribeTransferStructure,
   transferForAttempt,
   transferTouchesConnection,
 } from './transferStore.ts';

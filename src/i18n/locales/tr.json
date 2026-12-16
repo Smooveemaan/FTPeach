@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "Dosya değiştirildi",
-    "message": "\"{{name}}\" dosyası harici uygulamada değiştirildi. Güncellenmiş dosyayı sunucuya yüklemek ister misiniz? \"Daha sonra\"yı seçerseniz, dosyayı bir sonraki kaydedişinizde yeniden sorulur."
+    "message": "\"{{name}}\" dosyası harici uygulamada değiştirildi. Güncellenmiş dosyayı sunucuya yüklemek ister misiniz? \"Daha sonra\"yı seçerseniz, dosyayı bir sonraki kaydedişinizde yeniden sorulur.",
+    "autoUploadFile": "Bu dosyanın sonraki kayıtlarını otomatik yükle"
   },
   "recoveredEdits": {
     "title": "Yüklenmeyen değişiklikler",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Sor",
     "overwriteOverwrite": "Üzerine yaz",
     "overwriteSkip": "Atla",
+    "openWithUploadActionLabel": "Düzenlenen sunucu dosyaları",
+    "openWithUploadUpload": "Yükle",
+    "openWithUploadActionHint": "Harici bir uygulamada açılan sunucu dosyası kaydedildiğinde.",
     "transferOverallProgressLabel": "Genel ilerleme",
     "transferOverallProgressShow": "Aktarımlar başlığında genel ilerlemeyi göster",
     "transferOverallProgressHint": "Aktarımlar etkin veya duraklatılmışken gösterilir. Özelleştirmek için Aktarımlar başlığına sağ tıklayın.",

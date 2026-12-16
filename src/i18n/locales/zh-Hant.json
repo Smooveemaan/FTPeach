@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "檔案已變更",
-    "message": "「{{name}}」已在外部應用程式中變更。要將更新後的檔案上傳到伺服器嗎？如果選擇「稍後」，下次儲存時會再次詢問。"
+    "message": "「{{name}}」已在外部應用程式中變更。要將更新後的檔案上傳到伺服器嗎？如果選擇「稍後」，下次儲存時會再次詢問。",
+    "autoUploadFile": "自動上傳此檔案的後續儲存"
   },
   "recoveredEdits": {
     "title": "未上傳的變更",
@@ -589,6 +590,9 @@
     "overwriteAsk": "詢問",
     "overwriteOverwrite": "覆寫",
     "overwriteSkip": "略過",
+    "openWithUploadActionLabel": "已編輯的伺服器檔案",
+    "openWithUploadUpload": "上傳",
+    "openWithUploadActionHint": "儲存已在外部應用程式中開啟的伺服器檔案時的動作。",
     "transferOverallProgressLabel": "整體進度",
     "transferOverallProgressShow": "在「傳輸」標題列顯示整體進度",
     "transferOverallProgressHint": "在傳輸進行中或已暫停時顯示。在「傳輸」標題列上按一下右鍵即可自訂。",

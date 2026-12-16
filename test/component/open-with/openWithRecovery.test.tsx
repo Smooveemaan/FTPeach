@@ -2,8 +2,10 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { expect, test, vi } from 'vitest';
 import {
   enqueueChange,
+  type OpenWithLifecycleOptions,
   useOpenWithLifecycle,
 } from '../../../src/features/open-with/useOpenWithLifecycle.ts';
+import { OpenWithChangedPrompt } from '../../../src/app/AppDialogs.tsx';
 import { useRecoveredEdits } from '../../../src/features/open-with/useRecoveredEdits.ts';
 import RecoveredEditsDialog from '../../../src/features/open-with/RecoveredEditsDialog.tsx';
 import type { OpenWithChange, RecoveredEdit } from '../../../src/platform/ipcContracts.ts';
@@ -20,7 +22,7 @@ const connectedTab = {
   },
 };
 
-function openWithHarness() {
+function openWithHarness(initialOptions?: OpenWithLifecycleOptions) {
   let emit: (_change: OpenWithChange) => void = () => {};
   const openWithApi = {
     stop: vi.fn().mockResolvedValue({ ok: true }),
@@ -32,9 +34,18 @@ function openWithHarness() {
     onProgress: () => () => {},
     start: vi.fn(),
   };
-  const hook = renderHook(({ tabs }) => useOpenWithLifecycle(tabs, openWithApi), {
-    initialProps: { tabs: [connectedTab] as never[] },
-  });
+  const hook = renderHook(
+    ({ tabs, options }: { tabs: never[]; options?: OpenWithLifecycleOptions | undefined }) =>
+      useOpenWithLifecycle(tabs, openWithApi, options),
+    {
+      initialProps: (initialOptions
+        ? { tabs: [connectedTab] as never[], options: initialOptions }
+        : { tabs: [connectedTab] as never[] }) as {
+        tabs: never[];
+        options?: OpenWithLifecycleOptions | undefined;
+      },
+    },
+  );
   const open = (id: string) => {
     act(() =>
       hook.result.current.setTarget({
@@ -303,4 +314,194 @@ test('an upload that failed releases the copy so its question comes back', () =>
 
   act(() => h.hook.result.current.uploadSettled(change));
   expect(h.hook.result.current.changed).toEqual(change);
+});
+
+test('autoUploadAll uploads saved changes without showing a prompt and waits for an in-flight upload before sending a newer save', async () => {
+  let finishFirst!: (_result: { ok: boolean }) => void;
+  const uploadCopy = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          finishFirst = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ok: true });
+  const afterUpload = vi.fn();
+  const h = openWithHarness({ autoUploadAll: true, uploadCopy, afterUpload });
+  h.open('a');
+
+  h.emit({ id: 'a', revision: '1' });
+  expect(h.hook.result.current.changed).toBeNull();
+  await waitFor(() => expect(uploadCopy).toHaveBeenCalledTimes(1));
+
+  // A second save made while the first upload runs waits instead of colliding or prompting.
+  h.emit({ id: 'a', revision: '2' });
+  expect(h.hook.result.current.changed).toBeNull();
+  expect(uploadCopy).toHaveBeenCalledTimes(1);
+
+  await act(async () => finishFirst({ ok: true }));
+  await waitFor(() => expect(uploadCopy).toHaveBeenCalledTimes(2));
+  expect(h.hook.result.current.changed).toBeNull();
+  expect(h.openWithApi.markSynced).toHaveBeenNthCalledWith(1, 'a', '1');
+  expect(h.openWithApi.markSynced).toHaveBeenNthCalledWith(2, 'a', '2');
+  expect(afterUpload).toHaveBeenCalledTimes(2);
+});
+
+test('a failed automatic upload falls back to the prompt without looping while other copies keep auto-uploading', async () => {
+  const uploadCopy = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValueOnce({ ok: true })
+    .mockResolvedValueOnce({ ok: true });
+  const h = openWithHarness({ autoUploadAll: true, uploadCopy });
+  h.open('a');
+  h.open('b');
+
+  h.emit({ id: 'a', revision: '1' });
+  await waitFor(() => expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' }));
+  expect(uploadCopy).toHaveBeenCalledTimes(1);
+  expect(h.openWithApi.markSynced).not.toHaveBeenCalled();
+
+  // Another watched file still auto-uploads while file a waits for user confirmation.
+  h.emit({ id: 'b', revision: '1' });
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('b', '1'));
+  expect(uploadCopy).toHaveBeenCalledTimes(2);
+  expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' });
+
+  // Saving a newer revision of file a replaces the failed prompt and uploads automatically.
+  h.emit({ id: 'a', revision: '2' });
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('a', '2'));
+  expect(uploadCopy).toHaveBeenCalledTimes(3);
+  expect(h.hook.result.current.changed).toBeNull();
+});
+
+test('per-file automatic upload applies only to that file and resets when its connection closes', async () => {
+  const uploadCopy = vi.fn().mockResolvedValue({ ok: true });
+  const h = openWithHarness({ autoUploadAll: false, uploadCopy });
+  h.open('a');
+  h.open('b');
+
+  h.emit({ id: 'a', revision: '1' });
+  expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' });
+
+  act(() => {
+    h.hook.result.current.setWatchAutoUpload('a', true);
+    h.hook.result.current.uploadChanged({ id: 'a', revision: '1' });
+  });
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('a', '1'));
+
+  // Subsequent saves of file a upload without asking, while file b still asks.
+  h.emit({ id: 'a', revision: '2' });
+  h.emit({ id: 'b', revision: '1' });
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('a', '2'));
+  expect(h.hook.result.current.changed).toEqual({ id: 'b', revision: '1' });
+  expect(uploadCopy).toHaveBeenCalledTimes(2);
+});
+
+test('OpenWithChangedPrompt passes the per-file auto-upload choice only on Upload, not on Later', () => {
+  const onUpload = vi.fn();
+  const onLater = vi.fn();
+  const { rerender, unmount } = render(
+    <OpenWithChangedPrompt
+      change={{ id: 'a', revision: '1' }}
+      name="index.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={true}
+      onUpload={onUpload}
+      onLater={onLater}
+    />,
+  );
+
+  const checkbox = screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'openWithChanged.autoUploadFile',
+  });
+  expect(checkbox.checked).toBe(false);
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+
+  // Saving another revision of the same file while the prompt is open keeps the user's tick.
+  rerender(
+    <OpenWithChangedPrompt
+      change={{ id: 'a', revision: '2' }}
+      name="index.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={true}
+      onUpload={onUpload}
+      onLater={onLater}
+    />,
+  );
+  expect(
+    screen.getByRole<HTMLInputElement>('checkbox', { name: 'openWithChanged.autoUploadFile' })
+      .checked,
+  ).toBe(true);
+
+  // Dismissing with Later does not call onUpload.
+  fireEvent.click(screen.getByRole('button', { name: 'recoveredEdits.later' }));
+  expect(onLater).toHaveBeenCalledWith({ id: 'a', revision: '2' });
+  expect(onUpload).not.toHaveBeenCalled();
+  unmount();
+
+  // Confirming Upload sends the checked flag; global auto-upload hides the redundant checkbox.
+  const { rerender: rerenderSecond } = render(
+    <OpenWithChangedPrompt
+      change={{ id: 'a', revision: '3' }}
+      name="index.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={true}
+      onUpload={onUpload}
+      onLater={onLater}
+    />,
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'openWithChanged.autoUploadFile' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.upload' }));
+  expect(onUpload).toHaveBeenCalledWith({ id: 'a', revision: '3' }, true);
+
+  rerenderSecond(
+    <OpenWithChangedPrompt
+      change={{ id: 'a', revision: '4' }}
+      name="index.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={false}
+      onUpload={onUpload}
+      onLater={onLater}
+    />,
+  );
+  expect(screen.queryByRole('checkbox', { name: 'openWithChanged.autoUploadFile' })).toBeNull();
+});
+
+test('a delayed failed markSynced settles before a newer queued save starts so the stale revision never resurfaces', async () => {
+  let resolveMarkSynced!: (_result: { ok: boolean; error?: string }) => void;
+  const uploadCopy = vi.fn().mockResolvedValue({ ok: true });
+  const h = openWithHarness({ autoUploadAll: true, uploadCopy });
+  h.openWithApi.markSynced.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        resolveMarkSynced = resolve;
+      }),
+  );
+  h.open('a');
+
+  h.emit({ id: 'a', revision: '1' });
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('a', '1'));
+  // A newer revision arrives while rev 1 is still waiting for markSynced.
+  h.emit({ id: 'a', revision: '2' });
+  expect(uploadCopy).toHaveBeenCalledTimes(1);
+
+  await act(async () => resolveMarkSynced({ ok: false, error: 'disk full' }));
+  await waitFor(() => expect(h.openWithApi.markSynced).toHaveBeenCalledWith('a', '2'));
+  expect(uploadCopy).toHaveBeenCalledTimes(2);
+  expect(h.hook.result.current.changed).toBeNull();
+});
+
+test('disconnecting in the same commit as a queued save does not start an automatic upload', () => {
+  const uploadCopy = vi.fn().mockResolvedValue({ ok: true });
+  const h = openWithHarness({ autoUploadAll: false, uploadCopy });
+  h.open('a');
+  h.emit({ id: 'a', revision: '1' });
+
+  h.hook.rerender({ tabs: [], options: { autoUploadAll: true, uploadCopy } });
+  expect(h.openWithApi.stop).toHaveBeenCalledWith('a');
+  expect(uploadCopy).not.toHaveBeenCalled();
+  expect(h.hook.result.current.changed).toBeNull();
 });

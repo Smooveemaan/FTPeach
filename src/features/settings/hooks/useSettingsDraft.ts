@@ -24,6 +24,7 @@ export type SettingsDraftValues = Pick<
   | 'connectTimeout'
   | 'notifyOnTransferComplete'
   | 'overwriteAction'
+  | 'openWithUploadAction'
   | 'showTransferOverallProgress'
   | 'transferOverallProgressDetails'
   | 'ftpActiveMode'
@@ -124,6 +125,7 @@ interface SettingsDraft {
   timeoutValue: string;
   notifyValue: SettingsValues['notifyOnTransferComplete'];
   overwriteActionValue: SettingsValues['overwriteAction'];
+  openWithUploadActionValue: SettingsValues['openWithUploadAction'];
   showTransferOverallProgressValue: SettingsValues['showTransferOverallProgress'];
   transferOverallProgressDetailsValue: SettingsValues['transferOverallProgressDetails'];
   ftpActiveModeValue: boolean;
@@ -263,6 +265,7 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     timeoutValue: settings.connectTimeout ? String(Math.round(settings.connectTimeout / 1000)) : '',
     notifyValue: settings.notifyOnTransferComplete,
     overwriteActionValue: settings.overwriteAction,
+    openWithUploadActionValue: settings.openWithUploadAction,
     showTransferOverallProgressValue: settings.showTransferOverallProgress,
     transferOverallProgressDetailsValue: settings.transferOverallProgressDetails,
     ftpActiveModeValue: !!settings.ftpActiveMode,
@@ -345,6 +348,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     connectTimeout: timeoutSec * 1000,
     notifyOnTransferComplete: draft.notifyValue,
     overwriteAction: draft.overwriteActionValue,
+    openWithUploadAction: draft.openWithUploadActionValue,
     showTransferOverallProgress: draft.showTransferOverallProgressValue,
     transferOverallProgressDetails: draft.transferOverallProgressDetailsValue,
     ftpActiveMode: draft.ftpActiveModeValue,
@@ -706,6 +710,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setTimeoutValue: setter('timeoutValue'),
     setNotifyValue: setter('notifyValue'),
     setOverwriteActionValue: setter('overwriteActionValue'),
+    setOpenWithUploadActionValue: setter('openWithUploadActionValue'),
     setShowTransferOverallProgressValue: setter('showTransferOverallProgressValue'),
     setTransferOverallProgressDetailsValue: setter('transferOverallProgressDetailsValue'),
     setFtpActiveModeValue: setter('ftpActiveModeValue'),

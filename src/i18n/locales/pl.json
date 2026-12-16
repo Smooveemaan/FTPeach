@@ -218,7 +218,8 @@
   },
   "openWithChanged": {
     "title": "Plik został zmieniony",
-    "message": "Plik „{{name}}” został zmieniony w zewnętrznej aplikacji. Przesłać zaktualizowany plik na serwer? Jeśli wybierzesz „Później”, pytanie pojawi się ponownie przy następnym zapisaniu pliku."
+    "message": "Plik „{{name}}” został zmieniony w zewnętrznej aplikacji. Przesłać zaktualizowany plik na serwer? Jeśli wybierzesz „Później”, pytanie pojawi się ponownie przy następnym zapisaniu pliku.",
+    "autoUploadFile": "Przesyłaj kolejne zapisy tego pliku automatycznie"
   },
   "recoveredEdits": {
     "title": "Nieprzesłane zmiany",
@@ -595,6 +596,9 @@
     "overwriteAsk": "Zapytaj",
     "overwriteOverwrite": "Nadpisz",
     "overwriteSkip": "Pomiń",
+    "openWithUploadActionLabel": "Edytowane pliki serwera",
+    "openWithUploadUpload": "Prześlij",
+    "openWithUploadActionHint": "Po zapisaniu pliku z serwera otwartego w zewnętrznej aplikacji.",
     "transferOverallProgressLabel": "Ogólny postęp",
     "transferOverallProgressShow": "Pokazuj ogólny postęp w nagłówku panelu Transfery",
     "transferOverallProgressHint": "Widoczny, gdy transfery są aktywne lub wstrzymane. Kliknij prawym przyciskiem myszy nagłówek panelu Transfery, aby dostosować.",

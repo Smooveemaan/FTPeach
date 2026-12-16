@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useTooltip } from '../hooks/useTooltip.ts';
 import {
   FileBrowserPane,
+  parentRemotePath,
   TabStrip,
   useFileClipboard,
   usePanes,
@@ -285,7 +286,33 @@ export default function Application() {
   // a transfer should still name its server once that connection is closed.
   useEffect(() => rememberConnectionLabels(routeConnectionLabels), [routeConnectionLabels]);
 
-  const openWith = useOpenWithLifecycle(tabs);
+  const openWith = useOpenWithLifecycle(tabs, api.openWith, {
+    autoUploadAll: settings.transfers.openWithUploadAction === 'upload',
+    uploadCopy: async (watch) => {
+      const targetPane = tabs.find((tab) => tab.id === watch.tabId)?.panes[watch.paneId];
+      if (
+        !targetPane?.protocol ||
+        targetPane.status !== 'connected' ||
+        targetPane.connectionId !== watch.connectionId
+      ) {
+        return { ok: false };
+      }
+      return runUpload(
+        watch.connectionId,
+        targetPane.protocol,
+        watch.localPath,
+        watch.name,
+        parentRemotePath(watch.remotePath),
+        undefined,
+        true,
+      );
+    },
+    afterUpload: (watch) => {
+      const targetPane = tabs.find((tab) => tab.id === watch.tabId)?.panes[watch.paneId];
+      if (!targetPane) return undefined;
+      return browser.refreshPane(watch.paneId, targetPane.path, targetPane, watch.tabId);
+    },
+  });
   const recoveredEdits = useRecoveredEdits();
 
   // These dialogs resolve against the active tab. Blocking tab commands while
@@ -550,7 +577,6 @@ export default function Application() {
     },
     panes,
     activeTabId,
-    tabs,
     paneActions: {
       submitNewFolder: browser.submitNewFolder,
       submitNewFile: browser.submitNewFile,
@@ -564,7 +590,6 @@ export default function Application() {
     openWith,
     recoveredEdits,
     openWithAssociations: settings.transfers.openWithAssociations,
-    runUpload,
     refreshPane: browser.refreshPane,
     windowNarrow,
     services: {

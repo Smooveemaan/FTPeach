@@ -153,6 +153,7 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
         ("theme", &["dark", "light", "system"][..]),
         ("colorScheme", COLOR_SCHEMES),
         ("overwriteAction", &["ask", "skip", "overwrite"][..]),
+        ("openWithUploadAction", &["ask", "upload"][..]),
         ("proxyType", &["socks4", "socks5", "http"][..]),
         ("paneOrientation", &["horizontal", "vertical"][..]),
     ] {
@@ -300,6 +301,8 @@ mod tests {
                 serde_json::json!({"showTransferOverallProgress": false}),
                 serde_json::json!({"showTransferOverallProgress": true, "transferOverallProgressDetails": []}),
                 serde_json::json!({"transferOverallProgressDetails": ["count", "bytes", "speed", "remaining"]}),
+                serde_json::json!({"openWithUploadAction": "ask"}),
+                serde_json::json!({"openWithUploadAction": "upload"}),
             ] {
                 assert!(
                     validate_settings(valid_overall.as_object().unwrap(), allow_secrets).is_ok(),
@@ -319,6 +322,8 @@ mod tests {
                 serde_json::json!({"concurrency":129}),
                 serde_json::json!({"unknown":true}),
                 serde_json::json!({"theme":"invalid"}),
+                serde_json::json!({"openWithUploadAction":"later"}),
+                serde_json::json!({"openWithUploadAction":true}),
                 serde_json::json!({"showTransferOverallProgress":"yes"}),
                 serde_json::json!({"transferOverallProgressDetails":["invalid"]}),
                 serde_json::json!({"transferOverallProgressDetails":["count","bytes","speed","remaining","extra"]}),

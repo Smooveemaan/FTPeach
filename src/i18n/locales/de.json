@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "Datei geändert",
-    "message": "„{{name}}“ wurde in der externen Anwendung geändert. Die aktualisierte Datei auf den Server hochladen? Wenn Sie „Später“ wählen, werden Sie beim nächsten Speichern erneut gefragt."
+    "message": "„{{name}}“ wurde in der externen Anwendung geändert. Die aktualisierte Datei auf den Server hochladen? Wenn Sie „Später“ wählen, werden Sie beim nächsten Speichern erneut gefragt.",
+    "autoUploadFile": "Weitere Speicherungen dieser Datei automatisch hochladen"
   },
   "recoveredEdits": {
     "title": "Nicht hochgeladene Änderungen",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Fragen",
     "overwriteOverwrite": "Überschreiben",
     "overwriteSkip": "Überspringen",
+    "openWithUploadActionLabel": "Bearbeitete Serverdateien",
+    "openWithUploadUpload": "Hochladen",
+    "openWithUploadActionHint": "Wenn eine in einer externen Anwendung geöffnete Serverdatei gespeichert wird.",
     "transferOverallProgressLabel": "Gesamtfortschritt",
     "transferOverallProgressShow": "Gesamtfortschritt in der Kopfzeile von „Übertragungen“ anzeigen",
     "transferOverallProgressHint": "Wird angezeigt, solange Übertragungen aktiv oder pausiert sind. Klicken Sie zum Anpassen mit der rechten Maustaste auf die Kopfzeile von „Übertragungen“.",

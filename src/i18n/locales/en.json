@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "File changed",
-    "message": "\"{{name}}\" was changed in the external application. Upload the updated file to the server? If you choose Later, you will be asked again the next time you save it."
+    "message": "\"{{name}}\" was changed in the external application. Upload the updated file to the server? If you choose Later, you will be asked again the next time you save it.",
+    "autoUploadFile": "Upload further saves of this file automatically"
   },
   "recoveredEdits": {
     "title": "Edits that were not uploaded",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Ask",
     "overwriteOverwrite": "Overwrite",
     "overwriteSkip": "Skip",
+    "openWithUploadActionLabel": "Edited server files",
+    "openWithUploadUpload": "Upload",
+    "openWithUploadActionHint": "When a server file opened in another application is saved.",
     "transferOverallProgressLabel": "Overall progress",
     "transferOverallProgressShow": "Show overall progress in Transfers header",
     "transferOverallProgressHint": "Shown while transfers are active or paused. Right-click the Transfers header to customize.",

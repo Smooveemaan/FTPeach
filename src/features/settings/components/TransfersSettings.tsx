@@ -2,7 +2,11 @@ import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 import type { OpenWithRowError } from '../hooks/useSettingsDraft.ts';
-import type { OverwriteAction, TransferOverallProgressDetail } from '../useSettings.ts';
+import type {
+  OpenWithUploadAction,
+  OverwriteAction,
+  TransferOverallProgressDetail,
+} from '../useSettings.ts';
 import NumberStepper from './NumberStepper.tsx';
 import SegmentedControl from './SegmentedControl.tsx';
 import {
@@ -44,6 +48,8 @@ interface TransfersSettingsProps {
   setNotifyValue: (value: boolean) => void;
   overwriteActionValue: OverwriteAction;
   setOverwriteActionValue: (value: OverwriteAction) => void;
+  openWithUploadActionValue: OpenWithUploadAction;
+  setOpenWithUploadActionValue: (value: OpenWithUploadAction) => void;
   showTransferOverallProgressValue: boolean;
   setShowTransferOverallProgressValue: (value: boolean) => void;
   transferOverallProgressDetailsValue: TransferOverallProgressDetail[];
@@ -72,6 +78,8 @@ export default function TransfersSettings({
   setNotifyValue,
   overwriteActionValue,
   setOverwriteActionValue,
+  openWithUploadActionValue,
+  setOpenWithUploadActionValue,
   showTransferOverallProgressValue,
   setShowTransferOverallProgressValue,
   transferOverallProgressDetailsValue,
@@ -88,6 +96,7 @@ export default function TransfersSettings({
   const concurrencyId = useId();
   const speedLimitId = useId();
   const overwriteLabelId = useId();
+  const openWithUploadLabelId = useId();
   const overallProgressDetailsId = useId();
   const openWithErrorMessages = useMemo(() => {
     const rows = Object.values(openWithRowErrors);
@@ -194,6 +203,21 @@ export default function TransfersSettings({
             ]}
           />
         </div>
+      </div>
+      <div className="settings-option-group">
+        <div className="settings-field">
+          <span id={openWithUploadLabelId}>{t('settings.openWithUploadActionLabel')}</span>
+          <SegmentedControl
+            labelledBy={openWithUploadLabelId}
+            value={openWithUploadActionValue}
+            onChange={setOpenWithUploadActionValue}
+            options={[
+              { value: 'ask', label: t('settings.overwriteAsk') },
+              { value: 'upload', label: t('settings.openWithUploadUpload') },
+            ]}
+          />
+        </div>
+        <p className="settings-hint">{t('settings.openWithUploadActionHint')}</p>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

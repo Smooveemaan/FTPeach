@@ -225,6 +225,8 @@ export default function SettingsDialog({
                   setNotifyValue={draft.setNotifyValue}
                   overwriteActionValue={draft.overwriteActionValue}
                   setOverwriteActionValue={draft.setOverwriteActionValue}
+                  openWithUploadActionValue={draft.openWithUploadActionValue}
+                  setOpenWithUploadActionValue={draft.setOpenWithUploadActionValue}
                   showTransferOverallProgressValue={draft.showTransferOverallProgressValue}
                   setShowTransferOverallProgressValue={draft.setShowTransferOverallProgressValue}
                   transferOverallProgressDetailsValue={draft.transferOverallProgressDetailsValue}

@@ -76,6 +76,17 @@ describe('pane and settings state', () => {
     expect(settingsApi.set).not.toHaveBeenCalled();
   });
 
+  test('holds automatic edited-file uploads out of live preview until Settings is saved', async () => {
+    const settingsApi = { set: vi.fn(async () => ({})), get: vi.fn(async () => ({})) };
+    const { result } = renderHook(() => useSettings({ settingsApi }));
+
+    act(() => result.current.applySettingsDialogPatch({ openWithUploadAction: 'upload' }));
+    expect(result.current.settings.transfers.openWithUploadAction).toBe('ask');
+
+    await act(() => result.current.persistSettingsDialogPatch({ openWithUploadAction: 'upload' }));
+    expect(result.current.settings.transfers.openWithUploadAction).toBe('upload');
+  });
+
   test('seeds initial appearance, locale, scale, and layout from the backend startup snapshot', () => {
     window.__FTPEACH_INITIAL_APPEARANCE__ = {
       theme: 'light',

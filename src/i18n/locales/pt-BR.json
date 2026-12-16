@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "Arquivo alterado",
-    "message": "O arquivo “{{name}}” foi alterado no aplicativo externo. Deseja enviar o arquivo atualizado para o servidor? Se escolher “Mais tarde”, a pergunta será feita de novo na próxima vez que você salvar."
+    "message": "O arquivo “{{name}}” foi alterado no aplicativo externo. Deseja enviar o arquivo atualizado para o servidor? Se escolher “Mais tarde”, a pergunta será feita de novo na próxima vez que você salvar.",
+    "autoUploadFile": "Enviar automaticamente os próximos salvamentos deste arquivo"
   },
   "recoveredEdits": {
     "title": "Alterações que não foram enviadas",
@@ -592,6 +593,9 @@
     "overwriteAsk": "Perguntar",
     "overwriteOverwrite": "Substituir",
     "overwriteSkip": "Ignorar",
+    "openWithUploadActionLabel": "Arquivos do servidor editados",
+    "openWithUploadUpload": "Enviar",
+    "openWithUploadActionHint": "Ao salvar um arquivo do servidor aberto em outro aplicativo.",
     "transferOverallProgressLabel": "Progresso geral",
     "transferOverallProgressShow": "Mostrar progresso geral no cabeçalho de Transferências",
     "transferOverallProgressHint": "Exibido enquanto houver transferências ativas ou em pausa. Clique com o botão direito no cabeçalho de Transferências para personalizar.",

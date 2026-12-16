@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "El archivo ha cambiado",
-    "message": "Se ha modificado «{{name}}» en la aplicación externa. ¿Quieres subir el archivo actualizado al servidor? Si eliges «Más tarde», se te volverá a preguntar la próxima vez que lo guardes."
+    "message": "Se ha modificado «{{name}}» en la aplicación externa. ¿Quieres subir el archivo actualizado al servidor? Si eliges «Más tarde», se te volverá a preguntar la próxima vez que lo guardes.",
+    "autoUploadFile": "Subir automáticamente los próximos cambios guardados de este archivo"
   },
   "recoveredEdits": {
     "title": "Cambios que no se subieron",
@@ -592,6 +593,9 @@
     "overwriteAsk": "Preguntar",
     "overwriteOverwrite": "Sobrescribir",
     "overwriteSkip": "Omitir",
+    "openWithUploadActionLabel": "Archivos del servidor editados",
+    "openWithUploadUpload": "Subir",
+    "openWithUploadActionHint": "Al guardar un archivo del servidor abierto en otra aplicación.",
     "transferOverallProgressLabel": "Progreso general",
     "transferOverallProgressShow": "Mostrar el progreso general en la cabecera de Transferencias",
     "transferOverallProgressHint": "Se muestra mientras haya transferencias activas o en pausa. Haz clic derecho en la cabecera de Transferencias para personalizarlo.",

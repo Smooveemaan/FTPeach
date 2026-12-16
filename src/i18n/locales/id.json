@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "File diubah",
-    "message": "\"{{name}}\" telah diubah di aplikasi eksternal. Unggah file yang diperbarui ke server? Jika Anda memilih \"Nanti\", Anda akan ditanya lagi saat menyimpannya berikutnya."
+    "message": "\"{{name}}\" telah diubah di aplikasi eksternal. Unggah file yang diperbarui ke server? Jika Anda memilih \"Nanti\", Anda akan ditanya lagi saat menyimpannya berikutnya.",
+    "autoUploadFile": "Unggah penyimpanan berikutnya dari file ini secara otomatis"
   },
   "recoveredEdits": {
     "title": "Perubahan yang belum diunggah",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Tanyakan",
     "overwriteOverwrite": "Timpa",
     "overwriteSkip": "Lewati",
+    "openWithUploadActionLabel": "File server yang diedit",
+    "openWithUploadUpload": "Unggah",
+    "openWithUploadActionHint": "Saat file server yang dibuka di aplikasi eksternal disimpan.",
     "transferOverallProgressLabel": "Progres keseluruhan",
     "transferOverallProgressShow": "Tampilkan progres keseluruhan di header Transfer",
     "transferOverallProgressHint": "Ditampilkan saat transfer aktif atau dijeda. Klik kanan header Transfer untuk menyesuaikan.",

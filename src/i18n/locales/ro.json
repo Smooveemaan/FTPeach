@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "Fișierul a fost modificat",
-    "message": "„{{name}}” a fost modificat în aplicația externă. Încărcați fișierul actualizat pe server? Dacă alegeți „Mai târziu”, veți fi întrebat din nou data viitoare când îl salvați."
+    "message": "„{{name}}” a fost modificat în aplicația externă. Încărcați fișierul actualizat pe server? Dacă alegeți „Mai târziu”, veți fi întrebat din nou data viitoare când îl salvați.",
+    "autoUploadFile": "Încarcă automat următoarele salvări ale acestui fișier"
   },
   "recoveredEdits": {
     "title": "Modificări neîncărcate",
@@ -592,6 +593,9 @@
     "overwriteAsk": "Întreabă",
     "overwriteOverwrite": "Suprascrie",
     "overwriteSkip": "Omite",
+    "openWithUploadActionLabel": "Fișiere de pe server editate",
+    "openWithUploadUpload": "Încarcă",
+    "openWithUploadActionHint": "Când un fișier de pe server deschis într-o aplicație externă este salvat.",
     "transferOverallProgressLabel": "Progres general",
     "transferOverallProgressShow": "Afișează progresul general în antetul Transferuri",
     "transferOverallProgressHint": "Afișat cât timp există transferuri active sau în pauză. Faceți clic dreapta pe antetul Transferuri pentru personalizare.",

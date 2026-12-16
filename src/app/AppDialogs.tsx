@@ -7,13 +7,11 @@ import ContextMenu from '../components/ContextMenu.tsx';
 import MoveToFolderDialog from '../components/MoveToFolderDialog.tsx';
 import NameConflictDialog from '../components/NameConflictDialog.tsx';
 import PromptDialog from '../components/PromptDialog.tsx';
-import { parentRemotePath } from '../features/file-browser/index.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
-import type { SiteProtocol } from '../shared/siteContracts.ts';
-import type { PaneState, TabState, usePanes } from '../features/file-browser/index.ts';
+import type { PaneState, usePanes } from '../features/file-browser/index.ts';
 import type { useAppDialogs } from './useAppDialogs.ts';
 import type { RecoveredEditsModel, useOpenWithLifecycle } from '../features/open-with/index.ts';
-import { reportRejection } from '../shared/asyncFailure.ts';
+import type { OpenWithChange } from '../platform/ipcContracts.ts';
 import { api } from '../platform/api/index.ts';
 import type { NoticeMessage } from '../hooks/useStatusNotice.ts';
 
@@ -139,7 +137,6 @@ export interface AppDialogsModel {
   };
   panes: Record<PaneId, PaneState>;
   activeTabId: string;
-  tabs: readonly TabState[];
   paneActions: {
     submitNewFolder: (name: string, tabId: string, paneId: PaneId) => unknown;
     submitNewFile: (name: string, tabId: string, paneId: PaneId) => unknown;
@@ -155,21 +152,53 @@ export interface AppDialogsModel {
     applicationFor: (path: string) => string | null;
   };
   recoveredEdits: RecoveredEditsModel;
-  runUpload: (
-    connectionId: string,
-    protocol: SiteProtocol,
-    localPath: string,
-    name: string,
-    remotePath: string,
-    localSize?: number,
-    overwriteApproved?: boolean,
-  ) => Promise<{ ok: boolean; skipped?: boolean; alreadyRunning?: boolean }>;
   refreshPane: ReturnType<typeof usePanes>['refreshPane'];
   windowNarrow: boolean;
 }
 
 interface AppDialogsProps {
   model: AppDialogsModel;
+}
+
+export function OpenWithChangedPrompt({
+  change,
+  name,
+  initialAutoUpload,
+  showAutoUploadOption,
+  onUpload,
+  onLater,
+}: {
+  change: OpenWithChange;
+  name: string;
+  initialAutoUpload: boolean;
+  showAutoUploadOption: boolean;
+  onUpload: (change: OpenWithChange, autoUploadFile: boolean) => void;
+  onLater: (change: OpenWithChange) => void;
+}) {
+  const { t } = useTranslation();
+  const [autoUploadFile, setAutoUploadFile] = useState(initialAutoUpload);
+  return (
+    <ConfirmDialog
+      title={t('openWithChanged.title')}
+      message={t('openWithChanged.message', { name })}
+      confirmLabel={t('common.upload')}
+      cancelLabel={t('recoveredEdits.later')}
+      danger={false}
+      onConfirm={() => onUpload(change, autoUploadFile)}
+      onClose={() => onLater(change)}
+    >
+      {showAutoUploadOption && (
+        <label className="secure-toggle settings-toggle">
+          <input
+            type="checkbox"
+            checked={autoUploadFile}
+            onChange={(event) => setAutoUploadFile(event.target.checked)}
+          />
+          {t('openWithChanged.autoUploadFile')}
+        </label>
+      )}
+    </ConfirmDialog>
+  );
 }
 
 export default function AppDialogs({ model }: AppDialogsProps) {
@@ -210,12 +239,9 @@ export default function AppDialogs({ model }: AppDialogsProps) {
     siteActions,
     panes,
     activeTabId,
-    tabs,
     paneActions,
     openWith,
     recoveredEdits,
-    runUpload,
-    refreshPane,
   } = model;
   const changed = openWith.changed;
   const changedWatch = changed ? openWith.watches[changed.id] : undefined;
@@ -350,48 +376,20 @@ export default function AppDialogs({ model }: AppDialogsProps) {
             onLater={recoveredEdits.later}
           />
         )}
-        {changedWatch && (
-          <ConfirmDialog
-            title={t('openWithChanged.title')}
-            message={t('openWithChanged.message', { name: changedWatch.name })}
-            confirmLabel={t('common.upload')}
-            cancelLabel={t('recoveredEdits.later')}
-            danger={false}
-            onConfirm={() => {
-              const watch = changedWatch;
-              const change = changed;
-              if (!change) return;
-              const targetPane = tabs.find((tab) => tab.id === watch.tabId)?.panes[watch.paneId];
-              if (!targetPane?.protocol) return;
-              // Held until this upload settles, so a save made in the meantime is
-              // asked about afterwards rather than refused for colliding with it.
-              openWith.uploadStarted(change);
-              const upload = runUpload(
-                watch.connectionId,
-                targetPane.protocol,
-                watch.localPath,
-                watch.name,
-                parentRemotePath(watch.remotePath),
-                undefined,
-                true,
-              );
-              reportRejection(
-                upload
-                  .catch((error: unknown) => {
-                    openWith.retryChanged(change);
-                    throw error;
-                  })
-                  .then((result) => {
-                    // Only the revision the question was about counts as uploaded;
-                    // a later save is asked about on its own.
-                    if (result.ok) openWith.confirmUploaded(change);
-                    else if (!result.skipped) openWith.retryChanged(change);
-                    return refreshPane(watch.paneId, targetPane.path, targetPane, watch.tabId);
-                  })
-                  .finally(() => openWith.uploadSettled(change)),
-              );
+        {changedWatch && changed && (
+          <OpenWithChangedPrompt
+            key={changed.id}
+            change={changed}
+            name={changedWatch.name}
+            initialAutoUpload={Boolean(changedWatch.autoUpload)}
+            showAutoUploadOption={settings.values.openWithUploadAction !== 'upload'}
+            onUpload={(targetChange, autoUploadFile) => {
+              if (settings.values.openWithUploadAction !== 'upload') {
+                openWith.setWatchAutoUpload(targetChange.id, autoUploadFile);
+              }
+              openWith.uploadChanged(targetChange);
             }}
-            onClose={() => changed && openWith.dismissChanged(changed)}
+            onLater={(targetChange) => openWith.dismissChanged(targetChange)}
           />
         )}
         {dialogs.showSaveSite && (

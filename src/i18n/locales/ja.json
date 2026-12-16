@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "ファイルが変更されました",
-    "message": "外部アプリケーションで「{{name}}」が変更されました。更新されたファイルをサーバーにアップロードしますか？「後で」を選ぶと、次に保存したときにもう一度確認します。"
+    "message": "外部アプリケーションで「{{name}}」が変更されました。更新されたファイルをサーバーにアップロードしますか？「後で」を選ぶと、次に保存したときにもう一度確認します。",
+    "autoUploadFile": "このファイルの以降の保存を自動でアップロードする"
   },
   "recoveredEdits": {
     "title": "アップロードされなかった変更",
@@ -589,6 +590,9 @@
     "overwriteAsk": "確認する",
     "overwriteOverwrite": "上書き",
     "overwriteSkip": "スキップ",
+    "openWithUploadActionLabel": "編集したサーバーファイル",
+    "openWithUploadUpload": "アップロード",
+    "openWithUploadActionHint": "外部アプリケーションで開いたサーバーファイルが保存されたときの動作です。",
     "transferOverallProgressLabel": "全体の進捗",
     "transferOverallProgressShow": "転送ヘッダーに全体の進捗を表示",
     "transferOverallProgressHint": "転送が実行中または一時停止中のときに表示されます。カスタマイズするには、転送ヘッダーを右クリックします。",

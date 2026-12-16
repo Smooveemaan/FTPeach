@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Server files opened in another application can upload saved changes automatically, in Settings >
+  Transfers ("Edited server files") or per file in "File changed" (thanks @FilipePSSouza).
 - Flatpak packaging (`com.ftpeach.FTPeach`) for Flathub, using Linux desktop portals for Trash,
   opening files, revealing folders, notifications, and sleep inhibition.
 

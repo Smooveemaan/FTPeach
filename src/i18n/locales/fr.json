@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "Fichier modifié",
-    "message": "« {{name}} » a été modifié dans l'application externe. Téléverser le fichier mis à jour sur le serveur ? Si vous choisissez « Plus tard », la question vous sera reposée au prochain enregistrement."
+    "message": "« {{name}} » a été modifié dans l'application externe. Téléverser le fichier mis à jour sur le serveur ? Si vous choisissez « Plus tard », la question vous sera reposée au prochain enregistrement.",
+    "autoUploadFile": "Téléverser automatiquement les prochains enregistrements de ce fichier"
   },
   "recoveredEdits": {
     "title": "Modifications non téléversées",
@@ -592,6 +593,9 @@
     "overwriteAsk": "Demander",
     "overwriteOverwrite": "Remplacer",
     "overwriteSkip": "Ignorer",
+    "openWithUploadActionLabel": "Fichiers du serveur modifiés",
+    "openWithUploadUpload": "Téléverser",
+    "openWithUploadActionHint": "Lors de l'enregistrement d'un fichier du serveur ouvert dans une application externe.",
     "transferOverallProgressLabel": "Progression globale",
     "transferOverallProgressShow": "Afficher la progression globale dans l'en-tête Transferts",
     "transferOverallProgressHint": "Affichée lorsque des transferts sont actifs ou en pause. Faites un clic droit sur l'en-tête Transferts pour personnaliser.",

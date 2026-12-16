@@ -33,6 +33,22 @@ export interface OpenWithWatch {
   connectionId: string;
   paneId: PaneId;
   tabId: string;
+  /** Upload further saved revisions of this copy without prompting. */
+  autoUpload?: boolean | undefined;
+}
+
+export interface OpenWithUploadResult {
+  ok: boolean;
+  skipped?: boolean | undefined;
+}
+
+export interface OpenWithLifecycleOptions {
+  /** Upload saved changes to every watched copy without prompting. */
+  autoUploadAll?: boolean | undefined;
+  /** Sends a watched copy back to its server folder. */
+  uploadCopy?: ((watch: OpenWithWatch) => Promise<OpenWithUploadResult>) | undefined;
+  /** Runs after an upload attempt settles its sync status (such as refreshing the pane). */
+  afterUpload?: ((watch: OpenWithWatch) => unknown) | undefined;
 }
 
 export interface OpenWithOpened {
@@ -97,12 +113,17 @@ export interface OpenWithLifecycleModel {
   uploadStarted: (change: OpenWithChange) => void;
   /** The upload settled, whatever the outcome; the copy can be asked about again. */
   uploadSettled: (change: OpenWithChange) => void;
+  /** Enables or disables automatic upload for further saves of one watched copy. */
+  setWatchAutoUpload: (id: string, autoUpload: boolean) => void;
+  /** Uploads `change` for its watched copy, retrying via the prompt on failure. */
+  uploadChanged: (change: OpenWithChange) => void;
   registerOpened: ({ id, localPath, remotePath }: OpenWithOpened) => void;
 }
 
 export function useOpenWithLifecycle(
   tabs: readonly ConnectionTab[],
   openWithApi: OpenWithApi = api.openWith,
+  options?: OpenWithLifecycleOptions,
 ): OpenWithLifecycleModel {
   const [target, setTarget] = useState<OpenWithTarget | null>(null);
   const [watches, setWatches] = useState<Record<string, OpenWithWatch>>({});
@@ -116,13 +137,28 @@ export function useOpenWithLifecycle(
   // already active — leaving the user to click Upload until it happens to go
   // through. The newer revision waits here instead and is asked about once.
   const [uploading, setUploading] = useState<Record<string, true>>({});
+  // Revisions whose upload or sync acknowledgement failed: they fall back to
+  // the confirmation dialog rather than looping automatic retries in the background.
+  const [manualRevisions, setManualRevisions] = useState<Record<string, string>>({});
+  const inFlightRef = useRef<Set<string>>(new Set());
   const watchesRef = useRef(watches);
   watchesRef.current = watches;
+  const uploadCopyRef = useRef(options?.uploadCopy);
+  uploadCopyRef.current = options?.uploadCopy;
+  const afterUploadRef = useRef(options?.afterUpload);
+  afterUploadRef.current = options?.afterUpload;
 
   useEffect(
     () =>
       openWithApi.onChanged(({ id, revision }) => {
-        if (watchesRef.current[id]) setPending((queue) => enqueueChange(queue, { id, revision }));
+        if (!watchesRef.current[id]) return;
+        setManualRevisions((current) => {
+          if (!(id in current)) return current;
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        setPending((queue) => enqueueChange(queue, { id, revision }));
       }),
     [openWithApi],
   );
@@ -135,7 +171,16 @@ export function useOpenWithLifecycle(
     if (staleIds.length === 0) return;
 
     staleIds.forEach((id) => reportRejection(openWithApi.stop(id)));
+    const liveWatches = { ...watchesRef.current };
+    staleIds.forEach((id) => delete liveWatches[id]);
+    watchesRef.current = liveWatches;
     setPending((queue) => queue.filter((change) => !staleIds.includes(change.id)));
+    setManualRevisions((current) => {
+      if (!staleIds.some((id) => id in current)) return current;
+      const next = { ...current };
+      staleIds.forEach((id) => delete next[id]);
+      return next;
+    });
     setWatches((currentWatches) => {
       const next = { ...currentWatches };
       staleIds.forEach((id) => delete next[id]);
@@ -173,16 +218,23 @@ export function useOpenWithLifecycle(
     // A copy no longer watched has no question to show; its edits wait for
     // recovery instead of blocking the queue.
     if (!watchesRef.current[change.id]) return;
+    setManualRevisions((current) =>
+      current[change.id] === change.revision
+        ? current
+        : { ...current, [change.id]: change.revision },
+    );
     setPending((queue) =>
       queue.some((queued) => queued.id === change.id) ? queue : [...queue, change],
     );
   }, []);
 
   const uploadStarted = useCallback((change: OpenWithChange) => {
-    setUploading((current) => ({ ...current, [change.id]: true }));
+    inFlightRef.current.add(change.id);
+    setUploading((current) => (current[change.id] ? current : { ...current, [change.id]: true }));
   }, []);
 
   const uploadSettled = useCallback((change: OpenWithChange) => {
+    inFlightRef.current.delete(change.id);
     setUploading((current) => {
       if (!current[change.id]) return current;
       const next = { ...current };
@@ -191,35 +243,112 @@ export function useOpenWithLifecycle(
     });
   }, []);
 
+  const setWatchAutoUpload = useCallback((id: string, autoUpload: boolean) => {
+    setWatches((current) => {
+      const existing = current[id];
+      if (!existing || Boolean(existing.autoUpload) === autoUpload) return current;
+      return { ...current, [id]: { ...existing, autoUpload } };
+    });
+  }, []);
+
+  const syncUploaded = useCallback(
+    (change: OpenWithChange): Promise<void> =>
+      openWithApi
+        .markSynced(change.id, change.revision)
+        .then((result) => {
+          if (!result.ok) {
+            retryChanged(change);
+            reportAsyncFailure(commandResultError(result));
+          }
+        })
+        .catch((error: unknown) => {
+          retryChanged(change);
+          reportAsyncFailure(error);
+        }),
+    [openWithApi, retryChanged],
+  );
+
   const confirmUploaded = useCallback(
-    (change: OpenWithChange) =>
+    (change: OpenWithChange) => reportRejection(syncUploaded(change)),
+    [syncUploaded],
+  );
+
+  const uploadChanged = useCallback(
+    (change: OpenWithChange) => {
+      const watch = watchesRef.current[change.id];
+      if (!watch || inFlightRef.current.has(change.id)) return;
+      const run = uploadCopyRef.current;
+      if (!run) {
+        retryChanged(change);
+        return;
+      }
+      dismissChanged(change);
+      uploadStarted(change);
       reportRejection(
-        openWithApi
-          .markSynced(change.id, change.revision)
-          .then((result) => {
-            if (!result.ok) {
-              retryChanged(change);
-              reportAsyncFailure(commandResultError(result));
-            }
-          })
+        Promise.resolve()
+          .then(() => run(watch))
           .catch((error: unknown) => {
             retryChanged(change);
             throw error;
-          }),
-      ),
-    [openWithApi, retryChanged],
+          })
+          .then((result) => {
+            // Only the revision this upload started for counts as uploaded;
+            // wait for markSynced to settle before releasing the copy so a
+            // failed acknowledgement cannot re-queue a stale revision after a
+            // newer save has already started.
+            const synced = result.ok ? syncUploaded(change) : undefined;
+            if (!result.ok && !result.skipped) retryChanged(change);
+            return Promise.all([synced, afterUploadRef.current?.(watch)]);
+          })
+          .finally(() => uploadSettled(change)),
+      );
+    },
+    [dismissChanged, retryChanged, syncUploaded, uploadSettled, uploadStarted],
   );
+
+  const autoUploadAll = Boolean(options?.autoUploadAll);
+  const hasUploadHandler = Boolean(options?.uploadCopy);
+  const canAutoUpload = (change: OpenWithChange) =>
+    hasUploadHandler &&
+    !uploading[change.id] &&
+    manualRevisions[change.id] !== change.revision &&
+    (autoUploadAll || Boolean(watches[change.id]?.autoUpload));
+
+  useEffect(() => {
+    for (const change of pending) {
+      if (
+        hasUploadHandler &&
+        Boolean(watchesRef.current[change.id]) &&
+        !uploading[change.id] &&
+        !inFlightRef.current.has(change.id) &&
+        manualRevisions[change.id] !== change.revision &&
+        (autoUploadAll || Boolean(watches[change.id]?.autoUpload))
+      ) {
+        uploadChanged(change);
+      }
+    }
+  }, [
+    autoUploadAll,
+    hasUploadHandler,
+    manualRevisions,
+    pending,
+    uploadChanged,
+    uploading,
+    watches,
+  ]);
 
   return {
     target,
     setTarget,
     watches,
-    changed: pending.find((change) => !uploading[change.id]) ?? null,
+    changed: pending.find((change) => !uploading[change.id] && !canAutoUpload(change)) ?? null,
     dismissChanged,
     confirmUploaded,
     retryChanged,
     uploadStarted,
     uploadSettled,
+    setWatchAutoUpload,
+    uploadChanged,
     registerOpened,
   };
 }

@@ -11,6 +11,15 @@ const unsubscribe = readyUnsubscribe(() => {});
 const updateListeners = new Set<(_status: UpdaterStatus) => void>();
 const emitUpdate = (status: UpdaterStatus) =>
   updateListeners.forEach((listener) => listener(status));
+let lastOpenedCopyId: string | null = null;
+const openWithChangedListeners = new Set<(_payload: { id: string; revision: string }) => void>();
+(
+  window as Window & { __emitOpenWithChanged?: ((_revision?: string) => void) | undefined }
+).__emitOpenWithChanged = (revision = '1') => {
+  if (!lastOpenedCopyId) return;
+  const id = lastOpenedCopyId;
+  openWithChangedListeners.forEach((listener) => listener({ id, revision }));
+};
 const appMenuListeners = new Set<(_actionId: string) => void>();
 export const triggerAppMenuAction = (actionId: string) =>
   appMenuListeners.forEach((listener) => listener(actionId));
@@ -417,14 +426,25 @@ export const visualTestApi = {
   },
   proxy: { test: () => resolved(ok) },
   openWith: {
-    start: () => resolved(ok),
+    start: (_connectionId: string, _remotePath: string, id: string) => {
+      if (new URLSearchParams(window.location.search).get('openWithChanged') === '1') {
+        lastOpenedCopyId = id;
+        return resolved({ ok: true, id, localPath: 'C:\\tmp\\index.html' });
+      }
+      return resolved(ok);
+    },
     stop: () => resolved(ok),
     markSynced: () => resolved(ok),
     recoveredEdits: () => resolved(recoveredEdits()),
     revealRecoveredEdits: () => resolved(ok),
     discardRecoveredEdits: () => resolved(ok),
     applications: () => resolved([]),
-    onChanged: () => unsubscribe,
+    onChanged: (callback: (_payload: { id: string; revision: string }) => void) => {
+      openWithChangedListeners.add(callback);
+      return readyUnsubscribe(() => {
+        openWithChangedListeners.delete(callback);
+      });
+    },
     onProgress: () => unsubscribe,
   },
   log: {

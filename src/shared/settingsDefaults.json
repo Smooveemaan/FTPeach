@@ -49,6 +49,7 @@
   "logFolder": "",
   "notifyOnTransferComplete": true,
   "overwriteAction": "ask",
+  "openWithUploadAction": "ask",
   "showTransferOverallProgress": true,
   "transferOverallProgressDetails": [],
   "ftpActiveMode": false,

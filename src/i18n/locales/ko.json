@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "파일이 변경됨",
-    "message": "외부 애플리케이션에서 “{{name}}” 파일이 변경되었습니다. 업데이트된 파일을 서버에 업로드하시겠습니까? “나중에”를 선택하면 다음에 저장할 때 다시 묻습니다."
+    "message": "외부 애플리케이션에서 “{{name}}” 파일이 변경되었습니다. 업데이트된 파일을 서버에 업로드하시겠습니까? “나중에”를 선택하면 다음에 저장할 때 다시 묻습니다.",
+    "autoUploadFile": "이 파일의 다음 저장부터 자동 업로드"
   },
   "recoveredEdits": {
     "title": "업로드되지 않은 변경 내용",
@@ -589,6 +590,9 @@
     "overwriteAsk": "묻기",
     "overwriteOverwrite": "덮어쓰기",
     "overwriteSkip": "건너뛰기",
+    "openWithUploadActionLabel": "편집한 서버 파일",
+    "openWithUploadUpload": "업로드",
+    "openWithUploadActionHint": "외부 애플리케이션에서 연 서버 파일을 저장할 때의 동작입니다.",
     "transferOverallProgressLabel": "전체 진행률",
     "transferOverallProgressShow": "전송 헤더에 전체 진행률 표시",
     "transferOverallProgressHint": "전송이 진행 중이거나 일시 중지된 동안 표시됩니다. 사용자 지정하려면 전송 헤더를 마우스 오른쪽 버튼으로 클릭하세요.",

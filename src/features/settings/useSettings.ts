@@ -18,6 +18,7 @@ export type PaneColumnWidths = Record<'a' | 'b', ColumnWidths>;
 export type ShortcutOverrides = Record<string, string>;
 export type PaneOrientation = 'horizontal' | 'vertical';
 export type OverwriteAction = 'ask' | 'skip' | 'overwrite';
+export type OpenWithUploadAction = 'ask' | 'upload';
 export type { TransferOverallProgressDetail };
 
 /**
@@ -39,6 +40,7 @@ export interface SettingsValues {
   connectTimeout: number;
   notifyOnTransferComplete: boolean;
   overwriteAction: OverwriteAction;
+  openWithUploadAction: OpenWithUploadAction;
   showTransferOverallProgress: boolean;
   transferOverallProgressDetails: TransferOverallProgressDetail[];
   ftpActiveMode: boolean;
@@ -141,6 +143,7 @@ export const SETTING_GROUPS = {
     'concurrency',
     'notifyOnTransferComplete',
     'overwriteAction',
+    'openWithUploadAction',
     'showTransferOverallProgress',
     'transferOverallProgressDetails',
     'preventSleepDuringTransfers',
@@ -314,6 +317,8 @@ function normalizeValues(settings: AppSettings): SettingsValues {
   )
     ? (s.overwriteAction as OverwriteAction)
     : (SETTINGS_DEFAULTS.overwriteAction as OverwriteAction);
+  const openWithUploadAction: OpenWithUploadAction =
+    s.openWithUploadAction === 'upload' ? 'upload' : 'ask';
   const transferOverallProgressDetails = normalizeTransferOverallProgressDetails(
     s.transferOverallProgressDetails,
   );
@@ -340,6 +345,7 @@ function normalizeValues(settings: AppSettings): SettingsValues {
       typeof s.connectTimeout === 'number' ? s.connectTimeout : SETTINGS_DEFAULTS.connectTimeout,
     notifyOnTransferComplete: s.notifyOnTransferComplete !== false,
     overwriteAction,
+    openWithUploadAction,
     showTransferOverallProgress: s.showTransferOverallProgress !== false,
     transferOverallProgressDetails,
     ftpActiveMode: !!s.ftpActiveMode,
@@ -523,7 +529,11 @@ export function useSettings({
     const livePatch = Object.fromEntries(
       Object.entries(patch).filter(
         ([name]) =>
-          SETTING_NAMES.includes(name as keyof SettingsValues) && name !== 'proxyPasswordSet',
+          SETTING_NAMES.includes(name as keyof SettingsValues) &&
+          name !== 'proxyPasswordSet' &&
+          // Hold automatic external-editor uploads until Save so an unsaved
+          // draft toggle cannot overwrite a server file on a background save.
+          name !== 'openWithUploadAction',
       ),
     );
     dispatch({ type: 'patch', patch: livePatch });
@@ -539,6 +549,9 @@ export function useSettings({
           );
         }
         const synced: SettingsPatch = { proxyPasswordSet: !!next.proxyPasswordSet };
+        if ('openWithUploadAction' in patch) {
+          synced.openWithUploadAction = patch.openWithUploadAction === 'upload' ? 'upload' : 'ask';
+        }
         if ('extendedLogging' in patch) synced.extendedLogging = !!patch.extendedLogging;
         if ('extendedLoggingUntil' in patch) {
           synced.extendedLoggingUntil =

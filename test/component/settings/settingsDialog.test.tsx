@@ -23,6 +23,7 @@ function renderDialog(overrides: Partial<SettingsDialogProps> = {}) {
     connectTimeout: 0,
     notifyOnTransferComplete: false,
     overwriteAction: 'ask',
+    openWithUploadAction: 'ask',
     showTransferOverallProgress: true,
     transferOverallProgressDetails: [],
     ftpActiveMode: false,
@@ -1604,6 +1605,26 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(props.onPreview).toHaveBeenLastCalledWith({ showTransferOverallProgress: false });
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith({ showTransferOverallProgress: false });
+    unmount();
+  });
+
+  test('switches edited server files policy in Transfers and saves only openWithUploadAction', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props, unmount } = renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.transfers' }));
+    const group = screen.getByRole('radiogroup', { name: 'settings.openWithUploadActionLabel' });
+    const askBtn = within(group).getByRole('radio', { name: 'settings.overwriteAsk' });
+    const uploadBtn = within(group).getByRole('radio', { name: 'settings.openWithUploadUpload' });
+    expect(askBtn.getAttribute('aria-checked')).toBe('true');
+    expect(uploadBtn.getAttribute('aria-checked')).toBe('false');
+
+    await user.click(uploadBtn);
+    expect(uploadBtn.getAttribute('aria-checked')).toBe('true');
+    expect(props.onPreview).toHaveBeenLastCalledWith({ openWithUploadAction: 'upload' });
+
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ openWithUploadAction: 'upload' });
     unmount();
   });
 });

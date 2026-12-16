@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "Filen har ändrats",
-    "message": "”{{name}}” har ändrats i det externa programmet. Ska den uppdaterade filen laddas upp till servern? Väljer du ”Senare” får du frågan igen nästa gång du sparar filen."
+    "message": "”{{name}}” har ändrats i det externa programmet. Ska den uppdaterade filen laddas upp till servern? Väljer du ”Senare” får du frågan igen nästa gång du sparar filen.",
+    "autoUploadFile": "Ladda automatiskt upp när den här filen sparas igen"
   },
   "recoveredEdits": {
     "title": "Ändringar som inte laddades upp",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Fråga",
     "overwriteOverwrite": "Skriv över",
     "overwriteSkip": "Hoppa över",
+    "openWithUploadActionLabel": "Redigerade serverfiler",
+    "openWithUploadUpload": "Ladda upp",
+    "openWithUploadActionHint": "När en serverfil som öppnats i ett externt program sparas.",
     "transferOverallProgressLabel": "Totalt förlopp",
     "transferOverallProgressShow": "Visa totalt förlopp i rubriken för Överföringar",
     "transferOverallProgressHint": "Visas medan överföringar är aktiva eller pausade. Högerklicka på rubriken för Överföringar för att anpassa.",

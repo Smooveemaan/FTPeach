@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   defaultFocus?: ConfirmDefaultFocus | undefined;
   role?: 'dialog' | 'alertdialog' | undefined;
   showCloseButton?: boolean | undefined;
+  children?: ReactNode | undefined;
   onConfirm: () => unknown;
   onClose: () => void;
   onCancel?: (() => unknown) | undefined;
@@ -28,6 +29,7 @@ export default function ConfirmDialog({
   defaultFocus,
   role = 'alertdialog',
   showCloseButton = true,
+  children,
   onConfirm,
   onClose,
   onCancel,
@@ -68,6 +70,7 @@ export default function ConfirmDialog({
       }
     >
       <p id={descriptionId}>{message}</p>
+      {children}
     </Modal>
   );
 }

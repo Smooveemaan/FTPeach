@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "הקובץ שונה",
-    "message": "\"{{name}}\" שונה ביישום החיצוני. האם להעלות את הקובץ המעודכן לשרת? אם תבחר \"מאוחר יותר\", תישאל שוב בפעם הבאה שתשמור אותו."
+    "message": "\"{{name}}\" שונה ביישום החיצוני. האם להעלות את הקובץ המעודכן לשרת? אם תבחר \"מאוחר יותר\", תישאל שוב בפעם הבאה שתשמור אותו.",
+    "autoUploadFile": "העלה שמירות נוספות של קובץ זה אוטומטית"
   },
   "recoveredEdits": {
     "title": "שינויים שלא הועלו",
@@ -592,6 +593,9 @@
     "overwriteAsk": "שאל",
     "overwriteOverwrite": "החלף",
     "overwriteSkip": "דלג",
+    "openWithUploadActionLabel": "קובצי שרת שנערכו",
+    "openWithUploadUpload": "העלה",
+    "openWithUploadActionHint": "כאשר נשמר קובץ שרת שנפתח ביישום חיצוני.",
     "transferOverallProgressLabel": "התקדמות כוללת",
     "transferOverallProgressShow": "הצג התקדמות כוללת בכותרת ההעברות",
     "transferOverallProgressHint": "מוצג כאשר יש העברות פעילות או בהשהיה. לחץ לחיצה ימנית על כותרת ההעברות כדי להתאים אישית.",

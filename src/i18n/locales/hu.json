@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "A fájl megváltozott",
-    "message": "A(z) „{{name}}” fájl módosult a külső alkalmazásban. Feltölti a frissített fájlt a szerverre? Ha a „Később” lehetőséget választja, a következő mentéskor újra rákérdezünk."
+    "message": "A(z) „{{name}}” fájl módosult a külső alkalmazásban. Feltölti a frissített fájlt a szerverre? Ha a „Később” lehetőséget választja, a következő mentéskor újra rákérdezünk.",
+    "autoUploadFile": "A fájl további mentéseinek automatikus feltöltése"
   },
   "recoveredEdits": {
     "title": "Fel nem töltött módosítások",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Rákérdezés",
     "overwriteOverwrite": "Felülírás",
     "overwriteSkip": "Kihagyás",
+    "openWithUploadActionLabel": "Szerkesztett szerverfájlok",
+    "openWithUploadUpload": "Feltöltés",
+    "openWithUploadActionHint": "Amikor egy külső alkalmazásban megnyitott szerverfájlt elmentenek.",
     "transferOverallProgressLabel": "Teljes folyamat",
     "transferOverallProgressShow": "Teljes folyamat megjelenítése az Átvitelek fejlécében",
     "transferOverallProgressHint": "Aktív vagy szüneteltetett átvitelek közben jelenik meg. A testreszabáshoz kattintson a jobb gombbal az Átvitelek fejlécére.",

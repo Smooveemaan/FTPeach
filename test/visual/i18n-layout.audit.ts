@@ -734,6 +734,28 @@ const SCREENS: Record<
       await snap('recovered-edits');
     },
   },
+  'open-with-changed': {
+    search: 'openWithChanged=1',
+    run: async ({ page, t, snap }) => {
+      const remote = page.locator('.pane[data-side="b"]');
+      await contextMenu(page, remote.locator(ROW).nth(2));
+      await page
+        .locator('.context-menu .menu-item-label')
+        .getByText(t('paneMenu.open'), { exact: true })
+        .click();
+      await expect
+        .poll(async () => {
+          await page.evaluate(() =>
+            (window as Window & { __emitOpenWithChanged?: () => void }).__emitOpenWithChanged?.(),
+          );
+          const count = await page.locator('[role="alertdialog"]').count();
+          if (count === 0) return '';
+          return (await dialog(page).textContent()) ?? '';
+        })
+        .toContain(t('openWithChanged.title'));
+      await snap('open-with-changed');
+    },
+  },
   'vault-unlock': {
     run: async ({ page, t, snap }) => {
       // Saving needs the vault; a locked one asks for it to be unlocked first.

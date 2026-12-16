@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "Filen er ændret",
-    "message": "»{{name}}« er blevet ændret i det eksterne program. Skal den opdaterede fil uploades til serveren? Vælger du »Senere«, bliver du spurgt igen, næste gang du gemmer filen."
+    "message": "»{{name}}« er blevet ændret i det eksterne program. Skal den opdaterede fil uploades til serveren? Vælger du »Senere«, bliver du spurgt igen, næste gang du gemmer filen.",
+    "autoUploadFile": "Upload fremtidige gemte ændringer i denne fil automatisk"
   },
   "recoveredEdits": {
     "title": "Ændringer, der ikke blev uploadet",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Spørg",
     "overwriteOverwrite": "Overskriv",
     "overwriteSkip": "Spring over",
+    "openWithUploadActionLabel": "Redigerede serverfiler",
+    "openWithUploadUpload": "Upload",
+    "openWithUploadActionHint": "Når en serverfil, der er åbnet i et eksternt program, gemmes.",
     "transferOverallProgressLabel": "Samlet forløb",
     "transferOverallProgressShow": "Vis samlet forløb i overskriften for Overførsler",
     "transferOverallProgressHint": "Vises, mens der er aktive eller pausede overførsler. Højreklik på overskriften for Overførsler for at tilpasse.",

@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "文件已更改",
-    "message": "“{{name}}”已在外部应用程序中修改。是否将更新后的文件上传到服务器？如果选择“稍后”，下次保存时会再次询问。"
+    "message": "“{{name}}”已在外部应用程序中修改。是否将更新后的文件上传到服务器？如果选择“稍后”，下次保存时会再次询问。",
+    "autoUploadFile": "自动上传此文件的后续保存"
   },
   "recoveredEdits": {
     "title": "未上传的修改",
@@ -589,6 +590,9 @@
     "overwriteAsk": "询问",
     "overwriteOverwrite": "覆盖",
     "overwriteSkip": "跳过",
+    "openWithUploadActionLabel": "已编辑的服务器文件",
+    "openWithUploadUpload": "上传",
+    "openWithUploadActionHint": "保存已在外部应用程序中打开的服务器文件时的操作。",
     "transferOverallProgressLabel": "总进度",
     "transferOverallProgressShow": "在“传输”标题栏中显示总进度",
     "transferOverallProgressHint": "在传输进行中或已暂停时显示。右键单击“传输”标题栏即可自定义。",

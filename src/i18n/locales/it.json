@@ -215,7 +215,8 @@
   },
   "openWithChanged": {
     "title": "File modificato",
-    "message": "\"{{name}}\" è stato modificato nell'applicazione esterna. Caricare il file aggiornato sul server? Se scegli \"Più tardi\", ti verrà chiesto di nuovo al prossimo salvataggio."
+    "message": "\"{{name}}\" è stato modificato nell'applicazione esterna. Caricare il file aggiornato sul server? Se scegli \"Più tardi\", ti verrà chiesto di nuovo al prossimo salvataggio.",
+    "autoUploadFile": "Carica automaticamente i successivi salvataggi di questo file"
   },
   "recoveredEdits": {
     "title": "Modifiche non caricate",
@@ -592,6 +593,9 @@
     "overwriteAsk": "Chiedi",
     "overwriteOverwrite": "Sovrascrivi",
     "overwriteSkip": "Salta",
+    "openWithUploadActionLabel": "File del server modificati",
+    "openWithUploadUpload": "Carica",
+    "openWithUploadActionHint": "Quando viene salvato un file del server aperto in un'applicazione esterna.",
     "transferOverallProgressLabel": "Avanzamento complessivo",
     "transferOverallProgressShow": "Mostra l'avanzamento complessivo nell'intestazione di Trasferimenti",
     "transferOverallProgressHint": "Mostrato mentre ci sono trasferimenti attivi o in pausa. Fai clic con il tasto destro sull'intestazione di Trasferimenti per personalizzare.",

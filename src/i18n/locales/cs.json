@@ -218,7 +218,8 @@
   },
   "openWithChanged": {
     "title": "Soubor byl změněn",
-    "message": "V externí aplikaci došlo ke změně souboru „{{name}}“. Chcete nahrát aktualizovaný soubor na server? Když zvolíte „Později“, dotaz se zobrazí znovu, až soubor příště uložíte."
+    "message": "V externí aplikaci došlo ke změně souboru „{{name}}“. Chcete nahrát aktualizovaný soubor na server? Když zvolíte „Později“, dotaz se zobrazí znovu, až soubor příště uložíte.",
+    "autoUploadFile": "Automaticky nahrávat další uložení tohoto souboru"
   },
   "recoveredEdits": {
     "title": "Neodeslané úpravy",
@@ -595,6 +596,9 @@
     "overwriteAsk": "Zeptat se",
     "overwriteOverwrite": "Přepsat",
     "overwriteSkip": "Přeskočit",
+    "openWithUploadActionLabel": "Upravené soubory serveru",
+    "openWithUploadUpload": "Nahrát",
+    "openWithUploadActionHint": "Při uložení souboru ze serveru otevřeného v externí aplikaci.",
     "transferOverallProgressLabel": "Celkový průběh",
     "transferOverallProgressShow": "Zobrazit celkový průběh v záhlaví panelu Přenosy",
     "transferOverallProgressHint": "Zobrazuje se, když jsou přenosy aktivní nebo pozastavené. Kliknutím pravým tlačítkem na záhlaví panelu Přenosy jej přizpůsobíte.",

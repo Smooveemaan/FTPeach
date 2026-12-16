@@ -212,7 +212,8 @@
   },
   "openWithChanged": {
     "title": "Bestand gewijzigd",
-    "message": "\"{{name}}\" is gewijzigd in de externe toepassing. Het bijgewerkte bestand naar de server uploaden? Kies je \"Later\", dan wordt het je de volgende keer dat je opslaat opnieuw gevraagd."
+    "message": "\"{{name}}\" is gewijzigd in de externe toepassing. Het bijgewerkte bestand naar de server uploaden? Kies je \"Later\", dan wordt het je de volgende keer dat je opslaat opnieuw gevraagd.",
+    "autoUploadFile": "Volgende opgeslagen wijzigingen van dit bestand automatisch uploaden"
   },
   "recoveredEdits": {
     "title": "Wijzigingen die niet zijn geüpload",
@@ -589,6 +590,9 @@
     "overwriteAsk": "Vragen",
     "overwriteOverwrite": "Overschrijven",
     "overwriteSkip": "Overslaan",
+    "openWithUploadActionLabel": "Bewerkte serverbestanden",
+    "openWithUploadUpload": "Uploaden",
+    "openWithUploadActionHint": "Wanneer een serverbestand dat in een externe toepassing is geopend wordt opgeslagen.",
     "transferOverallProgressLabel": "Totale voortgang",
     "transferOverallProgressShow": "Totale voortgang tonen in de kopbalk van Overdrachten",
     "transferOverallProgressHint": "Wordt getoond zolang er actieve of gepauzeerde overdrachten zijn. Klik met de rechtermuisknop op de kopbalk van Overdrachten om dit aan te passen.",

@@ -196,17 +196,19 @@ still cannot be removed is logged with its path.
 
 ## Open with uploads
 
-Open-with changes are queued once per copy with the latest dirty revision. An upload
-acknowledges only its captured revision; newer saves remain pending. While a copy's
-upload is in flight its queued revision is not asked about, because a transfer to that
-file is already active and the question could only be refused; it surfaces once, after
-the upload settles either way. Questions about other copies are unaffected. Failed uploads
-and failed sync acknowledgements keep a retryable question. An admission refusal
-because an older upload is still running also keeps the newer revision retryable.
-Later dismisses the
-question without marking the copy synced; disconnect retains unsynced copies for
-recovery. Queue and revision regressions live in `openWithRecovery.test.tsx` and
-`local_fs::open_with::tests`.
+Open-with changes are queued once per copy with the latest dirty revision. By default
+(`openWithUploadAction: "ask"`), each dirty copy asks before uploading; choosing `"upload"` in
+Settings > Transfers (held out of live preview until Save) or ticking automatic upload for one
+file in the "File changed" dialog uploads saved revisions without prompting while the copy's
+connection stays open. An upload acknowledges only its captured revision; newer saves remain
+pending. While a copy's upload is in flight its queued revision is neither asked about nor
+started again, because a transfer to that file is already active; it uploads or surfaces once
+after the in-flight upload settles. Other watched copies are unaffected. Failed uploads and
+failed sync acknowledgements fall back to a retryable confirmation dialog rather than looping
+automatic retries in the background. An admission refusal because an older upload is still
+running also keeps the newer revision retryable. Later dismisses the question without marking
+the copy synced; disconnect retains unsynced copies for recovery. Queue and revision regressions
+live in `openWithRecovery.test.tsx` and `local_fs::open_with::tests`.
 
 ## Drag and drop contracts
 

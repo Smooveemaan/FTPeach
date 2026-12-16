@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="212" viewBox="0 0 480 212" role="img" aria-labelledby="title desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title id="title">FTPeach top contributors</title>
-  <desc id="desc">Top contributors credited in CHANGELOG.md: #1 @endlessnights (3 ideas); #2 @FilipePSSouza (1 bug); #3 @goldkeyber112 (1 bug).</desc>
+  <desc id="desc">Top contributors credited in CHANGELOG.md: #1 @endlessnights (3 ideas); #2 @FilipePSSouza (1 bug, 1 idea); #3 @goldkeyber112 (1 bug).</desc>
   <defs>
     <clipPath id="card-clip"><rect x="0.5" y="0.5" width="479" height="211" rx="6"/></clipPath>
     <linearGradient id="trophy-gold" x1="15%" y1="0%" x2="85%" y2="100%"><stop offset="0%" stop-color="#f1c04d"/><stop offset="52%" stop-color="#ca8f1e"/><stop offset="100%" stop-color="#92600b"/></linearGradient>
@@ -9,7 +9,7 @@
     <clipPath id="bar-clip-0"><rect x="58" y="79.5" width="406" height="8" rx="2"/></clipPath>
     <linearGradient id="medal-grad-1" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#dde3ea"/><stop offset="52%" stop-color="#97a1ae"/><stop offset="100%" stop-color="#5e6875"/></linearGradient>
     <clipPath id="avatar-clip-1"><circle cx="31" cy="128" r="12.6"/></clipPath>
-    <clipPath id="bar-clip-1"><rect x="58" y="131.5" width="135" height="8" rx="2"/></clipPath>
+    <clipPath id="bar-clip-1"><rect x="58" y="131.5" width="271" height="8" rx="2"/></clipPath>
     <linearGradient id="medal-grad-2" x1="15%" y1="10%" x2="85%" y2="90%"><stop offset="0%" stop-color="#dfa076"/><stop offset="52%" stop-color="#b0643b"/><stop offset="100%" stop-color="#723a1c"/></linearGradient>
     <clipPath id="avatar-clip-2"><circle cx="31" cy="180" r="12.6"/></clipPath>
     <clipPath id="bar-clip-2"><rect x="58" y="183.5" width="135" height="8" rx="2"/></clipPath>
@@ -56,9 +56,10 @@
     <circle cx="31" cy="128" r="13.9" fill="none" stroke="url(#medal-grad-1)" stroke-width="2.5"/>
     <circle cx="31" cy="128" r="12.55" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.75"/>
     <text x="58" y="124.5" fill="#1f2328" font-size="13" font-weight="500">@FilipePSSouza</text>
-    <text x="464" y="124.5" text-anchor="end" fill="#59636e" font-size="13" font-weight="600" style="font-variant-numeric:tabular-nums">1</text>
+    <text x="464" y="124.5" text-anchor="end" fill="#59636e" font-size="13" font-weight="600" style="font-variant-numeric:tabular-nums">2</text>
     <g clip-path="url(#bar-clip-1)">
-      <rect x="58" y="131.5" width="135" height="8" fill="#cf4a2b"/>
+      <rect x="58" y="131.5" width="136" height="8" fill="#cf4a2b"/>
+      <rect x="194" y="131.5" width="135" height="8" fill="#0969da"/>
     </g>
   </g>
   <g>

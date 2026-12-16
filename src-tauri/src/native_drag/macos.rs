@@ -715,6 +715,10 @@ mod macos_impl {
         }
     }
 
+    fn cancelled_error() -> anyhow::Error {
+        CommandError::new(ErrorCode::Cancelled, "Canceled by user").into()
+    }
+
     async fn download_single_file(
         ctx: Arc<PromiseContext>,
         transfer_id: String,
@@ -779,8 +783,7 @@ mod macos_impl {
                     crate::local_fs::filesystem_safety::ensure_path_no_reparse_points_now(
                         dest_path,
                     )?;
-                    crate::protocol::transfer_file::rename_no_replace(&staged_path, dest_path)
-                        .await?;
+                    crate::local_fs::unix_file::rename_no_replace(&staged_path, dest_path)?;
                 }
                 drop(stage);
                 let final_bytes = tokio::fs::metadata(dest_path)
@@ -892,10 +895,7 @@ mod macos_impl {
         let cancel_hook = ctx.pool.watch_cancel(transfer_id);
         let cancel_token = cancel_hook.token();
         if cancel_token.is_cancelled() {
-            return Err(crate::protocol::fail(
-                ErrorCode::Cancelled,
-                "Canceled by user",
-            ));
+            return Err(cancelled_error());
         }
 
         crate::local_fs::filesystem_safety::validate_write_destination(dest_dir).await?;
@@ -971,7 +971,7 @@ mod macos_impl {
             _ = cancel_token.cancelled() => {
                 ctx.pool.cancel(&scan_id);
                 let _ = scan_fut.await;
-                Err(crate::protocol::fail(ErrorCode::Cancelled, "Canceled by user"))
+                Err(cancelled_error())
             }
             res = &mut scan_fut => res,
         };
@@ -990,10 +990,7 @@ mod macos_impl {
 
         for dir in dirs {
             if cancel_token.is_cancelled() {
-                return Err(crate::protocol::fail(
-                    ErrorCode::Cancelled,
-                    "Canceled by user",
-                ));
+                return Err(cancelled_error());
             }
             let _mutation = crate::local_fs::mutations::guard().read().await;
             crate::local_fs::filesystem_safety::validate_write_destination(&dir).await?;
@@ -1069,10 +1066,7 @@ mod macos_impl {
                 let outcome = async {
                     pool.run(child_id.clone(), task).await?;
                     if cancel_token.is_cancelled() {
-                        return Err(crate::protocol::fail(
-                            ErrorCode::Cancelled,
-                            "Canceled by user",
-                        ));
+                        return Err(cancelled_error());
                     }
                     let origin = crate::local_fs::provenance::Origin::for_url(
                         &origin_base,
@@ -1084,11 +1078,10 @@ mod macos_impl {
                         crate::local_fs::filesystem_safety::ensure_path_no_reparse_points_now(
                             &planned.local_path,
                         )?;
-                        crate::protocol::transfer_file::rename_no_replace(
+                        crate::local_fs::unix_file::rename_no_replace(
                             &staged_path,
                             &planned.local_path,
-                        )
-                        .await?;
+                        )?;
                     }
                     let actual_size = tokio::fs::metadata(&planned.local_path)
                         .await
@@ -1171,10 +1164,7 @@ mod macos_impl {
         drop(stage);
 
         if cancel_token.is_cancelled() {
-            return Err(crate::protocol::fail(
-                ErrorCode::Cancelled,
-                "Canceled by user",
-            ));
+            return Err(cancelled_error());
         }
         if let Some(err) = first_error {
             return Err(err);
@@ -1506,7 +1496,7 @@ mod macos_impl {
     mod tests {
         use super::*;
         use crate::application::memory_backend::{MemoryBackend, Remote};
-        use crate::protocol::{EntryInfo, transfer_file};
+        use crate::protocol::{BackendResult, EntryInfo, ProtocolBackend, transfer_file};
         use crate::transfer::paused_downloads;
         use crate::transfer::transfer_pool::{BoxBackend, PoolSize};
         use crate::transfer::upload_staging;
@@ -1524,6 +1514,20 @@ mod macos_impl {
                 }),
                 PoolSize::Fixed(1),
             )
+        }
+
+        async fn cancel_and_expect_cancelled(
+            pool: &TransferPool,
+            transfer_id: &str,
+            handle: tokio::task::JoinHandle<Result<()>>,
+        ) {
+            pool.cancel(transfer_id);
+            let err = tokio::time::timeout(std::time::Duration::from_secs(2), handle)
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap_err();
+            assert_eq!(CommandError::from_anyhow(&err).code, ErrorCode::Cancelled);
         }
 
         fn assert_started_and_error(
@@ -1675,14 +1679,7 @@ mod macos_impl {
                 if pause {
                     upload_staging::mark_paused(&transfer_id);
                 }
-                pool.cancel(&transfer_id);
-
-                let err = tokio::time::timeout(std::time::Duration::from_secs(2), handle)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .unwrap_err();
-                assert_eq!(CommandError::from_anyhow(&err).code, ErrorCode::Cancelled);
+                cancel_and_expect_cancelled(&pool, &transfer_id, handle).await;
 
                 if pause {
                     let retained = transfer_file::retained_paths(&dest);
@@ -1692,15 +1689,9 @@ mod macos_impl {
                         "pause must preserve both .part and resume sidecar beside dest_path"
                     );
                     assert!(retained.iter().all(|p| p.exists()));
-                    assert!(
-                        std::fs::read_dir(&root)
-                            .unwrap()
-                            .filter_map(Result::ok)
-                            .all(|e| !e
-                                .file_name()
-                                .to_string_lossy()
-                                .starts_with(".ftpeach-drag-")),
-                        "hidden staging directory must be removed after moving partial out"
+                    assert_no_hidden_stage(
+                        &root,
+                        "hidden staging directory must be removed after moving partial out",
                     );
 
                     // Stopping the paused transfer later discards both files cleanly.
@@ -1762,20 +1753,15 @@ mod macos_impl {
                 ErrorCode::PermissionDenied
             );
             assert_started_and_error(&started, &progress, &dest_dir, true, "serverError");
-            assert!(
-                std::fs::read_dir(&dest_dir)
-                    .unwrap()
-                    .filter_map(Result::ok)
-                    .all(|e| !e
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with(".ftpeach-drag-")),
-                "hidden staging directory inside dest_dir must be removed on failure"
+            assert_no_hidden_stage(
+                &dest_dir,
+                "hidden staging directory inside dest_dir must be removed on failure",
             );
             pool.destroy().await;
             std::fs::remove_dir_all(&root).unwrap();
         }
 
+        #[derive(Default)]
         struct ParallelDragState {
             entries: Vec<EntryInfo>,
             listings: std::collections::HashMap<String, Vec<EntryInfo>>,
@@ -1787,20 +1773,41 @@ mod macos_impl {
             two_active: tokio::sync::Notify,
         }
 
+        fn test_entry(name: &str, is_directory: bool, size: u64) -> EntryInfo {
+            EntryInfo {
+                name: name.into(),
+                is_directory,
+                size,
+                modified_at: None,
+                permissions: None,
+                owner: None,
+                group: None,
+            }
+        }
+
+        fn test_promise_ctx(
+            file: DragOutFile,
+            reporter: TransferReporter,
+            pool: TransferPool,
+        ) -> Arc<PromiseContext> {
+            let batch = PromiseBatch::new(reporter.clone());
+            PromiseContext::new(file, reporter, pool, "sftp://example.test".into(), batch)
+        }
+
         struct ParallelDragBackend {
             state: Arc<ParallelDragState>,
             connected: bool,
         }
 
         #[async_trait::async_trait]
-        impl crate::protocol::ProtocolBackend for ParallelDragBackend {
+        impl ProtocolBackend for ParallelDragBackend {
             async fn connect(
                 &mut self,
                 _: &crate::protocol::config::ConnectionConfig,
-            ) -> crate::protocol::BackendResult<()> {
+            ) -> BackendResult<()> {
                 Ok(())
             }
-            async fn disconnect(&mut self) -> crate::protocol::BackendResult<()> {
+            async fn disconnect(&mut self) -> BackendResult<()> {
                 self.connected = false;
                 Ok(())
             }
@@ -1951,49 +1958,20 @@ mod macos_impl {
                 ("/remote/Bundle/c.bin".into(), vec![b'c'; 64]),
             ]);
             let entries = vec![
-                EntryInfo {
-                    name: "a.bin".into(),
-                    is_directory: false,
-                    size: 128,
-                    modified_at: None,
-                    permissions: None,
-                    owner: None,
-                    group: None,
-                },
-                EntryInfo {
-                    name: "b.bin".into(),
-                    is_directory: false,
-                    size: 256,
-                    modified_at: None,
-                    permissions: None,
-                    owner: None,
-                    group: None,
-                },
-                EntryInfo {
-                    name: "c.bin".into(),
-                    is_directory: false,
-                    size: 64,
-                    modified_at: None,
-                    permissions: None,
-                    owner: None,
-                    group: None,
-                },
+                test_entry("a.bin", false, 128),
+                test_entry("b.bin", false, 256),
+                test_entry("c.bin", false, 64),
             ];
             let state = Arc::new(ParallelDragState {
                 entries,
-                listings: std::collections::HashMap::new(),
                 files,
                 barrier: Some(Arc::new(tokio::sync::Barrier::new(2))),
-                stall: false,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, _started, progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(state.clone(), 2);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/Bundle".into(),
                     name: "Bundle".into(),
@@ -2002,8 +1980,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             perform_promise_download(ctx, dest_dir.clone())
@@ -2046,15 +2022,9 @@ mod macos_impl {
                 assert_eq!(done.bytes, Some(128 + 256 + 64));
                 assert_eq!(done.total, Some(128 + 256 + 64));
             }
-            assert!(
-                std::fs::read_dir(&dest_dir)
-                    .unwrap()
-                    .filter_map(Result::ok)
-                    .all(|e| !e
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with(".ftpeach-drag-")),
-                "hidden staging directory must be removed after completion"
+            assert_no_hidden_stage(
+                &dest_dir,
+                "hidden staging directory must be removed after completion",
             );
 
             pool.destroy().await;
@@ -2072,38 +2042,16 @@ mod macos_impl {
 
             let state = Arc::new(ParallelDragState {
                 entries: vec![
-                    EntryInfo {
-                        name: "a.bin".into(),
-                        is_directory: false,
-                        size: 512,
-                        modified_at: None,
-                        permissions: None,
-                        owner: None,
-                        group: None,
-                    },
-                    EntryInfo {
-                        name: "b.bin".into(),
-                        is_directory: false,
-                        size: 512,
-                        modified_at: None,
-                        permissions: None,
-                        owner: None,
-                        group: None,
-                    },
+                    test_entry("a.bin", false, 512),
+                    test_entry("b.bin", false, 512),
                 ],
-                listings: std::collections::HashMap::new(),
-                files: std::collections::HashMap::new(),
-                barrier: None,
                 stall: true,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, started, progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(state.clone(), 2);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/Stalled".into(),
                     name: "Stalled".into(),
@@ -2112,8 +2060,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             let notified = state.two_active.notified();
@@ -2125,24 +2071,11 @@ mod macos_impl {
                 .expect("two child downloads must start concurrently");
 
             let transfer_id = started.lock().unwrap()[0].id.clone();
-            pool.cancel(&transfer_id);
-
-            let err = tokio::time::timeout(std::time::Duration::from_secs(2), handle)
-                .await
-                .unwrap()
-                .unwrap()
-                .unwrap_err();
-            assert_eq!(CommandError::from_anyhow(&err).code, ErrorCode::Cancelled);
+            cancel_and_expect_cancelled(&pool, &transfer_id, handle).await;
             assert_started_and_error(&started, &progress, &dest_dir, true, "cancelled");
-            assert!(
-                std::fs::read_dir(&dest_dir)
-                    .unwrap()
-                    .filter_map(Result::ok)
-                    .all(|e| !e
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with(".ftpeach-drag-")),
-                "hidden staging directory inside dest_dir must be removed on cancel"
+            assert_no_hidden_stage(
+                &dest_dir,
+                "hidden staging directory inside dest_dir must be removed on cancel",
             );
 
             pool.destroy().await;
@@ -2160,23 +2093,16 @@ mod macos_impl {
             std::fs::write(&dest, b"keep-original").unwrap();
 
             let state = Arc::new(ParallelDragState {
-                entries: Vec::new(),
-                listings: std::collections::HashMap::new(),
                 files: std::collections::HashMap::from([(
                     "/remote/existing.bin".into(),
                     b"new-payload".to_vec(),
                 )]),
-                barrier: None,
-                stall: false,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, started, progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(state, 1);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/existing.bin".into(),
                     name: "existing.bin".into(),
@@ -2185,8 +2111,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             let err = perform_promise_download(ctx, dest.clone())
@@ -2198,19 +2122,26 @@ mod macos_impl {
             );
             assert_eq!(std::fs::read(&dest).unwrap(), b"keep-original");
             assert_started_and_error(&started, &progress, &dest, false, "serverError");
+            assert_no_hidden_stage(
+                &root,
+                "hidden staging directory must be removed when destination already exists",
+            );
+
+            pool.destroy().await;
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+
+        fn assert_no_hidden_stage(dir: &Path, message: &str) {
             assert!(
-                std::fs::read_dir(&root)
+                std::fs::read_dir(dir)
                     .unwrap()
                     .filter_map(Result::ok)
                     .all(|e| !e
                         .file_name()
                         .to_string_lossy()
                         .starts_with(".ftpeach-drag-")),
-                "hidden staging directory must be removed when destination already exists"
+                "{message}"
             );
-
-            pool.destroy().await;
-            std::fs::remove_dir_all(&root).unwrap();
         }
 
         fn has_quarantine_xattr(path: &Path) -> bool {
@@ -2242,45 +2173,23 @@ mod macos_impl {
             let remote_file = format!("/remote/Demo.app/Contents/{long_name}");
 
             let state = Arc::new(ParallelDragState {
-                entries: Vec::new(),
                 listings: std::collections::HashMap::from([
                     (
                         "/remote/Demo.app".into(),
-                        vec![EntryInfo {
-                            name: "Contents".into(),
-                            is_directory: true,
-                            size: 0,
-                            modified_at: None,
-                            permissions: None,
-                            owner: None,
-                            group: None,
-                        }],
+                        vec![test_entry("Contents", true, 0)],
                     ),
                     (
                         "/remote/Demo.app/Contents".into(),
-                        vec![EntryInfo {
-                            name: long_name.clone(),
-                            is_directory: false,
-                            size: 12,
-                            modified_at: None,
-                            permissions: None,
-                            owner: None,
-                            group: None,
-                        }],
+                        vec![test_entry(&long_name, false, 12)],
                     ),
                 ]),
                 files: std::collections::HashMap::from([(remote_file, b"bundle-bytes".to_vec())]),
-                barrier: None,
-                stall: false,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, _started, _progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(state, 2);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/Demo.app".into(),
                     name: "Demo.app".into(),
@@ -2289,8 +2198,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             perform_promise_download(ctx, dest_dir.clone())
@@ -2332,48 +2239,23 @@ mod macos_impl {
             std::os::unix::fs::symlink(&outside, dest_dir.join("sub")).unwrap();
 
             let dir_state = Arc::new(ParallelDragState {
-                entries: Vec::new(),
                 listings: std::collections::HashMap::from([
-                    (
-                        "/remote/Bundle".into(),
-                        vec![EntryInfo {
-                            name: "sub".into(),
-                            is_directory: true,
-                            size: 0,
-                            modified_at: None,
-                            permissions: None,
-                            owner: None,
-                            group: None,
-                        }],
-                    ),
+                    ("/remote/Bundle".into(), vec![test_entry("sub", true, 0)]),
                     (
                         "/remote/Bundle/sub".into(),
-                        vec![EntryInfo {
-                            name: "secret.txt".into(),
-                            is_directory: false,
-                            size: 5,
-                            modified_at: None,
-                            permissions: None,
-                            owner: None,
-                            group: None,
-                        }],
+                        vec![test_entry("secret.txt", false, 5)],
                     ),
                 ]),
                 files: std::collections::HashMap::from([(
                     "/remote/Bundle/sub/secret.txt".into(),
                     b"owned".to_vec(),
                 )]),
-                barrier: None,
-                stall: false,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, started, progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(dir_state, 1);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/Bundle".into(),
                     name: "Bundle".into(),
@@ -2382,8 +2264,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             let err = perform_promise_download(ctx, dest_dir.clone())
@@ -2401,23 +2281,16 @@ mod macos_impl {
             let linked_file = root.join("link.bin");
             std::os::unix::fs::symlink(outside.join("escaped.bin"), &linked_file).unwrap();
             let file_state = Arc::new(ParallelDragState {
-                entries: Vec::new(),
-                listings: std::collections::HashMap::new(),
                 files: std::collections::HashMap::from([(
                     "/remote/link.bin".into(),
                     b"owned".to_vec(),
                 )]),
-                barrier: None,
-                stall: false,
-                active_downloads: std::sync::atomic::AtomicUsize::new(0),
-                max_concurrent: std::sync::atomic::AtomicUsize::new(0),
-                two_active: tokio::sync::Notify::new(),
+                ..Default::default()
             });
             let (reporter, started, progress) =
                 TransferReporter::recording_for_tests("conn-1", "sftp");
             let pool = parallel_pool(file_state, 1);
-            let batch = PromiseBatch::new(reporter.clone());
-            let ctx = PromiseContext::new(
+            let ctx = test_promise_ctx(
                 DragOutFile {
                     remote_path: "/remote/link.bin".into(),
                     name: "link.bin".into(),
@@ -2426,8 +2299,6 @@ mod macos_impl {
                 },
                 reporter,
                 pool.clone(),
-                "sftp://example.test".into(),
-                batch,
             );
 
             let err = perform_promise_download(ctx, linked_file.clone())

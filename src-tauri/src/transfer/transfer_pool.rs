@@ -80,6 +80,7 @@ struct PoolState {
     workers: Vec<BoxBackend>, // invariant: every element here is idle
     queue: VecDeque<QueuedTask>,
     active: HashMap<TaskId, ActiveEntry>,
+    cancel_hooks: HashMap<TaskId, CancellationToken>,
     cancelled_ids: HashSet<TaskId>,
     // Insertion order for cancelled_ids, so it can be trimmed to
     // CANCELLED_CAP from the oldest end instead of growing unbounded.
@@ -87,6 +88,32 @@ struct PoolState {
     destroyed: bool,
     retry_growth_after: Option<tokio::time::Instant>,
     idle_timer_active: bool,
+}
+
+/// Keeps a parent task ID registered for `TransferPool::cancel` until dropped.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub struct CancelHook {
+    pool: TransferPool,
+    task_id: TaskId,
+    token: CancellationToken,
+}
+
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+impl CancelHook {
+    pub fn token(&self) -> CancellationToken {
+        self.token.clone()
+    }
+}
+
+impl Drop for CancelHook {
+    fn drop(&mut self) {
+        self.pool
+            .state
+            .lock()
+            .unwrap()
+            .cancel_hooks
+            .remove(&self.task_id);
+    }
 }
 
 impl PoolState {
@@ -551,9 +578,36 @@ impl TransferPool {
         }
     }
 
+    /// Registers a cancellation hook for a composite transfer so
+    /// `TransferPool::cancel(&task_id)` cancels the token while work runs
+    /// under child task IDs.
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub fn watch_cancel(&self, task_id: impl Into<TaskId>) -> CancelHook {
+        let task_id = task_id.into();
+        let token = CancellationToken::new();
+        let mut state = self.state.lock().unwrap();
+        if state.destroyed || state.cancelled_ids.remove(&task_id) {
+            if let Some(pos) = state.cancelled_order.iter().position(|id| id == &task_id) {
+                state.cancelled_order.remove(pos);
+            }
+            token.cancel();
+        } else {
+            state.cancel_hooks.insert(task_id.clone(), token.clone());
+        }
+        CancelHook {
+            pool: self.clone(),
+            task_id,
+            token,
+        }
+    }
+
     /// Cancels a queued, active, or not-yet-queued task ("Stop"/"Pause").
     pub fn cancel(&self, task_id: &str) {
         let mut state = self.state.lock().unwrap();
+        if let Some(token) = state.cancel_hooks.get(task_id) {
+            token.cancel();
+            return;
+        }
         if let Some(pos) = state.queue.iter().position(|item| item.task_id == task_id) {
             let item = state.queue.remove(pos).unwrap();
             let _ = item
@@ -753,6 +807,9 @@ impl TransferPool {
         for entry in state.active.values() {
             entry.token.cancel();
         }
+        for token in state.cancel_hooks.values() {
+            token.cancel();
+        }
         for item in state.queue.drain(..) {
             let _ = item
                 .respond
@@ -768,8 +825,12 @@ impl TransferPool {
             state.destroyed = true;
             let idle_workers: Vec<BoxBackend> = std::mem::take(&mut state.workers);
             let queued: Vec<QueuedTask> = state.queue.drain(..).collect();
-            let active_tokens: Vec<CancellationToken> =
-                state.active.values().map(|e| e.token.clone()).collect();
+            let active_tokens: Vec<CancellationToken> = state
+                .active
+                .values()
+                .map(|e| e.token.clone())
+                .chain(state.cancel_hooks.values().cloned())
+                .collect();
             (idle_workers, queued, active_tokens)
         };
         for token in active_tokens {

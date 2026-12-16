@@ -1155,3 +1155,32 @@ async fn unmetered_task_runs_while_metered_task_waits_for_global_limit() {
         .expect("unmetered task must not stall behind a metered task waiting for global limit")
         .unwrap();
 }
+
+#[tokio::test]
+async fn watch_cancel_handles_pre_cancelled_active_and_destroyed_pools() {
+    let pool = TransferPool::new(fake_factory(), PoolSize::Fixed(1));
+
+    // Pre-cancelled ID fires immediately when watched.
+    pool.cancel("early-parent");
+    let early = pool.watch_cancel("early-parent");
+    assert!(early.token().is_cancelled());
+    drop(early);
+
+    // Active hook fires on pool.cancel(&id) and unregisters on drop.
+    let active = pool.watch_cancel("active-parent");
+    let token = active.token();
+    assert!(!token.is_cancelled());
+    pool.cancel("active-parent");
+    assert!(token.is_cancelled());
+    drop(active);
+
+    // Pool destroy cancels live hooks and any hooks registered afterward.
+    let live = pool.watch_cancel("destroy-parent");
+    let live_token = live.token();
+    pool.destroy().await;
+    assert!(live_token.is_cancelled());
+    drop(live);
+
+    let after = pool.watch_cancel("after-destroy");
+    assert!(after.token().is_cancelled());
+}

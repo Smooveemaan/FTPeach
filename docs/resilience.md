@@ -12,7 +12,7 @@ WebDAV parsing applies only successful propstat values and preserves unknown siz
 
 ## Recursive operations
 
-Recursive operations enter through one backend intent. The application coordinator owns scanning, validation, reservations, execution, verification, deletion and the final report. Manifest, scan, I/O adapters and coordination live in separate modules. Limits are 100,000 manifest entries including the root, a 32 MiB manifest payload budget, depth 40, two concurrent manifests, one active child transfer per operation and at most 100 reported errors. Local scan failures propagate; scan cancellation is checked between entries. Child cancellation completes before reservations are released, including when the IPC caller disappears.
+Recursive operations enter through one backend intent. The application coordinator owns scanning, validation, reservations, execution, verification, deletion and the final report. Manifest, scan, I/O adapters and coordination live in separate modules. Limits are 100,000 manifest entries including the root, a 32 MiB manifest payload budget, depth 40, two concurrent manifests, parallel child transfers bounded by the pool and global concurrency limits (one at a time for local copies), and at most 100 reported errors. Local scan failures propagate; scan cancellation is checked between entries. Child cancellation completes before reservations are released, including when the IPC caller disappears.
 
 Skip merges missing files into existing directories and preserves conflicting files. Its destination-conflict set has a separate 100,000-entry/32 MiB payload budget. A move with skipped files retains the source and reports a partial result. Existing remote directories are checked before mkdir, including on SFTP retries.
 

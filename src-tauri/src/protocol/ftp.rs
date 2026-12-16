@@ -23,7 +23,7 @@ use suppaftp::tokio::{
     AsyncDataStream, AsyncRustlsConnector, AsyncRustlsFtpStream, AsyncRustlsStream, TransferStream,
 };
 use suppaftp::types::FileType as FtpFileType;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Mutex as AsyncMutex;
 mod connect;
 mod data;
@@ -725,14 +725,9 @@ impl ProtocolBackend for FtpBackend {
         let result = self
             .with_stream(move |s| {
                 Box::pin(async move {
-                    let mut file = tokio::fs::File::open(&local_path)
-                        .await
-                        .context("opening local file")?;
-                    if resume && remote_size > 0 {
-                        file.seek(std::io::SeekFrom::Start(remote_size))
-                            .await
-                            .context("seeking local file")?;
-                    }
+                    let offset = if resume { remote_size } else { 0 };
+                    let mut file =
+                        super::transfer_file::open_upload_reader(&local_path, offset).await?;
                     let command = if resume && remote_size > 0 {
                         "APPE"
                     } else {

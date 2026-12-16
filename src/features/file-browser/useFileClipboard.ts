@@ -60,10 +60,20 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
   const localPathA = panes.a.kind === 'local' ? panes.a.path : '';
   const localPathB = panes.b.kind === 'local' ? panes.b.path : '';
 
+  const watchReadyRef = useRef<Promise<boolean> | null>(null);
+  const watchRevisionRef = useRef(0);
+  const watchedPathsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (hostPlatform() !== 'linux') return;
-    let cancelled = false;
-    const refresh = (paths: string[]) => {
+    let disposed = false;
+    const pendingPaths = new Set<string>();
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushPending = () => {
+      debounceTimer = null;
+      if (disposed || pendingPaths.size === 0) return;
+      const paths = [...pendingPaths];
+      pendingPaths.clear();
       const current = currentBrowser.current;
       for (const id of PANE_IDS) {
         const pane = current.panes[id];
@@ -72,25 +82,56 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
         }
       }
     };
-    const stop = api.fsLocal.onDirectoryChanged((path) => refresh([path]));
-    const watch = async (paths: string[]) => {
-      const result = await api.fsLocal.watchDirectories(paths);
-      if (!result.ok) reportAsyncFailure(commandResultError(result));
-      // Close the gap between the pane's initial listing and the monitor becoming ready.
-      else if (!cancelled) refresh(paths);
+    const stop = api.fsLocal.onDirectoryChanged((path) => {
+      if (disposed) return;
+      pendingPaths.add(path);
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(flushPending, 150);
+    });
+    watchReadyRef.current = stop.ready;
+    return () => {
+      disposed = true;
+      watchRevisionRef.current += 1;
+      watchedPathsRef.current = new Set();
+      watchReadyRef.current = null;
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      pendingPaths.clear();
+      stop();
+      reportRejection(
+        api.fsLocal.watchDirectories([]).then((result) => {
+          if (!result.ok) reportAsyncFailure(commandResultError(result));
+        }),
+      );
     };
+  }, []);
+
+  useEffect(() => {
+    if (hostPlatform() !== 'linux') return;
+    const revision = (watchRevisionRef.current += 1);
+    const nextPaths = [...new Set([localPathA, localPathB].filter(Boolean))];
+    const prevPaths = watchedPathsRef.current;
+    const addedPaths = nextPaths.filter((path) => !prevPaths.has(path));
+    watchedPathsRef.current = new Set(nextPaths);
+    const readyPromise = watchReadyRef.current ?? Promise.resolve(true);
     reportRejection(
-      stop.ready.then((ready) => {
-        if (ready && !cancelled)
-          return watch([...new Set([localPathA, localPathB].filter(Boolean))]);
-        return undefined;
+      readyPromise.then(async (ready) => {
+        if (!ready || revision !== watchRevisionRef.current) return;
+        const result = await api.fsLocal.watchDirectories(nextPaths);
+        if (!result.ok) {
+          reportAsyncFailure(commandResultError(result));
+          return;
+        }
+        if (revision !== watchRevisionRef.current || addedPaths.length === 0) return;
+        // Close the gap between newly opened panes' initial listing and the monitor becoming ready.
+        const current = currentBrowser.current;
+        for (const id of PANE_IDS) {
+          const pane = current.panes[id];
+          if (pane.kind === 'local' && addedPaths.includes(pane.path)) {
+            reportRejection(current.refreshPaneIfAt(id, pane.path));
+          }
+        }
       }),
     );
-    return () => {
-      cancelled = true;
-      stop();
-      reportRejection(watch([]));
-    };
   }, [localPathA, localPathB]);
 
   const refreshLocalPanes = useCallback(() => {

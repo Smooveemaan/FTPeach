@@ -207,6 +207,10 @@ pub(super) struct DataChannel {
     pub(super) active: bool,
     /// EPSV instead of PASV: over IPv6, or once the server turned PASV away.
     pub(super) extended: Arc<AtomicBool>,
+    /// Cached per session once the server is observed waiting for the data TLS
+    /// handshake before replying 150 (e.g. IIS, FileZilla Server), avoiding
+    /// repeating `HANDSHAKE_FIRST_WAIT` on every subsequent file.
+    pub(super) handshake_first: Arc<AtomicBool>,
     pub(super) command_timeout: Duration,
 }
 
@@ -301,13 +305,23 @@ impl DataChannel {
         let reply = control.custom_command(command, expected);
         tokio::pin!(reply);
         let mut secured = None;
+        let already_handshake_first = self.handshake_first.load(Ordering::Relaxed);
+        let mut waited_for_handshake_first = false;
         let reply = tokio::time::timeout(self.command_timeout, async {
             // Most servers reply before they take the handshake, and starting it
             // spends a session ticket even when the reply turns out a refusal.
-            // A server that wants the handshake first gets it after a moment.
-            let early = tokio::select! {
-                reply = &mut reply => Some(reply),
-                _ = tokio::time::sleep(HANDSHAKE_FIRST_WAIT) => None,
+            // A server that wants the handshake first gets it after a moment,
+            // and once observed we skip the wait for the rest of the session.
+            let early = if already_handshake_first {
+                None
+            } else {
+                tokio::select! {
+                    reply = &mut reply => Some(reply),
+                    _ = tokio::time::sleep(HANDSHAKE_FIRST_WAIT) => {
+                        waited_for_handshake_first = true;
+                        None
+                    }
+                }
             };
             // Servers differ on whether the reply or the handshake comes first.
             match early {
@@ -324,6 +338,9 @@ impl DataChannel {
         .context("FTP data command timed out")?;
         // A refusal drops the handshake that is still waiting for an answer.
         reply?;
+        if waited_for_handshake_first && secured.is_some() {
+            self.handshake_first.store(true, Ordering::Relaxed);
+        }
         let tls = match secured {
             Some(done) => done,
             None => tokio::time::timeout(self.command_timeout, handshake)

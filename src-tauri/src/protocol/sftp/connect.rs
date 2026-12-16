@@ -43,7 +43,11 @@ impl SftpBackend {
         };
 
         let connect_fut = async {
-            let ssh_config = Arc::new(client::Config::default());
+            let ssh_config = Arc::new(client::Config {
+                window_size: 4 * 1024 * 1024,
+                maximum_packet_size: 131_072,
+                ..client::Config::default()
+            });
             let tcp = crate::protocol::transport::connect(&host, port, proxy.as_ref())
                 .await
                 .context("proxy/TCP connect failed")?;
@@ -155,17 +159,37 @@ impl SftpBackend {
                 .extensions
                 .get(POSIX_RENAME)
                 .is_some_and(|revision| revision == "1");
+            let (read_chunk_size, write_chunk_size) = if version
+                .extensions
+                .get(LIMITS_EXT)
+                .is_some_and(|revision| revision == "1")
+            {
+                match raw.extended(LIMITS_EXT, Vec::new()).await {
+                    Ok(Packet::ExtendedReply(reply)) => {
+                        parse_sftp_limits(&reply.data).unwrap_or((CHUNK_SIZE, CHUNK_SIZE))
+                    }
+                    _ => (CHUNK_SIZE, CHUNK_SIZE),
+                }
+            } else {
+                (CHUNK_SIZE, CHUNK_SIZE)
+            };
             log::debug!(
-                "sftp: subsystem ready; version={}; posix_rename={posix_rename}",
+                "sftp: subsystem ready; version={}; posix_rename={posix_rename}; chunks={read_chunk_size}/{write_chunk_size}",
                 version.version
             );
 
-            Ok::<_, anyhow::Error>((session, raw, posix_rename))
+            Ok::<_, anyhow::Error>((
+                session,
+                raw,
+                posix_rename,
+                read_chunk_size,
+                write_chunk_size,
+            ))
         };
 
         let outcome = crate::protocol::with_connect_timeout(timeout_ms, connect_fut).await;
 
-        let (session, raw, posix_rename) = match outcome {
+        let (session, raw, posix_rename, read_chunk_size, write_chunk_size) = match outcome {
             Ok(connected) => connected,
             Err(err) => {
                 if let Some(m) = mismatch.lock().unwrap().take() {
@@ -200,6 +224,8 @@ impl SftpBackend {
         *self.session.write().unwrap() = Some(Arc::new(session));
         *self.sftp.write().unwrap() = Some(Arc::new(raw));
         self.posix_rename = posix_rename;
+        self.read_chunk_size = read_chunk_size;
+        self.write_chunk_size = write_chunk_size;
         self.connected.store(true, Ordering::SeqCst);
         let probe_timeout = Duration::from_secs(if timeout_ms == 0 {
             60

@@ -33,6 +33,7 @@ impl ConcurrencyLimiter {
         Some(Arc::new(Permit(self.clone())))
     }
 
+    #[cfg(test)]
     pub async fn acquire(self: &Arc<Self>) -> Arc<Permit> {
         loop {
             let changed = self.changed.notified();

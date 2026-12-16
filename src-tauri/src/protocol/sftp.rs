@@ -19,7 +19,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock as StdRwLock};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[cfg(test)]
 use tokio::sync::Mutex as AsyncMutex;
 mod connect;
@@ -35,13 +35,45 @@ use self::pipeline::{read_pipelined, write_pipelined};
 
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(20);
 const CHUNK_SIZE: usize = 32 * 1024;
+const MAX_NEGOTIATED_CHUNK_SIZE: usize = 128 * 1024;
+const MIN_NEGOTIATED_CHUNK_SIZE: usize = 16 * 1024;
+const TARGET_WINDOW_BYTES: usize = 2 * 1024 * 1024;
 const GRACEFUL_IO_TIMEOUT: Duration = Duration::from_secs(5);
-const WRITE_WINDOW: usize = 16;
-const READ_WINDOW: usize = 16;
 const STAT_WINDOW: usize = 24;
 const TRANSFER_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// OpenSSH's rename that replaces an existing file, as POSIX rename(2) does.
 const POSIX_RENAME: &str = "posix-rename@openssh.com";
+/// OpenSSH's SFTP limits query (max packet, read and write sizes).
+const LIMITS_EXT: &str = "limits@openssh.com";
+
+/// Parses the 32-byte `limits@openssh.com` reply (`max_packet_len`, `max_read_len`,
+/// `max_write_len`, `max_open_handles`) into safe `(read_chunk, write_chunk)` sizes.
+fn parse_sftp_limits(data: &[u8]) -> Option<(usize, usize)> {
+    if data.len() < 24 {
+        return None;
+    }
+    let u64_at =
+        |offset: usize| -> u64 { u64::from_be_bytes(data[offset..offset + 8].try_into().unwrap()) };
+    let max_packet = u64_at(0);
+    let max_read = u64_at(8);
+    let max_write = u64_at(16);
+    let packet_cap = if max_packet > 512 {
+        usize::try_from(max_packet - 512).unwrap_or(MAX_NEGOTIATED_CHUNK_SIZE)
+    } else {
+        MAX_NEGOTIATED_CHUNK_SIZE
+    };
+    let clamp_limit = |server_max: u64| -> usize {
+        let limit = if server_max == 0 {
+            CHUNK_SIZE
+        } else {
+            usize::try_from(server_max).unwrap_or(MAX_NEGOTIATED_CHUNK_SIZE)
+        };
+        limit
+            .min(packet_cap)
+            .clamp(MIN_NEGOTIATED_CHUNK_SIZE, MAX_NEGOTIATED_CHUNK_SIZE)
+    };
+    Some((clamp_limit(max_read), clamp_limit(max_write)))
+}
 
 /// The body of a `posix-rename@openssh.com` request: both paths as SSH strings.
 fn posix_rename_request(old_path: &str, new_path: &str) -> Vec<u8> {
@@ -93,6 +125,8 @@ pub struct SftpBackend {
     /// The server offered `posix-rename@openssh.com`, the only rename that
     /// may replace an existing file.
     posix_rename: bool,
+    read_chunk_size: usize,
+    write_chunk_size: usize,
 }
 
 impl Drop for SftpBackend {
@@ -128,6 +162,8 @@ impl SftpBackend {
             server: String::new(),
             origin_base: String::new(),
             posix_rename: false,
+            read_chunk_size: CHUNK_SIZE,
+            write_chunk_size: CHUNK_SIZE,
         }
     }
 
@@ -184,8 +220,16 @@ impl SftpBackend {
                 .context("opening remote file")?
                 .handle;
 
-            let read_result =
-                read_pipelined(&raw, &handle, &mut file, start_at, remote_size, progress).await;
+            let read_result = read_pipelined(
+                &raw,
+                &handle,
+                &mut file,
+                start_at,
+                remote_size,
+                self.read_chunk_size,
+                progress,
+            )
+            .await;
             let closed = raw.close(handle).await;
             let offset = read_result?;
             closed.context("closing remote file after download")?;
@@ -755,14 +799,8 @@ impl ProtocolBackend for SftpBackend {
             super::upload_start(self, local_path, remote_path, resume).await?;
 
         let result: BackendResult<()> = async {
-            let mut file = tokio::fs::File::open(local_path)
-                .await
-                .context("opening local file")?;
-            if resume && remote_size > 0 {
-                file.seek(std::io::SeekFrom::Start(remote_size))
-                    .await
-                    .context("seeking local file")?;
-            }
+            let offset = if resume { remote_size } else { 0 };
+            let mut file = super::transfer_file::open_upload_reader(local_path, offset).await?;
             let flags = if resume && remote_size > 0 {
                 OpenFlags::WRITE
             } else {
@@ -774,8 +812,16 @@ impl ProtocolBackend for SftpBackend {
                 .context("opening remote file")?
                 .handle;
 
-            let write_result =
-                write_pipelined(&raw, &handle, &mut file, remote_size, local_size, &progress).await;
+            let write_result = write_pipelined(
+                &raw,
+                &handle,
+                &mut file,
+                remote_size,
+                local_size,
+                self.write_chunk_size,
+                &progress,
+            )
+            .await;
             let closed = raw.close(handle).await;
             let written = write_result?;
             closed.context("closing remote file after upload")?;
@@ -822,7 +868,16 @@ impl ProtocolBackend for SftpBackend {
             .handle;
 
         let progress: ProgressSink = Arc::new(|_| {});
-        let result = read_pipelined(&raw, &handle, writer, 0, None, &progress).await;
+        let result = read_pipelined(
+            &raw,
+            &handle,
+            writer,
+            0,
+            None,
+            self.read_chunk_size,
+            &progress,
+        )
+        .await;
         let closed = raw.close(handle).await;
         self.lost_if_closed(result).await?;
         closed.context("closing remote file")?;
@@ -847,7 +902,16 @@ impl ProtocolBackend for SftpBackend {
             .handle;
 
         let progress: ProgressSink = Arc::new(|_| {});
-        let result = write_pipelined(&raw, &handle, reader, 0, 0, &progress).await;
+        let result = write_pipelined(
+            &raw,
+            &handle,
+            reader,
+            0,
+            0,
+            self.write_chunk_size,
+            &progress,
+        )
+        .await;
         let closed = raw.close(handle).await;
         self.lost_if_closed(result).await?;
         closed.context("closing remote file after upload")?;

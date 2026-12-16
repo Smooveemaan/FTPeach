@@ -225,9 +225,9 @@ impl Store {
                 current.remove("proxyPasswordPlain");
             }
             ProxyPasswordWrite::Dpapi => {
-                if let Some(Value::String(password)) = raw_password {
+                if let Some(Value::String(ref password)) = raw_password {
                     let (field, secret_not_persisted) = Self::encrypt_secret_with(
-                        &password,
+                        password,
                         Some(&current),
                         "proxyPasswordEnc",
                         "proxyPasswordPlain",
@@ -251,8 +251,16 @@ impl Store {
             }
         }
 
-        self.write_json_with_previous(&path, &current, previous)
-            .await?;
+        let skip_if_unchanged = matches!(proxy_password, ProxyPasswordWrite::Dpapi)
+            && raw_password.is_none()
+            && !remove_password;
+        if skip_if_unchanged {
+            self.write_json_if_changed(&path, &current, previous)
+                .await?;
+        } else {
+            self.write_json_with_previous(&path, &current, previous)
+                .await?;
+        }
         Ok(current)
     }
 

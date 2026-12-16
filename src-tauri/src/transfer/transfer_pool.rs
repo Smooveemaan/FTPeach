@@ -86,6 +86,7 @@ struct PoolState {
     cancelled_order: VecDeque<TaskId>,
     destroyed: bool,
     retry_growth_after: Option<tokio::time::Instant>,
+    idle_timer_active: bool,
 }
 
 impl PoolState {
@@ -196,8 +197,15 @@ impl TransferPool {
                     let state = self.state.lock().unwrap();
                     // Pending logins reserve capacity before any network work begins.
                     let total = state.workers.len() + state.active.len() + connecting.len();
-                    let needed = state.queue.len() + state.active.len() + spare;
                     let transfer_limit = self.limiter.limit();
+                    let unmetered_queued = state.queue.iter().filter(|q| !q.metered).count();
+                    let metered_queued = state.queue.len() - unmetered_queued;
+                    let capped_metered = if transfer_limit == 0 {
+                        metered_queued
+                    } else {
+                        metered_queued.min(transfer_limit)
+                    };
+                    let needed = unmetered_queued + capped_metered + state.active.len() + spare;
                     let cooling_down = total > 0
                         && state
                             .retry_growth_after
@@ -209,7 +217,8 @@ impl TransferPool {
                         && !cooling_down
                         && last_error.is_none()
                         && !self.size.satisfied(total, needed)
-                        && (transfer_limit == 0 || total < transfer_limit.max(spare))
+                        && (transfer_limit == 0
+                            || total < transfer_limit.max(spare).max(unmetered_queued))
                         && probe_available
                 };
                 if !need_more {
@@ -518,27 +527,27 @@ impl TransferPool {
                 ));
             }
         }
-        self.drain();
         // The pool grew only as far as the limit allowed; a raised limit lets
-        // it open the connection this task is still waiting for.
+        // it open the connection this task is still waiting for. Enable the
+        // limiter notification *before* draining so a permit released right
+        // after `try_acquire()` returns `None` can never be missed.
         loop {
             let changed = self.limiter.changed();
             tokio::pin!(changed);
             changed.as_mut().enable();
+            self.drain();
             let limit = self.limiter.limit();
             tokio::select! {
                 result = &mut rx => return result.unwrap_or_else(|_| Err(fail(ErrorCode::ConnectionLost, "Connection closed"))),
                 _ = changed => {}
             }
-            // Every transfer that ends wakes this too; only a new limit can grow the pool.
-            if self.limiter.limit() == limit {
-                continue;
+            // A raised limit can also open another worker connection.
+            if self.limiter.limit() != limit {
+                tokio::select! {
+                    result = &mut rx => return result.unwrap_or_else(|_| Err(fail(ErrorCode::ConnectionLost, "Connection closed"))),
+                    _ = self.ensure_workers() => {}
+                }
             }
-            tokio::select! {
-                result = &mut rx => return result.unwrap_or_else(|_| Err(fail(ErrorCode::ConnectionLost, "Connection closed"))),
-                _ = self.ensure_workers() => {}
-            }
-            self.drain();
         }
     }
 
@@ -565,18 +574,37 @@ impl TransferPool {
             if state.queue.is_empty() || state.workers.is_empty() {
                 None
             } else {
-                let backend = state.workers.pop().unwrap();
-                let item = state.queue.pop_front().unwrap();
-                let generation = self.generation.fetch_add(1, Ordering::SeqCst);
-                let token = CancellationToken::new();
-                state.active.insert(
-                    item.task_id.clone(),
-                    ActiveEntry {
-                        token: token.clone(),
-                        generation,
-                    },
-                );
-                Some((item, backend, generation, token))
+                // Acquire the global concurrency permit before handing a worker to a
+                // metered task so unmetered scans never stall behind the global limit
+                // and cancelling a queued task never drops an idle connection.
+                let mut picked = None;
+                for (index, task) in state.queue.iter().enumerate() {
+                    if !task.metered || task.permit.is_some() {
+                        picked = Some((index, None));
+                        break;
+                    }
+                    if let Some(permit) = self.limiter.try_acquire() {
+                        picked = Some((index, Some(permit)));
+                        break;
+                    }
+                }
+                picked.map(|(index, acquired)| {
+                    let backend = state.workers.pop().unwrap();
+                    let mut item = state.queue.remove(index).unwrap();
+                    if let Some(permit) = acquired {
+                        item.permit = Some(permit);
+                    }
+                    let generation = self.generation.fetch_add(1, Ordering::SeqCst);
+                    let token = CancellationToken::new();
+                    state.active.insert(
+                        item.task_id.clone(),
+                        ActiveEntry {
+                            token: token.clone(),
+                            generation,
+                        },
+                    );
+                    (item, backend, generation, token)
+                })
             }
         };
         let Some((item, backend, generation, token)) = dispatched else {
@@ -595,7 +623,7 @@ impl TransferPool {
             } = item;
             let mut backend = backend;
             let mut started = false;
-            let mut held_permit = None;
+            let held_permit = permit;
             let result = tokio::select! {
                 biased;
                 _ = token.cancelled() => {
@@ -603,12 +631,6 @@ impl TransferPool {
                     Err(fail(ErrorCode::Cancelled, "Canceled by user"))
                 },
                 res = async {
-                    if metered {
-                        held_permit = Some(match permit {
-                            Some(permit) => permit,
-                            None => pool.limiter.acquire().await,
-                        });
-                    }
                     on_dispatch();
                     if metered {
                         crate::runtime::sleep_guard::shared().transfer_started();
@@ -660,30 +682,55 @@ impl TransferPool {
     /// Logs out of a server this pool has had no work for since
     /// IDLE_RELEASE. Servers cap logins per address, and a tab done with its
     /// transfers must not keep another tab, or another program, out.
+    /// At most one idle timer task runs per pool.
     fn release_when_idle(&self) {
-        let generation = self.generation.load(Ordering::SeqCst);
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.destroyed
+                || state.idle_timer_active
+                || !state.active.is_empty()
+                || !state.queue.is_empty()
+                || state.workers.is_empty()
+            {
+                return;
+            }
+            state.idle_timer_active = true;
+        }
         let pool = self.clone();
         tokio::spawn(async move {
-            tokio::select! {
-                _ = tokio::time::sleep(IDLE_RELEASE) => {}
-                _ = IDLE_WANTED.notified() => {}
-            }
-            let idle = {
-                let mut state = pool.state.lock().unwrap();
-                // A transfer dispatched meanwhile moved the generation on.
-                if state.destroyed
-                    || !state.active.is_empty()
-                    || !state.queue.is_empty()
-                    || pool.generation.load(Ordering::SeqCst) != generation
-                {
-                    return;
+            loop {
+                let generation = pool.generation.load(Ordering::SeqCst);
+                let wanted = tokio::select! {
+                    _ = tokio::time::sleep(IDLE_RELEASE) => false,
+                    _ = IDLE_WANTED.notified() => true,
+                };
+                let idle = {
+                    let mut state = pool.state.lock().unwrap();
+                    if state.destroyed
+                        || !state.active.is_empty()
+                        || !state.queue.is_empty()
+                        || state.workers.is_empty()
+                    {
+                        state.idle_timer_active = false;
+                        return;
+                    }
+                    // A transfer ran and finished while we slept; wait a full
+                    // idle window from the newer generation unless another tab
+                    // explicitly asked idle pools to log out.
+                    if !wanted && pool.generation.load(Ordering::SeqCst) != generation {
+                        continue;
+                    }
+                    state.idle_timer_active = false;
+                    std::mem::take(&mut state.workers)
+                };
+                for mut backend in idle {
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_secs(5),
+                        backend.disconnect(),
+                    )
+                    .await;
                 }
-                std::mem::take(&mut state.workers)
-            };
-            for mut backend in idle {
-                let _ =
-                    tokio::time::timeout(std::time::Duration::from_secs(5), backend.disconnect())
-                        .await;
+                return;
             }
         });
     }

@@ -49,7 +49,8 @@ impl Store {
         let path = self.tabs_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
-        self.write_json(&path, &clean).await
+        self.write_json_if_changed(&path, &clean, super::storage::ReadPrevious::NeedsRecheck)
+            .await
     }
 
     pub async fn clear_tabs(&self) -> Result<()> {
@@ -210,6 +211,34 @@ mod tests {
             ErrorCode::ResourceLimit
         );
         assert!(!dir.join("tabs.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn set_tabs_and_set_settings_skip_disk_write_when_unchanged() {
+        let dir = std::env::temp_dir().join(format!("ftpeach-noop-write-{}", uuid::Uuid::new_v4()));
+        let store = Store::new_at(dir.clone());
+        let state = json!({"activeTabId": "t1", "tabs": [{"id": "t1", "name": "Main"}]});
+
+        store.set_tabs(state.clone()).await.unwrap();
+        assert!(!dir.join("tabs.json.last-good.bak").exists());
+        // Writing the exact same payload must not rewrite the file or create a backup.
+        store.set_tabs(state).await.unwrap();
+        assert!(
+            !dir.join("tabs.json.last-good.bak").exists(),
+            "unchanged set_tabs must skip writing and creating a backup"
+        );
+
+        let mut patch = serde_json::Map::new();
+        patch.insert("connectTimeout".into(), json!(15000));
+        store.set_settings(patch.clone()).await.unwrap();
+        assert!(!dir.join("settings.json.last-good.bak").exists());
+        store.set_settings(patch).await.unwrap();
+        assert!(
+            !dir.join("settings.json.last-good.bak").exists(),
+            "unchanged set_settings must skip writing and creating a backup"
+        );
+
         let _ = std::fs::remove_dir_all(dir);
     }
 }

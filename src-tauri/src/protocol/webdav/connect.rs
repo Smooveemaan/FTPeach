@@ -33,7 +33,9 @@ impl WebDavBackend {
             .map(Self::build_proxy)
             .transpose()?;
         let build_client = |read_timeout: bool| -> BackendResult<Client> {
-            let mut builder = Client::builder().redirect(same_origin_redirects());
+            let mut builder = Client::builder()
+                .redirect(same_origin_redirects())
+                .http2_adaptive_window(true);
             // reqwest reads HTTP_PROXY/HTTPS_PROXY from the environment by
             // default. A connection configured without a proxy has to take
             // the route the settings describe, not one an inherited variable

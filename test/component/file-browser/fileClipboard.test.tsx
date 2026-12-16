@@ -277,4 +277,95 @@ describe('useFileClipboard endpoint identity and live sessions', () => {
       release();
     }
   });
+
+  test('Linux directory watcher avoids watch([]) races, skips unchanged pane refresh, and debounces bursts', async () => {
+    vi.useFakeTimers();
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (X11; Linux x86_64)',
+      configurable: true,
+    });
+    let onChanged: ((_path: string) => void) | null = null;
+    const watchDirectories = vi.fn().mockResolvedValue({ ok: true });
+    const stopListener = Object.assign(vi.fn(), { ready: Promise.resolve(true) });
+    window.api = {
+      dragOut: { onMotion: () => () => {} },
+      fsLocal: {
+        onDirectoryChanged: (cb: (_path: string) => void) => {
+          onChanged = cb;
+          return stopListener;
+        },
+        watchDirectories,
+      },
+    } as unknown as Window['api'];
+
+    try {
+      const refreshPaneIfAt = vi.fn().mockResolvedValue(undefined);
+      const tab = makeTab('tab-1');
+      tab.panes.a.kind = 'local';
+      tab.panes.a.path = '/dir1';
+      tab.panes.b.kind = 'local';
+      tab.panes.b.path = '/keep';
+
+      const { rerender, unmount } = renderHook(
+        ({ pathA }: { pathA: string }) => {
+          const panes = {
+            a: { ...tab.panes.a, path: pathA },
+            b: tab.panes.b,
+          };
+          return useFileClipboard({
+            browser: {
+              tabs: [{ ...tab, panes }],
+              activeTabId: 'tab-1',
+              panes,
+              canCopyBetween: () => true,
+              refreshPaneIfAt,
+            },
+            transfers: { copyEntries: vi.fn() },
+          });
+        },
+        { initialProps: { pathA: '/dir1' } },
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(watchDirectories).toHaveBeenLastCalledWith(['/dir1', '/keep']);
+      refreshPaneIfAt.mockClear();
+      watchDirectories.mockClear();
+
+      // Navigating pane A must not send an intermediate watch([]) or refresh unchanged pane B.
+      rerender({ pathA: '/dir2' });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(watchDirectories).toHaveBeenCalledTimes(1);
+      expect(watchDirectories).toHaveBeenCalledWith(['/dir2', '/keep']);
+      expect(refreshPaneIfAt).toHaveBeenCalledWith('a', '/dir2');
+      expect(refreshPaneIfAt).not.toHaveBeenCalledWith('b', '/keep');
+
+      // Burst of 5 fs:directoryChanged events collapses into 1 debounced refresh.
+      refreshPaneIfAt.mockClear();
+      act(() => {
+        for (let i = 0; i < 5; i += 1) onChanged?.('/dir2');
+      });
+      expect(refreshPaneIfAt).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(refreshPaneIfAt).toHaveBeenCalledTimes(1);
+      expect(refreshPaneIfAt).toHaveBeenCalledWith('a', '/dir2');
+
+      unmount();
+      expect(watchDirectories).toHaveBeenLastCalledWith([]);
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUserAgent,
+        configurable: true,
+      });
+      vi.useRealTimers();
+    }
+  });
 });

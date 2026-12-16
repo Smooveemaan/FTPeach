@@ -117,7 +117,8 @@ mod transfer_tests {
 
     #[tokio::test]
     async fn download_window_is_bounded_and_reorders_wire_replies() {
-        let (client, mut server) = tokio::io::duplex(1024 * 1024);
+        let read_window = pipeline::window_for_chunk(CHUNK_SIZE);
+        let (client, mut server) = tokio::io::duplex(4 * 1024 * 1024);
         let task = tokio::spawn(async move {
             async fn packet(server: &mut tokio::io::DuplexStream) -> Vec<u8> {
                 let length = server.read_u32().await.unwrap();
@@ -132,10 +133,10 @@ mod transfer_tests {
                 .await
                 .unwrap();
             let mut requests = Vec::new();
-            for _ in 0..READ_WINDOW {
+            for _ in 0..read_window {
                 requests.push(packet(&mut server).await);
             }
-            // Known size == start + READ_WINDOW * CHUNK_SIZE: must not read past EOF.
+            // Known size == start + read_window * CHUNK_SIZE: must not read past EOF.
             assert!(
                 tokio::time::timeout(Duration::from_millis(30), server.read_u8())
                     .await
@@ -161,7 +162,7 @@ mod transfer_tests {
         let mut bytes = Vec::new();
         let progress: ProgressSink = Arc::new(|_| {});
         let start = 123;
-        let total = start + (READ_WINDOW * CHUNK_SIZE) as u64;
+        let total = start + (read_window * CHUNK_SIZE) as u64;
         let count = tokio::time::timeout(
             Duration::from_secs(5),
             read_pipelined(
@@ -170,6 +171,7 @@ mod transfer_tests {
                 &mut bytes,
                 start,
                 Some(total),
+                CHUNK_SIZE,
                 &progress,
             ),
         )
@@ -232,8 +234,9 @@ mod transfer_tests {
             stream.write_all(&request[1..5]).await.unwrap();
             stream.write_all(&[0; 12]).await.unwrap(); // OK, empty message/language
         }
-        let (client, mut server) = tokio::io::duplex(1024 * 1024);
-        let expected = vec![7; (WRITE_WINDOW + 1) * CHUNK_SIZE];
+        let write_window = pipeline::window_for_chunk(CHUNK_SIZE);
+        let (client, mut server) = tokio::io::duplex(4 * 1024 * 1024);
+        let expected = vec![7; (write_window + 1) * CHUNK_SIZE];
         let task = tokio::spawn(async move {
             assert_eq!(packet(&mut server).await[0], 1); // INIT
             server
@@ -241,11 +244,11 @@ mod transfer_tests {
                 .await
                 .unwrap();
             let mut requests = Vec::new();
-            for _ in 0..WRITE_WINDOW {
+            for _ in 0..write_window {
                 requests.push(packet(&mut server).await);
             }
             // No acknowledgement yet: a serial client never reaches here;
-            // an unbounded pipeline sends the seventeenth request too early.
+            // an unbounded pipeline sends the next request too early.
             assert!(
                 tokio::time::timeout(Duration::from_millis(30), server.read_u8())
                     .await
@@ -257,7 +260,7 @@ mod transfer_tests {
             let last = packet(&mut server).await;
             ack(&mut server, &last).await;
             requests.push(last);
-            let mut reconstructed = vec![0; (WRITE_WINDOW + 1) * CHUNK_SIZE];
+            let mut reconstructed = vec![0; (write_window + 1) * CHUNK_SIZE];
             for request in requests {
                 assert_eq!(request[0], 6); // WRITE
                 let handle_length = u32::from_be_bytes(request[5..9].try_into().unwrap()) as usize;
@@ -286,6 +289,7 @@ mod transfer_tests {
                 &mut expected.as_slice(),
                 0,
                 expected.len() as u64,
+                CHUNK_SIZE,
                 &progress,
             ),
         )
@@ -1418,6 +1422,7 @@ mod tofu_tests {
                 &mut out,
                 0,
                 Some(0),
+                CHUNK_SIZE,
                 &progress,
             )
             .await
@@ -1427,11 +1432,12 @@ mod tofu_tests {
             task.await.unwrap();
         }
 
-        // 2. Delayed first chunk bounds in_flight + buffered <= READ_WINDOW even when total > READ_WINDOW * CHUNK_SIZE.
+        // 2. Delayed first chunk bounds in_flight + buffered <= window even when total > window * CHUNK_SIZE.
         {
-            let total_chunks = READ_WINDOW + 3;
+            let read_window = pipeline::window_for_chunk(CHUNK_SIZE);
+            let total_chunks = read_window + 3;
             let total = (total_chunks * CHUNK_SIZE) as u64;
-            let (client, mut server) = tokio::io::duplex(2 * 1024 * 1024);
+            let (client, mut server) = tokio::io::duplex(4 * 1024 * 1024);
             let task = tokio::spawn(async move {
                 assert_eq!(read_packet(&mut server).await[0], 1);
                 server
@@ -1439,7 +1445,7 @@ mod tofu_tests {
                     .await
                     .unwrap();
                 let mut first_wave = Vec::new();
-                for _ in 0..READ_WINDOW {
+                for _ in 0..read_window {
                     first_wave.push(read_packet(&mut server).await);
                 }
                 async fn answer_chunk(server: &mut tokio::io::DuplexStream, req: &[u8]) {
@@ -1452,17 +1458,17 @@ mod tofu_tests {
                         .collect();
                     write_data(server, &req[1..5], &payload).await;
                 }
-                // Answer chunks 1..READ_WINDOW while holding chunk 0.
+                // Answer chunks 1..read_window while holding chunk 0.
                 for req in &first_wave[1..] {
                     answer_chunk(&mut server, req).await;
                 }
-                // Because chunk 0 is still unreturned, all READ_WINDOW-1 replies sit in `buffered`
-                // and `in_flight (1) + buffered (READ_WINDOW - 1) == READ_WINDOW`: no more reads may be sent!
+                // Because chunk 0 is still unreturned, all read_window-1 replies sit in `buffered`
+                // and `in_flight (1) + buffered (read_window - 1) == read_window`: no more reads may be sent!
                 assert!(
                     tokio::time::timeout(Duration::from_millis(40), server.read_u8())
                         .await
                         .is_err(),
-                    "sliding window must not exceed READ_WINDOW when head chunk is delayed"
+                    "sliding window must not exceed read_window when head chunk is delayed"
                 );
                 // Now answer chunk 0 with a short read (half + half) to also exercise short DATA assembly.
                 let head = &first_wave[0];
@@ -1493,6 +1499,7 @@ mod tofu_tests {
                     &mut out,
                     0,
                     Some(total),
+                    CHUNK_SIZE,
                     &progress,
                 ),
             )
@@ -1863,5 +1870,64 @@ mod tofu_tests {
 
         silent.abort();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn parse_sftp_limits_negotiates_larger_chunks_safely() {
+        let mut openssh = Vec::new();
+        for v in [262_144u64, 261_120, 261_120, 1024] {
+            openssh.extend_from_slice(&v.to_be_bytes());
+        }
+        assert_eq!(
+            parse_sftp_limits(&openssh),
+            Some((MAX_NEGOTIATED_CHUNK_SIZE, MAX_NEGOTIATED_CHUNK_SIZE))
+        );
+
+        // Tight packet cap must clamp both read and write chunks below max_packet.
+        let mut tight = Vec::new();
+        for v in [33_280u64, 131_072, 131_072, 64] {
+            tight.extend_from_slice(&v.to_be_bytes());
+        }
+        assert_eq!(parse_sftp_limits(&tight), Some((32_768, 32_768)));
+
+        // Truncated reply is ignored.
+        assert_eq!(parse_sftp_limits(&[0u8; 16]), None);
+    }
+
+    #[tokio::test]
+    async fn write_pipelined_coalesces_small_reader_chunks() {
+        struct FragmentedReader {
+            remaining: usize,
+            piece: usize,
+        }
+        impl tokio::io::AsyncRead for FragmentedReader {
+            fn poll_read(
+                mut self: std::pin::Pin<&mut Self>,
+                _cx: &mut std::task::Context<'_>,
+                buf: &mut tokio::io::ReadBuf<'_>,
+            ) -> std::task::Poll<std::io::Result<()>> {
+                let n = self.remaining.min(self.piece).min(buf.remaining());
+                if n > 0 {
+                    buf.put_slice(&vec![0x5Au8; n]);
+                    self.remaining -= n;
+                }
+                std::task::Poll::Ready(Ok(()))
+            }
+        }
+        let mut reader = FragmentedReader {
+            remaining: 64 * 1024,
+            piece: 4 * 1024,
+        };
+        let mut buf = vec![0u8; 64 * 1024];
+        let got = pipeline::read_full_chunk(&mut reader, &mut buf, 0)
+            .await
+            .unwrap();
+        assert_eq!(got, 64 * 1024);
+        assert_eq!(
+            pipeline::read_full_chunk(&mut reader, &mut buf, 64 * 1024)
+                .await
+                .unwrap(),
+            0
+        );
     }
 }

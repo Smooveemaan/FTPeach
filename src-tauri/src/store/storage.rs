@@ -818,20 +818,35 @@ impl Store {
         data: &T,
         previous: ReadPrevious,
     ) -> Result<()> {
-        self.write_json_unnamed(path, data, previous)
+        self.write_json_unnamed(path, data, previous, false)
             .await
-            .map_err(|error| {
-                // Refused by Windows: what the user can act on is the folder.
-                if CommandError::from_anyhow(&error).code == ErrorCode::PermissionDenied {
-                    log::warn!("Could not save {}: {error:#}", path.display());
-                    anyhow::Error::new(CommandError::new(
-                        ErrorCode::StoreNotWritable,
-                        self.dir.display().to_string(),
-                    ))
-                } else {
-                    error
-                }
-            })
+            .map_err(|error| self.map_write_error(path, error))
+    }
+
+    /// Like `write_json_with_previous`, but skips disk writes and fsyncs when
+    /// the serialized value matches the validated on-disk value.
+    pub(super) async fn write_json_if_changed<T: serde::Serialize + serde::de::DeserializeOwned>(
+        &self,
+        path: &Path,
+        data: &T,
+        previous: ReadPrevious,
+    ) -> Result<()> {
+        self.write_json_unnamed(path, data, previous, true)
+            .await
+            .map_err(|error| self.map_write_error(path, error))
+    }
+
+    fn map_write_error(&self, path: &Path, error: anyhow::Error) -> anyhow::Error {
+        // Refused by Windows: what the user can act on is the folder.
+        if CommandError::from_anyhow(&error).code == ErrorCode::PermissionDenied {
+            log::warn!("Could not save {}: {error:#}", path.display());
+            anyhow::Error::new(CommandError::new(
+                ErrorCode::StoreNotWritable,
+                self.dir.display().to_string(),
+            ))
+        } else {
+            error
+        }
     }
 
     async fn write_json_unnamed<T: serde::Serialize + serde::de::DeserializeOwned>(
@@ -839,6 +854,7 @@ impl Store {
         path: &Path,
         data: &T,
         previous: ReadPrevious,
+        skip_if_unchanged: bool,
     ) -> Result<()> {
         let previous = match previous {
             ReadPrevious::Verified(prev) => {
@@ -847,6 +863,10 @@ impl Store {
             }
             ReadPrevious::NeedsRecheck => self.ensure_writable_inner(path).await?,
         };
+        let value = serde_json::to_value(data)?;
+        if skip_if_unchanged && previous.as_ref() == Some(&value) {
+            return Ok(());
+        }
         tokio::fs::create_dir_all(&self.dir)
             .await
             .context("creating the settings store directory")?;
@@ -858,7 +878,6 @@ impl Store {
                 .unwrap()
                 .as_millis()
         ));
-        let value = serde_json::to_value(data)?;
         let body = serde_json::to_string_pretty(&encode_versioned_store(path, value.clone()))?;
         write_synced(&tmp, body.as_bytes())
             .await

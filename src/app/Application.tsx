@@ -454,13 +454,38 @@ export default function Application() {
 
   // What a pane cannot do inside the file browser: the dialogs, transfers and
   // error banner this shell owns.
-  const paneShell: FileBrowserShell = {
-    dialogs,
-    transfers,
-    openWith,
-    saveSite: handleSaveSite,
-    reportError,
-  };
+  const paneShell = useMemo<FileBrowserShell>(
+    () => ({
+      dialogs,
+      transfers,
+      openWith,
+      saveSite: handleSaveSite,
+      reportError,
+    }),
+    [dialogs, transfers, openWith, handleSaveSite, reportError],
+  );
+  const terminalLayout = useMemo(
+    () => ({
+      splitRatio: terminalSplitRatio,
+      onChange: setTerminalSplitRatio,
+      onCommit: commitTerminalSplitRatio,
+      onReset: resetTerminalSplitRatio,
+    }),
+    [terminalSplitRatio, setTerminalSplitRatio, commitTerminalSplitRatio, resetTerminalSplitRatio],
+  );
+  const handleRetryTransfer = useCallback(
+    (id: string) => retryTransfer(id, browser.refreshBothPanes),
+    [retryTransfer, browser.refreshBothPanes],
+  );
+  const handlePauseTransfer = useCallback(
+    (id: string) => handler(pauseTransfer)(id),
+    [pauseTransfer],
+  );
+  const handleStopTransfer = useCallback((id: string) => handler(stopTransfer)(id), [stopTransfer]);
+  const handleOpenLoggingSettings = useCallback(
+    () => dialogs.setShowSettings('logging'),
+    [dialogs],
+  );
   const renderPane = (id: PaneId, style: CSSProperties) => (
     <FileBrowserPane
       key={`${activeTabId}:${id}`}
@@ -475,12 +500,7 @@ export default function Application() {
       paneOrientation={effectivePaneOrientation}
       otherPaneEnabled={id === 'a' ? layout.showRemotePane : layout.showLocalPane}
       shell={paneShell}
-      terminalLayout={{
-        splitRatio: terminalSplitRatio,
-        onChange: setTerminalSplitRatio,
-        onCommit: commitTerminalSplitRatio,
-        onReset: resetTerminalSplitRatio,
-      }}
+      terminalLayout={terminalLayout}
     />
   );
 
@@ -514,9 +534,9 @@ export default function Application() {
     },
     transfer: {
       empty: transfersEmpty,
-      onRetry: (id) => retryTransfer(id, browser.refreshBothPanes),
-      onPause: handler(pauseTransfer),
-      onStop: handler(stopTransfer),
+      onRetry: handleRetryTransfer,
+      onPause: handlePauseTransfer,
+      onStop: handleStopTransfer,
       onClearCompleted: clearCompletedTransfers,
       connectionLabels: routeConnectionLabels,
       columnWidths: layout.transferColumnWidths,
@@ -544,7 +564,7 @@ export default function Application() {
       paneOrientation: effectivePaneOrientation,
       syncBrowsing: browser.syncBrowsing,
       extendedLogging: logging.extendedLogging,
-      onOpenLoggingSettings: () => dialogs.setShowSettings('logging'),
+      onOpenLoggingSettings: handleOpenLoggingSettings,
       connectionVisualState: connectionVisualState(
         browser.aggregateStatus,
         hasActiveTransfers,

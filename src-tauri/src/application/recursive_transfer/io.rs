@@ -18,6 +18,54 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+pub(super) fn list_local_dir(dir: &Path, token: &CancellationToken) -> Result<Vec<EntryInfo>> {
+    check_cancel(token)?;
+    // Re-check every subdirectory so walking an ancestor of an app-owned folder
+    // (such as %APPDATA% or $HOME/.config) refuses entry into FTPeach's data dir.
+    safety::validate_read_source_sync(dir)?;
+    let directory = std::fs::read_dir(dir)?;
+    #[cfg(windows)]
+    safety::ensure_path_no_reparse_points_now(dir)?;
+    let mut entries = Vec::new();
+    for child in directory {
+        check_cancel(token)?;
+        let child = child?;
+        #[cfg(not(windows))]
+        safety::ensure_path_no_reparse_points_now(&child.path())?;
+        let metadata = child.metadata()?;
+        #[cfg(windows)]
+        if safety::is_reparse_point(&metadata) {
+            return Err(crate::ipc::CommandError::new(
+                crate::ipc::ErrorCode::LinkNotFollowed,
+                "Refusing to traverse a symbolic link, junction, or reparse point",
+            )
+            .into());
+        }
+        let name = child
+            .file_name()
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("Non-Unicode filename"))?;
+        anyhow::ensure!(
+            entries.len() < super::manifest::MAX_ENTRIES,
+            "Directory exceeds entry budget"
+        );
+        entries.push(EntryInfo {
+            name,
+            is_directory: metadata.is_dir(),
+            size: metadata.len(),
+            modified_at: metadata
+                .modified()
+                .ok()
+                .and_then(|time| jiff::Timestamp::try_from(time).ok())
+                .map(|time| time.to_string()),
+            permissions: None,
+            owner: None,
+            group: None,
+        });
+    }
+    Ok(entries)
+}
+
 pub(super) async fn listing(
     sessions: &Sessions,
     endpoint: &Endpoint,
@@ -28,51 +76,10 @@ pub(super) async fn listing(
     let path = endpoint.path(relative);
     match endpoint {
         Endpoint::Local { .. } => {
-            safety::validate_read_source(Path::new(&path)).await?;
-            safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
-            let mut directory = tokio::fs::read_dir(&path).await?;
-            // Re-check ancestors once the directory handle is open (on Windows the open
-            // handle pins the directory and its ancestors, so children only need their
-            // own reparse attribute checked from DirEntry::metadata()).
-            #[cfg(windows)]
-            safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
-            let mut entries = Vec::new();
-            while let Some(child) = directory.next_entry().await? {
-                check_cancel(token)?;
-                #[cfg(not(windows))]
-                safety::ensure_path_no_reparse_points_now(&child.path())?;
-                let metadata = child.metadata().await?;
-                #[cfg(windows)]
-                if safety::is_reparse_point(&metadata) {
-                    return Err(crate::ipc::CommandError::new(
-                        crate::ipc::ErrorCode::LinkNotFollowed,
-                        "Refusing to traverse a symbolic link, junction, or reparse point",
-                    )
-                    .into());
-                }
-                let name = child
-                    .file_name()
-                    .into_string()
-                    .map_err(|_| anyhow::anyhow!("Non-Unicode filename"))?;
-                anyhow::ensure!(
-                    entries.len() < super::manifest::MAX_ENTRIES,
-                    "Directory exceeds entry budget"
-                );
-                entries.push(EntryInfo {
-                    name,
-                    is_directory: metadata.is_dir(),
-                    size: metadata.len(),
-                    modified_at: metadata
-                        .modified()
-                        .ok()
-                        .and_then(|time| jiff::Timestamp::try_from(time).ok())
-                        .map(|time| time.to_string()),
-                    permissions: None,
-                    owner: None,
-                    group: None,
-                });
-            }
-            Ok(entries)
+            let token = token.clone();
+            tokio::task::spawn_blocking(move || list_local_dir(Path::new(&path), &token))
+                .await
+                .context("joining local directory listing")?
         }
         Endpoint::Remote { connection_id, .. } => {
             crate::protocol::validate_remote_path(&path)?;
@@ -184,7 +191,6 @@ pub(super) async fn mkdir(
             // nothing, so only moves and removals need keeping out.
             let _guard = tokio::select! { guard = mutations::guard().read() => guard, _ = token.cancelled() => { check_cancel(token)?; unreachable!() } };
             safety::validate_write_destination(Path::new(&path)).await?;
-            safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
             let existed = tokio::fs::symlink_metadata(&path).await.is_ok();
             tokio::fs::create_dir_all(&path).await?;
             safety::ensure_path_no_reparse_points_now(Path::new(&path))?;
@@ -251,8 +257,6 @@ async fn copy_local(
     safety::validate_copy_relationship(source, target)?;
     safety::validate_read_source(source).await?;
     safety::validate_write_destination(target).await?;
-    safety::ensure_path_no_reparse_points_now(source)?;
-    safety::ensure_path_no_reparse_points_now(target)?;
     staged_copy::copy_file(source, target, overwrite, token)
         .await
         .or_else(|error| {

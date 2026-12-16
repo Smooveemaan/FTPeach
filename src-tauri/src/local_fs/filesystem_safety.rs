@@ -100,6 +100,80 @@ pub(crate) fn path_starts_with(path: &Path, base: &Path) -> bool {
     })
 }
 
+#[cfg(unix)]
+type FileIdentity = (u64, u64);
+
+#[cfg(windows)]
+type FileIdentity = (u32, u32, u32);
+
+struct CachedProtectedPath {
+    path: PathBuf,
+    /// Cached `file_identity(&path)` once `path` itself exists on disk.
+    /// Never caches a parent's identity while `path` is missing so a later
+    /// subst/junction/SMB alias mounted at `path` is still caught.
+    #[cfg(any(windows, unix))]
+    identity: std::sync::OnceLock<FileIdentity>,
+}
+
+impl CachedProtectedPath {
+    fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            #[cfg(any(windows, unix))]
+            identity: std::sync::OnceLock::new(),
+        }
+    }
+
+    #[cfg(any(windows, unix))]
+    fn resolve_identity(&self) -> Option<(FileIdentity, &Path)> {
+        if let Some(&id) = self.identity.get() {
+            return Some((id, Path::new("")));
+        }
+        if let Some(id) = file_identity(&self.path) {
+            let _ = self.identity.set(id);
+            return Some((id, Path::new("")));
+        }
+        let (ancestor, id) = self
+            .path
+            .ancestors()
+            .skip(1)
+            .find_map(|ancestor| file_identity(ancestor).map(|id| (ancestor, id)))?;
+        let suffix = self.path.strip_prefix(ancestor).ok()?;
+        Some((id, suffix))
+    }
+}
+
+fn path_is_within_any(path: &Path, bases: &[CachedProtectedPath]) -> bool {
+    if bases.iter().any(|base| path_starts_with(path, &base.path)) {
+        return true;
+    }
+    #[cfg(any(windows, unix))]
+    {
+        let targets: Vec<(FileIdentity, &Path)> = bases
+            .iter()
+            .filter_map(CachedProtectedPath::resolve_identity)
+            .collect();
+        if targets.is_empty() {
+            return false;
+        }
+        for ancestor in path.ancestors() {
+            let Some(id) = file_identity(ancestor) else {
+                continue;
+            };
+            for &(target_id, base_suffix) in &targets {
+                if id == target_id
+                    && path
+                        .strip_prefix(ancestor)
+                        .is_ok_and(|suffix| path_starts_with(suffix, base_suffix))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Local drive paths and SMB aliases can name the same directory without
 /// sharing a textual prefix. Compare existing ancestor identities as well,
 /// retaining the suffix when the protected directory has not been created yet.
@@ -129,8 +203,13 @@ fn path_is_within(path: &Path, base: &Path) -> bool {
     false
 }
 
+#[cfg(test)]
+static FILE_IDENTITY_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 #[cfg(unix)]
 fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    #[cfg(test)]
+    FILE_IDENTITY_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     use std::os::unix::fs::MetadataExt;
     let metadata = std::fs::metadata(path).ok()?;
     Some((metadata.dev(), metadata.ino()))
@@ -138,6 +217,8 @@ fn file_identity(path: &Path) -> Option<(u64, u64)> {
 
 #[cfg(windows)]
 fn file_identity(path: &Path) -> Option<(u32, u32, u32)> {
+    #[cfg(test)]
+    FILE_IDENTITY_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{
@@ -290,14 +371,17 @@ fn app_dir() -> Option<PathBuf> {
 
 /// Resolved once: they stay put while the program runs, and resolving them
 /// for every check cost a folder of small files milliseconds per file.
-fn app_owned_paths() -> &'static [PathBuf] {
-    static PATHS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+fn app_owned_entries() -> &'static [CachedProtectedPath] {
+    static PATHS: std::sync::OnceLock<Vec<CachedProtectedPath>> = std::sync::OnceLock::new();
     PATHS.get_or_init(|| {
         // Outside Windows the staged update sits in the data folder.
         let staging = std::env::var_os("LOCALAPPDATA")
             .filter(|_| cfg!(windows))
             .map(|local| PathBuf::from(local).join(UPDATE_STAGING));
         app_owned_paths_for(data_dir(), staging, app_dir())
+            .into_iter()
+            .map(CachedProtectedPath::new)
+            .collect()
     })
 }
 
@@ -326,9 +410,7 @@ const WORKING_FOLDERS: [&str; 2] = ["edit-sessions", "recovered-edits"];
 const PORTABLE_USER_FOLDERS: [&str; 2] = ["keys", "certificates"];
 
 fn is_app_owned(path: &Path) -> bool {
-    app_owned_paths()
-        .iter()
-        .any(|protected| path_is_within(path, protected))
+    path_is_within_any(path, app_owned_entries())
         && !is_working_copy(path, working_local_dir(), working_portable_root())
 }
 
@@ -378,7 +460,7 @@ fn is_working_copy(path: &Path, local: Option<&Path>, portable_root: Option<&Pat
 ///
 /// This prevents copying the application's secret store into an exportable
 /// location. Missing sources are left to the copy operation to report.
-pub(crate) async fn validate_read_source(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn validate_read_source_sync(path: &Path) -> anyhow::Result<()> {
     let canonical = resolved_path(path)?;
     if is_app_owned(&canonical) {
         return Err(refused(
@@ -388,7 +470,7 @@ pub(crate) async fn validate_read_source(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(crate) async fn validate_write_destination(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn validate_write_destination_sync(path: &Path) -> anyhow::Result<()> {
     let absolute = resolved_path(path)?;
     if is_app_owned(&absolute) {
         return Err(refused(
@@ -398,8 +480,25 @@ pub(crate) async fn validate_write_destination(path: &Path) -> anyhow::Result<()
     Ok(())
 }
 
+pub(crate) async fn validate_read_source(path: &Path) -> anyhow::Result<()> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || validate_read_source_sync(&path))
+        .await
+        .context("joining read source validation")?
+}
+
+pub(crate) async fn validate_write_destination(path: &Path) -> anyhow::Result<()> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || validate_write_destination_sync(&path))
+        .await
+        .context("joining write destination validation")?
+}
+
 async fn ensure_existing_components_no_reparse(path: &Path) -> anyhow::Result<()> {
-    ensure_path_no_reparse_points_now(path)
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || ensure_path_no_reparse_points_now(&path))
+        .await
+        .context("joining reparse point check")?
 }
 
 /// Re-checks the path synchronously so callers can place the check directly
@@ -972,6 +1071,70 @@ mod tests {
             Some(&local),
             Some(&root),
         ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_owned_check_minimizes_file_identity_calls_per_file() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-perf-safety-{}", uuid::Uuid::new_v4()));
+        let nested = root.join("a").join("b").join("c");
+        std::fs::create_dir_all(&nested).unwrap();
+        let sample = resolved_path(&nested.join("file.txt")).unwrap();
+        // Warm up OnceLock statics.
+        assert!(!is_app_owned(&sample));
+
+        let depth = sample.ancestors().count();
+        let files: Vec<PathBuf> = (0..100)
+            .map(|i| resolved_path(&nested.join(format!("file-{i}.txt"))).unwrap())
+            .collect();
+        FILE_IDENTITY_CALLS.store(0, std::sync::atomic::Ordering::Relaxed);
+        let started = std::time::Instant::now();
+        for path in &files {
+            assert!(!is_app_owned(path));
+        }
+        let elapsed = started.elapsed();
+        let calls = FILE_IDENTITY_CALLS.load(std::sync::atomic::Ordering::Relaxed);
+        let calls_per_file = calls / files.len();
+        eprintln!(
+            "4.1 baseline/check: 100x is_app_owned took {:?}, file_identity calls={calls} ({calls_per_file}/file, path depth={depth})",
+            elapsed
+        );
+        let _ = std::fs::remove_dir_all(root);
+        // Single ancestor pass over `path` plus at most one probe per missing
+        // protected dir; must stay well below 2 * depth (unoptimized is 3 * depth + base ancestors).
+        assert!(
+            calls_per_file <= depth + 3,
+            "too many file_identity calls per file: {calls_per_file} (depth={depth})"
+        );
+    }
+
+    #[test]
+    fn late_created_protected_dir_is_still_caught_without_stale_parent_cache() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-late-protected-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let canonical_root = std::fs::canonicalize(&root).unwrap();
+        let updates = canonical_root.join("updates");
+        let entries = vec![CachedProtectedPath::new(updates.clone())];
+
+        // Before `updates` exists, checking an unrelated sibling must not cache
+        // the parent's identity as `updates`'s identity.
+        let sibling = canonical_root.join("other").join("file.txt");
+        assert!(!path_is_within_any(&sibling, &entries));
+        #[cfg(any(windows, unix))]
+        assert!(entries[0].identity.get().is_none());
+
+        // Once `updates` is created later, checking a file inside it catches it
+        // and populates the exact identity cache.
+        std::fs::create_dir_all(&updates).unwrap();
+        assert!(path_is_within_any(&updates.join("installer.exe"), &entries));
+        #[cfg(any(windows, unix))]
+        {
+            assert!(!path_is_within_any(&sibling, &entries));
+            assert_eq!(entries[0].identity.get(), file_identity(&updates).as_ref());
+        }
 
         let _ = std::fs::remove_dir_all(root);
     }

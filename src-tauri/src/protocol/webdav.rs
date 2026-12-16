@@ -788,7 +788,7 @@ impl ProtocolBackend for WebDavBackend {
         }
 
         let result: BackendResult<()> = async {
-            let mut file = tokio::fs::File::open(local_path)
+            let file = tokio::fs::File::open(local_path)
                 .await
                 .context("opening local file")?;
             let total = file
@@ -796,13 +796,15 @@ impl ProtocolBackend for WebDavBackend {
                 .await
                 .context("reading local file metadata")?
                 .len();
+            let mut reader =
+                tokio::io::BufReader::with_capacity(transfer_file::IO_BUFFER_SIZE, file);
             progress(ProgressInfo::Progress { bytes: 0, total });
             self.logger
                 .emit(format!("PUT {remote_path}"), LogKind::Command);
             let res = self
-                .send_upload(remote_path, &mut file, Some(total), progress.clone())
+                .send_upload(remote_path, &mut reader, Some(total), progress.clone())
                 .await?;
-            transfer_file::validate_length(file.metadata().await?.len(), Some(total))?;
+            transfer_file::validate_length(reader.get_ref().metadata().await?.len(), Some(total))?;
             if !res.status().is_success() {
                 return Err(response::status_error(res.status().as_u16(), "PUT"));
             }

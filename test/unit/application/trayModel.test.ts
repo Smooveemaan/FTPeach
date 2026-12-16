@@ -283,6 +283,14 @@ test('the menu structure ignores changing progress numbers but detects state and
     trayMenuStructure(running),
     trayMenuStructure({ ...running, status: 'Transferring 2 · 50%', progressPercent: 50 }),
   );
+  assert.equal(
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 1 } }),
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 5 } }),
+  );
+  assert.notEqual(
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 0 } }),
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 1 } }),
+  );
   assert.notEqual(
     trayMenuStructure(running),
     trayMenuStructure({ ...running, progressPercent: null }),

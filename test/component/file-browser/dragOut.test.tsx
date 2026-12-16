@@ -155,7 +155,7 @@ test.each(['focus', 'directory event'] as const)(
       if (trigger === 'focus') window.dispatchEvent(new Event('focus'));
       else directoryWatcher.emit('/work');
     });
-    expect(list).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(result.current.a.entries).toEqual([]);
     expect(result.current.a.selected.size).toBe(0);
   },
@@ -272,19 +272,23 @@ test('Linux directory watches follow local paths and tabs, ignore stale events, 
   list.mockClear();
   updatePane.mockClear();
   await act(async () => directoryWatcher.emit('/work'));
-  expect(list).toHaveBeenCalledExactlyOnceWith(
-    '/work',
-    expect.any(String),
-    expect.any(AbortSignal),
+  await waitFor(() =>
+    expect(list).toHaveBeenCalledExactlyOnceWith(
+      '/work',
+      expect.any(String),
+      expect.any(AbortSignal),
+    ),
   );
   expect(updatePane.mock.calls.every(([id]) => id === 'a')).toBe(true);
   list.mockClear();
   updatePane.mockClear();
   await act(async () => directoryWatcher.emit('/destination'));
-  expect(list).toHaveBeenCalledExactlyOnceWith(
-    '/destination',
-    expect.any(String),
-    expect.any(AbortSignal),
+  await waitFor(() =>
+    expect(list).toHaveBeenCalledExactlyOnceWith(
+      '/destination',
+      expect.any(String),
+      expect.any(AbortSignal),
+    ),
   );
   expect(updatePane.mock.calls.every(([id]) => id === 'b')).toBe(true);
 
@@ -308,20 +312,24 @@ test('Linux directory watches follow local paths and tabs, ignore stale events, 
   expect(list).not.toHaveBeenCalled();
   expect(updatePane).not.toHaveBeenCalled();
   await act(async () => directoryWatcher.emit('/other'));
-  expect(list).toHaveBeenCalledExactlyOnceWith(
-    '/other',
-    expect.any(String),
-    expect.any(AbortSignal),
+  await waitFor(() =>
+    expect(list).toHaveBeenCalledExactlyOnceWith(
+      '/other',
+      expect.any(String),
+      expect.any(AbortSignal),
+    ),
   );
 
   rerender({ panes, activeTabId: 'other-tab' });
   list.mockClear();
   updatePane.mockClear();
   await act(async () => directoryWatcher.emit('/other'));
-  expect(list).toHaveBeenCalledExactlyOnceWith(
-    '/other',
-    expect.any(String),
-    expect.any(AbortSignal),
+  await waitFor(() =>
+    expect(list).toHaveBeenCalledExactlyOnceWith(
+      '/other',
+      expect.any(String),
+      expect.any(AbortSignal),
+    ),
   );
   expect(updatePane.mock.lastCall?.[2]).toBe('other-tab');
   unmount();

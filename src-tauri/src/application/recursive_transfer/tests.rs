@@ -2922,3 +2922,34 @@ async fn stages_source_receipt_verification_and_missing_source_paths() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn make_directories_caches_existing_parent_listing_instead_of_listing_per_subdir() {
+    let (root, mut intent) = fixture();
+    for i in 0..30 {
+        std::fs::create_dir(root.join("source").join(format!("sub-{i:02}"))).unwrap();
+    }
+    // Pre-create the remote target root under `/parent` so `list("/parent")` finds it
+    // and `made_now` does not contain `""`.
+    let server = Arc::new(Server {
+        dirs: vec!["/parent".into(), "/parent/dst".into()],
+        ..Default::default()
+    });
+    let (sessions, download) = download_of_src(&server, &root).await;
+    intent.moving = false;
+    intent.overwrite = true;
+    intent.target = Endpoint::Remote {
+        connection_id: download.source.connection().to_owned(),
+        path: "/parent/dst".into(),
+    };
+    let report = run(&sessions, None, intent).await;
+    assert!(report.ok, "{:?}", report.errors);
+    let list_calls = server.lists.load(Ordering::SeqCst);
+    eprintln!("4.2 make_directories LIST calls for 30 subdirs into existing parent: {list_calls}");
+    let _ = std::fs::remove_dir_all(root);
+    // At most 1 LIST of `/` (to check `/dst`) and 1 LIST of `/dst` (reused for all 30 subdirs).
+    assert!(
+        list_calls <= 2,
+        "expected O(1) LIST per existing parent, got {list_calls} LIST calls for 30 subdirs"
+    );
+}

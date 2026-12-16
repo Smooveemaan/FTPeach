@@ -1094,3 +1094,64 @@ async fn wait_until_idle_wakes_without_lost_wakeup_on_concurrent_worker_completi
         }
     }
 }
+
+#[tokio::test]
+async fn unmetered_task_runs_while_metered_task_waits_for_global_limit() {
+    let limiter = Arc::new(ConcurrencyLimiter::default());
+    limiter.set_limit(1);
+    let pool_a =
+        TransferPool::new(fake_factory(), PoolSize::Fixed(1)).with_limiter(limiter.clone());
+    let pool_b =
+        TransferPool::new(fake_factory(), PoolSize::Fixed(1)).with_limiter(limiter.clone());
+
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let s = started.clone();
+    let r = release.clone();
+    let hold_limit = tokio::spawn(async move {
+        pool_a
+            .run(
+                "hold".into(),
+                Box::new(move |_| {
+                    Box::pin(async move {
+                        s.notify_one();
+                        r.notified().await;
+                        Ok(())
+                    })
+                }),
+            )
+            .await
+    });
+    started.notified().await;
+
+    let pool_b_metered = pool_b.clone();
+    let metered = tokio::spawn(async move {
+        pool_b_metered
+            .run(
+                "metered-wait".into(),
+                Box::new(|_| Box::pin(async { Ok(()) })),
+            )
+            .await
+    });
+    // Give the metered task a moment to enter pool_b's queue/drain path.
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+
+    // An unmetered scan/listing on pool_b must not stall behind the metered task
+    // that is blocked on the global concurrency limit.
+    let unmetered_result = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        pool_b.run_unmetered(
+            "unmetered-scan".into(),
+            Box::new(|_| Box::pin(async { Ok(()) })),
+        ),
+    )
+    .await;
+
+    release.notify_one();
+    hold_limit.await.unwrap().unwrap();
+    metered.await.unwrap().unwrap();
+
+    unmetered_result
+        .expect("unmetered task must not stall behind a metered task waiting for global limit")
+        .unwrap();
+}

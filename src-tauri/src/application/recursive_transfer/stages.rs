@@ -81,27 +81,78 @@ pub(super) async fn make_directories(
     let mut conflict_bytes = 0usize;
     // Folders this attempt made: one an earlier attempt made may already hold more.
     let mut made_now = HashSet::new();
+    // Cached listings of existing remote parents so `D` sibling subdirs issue 1 LIST, not `D`.
+    let mut parent_listings: HashMap<String, HashMap<String, bool>> = HashMap::new();
     for entry in manifest.entries.iter().filter(|e| e.directory) {
         check_cancel(token)?;
         // A folder made on a server waits its turn like a file sent there.
         if matches!(intent.target, Endpoint::Remote { .. }) {
             file_notice(progress, intent, "queued", first_file.clone())();
         }
-        let parent = entry
+        let (parent, name) = entry
             .relative
             .rsplit_once('/')
-            .map_or("", |(parent, _)| parent);
+            .unwrap_or(("", entry.relative.as_str()));
         let fresh_parent = !entry.relative.is_empty() && made_now.contains(parent);
-        let created = mkdir(
-            sessions,
-            &intent.target,
-            &entry.relative,
-            fresh_parent,
-            token,
-            status_notice(progress, intent, "progress"),
-        )
-        .await
-        .map_err(|error| CommandError::at_path(error, intent.target.path(&entry.relative)))?;
+        let created = if matches!(intent.target, Endpoint::Remote { .. })
+            && !entry.relative.is_empty()
+            && !fresh_parent
+        {
+            if !parent_listings.contains_key(parent) {
+                let entries = listing(sessions, &intent.target, parent, token)
+                    .await
+                    .map_err(|error| CommandError::at_path(error, intent.target.path(parent)))?;
+                parent_listings.insert(
+                    parent.to_owned(),
+                    entries
+                        .into_iter()
+                        .map(|child| (child.name, child.is_directory))
+                        .collect(),
+                );
+            }
+            match parent_listings
+                .get(parent)
+                .and_then(|children| children.get(name))
+            {
+                Some(&true) => false,
+                Some(&false) => {
+                    let full = intent.target.path(&entry.relative);
+                    return Err(CommandError::at_path(
+                        anyhow::anyhow!("Destination directory is occupied by a file: {full}"),
+                        full,
+                    ));
+                }
+                None => {
+                    let made = mkdir(
+                        sessions,
+                        &intent.target,
+                        &entry.relative,
+                        true,
+                        token,
+                        status_notice(progress, intent, "progress"),
+                    )
+                    .await
+                    .map_err(|error| {
+                        CommandError::at_path(error, intent.target.path(&entry.relative))
+                    })?;
+                    if made && let Some(children) = parent_listings.get_mut(parent) {
+                        children.insert(name.to_owned(), true);
+                    }
+                    made
+                }
+            }
+        } else {
+            mkdir(
+                sessions,
+                &intent.target,
+                &entry.relative,
+                fresh_parent,
+                token,
+                status_notice(progress, intent, "progress"),
+            )
+            .await
+            .map_err(|error| CommandError::at_path(error, intent.target.path(&entry.relative)))?
+        };
         #[cfg(target_os = "macos")]
         if matches!(
             (&intent.source, &intent.target),
@@ -125,7 +176,17 @@ pub(super) async fn make_directories(
                 );
             }
         } else if note_existing && !journal.created_dirs.contains(&entry.relative) {
-            for child in listing(sessions, &intent.target, &entry.relative, token).await? {
+            let children = listing(sessions, &intent.target, &entry.relative, token).await?;
+            if matches!(intent.target, Endpoint::Remote { .. }) {
+                parent_listings.insert(
+                    entry.relative.clone(),
+                    children
+                        .iter()
+                        .map(|child| (child.name.clone(), child.is_directory))
+                        .collect(),
+                );
+            }
+            for child in children {
                 let relative = if entry.relative.is_empty() {
                     child.name
                 } else {

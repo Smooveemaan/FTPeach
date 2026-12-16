@@ -47,11 +47,14 @@ pub(crate) fn retained_paths(destination: &Path) -> Vec<PathBuf> {
 /// The resume record is another writable destination, so a parallel download
 /// cannot select it as its own output while this transfer is using it.
 pub fn reserve(destination: &Path) -> Result<DownloadReservation> {
+    reserve_with_owner(destination, None)
+}
+
+fn reserve_with_owner(destination: &Path, owner: Option<String>) -> Result<DownloadReservation> {
     use crate::local_fs::target_reservation::Reservation;
-    let target = Reservation::acquire(&destination.to_string_lossy())?;
-    let metadata = Reservation::acquire(&sidecar(destination).to_string_lossy())?;
-    let keys = [destination.to_path_buf(), sidecar(destination)]
-        .map(|path| crate::local_fs::target_reservation::key(None, &path.to_string_lossy()));
+    let target = Reservation::acquire_with_owner(&destination.to_string_lossy(), owner.clone())?;
+    let metadata = Reservation::acquire_with_owner(&sidecar(destination).to_string_lossy(), owner)?;
+    let keys = [target.key_str().to_owned(), metadata.key_str().to_owned()];
     let mut active = active_downloads().lock().unwrap();
     anyhow::ensure!(
         !keys.iter().any(|key| active.contains(key)),
@@ -308,7 +311,13 @@ pub struct DownloadTarget {
 
 impl DownloadTarget {
     pub async fn reserve(destination: &Path) -> Result<Self> {
-        let lease = reserve(destination)?;
+        let owner = crate::local_fs::target_reservation::OWNER
+            .try_with(Clone::clone)
+            .ok();
+        let dest = destination.to_path_buf();
+        let lease = tokio::task::spawn_blocking(move || reserve_with_owner(&dest, owner))
+            .await
+            .context("joining download reservation")??;
         let _mutation = crate::local_fs::mutations::guard().read().await;
         crate::local_fs::mutations::validate_download_name(destination)?;
         crate::local_fs::filesystem_safety::validate_write_destination(destination).await?;
@@ -349,6 +358,67 @@ pub struct LocalDownload {
     start: u64,
 }
 
+/// Disk I/O buffer size for buffered transfer reads and writes (256 KiB).
+pub(crate) const IO_BUFFER_SIZE: usize = 256 * 1024;
+
+/// Opens a local file for upload, optionally seeking to `offset`, wrapped in a
+/// buffered reader so transfers do not issue small per-chunk blocking reads.
+pub(crate) async fn open_upload_reader(
+    local_path: &Path,
+    offset: u64,
+) -> Result<tokio::io::BufReader<tokio::fs::File>> {
+    use tokio::io::AsyncSeekExt;
+    let mut file = tokio::fs::File::open(local_path)
+        .await
+        .context("opening local file")?;
+    if offset > 0 {
+        file.seek(std::io::SeekFrom::Start(offset))
+            .await
+            .context("seeking local file")?;
+    }
+    Ok(tokio::io::BufReader::with_capacity(IO_BUFFER_SIZE, file))
+}
+
+/// Buffered writer for download partials that commits the very first non-empty
+/// write directly to the underlying file before switching to 256 KiB buffering.
+/// That guarantees an interrupted or cancelled fresh download never leaves a
+/// 0-byte partial on disk when bytes were already received and reported.
+pub struct DownloadWriter {
+    inner: tokio::io::BufWriter<tokio::fs::File>,
+    direct_first_write: bool,
+}
+
+impl tokio::io::AsyncWrite for DownloadWriter {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        if self.direct_first_write && !buf.is_empty() {
+            let res = std::pin::Pin::new(self.inner.get_mut()).poll_write(cx, buf);
+            if matches!(res, std::task::Poll::Ready(Ok(n)) if n > 0) {
+                self.direct_first_write = false;
+            }
+            return res;
+        }
+        std::pin::Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
 impl LocalDownload {
     /// Bytes already in the artifact, where the transfer resumes.
     pub fn start(&self) -> u64 {
@@ -357,7 +427,7 @@ impl LocalDownload {
 
     /// The artifact opened for writing at `offset`: the resume point, or 0
     /// when the server sends the whole file again, which drops what was there.
-    pub async fn open_at(&self, offset: u64) -> Result<tokio::fs::File> {
+    pub async fn open_at(&self, offset: u64) -> Result<DownloadWriter> {
         use tokio::io::AsyncSeekExt;
         let file = while_busy(|| async {
             let _mutation = crate::local_fs::mutations::guard().read().await;
@@ -372,7 +442,10 @@ impl LocalDownload {
                 .await
                 .context("seeking local file")?;
         }
-        Ok(file)
+        Ok(DownloadWriter {
+            inner: tokio::io::BufWriter::with_capacity(IO_BUFFER_SIZE, file),
+            direct_first_write: offset == 0,
+        })
     }
 
     /// Ends the local side of the transfer. `written` is the transport's
@@ -505,6 +578,23 @@ pub async fn commit_if_complete(
     Ok(true)
 }
 
+async fn rename_into_place(partial: &Path, destination: &Path, label: &str) -> Result<()> {
+    if super::overwrite_allowed() {
+        while_busy(|| async { Ok(tokio::fs::rename(partial, destination).await?) })
+            .await
+            .map_err(|error| match error.downcast::<std::io::Error>() {
+                Ok(error) => held_by_another_program(error, destination).into(),
+                Err(error) => error,
+            })
+            .with_context(|| format!("committing verified {label}"))?;
+    } else {
+        while_busy(|| rename_no_replace(partial, destination))
+            .await
+            .with_context(|| format!("committing {label} without replacement"))?;
+    }
+    Ok(())
+}
+
 pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
     // The partial is a sibling on the same volume. Native rename replaces the
     // destination in one step (MoveFileExW with REPLACE_EXISTING on Windows).
@@ -524,23 +614,20 @@ pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
     })
     .await
     .context("flushing verified download")?;
-    if super::overwrite_allowed() {
-        while_busy(|| async { Ok(tokio::fs::rename(partial, destination).await?) })
-            .await
-            .map_err(|error| match error.downcast::<std::io::Error>() {
-                Ok(error) => held_by_another_program(error, destination).into(),
-                Err(error) => error,
-            })
-            .context("committing verified download")?;
-    } else {
-        while_busy(|| rename_no_replace(partial, destination))
-            .await
-            .context("committing download without replacement")?;
-    }
+    rename_into_place(partial, destination, "download").await?;
     // The destination now holds the whole file, so the record kept to resume
     // it is spent; left behind, one would sit beside every downloaded file.
     forget_resume_record(partial, destination).await;
     Ok(())
+}
+
+/// Renames an already-synced local staging artifact into `destination` without
+/// re-syncing or touching download resume sidecars. Used by local staged copies.
+pub(crate) async fn commit_synced_without_sidecar(
+    partial: &Path,
+    destination: &Path,
+) -> Result<()> {
+    rename_into_place(partial, destination, "copy").await
 }
 
 /// Windows refuses to replace a file another program holds without sharing

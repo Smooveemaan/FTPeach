@@ -177,7 +177,7 @@ follow the one-second speed tick. The store and queue suites cover these distinc
 
 ## Transfer concurrency
 
-Recursive folder traversal runs in the backend, with one active child transfer per operation.
+Recursive folder traversal runs in the backend, running child file transfers in parallel up to the pool and global concurrency limits (and one at a time for local copies).
 Renderer-side local file copies and moves, and drops into a local pane, use a fan-out limit of
 eight operations. Network file selections admit at most 64 items at a time as earlier ones settle,
 so a 10,000-file selection does not build its whole queue in the renderer first. Backend pools

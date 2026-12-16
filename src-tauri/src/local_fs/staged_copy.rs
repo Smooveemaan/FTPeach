@@ -137,9 +137,12 @@ pub(crate) async fn copy_file(
         let output = FaultIo(output);
         staged = Some(output);
         let output = staged.as_mut().unwrap();
-        let mut limited = (&mut input).take(before.len().saturating_add(1));
+        let mut limited = tokio::io::BufReader::with_capacity(
+            256 * 1024,
+            (&mut input).take(before.len().saturating_add(1)),
+        );
         let bytes = tokio::select! {
-            result = tokio::io::copy(&mut limited, &mut *output) => result?,
+            result = tokio::io::copy_buf(&mut limited, &mut *output) => result?,
             _ = token.cancelled() => return Err(cancelled()),
         };
         reach(Stage::Copied)?;
@@ -158,7 +161,10 @@ pub(crate) async fn copy_file(
             return Err(cancelled());
         }
         crate::protocol::ALLOW_OVERWRITE
-            .scope(overwrite, transfer_file::commit(&temporary, target))
+            .scope(
+                overwrite,
+                transfer_file::commit_synced_without_sidecar(&temporary, target),
+            )
             .await
     }
     .await;

@@ -248,6 +248,10 @@ export function trayMenuStructure(model: TrayModel): string {
     ...model,
     status: model.status !== '',
     progressPercent: model.progressPercent !== null,
+    transfers: {
+      ...model.transfers,
+      active: model.transfers.active > 0,
+    },
   });
 }
 

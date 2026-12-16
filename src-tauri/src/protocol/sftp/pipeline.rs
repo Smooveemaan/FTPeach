@@ -2,6 +2,39 @@
 //! way SFTP clients reach a usable speed over a slow link.
 use super::*;
 
+pub(super) fn window_for_chunk(chunk_size: usize) -> usize {
+    (TARGET_WINDOW_BYTES / chunk_size.max(1)).clamp(16, 64)
+}
+
+/// Fills `buf` up to its full length (or EOF) so fragmented sources such as
+/// relay duplex pipes do not spend a pipeline window slot on 4-8 KiB packets.
+pub(super) async fn read_full_chunk(
+    reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
+    buf: &mut [u8],
+    offset: u64,
+) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        let n = tokio::time::timeout(TRANSFER_STALL_TIMEOUT, reader.read(&mut buf[filled..]))
+            .await
+            .unwrap_or_else(|_| {
+                log::debug!(
+                    "sftp: upload source stalled at offset={}",
+                    offset + filled as u64
+                );
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "SFTP upload source stalled",
+                ))
+            })?;
+        if n == 0 {
+            break;
+        }
+        filled += n;
+    }
+    Ok(filled)
+}
+
 /// Read ahead with a continuous sliding window bounded by `in_flight + buffered <= window`,
 /// restoring offset order before writing locally and never reading past a known file size.
 /// Each request fills its own interval: a short DATA packet is not EOF.
@@ -11,6 +44,7 @@ pub(super) async fn read_pipelined(
     writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send),
     start: u64,
     total: Option<u64>,
+    chunk_size: usize,
     progress: &ProgressSink,
 ) -> BackendResult<u64> {
     use std::collections::BTreeMap;
@@ -23,14 +57,15 @@ pub(super) async fn read_pipelined(
     let mut eof_seen = false;
     let mut eof_written = false;
     let mut first_error: Option<anyhow::Error> = None;
+    let read_window = window_for_chunk(chunk_size);
 
     loop {
-        let capacity = crate::transfer::rate_limiter::paced_chunk_size(CHUNK_SIZE);
-        // Under a bandwidth cap, avoid multiplying the paced read-ahead by 16.
-        let window = if capacity < CHUNK_SIZE {
+        let capacity = crate::transfer::rate_limiter::paced_chunk_size(chunk_size);
+        // Under a bandwidth cap, avoid multiplying the paced read-ahead by the window.
+        let window = if capacity < chunk_size {
             1
         } else {
-            READ_WINDOW
+            read_window
         };
 
         while !eof_seen
@@ -181,6 +216,7 @@ pub(super) async fn write_pipelined(
     reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
     start: u64,
     total: u64,
+    chunk_size: usize,
     progress: &ProgressSink,
 ) -> BackendResult<u64> {
     let mut pending = tokio::task::JoinSet::new();
@@ -188,19 +224,12 @@ pub(super) async fn write_pipelined(
     let mut acknowledged = start;
     let mut error = None;
     let mut eof = false;
-    let mut buf = vec![0; CHUNK_SIZE];
+    let mut buf = vec![0; chunk_size];
+    let write_window = window_for_chunk(chunk_size);
     while !eof || !pending.is_empty() {
-        if !eof && pending.len() < WRITE_WINDOW {
+        if !eof && pending.len() < write_window {
             let capacity = crate::transfer::rate_limiter::paced_chunk_size(buf.len());
-            match tokio::time::timeout(TRANSFER_STALL_TIMEOUT, reader.read(&mut buf[..capacity]))
-                .await
-                .unwrap_or_else(|_| {
-                    log::debug!("sftp: upload source stalled at offset={offset}");
-                    Err(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "SFTP upload source stalled",
-                    ))
-                }) {
+            match read_full_chunk(reader, &mut buf[..capacity], offset).await {
                 Ok(0) => eof = true,
                 Ok(n) => {
                     crate::transfer::rate_limiter::shared()

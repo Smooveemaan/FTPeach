@@ -113,11 +113,22 @@ fn overlaps(a: &str, b: &str) -> bool {
 }
 
 #[derive(Debug)]
-pub struct Reservation(u64);
+pub struct Reservation {
+    id: u64,
+    key: String,
+}
 impl Reservation {
+    pub(crate) fn key_str(&self) -> &str {
+        &self.key
+    }
+
     /// Leases a local path for writing.
     pub fn acquire(path: &str) -> anyhow::Result<Self> {
         Self::lease(None, path, Access::Write)
+    }
+
+    pub(crate) fn acquire_with_owner(path: &str, owner: Option<String>) -> anyhow::Result<Self> {
+        Self::lease_with_owner(None, path, Access::Write, owner)
     }
 
     pub fn acquire_local(path: &str, access: Access) -> anyhow::Result<Self> {
@@ -153,10 +164,21 @@ impl Reservation {
     }
 
     fn lease(server: Option<String>, path: &str, access: Access) -> anyhow::Result<Self> {
+        Self::lease_with_owner(server, path, access, None)
+    }
+
+    fn lease_with_owner(
+        server: Option<String>,
+        path: &str,
+        access: Access,
+        explicit_owner: Option<String>,
+    ) -> anyhow::Result<Self> {
         let key = key(server.as_deref(), path);
-        let owner = OWNER
-            .try_with(Clone::clone)
-            .unwrap_or_else(|_| uuid::Uuid::new_v4().to_string());
+        let owner = explicit_owner.unwrap_or_else(|| {
+            OWNER
+                .try_with(Clone::clone)
+                .unwrap_or_else(|_| uuid::Uuid::new_v4().to_string())
+        });
         let mut active = leases().lock().unwrap();
         let taken = active.iter().any(|other| {
             other.owner != owner
@@ -176,16 +198,16 @@ impl Reservation {
         active.push(Lease {
             id,
             server,
-            key,
+            key: key.clone(),
             owner,
             access,
         });
-        Ok(Self(id))
+        Ok(Self { id, key })
     }
 }
 impl Drop for Reservation {
     fn drop(&mut self) {
-        leases().lock().unwrap().retain(|lease| lease.id != self.0);
+        leases().lock().unwrap().retain(|lease| lease.id != self.id);
     }
 }
 

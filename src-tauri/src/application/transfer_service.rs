@@ -1,8 +1,6 @@
 use crate::application::upload_resume;
 use crate::ipc::{CommandError, CommandResult, ErrorCode, NO_SESSION};
-use crate::local_fs::filesystem_safety::{
-    ensure_path_no_reparse_points_now, validate_read_source, validate_write_destination,
-};
+use crate::local_fs::filesystem_safety::{validate_read_source, validate_write_destination};
 use crate::local_fs::target_reservation::{Access, Reservation};
 use crate::protocol::{ProgressInfo, ProgressSink};
 use crate::session::Sessions;
@@ -387,7 +385,6 @@ pub(crate) async fn transfer_upload_verified(
                 Box::pin(async move {
                     let _reservation = reservation;
                     validate_read_source(&local).await?;
-                    ensure_path_no_reparse_points_now(&local)?;
                     started_for_task.store(true, std::sync::atomic::Ordering::SeqCst);
                     crate::protocol::ALLOW_OVERWRITE
                         .scope(
@@ -542,7 +539,6 @@ pub async fn transfer_download(
             Box::new(move |backend| {
                 Box::pin(async move {
                     validate_write_destination(&local).await?;
-                    ensure_path_no_reparse_points_now(&local)?;
                     crate::local_fs::target_reservation::OWNER
                         .scope(
                             owner,

@@ -153,6 +153,7 @@ impl FtpBackend {
                 encoding,
                 active: active_mode,
                 extended: Arc::new(AtomicBool::new(ipv6)),
+                handshake_first: Arc::new(AtomicBool::new(false)),
                 command_timeout,
             };
             if let Some((config, _)) = &tls {

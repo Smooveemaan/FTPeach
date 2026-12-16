@@ -685,14 +685,16 @@ async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [Com
         }
         #[cfg(target_os = "linux")]
         if crate::app_config::is_flatpak() {
+            let session = zbus::blocking::Connection::session().ok();
             for (idx, target) in queued {
-                let item_result = flatpak_trash_file(&target).map_err(|item_err| {
-                    log::warn!(
-                        "could not move {} to the host Trash via portal: {item_err}",
-                        target.display()
-                    );
-                    no_bin()
-                });
+                let item_result =
+                    flatpak_trash_file(&target, session.as_ref()).map_err(|item_err| {
+                        log::warn!(
+                            "could not move {} to the host Trash via portal: {item_err:#}",
+                            target.display()
+                        );
+                        classify_flatpak_trash_error(&item_err)
+                    });
                 outcomes.push((idx, item_result));
             }
             return outcomes;
@@ -735,7 +737,7 @@ async fn move_batch_to_bin(candidates: Vec<(usize, PathBuf)>, results: &mut [Com
                             "could not move {} to the Trash: {item_err}",
                             target.display()
                         );
-                        no_bin()
+                        classify_unix_trash_error(&item_err)
                     });
                     outcomes.push((idx, item_result));
                 }
@@ -784,11 +786,11 @@ fn has_trash(target: &Path) -> bool {
     while let Some(parent) = top.parent().filter(|parent| device(parent) == Some(volume)) {
         top = parent;
     }
-    prepare_volume_trash(top, volume)
+    prepare_volume_trash(top, volume).is_some()
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn prepare_volume_trash(top: &Path, volume: u64) -> bool {
+fn prepare_volume_trash(top: &Path, volume: u64) -> Option<PathBuf> {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
@@ -800,15 +802,15 @@ fn prepare_volume_trash(top: &Path, volume: u64) -> bool {
     });
     let shared = shared_root.join(uid.to_string());
     if shared_root_is_valid && shared.is_dir() {
-        return prepare_trash_directory(&shared, volume);
+        return prepare_trash_directory(&shared, volume).then_some(shared);
     }
     let trash = top.join(format!(".Trash-{uid}"));
     if let Err(error) = std::fs::create_dir(&trash)
         && error.kind() != std::io::ErrorKind::AlreadyExists
     {
-        return false;
+        return None;
     }
-    prepare_trash_directory(&trash, volume)
+    prepare_trash_directory(&trash, volume).then_some(trash)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -848,26 +850,33 @@ fn usable_trash_directory(path: &Path, volume: u64) -> bool {
 }
 
 /// Moves `target` to the host Trash through `org.freedesktop.portal.Trash`,
-/// falling back to the host's `$HOME/.local/share/Trash` (FreeDesktop Trash 1.0)
-/// on the same volume when the portal refuses (e.g. KDE Plasma without gvfs).
+/// falling back to the host's FreeDesktop Trash 1.0 directory on the same
+/// volume (`$HOME/.local/share/Trash` or `<mount>/.Trash-$uid`) when the
+/// portal refuses (e.g. KDE Plasma without gvfs, or read-only `0444` files).
 #[cfg(target_os = "linux")]
-fn flatpak_trash_file(target: &Path) -> anyhow::Result<()> {
-    match flatpak_portal_trash_file(target) {
+fn flatpak_trash_file(
+    target: &Path,
+    session: Option<&zbus::blocking::Connection>,
+) -> anyhow::Result<()> {
+    match flatpak_portal_trash_file(target, session) {
         Ok(()) => Ok(()),
         Err(portal_err) => {
             log::debug!(
-                "org.freedesktop.portal.Trash failed for {} ({portal_err}); trying host home Trash",
+                "org.freedesktop.portal.Trash failed for {} ({portal_err}); trying host Trash",
                 target.display()
             );
-            move_to_host_home_trash(target).map_err(|home_err| {
-                anyhow::anyhow!("{portal_err}; host home Trash fallback failed: {home_err}")
+            move_to_host_trash(target).map_err(|home_err| {
+                home_err.context(format!("{portal_err}; host Trash fallback failed"))
             })
         }
     }
 }
 
 #[cfg(target_os = "linux")]
-fn flatpak_portal_trash_file(target: &Path) -> anyhow::Result<()> {
+fn flatpak_portal_trash_file(
+    target: &Path,
+    session: Option<&zbus::blocking::Connection>,
+) -> anyhow::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
 
     // xdg-desktop-portal rejects O_PATH descriptors and requires O_RDWR on
@@ -884,7 +893,14 @@ fn flatpak_portal_trash_file(target: &Path) -> anyhow::Result<()> {
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(target)?,
     };
-    let connection = zbus::blocking::Connection::session()?;
+    let owned;
+    let connection = match session {
+        Some(connection) => connection,
+        None => {
+            owned = zbus::blocking::Connection::session()?;
+            &owned
+        }
+    };
     let reply = connection.call_method(
         Some("org.freedesktop.portal.Desktop"),
         "/org/freedesktop/portal/desktop",
@@ -896,28 +912,27 @@ fn flatpak_portal_trash_file(target: &Path) -> anyhow::Result<()> {
     interpret_portal_trash_status(status)
 }
 
-/// Same-volume atomic move into the host's `$HOME/.local/share/Trash` per the
-/// FreeDesktop Trash 1.0 specification. Never copies across volumes and never
-/// deletes permanently.
+/// Same-volume atomic move into the host's FreeDesktop Trash 1.0 directory
+/// (`$HOME/.local/share/Trash` on the home volume, or `.Trash-$uid`/`.Trash/$uid`
+/// on external volumes). Never copies across volumes and never overwrites an
+/// orphaned entry already sitting in `Trash/files/`.
 #[cfg(target_os = "linux")]
-fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
+fn move_to_host_trash(target: &Path) -> anyhow::Result<()> {
+    let home = std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    move_to_host_trash_with_home(target, home.as_deref())
+}
+
+#[cfg(target_os = "linux")]
+fn move_to_host_trash_with_home(target: &Path, home: Option<&Path>) -> anyhow::Result<()> {
     use std::io::Write;
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
 
-    let home = std::env::var_os("HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow::anyhow!("HOME is not set"))?;
     let target_meta = std::fs::symlink_metadata(target)?;
     let volume = target_meta.dev();
-    let trash_root = home.join(".local").join("share").join("Trash");
-    if let Err(error) = std::fs::create_dir_all(&trash_root) {
-        anyhow::bail!("could not prepare {}: {error}", trash_root.display());
-    }
-    if !prepare_trash_directory(&trash_root, volume) {
-        anyhow::bail!("host home Trash is on a different volume or not writable");
-    }
+    let (trash_root, recorded_path) = resolve_host_trash_root(target, volume, home)?;
     let base_name = target
         .file_name()
         .ok_or_else(|| anyhow::anyhow!("target has no file name"))?
@@ -927,7 +942,7 @@ fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
     let timestamp = jiff::ZonedDateTime::now()
         .strftime("%Y-%m-%dT%H:%M:%S")
         .to_string();
-    let info_body = format_trash_info(target.as_os_str().as_bytes(), &timestamp);
+    let info_body = format_trash_info(recorded_path.as_os_str().as_bytes(), &timestamp);
 
     for suffix in 0..1000u32 {
         let candidate = if suffix == 0 {
@@ -954,8 +969,12 @@ fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
             return Err(error.into());
         }
         drop(info_file);
-        match std::fs::rename(target, &dest_path) {
+        match super::unix_file::rename_no_replace(target, &dest_path) {
             Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                let _ = std::fs::remove_file(&info_path);
+                continue;
+            }
             Err(error) => {
                 let _ = std::fs::remove_file(&info_path);
                 return Err(error.into());
@@ -963,6 +982,87 @@ fn move_to_host_home_trash(target: &Path) -> anyhow::Result<()> {
         }
     }
     anyhow::bail!("could not allocate a unique Trash entry name")
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_host_trash_root(
+    target: &Path,
+    volume: u64,
+    home: Option<&Path>,
+) -> anyhow::Result<(PathBuf, PathBuf)> {
+    use std::os::unix::fs::MetadataExt;
+    if let Some(home) = home {
+        let home_trash = home.join(".local").join("share").join("Trash");
+        if std::fs::create_dir_all(&home_trash).is_ok()
+            && prepare_trash_directory(&home_trash, volume)
+        {
+            return Ok((home_trash, target.to_path_buf()));
+        }
+    }
+    let device = |path: &Path| {
+        path.ancestors()
+            .find_map(|path| std::fs::symlink_metadata(path).ok())
+            .map(|metadata| metadata.dev())
+    };
+    let mut top = target;
+    while let Some(parent) = top.parent().filter(|parent| device(parent) == Some(volume)) {
+        top = parent;
+    }
+    let volume_trash = prepare_volume_trash(top, volume)
+        .ok_or_else(|| anyhow::anyhow!("no writable Trash directory on target volume"))?;
+    let relative = target.strip_prefix(top).unwrap_or(target).to_path_buf();
+    Ok((volume_trash, relative))
+}
+
+#[cfg(any(unix, test))]
+fn no_recycle_bin() -> CommandError {
+    CommandError::new(
+        ErrorCode::NoRecycleBin,
+        "This location has no Recycle Bin; nothing was deleted",
+    )
+}
+
+#[cfg(any(unix, test))]
+fn classify_trash_io_error(error: &std::io::Error) -> CommandError {
+    match error.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            CommandError::new(ErrorCode::PermissionDenied, "Permission denied")
+        }
+        std::io::ErrorKind::StorageFull => {
+            CommandError::new(ErrorCode::StorageFull, "Not enough space on disk")
+        }
+        std::io::ErrorKind::NotFound => {
+            CommandError::new(ErrorCode::NotFound, "The item could not be found")
+        }
+        _ => no_recycle_bin(),
+    }
+}
+
+#[cfg(unix)]
+fn classify_unix_trash_error(error: &trash::Error) -> CommandError {
+    match error {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        trash::Error::FileSystem { source, .. } => classify_trash_io_error(source),
+        #[cfg(all(unix, not(target_os = "macos")))]
+        trash::Error::Os { code, .. } => {
+            classify_trash_io_error(&std::io::Error::from_raw_os_error(*code))
+        }
+        trash::Error::CouldNotAccess { .. } => {
+            CommandError::new(ErrorCode::PermissionDenied, "Permission denied")
+        }
+        _ => no_recycle_bin(),
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn classify_flatpak_trash_error(error: &anyhow::Error) -> CommandError {
+    if let Some(io_err) = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+    {
+        return classify_trash_io_error(io_err);
+    }
+    no_recycle_bin()
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -1116,7 +1216,7 @@ mod tests {
 
             std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
             std::fs::remove_dir_all(root).unwrap();
-            assert!(!result, "{subdirectory}");
+            assert!(result.is_none(), "{subdirectory}");
         }
     }
 
@@ -1132,7 +1232,7 @@ mod tests {
         let result = prepare_volume_trash(&root, volume);
 
         std::fs::remove_dir_all(root).unwrap();
-        assert!(!result);
+        assert!(result.is_none());
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -1156,7 +1256,7 @@ mod tests {
             let direct_is_ready = direct.join("files").is_dir() && direct.join("info").is_dir();
 
             std::fs::remove_dir_all(root).unwrap();
-            assert!(result);
+            assert!(result.is_some());
             assert_eq!(shared_is_ready, sticky);
             assert_eq!(direct_is_ready, !sticky);
         }
@@ -1526,5 +1626,89 @@ mod tests {
             format_trash_info(b"/home/alex/my file #1?.txt", "2026-12-16T00:30:00"),
             "[Trash Info]\nPath=/home/alex/my%20file%20%231%3F.txt\nDeletionDate=2026-12-16T00:30:00\n"
         );
+    }
+
+    #[test]
+    fn trash_io_error_classification_distinguishes_access_space_and_missing_from_no_bin() {
+        assert_eq!(
+            classify_trash_io_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                .code,
+            ErrorCode::PermissionDenied
+        );
+        assert_eq!(
+            classify_trash_io_error(&std::io::Error::from(std::io::ErrorKind::StorageFull)).code,
+            ErrorCode::StorageFull
+        );
+        assert_eq!(
+            classify_trash_io_error(&std::io::Error::from(std::io::ErrorKind::NotFound)).code,
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            classify_trash_io_error(&std::io::Error::other("unsupported volume")).code,
+            ErrorCode::NoRecycleBin
+        );
+
+        let wrapped =
+            anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                .context("portal refused; host Trash fallback failed");
+        assert_eq!(
+            classify_flatpak_trash_error(&wrapped).code,
+            ErrorCode::PermissionDenied
+        );
+        let no_io = anyhow::anyhow!("portal refused; no writable Trash directory");
+        assert_eq!(
+            classify_flatpak_trash_error(&no_io).code,
+            ErrorCode::NoRecycleBin
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn move_to_host_trash_preserves_orphaned_file_in_trash_files() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-trash-orphan-{}", uuid::Uuid::new_v4()));
+        let trash_files = root.join(".local/share/Trash/files");
+        let trash_info = root.join(".local/share/Trash/info");
+        std::fs::create_dir_all(&trash_files).unwrap();
+        std::fs::create_dir_all(&trash_info).unwrap();
+        // Orphaned file in Trash/files/ with no corresponding .trashinfo
+        std::fs::write(trash_files.join("note.txt"), b"orphan-keep").unwrap();
+        let target = root.join("note.txt");
+        std::fs::write(&target, b"new-trashed").unwrap();
+
+        let res = move_to_host_trash_with_home(&target, Some(&root));
+        assert!(res.is_ok(), "move_to_host_trash failed: {res:?}");
+        assert!(!target.exists());
+        assert_eq!(
+            std::fs::read(trash_files.join("note.txt")).unwrap(),
+            b"orphan-keep"
+        );
+        assert_eq!(
+            std::fs::read(trash_files.join("note.txt.1")).unwrap(),
+            b"new-trashed"
+        );
+        assert!(trash_info.join("note.txt.1.trashinfo").exists());
+        assert!(!trash_info.join("note.txt.trashinfo").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn move_to_host_trash_moves_read_only_0444_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("ftpeach-trash-ro-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let target = root.join("readonly.txt");
+        std::fs::write(&target, b"immutable-content").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+        let res = move_to_host_trash_with_home(&target, Some(&root));
+        assert!(res.is_ok(), "0444 file should move to Trash: {res:?}");
+        assert!(!target.exists());
+        assert_eq!(
+            std::fs::read(root.join(".local/share/Trash/files/readonly.txt")).unwrap(),
+            b"immutable-content"
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }

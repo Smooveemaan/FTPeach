@@ -54,6 +54,12 @@ use store::Store;
 use tauri::Manager;
 
 pub fn run() {
+    // In Flatpak the binary is /app/bin/ftpeach, so set GTK's prgname to the
+    // Flatpak ID before window creation for Wayland app_id and X11 WM_CLASS.
+    #[cfg(target_os = "linux")]
+    if let Some(app_id) = app_config::flatpak_app_id() {
+        gtk::glib::set_prgname(Some(&app_id));
+    }
     // When relaunched by a portable self-update, wait for the replaced parent
     // process to finish exiting before checking single-instance or opening the
     // shared WebView2 profile.

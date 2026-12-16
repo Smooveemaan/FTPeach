@@ -322,6 +322,12 @@ impl Store {
                 None => None,
             }
         } else {
+            if Self::secret_undecryptable(settings, "proxyPasswordEnc") {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::SavedSecretUnreadable,
+                    "The saved proxy password could not be read",
+                ));
+            }
             Some(SensitiveString::from(Self::decrypt_secret(
                 settings,
                 "proxyPasswordEnc",
@@ -385,7 +391,7 @@ impl Store {
     /// every unlock, so a password saved while the vault was locked, or
     /// before enhanced protection was turned on, is picked up next time.
     /// An undecryptable value is left in place, as a site's would be.
-    pub(crate) async fn migrate_proxy_password_to_vault(&self, vault: &Vault) -> Result<()> {
+    pub(crate) async fn migrate_proxy_password_to_vault(&self, vault: &Vault) -> Result<bool> {
         let path = self.settings_file();
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
@@ -393,12 +399,12 @@ impl Store {
             .read_json_for_write_with_previous(&path, JsonMap::new())
             .await?;
         if !Self::has_saved_secret(&settings, "proxyPasswordEnc", "proxyPasswordPlain") {
-            return Ok(());
+            return Ok(false);
         }
         let mut password =
             Self::decrypt_secret(&settings, "proxyPasswordEnc", "proxyPasswordPlain");
         if password.is_empty() {
-            return Ok(());
+            return Ok(true);
         }
         let previous = vault.get_proxy_password().await?;
         let applied = vault
@@ -424,7 +430,7 @@ impl Store {
                 })?;
             return Err(error).context("committing proxy password migration");
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Copies the vault's proxy password back to DPAPI before the vault is

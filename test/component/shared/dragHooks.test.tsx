@@ -4,6 +4,9 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useColumnResize } from '../../../src/hooks/useColumnResize.ts';
 import { useColumnDragReorder } from '../../../src/hooks/useColumnDragReorder.ts';
 import { useDragMove } from '../../../src/features/file-browser/components/useDragMove.ts';
+import useFileDragDrop from '../../../src/features/file-browser/components/useFileDragDrop.ts';
+import { tauriApi } from '../../../src/platform/tauriApi.ts';
+import type { OsDragDropPayload } from '../../../src/platform/api/filesystem.ts';
 import { useSectionResize } from '../../../src/app/layout/useSectionResize.ts';
 import { useTransferLogSplit } from '../../../src/app/layout/useTransferLogSplit.ts';
 import { persistSetting } from '../../../src/platform/persistSetting.ts';
@@ -480,3 +483,71 @@ test.each(['ltr', 'rtl'])(
     expect(result.current.dragInfo).toBeNull();
   },
 );
+
+test('useFileDragDrop reads .is-dir without scanning sorted and bounds concurrent isDir calls', async () => {
+  const previousApi = window.api;
+  let listener: ((_evt: OsDragDropPayload) => void) | undefined;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const isDir = vi.fn(async () => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inFlight -= 1;
+    return false;
+  });
+  window.api = {
+    ...tauriApi,
+    fsLocal: {
+      ...tauriApi.fsLocal,
+      isDir,
+      setDropAllowed: vi.fn(),
+      onOsDragDrop: (cb) => {
+        listener = cb;
+        return () => {};
+      },
+    },
+  };
+  const pane = element('ltr', 0, 400);
+  pane.className = 'pane';
+  pane.dataset.side = 'a';
+  const list = document.createElement('div');
+  list.className = 'pane-list';
+  const row = document.createElement('div');
+  row.className = 'row is-dir';
+  row.dataset.name = 'sub';
+  list.append(row);
+  pane.append(list);
+  const origElementFromPoint = document.elementFromPoint;
+  document.elementFromPoint = () => row;
+
+  const onDropFiles = vi.fn();
+  const { result, unmount } = renderHook(() =>
+    useFileDragDrop({
+      side: 'a',
+      sorted: [],
+      selectedNames: new Set(),
+      dragMoveStart: vi.fn(),
+      onDropFiles,
+    }),
+  );
+  try {
+    act(() => {
+      listener?.({ type: 'over', paths: [], point: { x: 10, y: 10 } });
+    });
+    expect(result.current.dragOverRowName).toBe('sub');
+
+    const paths = Array.from({ length: 40 }, (_, i) => `C:\\drop\\file-${i}.txt`);
+    await act(async () => {
+      listener?.({ type: 'drop', point: { x: 10, y: 10 }, paths });
+      await vi.waitFor(() => expect(onDropFiles).toHaveBeenCalledTimes(1));
+    });
+    expect(maxInFlight).toBeLessThanOrEqual(16);
+    expect(onDropFiles.mock.calls[0]?.[1]).toBe('sub');
+    expect(onDropFiles.mock.calls[0]?.[0]).toHaveLength(40);
+  } finally {
+    unmount();
+    document.elementFromPoint = origElementFromPoint;
+    window.api = previousApi;
+  }
+});

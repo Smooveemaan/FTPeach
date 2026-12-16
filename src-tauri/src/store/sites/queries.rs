@@ -250,13 +250,25 @@ impl Store {
             };
             return Ok((server, credentials));
         }
+        let by_key = server.protocol == Protocol::Sftp && server.use_key_auth;
         let mut secrets = Vec::new();
-        for field in ["password", "keyPassphrase"] {
+        for (field, legacy_field, needed) in [
+            ("password", "enc", !by_key),
+            ("keyPassphrase", "keyEnc", by_key),
+        ] {
             let secret = match vault.get_secret(id, field).await? {
                 Some(bytes) => {
                     String::from_utf8(bytes.to_vec()).context("vault secret is not UTF-8")?
                 }
-                None => String::new(),
+                None => {
+                    if needed && Self::secret_undecryptable(site, legacy_field) {
+                        anyhow::bail!(CommandError::new(
+                            ErrorCode::SavedSecretUnreadable,
+                            "The saved password could not be read",
+                        ));
+                    }
+                    String::new()
+                }
             };
             secrets.push(SensitiveString::from(secret));
         }
@@ -451,7 +463,8 @@ impl Store {
         if !vault.is_configured() || !vault.is_unlocked().await {
             return Err(crate::ipc::vault_locked());
         }
-        self.migrate_proxy_password_to_vault(vault).await?;
+        let _transaction = self.vault_updates.lock().await;
+        let proxy_legacy_remains = self.migrate_proxy_password_to_vault(vault).await?;
         let migration: JsonMap = self
             .read_json(&self.vault_migration_file(), JsonMap::new())
             .await;
@@ -540,7 +553,12 @@ impl Store {
             }
             return Err(error).context("committing Stronghold migration");
         }
-        if has_legacy {
+        let site_legacy_remains = sites.iter().any(|site| {
+            Self::has_saved_secret(site, "enc", "plain")
+                || Self::has_saved_secret(site, "keyEnc", "keyPlain")
+        });
+        let fully_migrated = !proxy_legacy_remains && !site_legacy_remains;
+        if fully_migrated {
             self.write_json(
                 &self.vault_migration_file(),
                 &json!({ "version": 1, "status": "complete" }),
@@ -549,8 +567,19 @@ impl Store {
         }
         // The DPAPI copies now live only in backups; nothing needs them.
         drop(_guard);
-        self.scrub_secret_backups().await;
+        if fully_migrated {
+            self.scrub_secret_backups().await;
+        }
         Ok(migrated)
+    }
+
+    /// Resets the vault and clears stored vault flags under `vault_updates`
+    /// so a concurrent site or proxy save cannot race with the reset.
+    pub async fn reset_vault(&self, vault: &Vault) -> Result<()> {
+        let _transaction = self.vault_updates.lock().await;
+        vault.reset().await?;
+        self.clear_vault_secret_flags().await?;
+        Ok(())
     }
 
     /// Copies every Stronghold secret to DPAPI and commits sites.json once.

@@ -13,9 +13,9 @@ fn credential_pattern() -> &'static Regex {
     PATTERN.get_or_init(|| {
         Regex::new(
             r#"(?ix)
-            (authorization\s*:\s*(?:basic|bearer)?\s*)[^\s,;]+ |
+            (authorization\s*:\s*)(?:[a-z0-9._-]+\s+)?[^\r\n]+ |
             ("?(?:password|passwd|passphrase|private[_-]?key|access[_-]?token|refresh[_-]?token|api[_-]?key|secret)"?\s*[=:]\s*)
-            (?:\"[^\"]*\"|'[^']*'|[^\s&,;\"'\]\}]+)
+            (?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s&,;"'\]\}]+)
             "#,
         )
         .expect("diagnostic credential regex must compile")
@@ -164,5 +164,36 @@ mod tests {
             redact("GET /public?file=readme.txt 200"),
             "GET /public?file=readme.txt 200"
         );
+    }
+
+    #[test]
+    fn redacts_escaped_quotes_and_non_bearer_authorization_schemes() {
+        let cases = [
+            (
+                r#"{"password":"foo\"tail-secret\\end","user":"alice"}"#,
+                "tail-secret",
+            ),
+            (
+                r#"password='foo\'single-tail' host=example.test"#,
+                "single-tail",
+            ),
+            ("Authorization: Token token-secret-99", "token-secret-99"),
+            (
+                r#"Authorization: Digest username="alice", response="digest-hash-42""#,
+                "digest-hash-42",
+            ),
+            (
+                "Authorization: NTLM TlRMTVNTUAADAAAAGAAY",
+                "TlRMTVNTUAADAAAAGAAY",
+            ),
+        ];
+        for (input, secret) in cases {
+            let output = redact(input);
+            assert!(
+                !output.contains(secret),
+                "secret {secret:?} leaked from {input:?}: {output}"
+            );
+            assert!(output.contains("[REDACTED]"));
+        }
     }
 }

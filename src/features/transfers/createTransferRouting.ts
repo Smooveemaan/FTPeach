@@ -17,6 +17,7 @@ import type {
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { canMoveBetween } from '../../shared/movePolicy.ts';
 import { dropDestinationPath, joinLocalPath, joinRemotePath } from '../../shared/paths.ts';
+import { transferNameKey } from './nameConflict.ts';
 import type { FileEntry, PaneKind, PaneStatus } from '../../shared/paneContracts.ts';
 import type { SiteProtocol } from '../../shared/siteContracts.ts';
 import type {
@@ -481,63 +482,76 @@ export function createTransferRouting(
     batchApproved = false,
   ): Promise<TransferItemResult[]> => {
     const targetDir = dropDestinationPath(targetPane.kind, targetPane.path, targetFolder);
-    const names = files.map((file) => file.name);
-    const fileByName = new Map(files.map((file) => [file.name, file]));
     const overwrites = new Set(approval.overwrites);
-    // A local pane takes an OS drop the same way it takes a pane-to-pane copy:
-    // the shell hands us paths that are already on disk, so files are copied
-    // straight across and folders go through the recursive walk. Nothing here
-    // needs a session, which is why this works with no server connected.
-    if (targetPane.kind === 'local') {
-      const results = await runItems(names, RENDERER_FANOUT_LIMIT, false, stopped, async (name) => {
-        const file = fileByName.get(name)!;
-        const destination = joinLocalPath(targetDir, approval.copies[name] ?? file.name);
-        return file.isDirectory
-          ? recursiveFolder(
-              localEndpoint(file.path),
-              localEndpoint(targetDir),
+    const limit = targetPane.kind === 'local' ? RENDERER_FANOUT_LIMIT : TRANSFER_ADMISSION_LIMIT;
+    // Duplicate basenames with overwrite target the same destination; serialize
+    // writes per destination key so two transfers never race on one target file.
+    const destChains = new Map<string, Promise<unknown>>();
+    const serializeByDestination = <T>(destKey: string, work: () => Promise<T>): Promise<T> => {
+      const previous = destChains.get(destKey) ?? Promise.resolve();
+      const next = previous.then(work, work);
+      destChains.set(
+        destKey,
+        next.catch(() => {}),
+      );
+      return next;
+    };
+    const settled = await mapSettled(
+      files,
+      limit,
+      (file) => {
+        const copyName = approval.copies[file.path] ?? approval.copies[file.name] ?? file.name;
+        const destKey = transferNameKey(targetPane.kind, copyName);
+        return serializeByDestination(destKey, () =>
+          runItem(file.name, false, async () => {
+            if (stopped()) return 'skipped';
+            const key =
+              file.path in approval.copies || overwrites.has(file.path) ? file.path : file.name;
+            if (targetPane.kind === 'local') {
+              const destination = joinLocalPath(targetDir, copyName);
+              return file.isDirectory
+                ? recursiveFolder(
+                    localEndpoint(file.path),
+                    localEndpoint(targetDir),
+                    file.path,
+                    destination,
+                    false,
+                    refreshTarget,
+                  )
+                : copyLocalFile(file.path, destination, overwrites.has(key), file.size);
+            }
+            if (file.isDirectory) {
+              return uploadFolderEntry(
+                targetPane.connectionId!,
+                targetPane.protocol!,
+                file.path,
+                copyName,
+                targetDir,
+                refreshTarget,
+              );
+            }
+            const overwrite = preApprovedOverwrite(key, approval, overwrites, batchApproved);
+            const report = await runUpload(
+              targetPane.connectionId!,
+              targetPane.protocol!,
               file.path,
-              destination,
-              false,
-              refreshTarget,
-            )
-          : copyLocalFile(file.path, destination, overwrites.has(name), file.size);
-      });
-      refreshTarget?.();
-      return results;
-    }
-    const results = await runItems(
-      names,
-      TRANSFER_ADMISSION_LIMIT,
-      false,
-      stopped,
-      async (name) => {
-        const file = fileByName.get(name)!;
-        if (file.isDirectory) {
-          return uploadFolderEntry(
-            targetPane.connectionId!,
-            targetPane.protocol!,
-            file.path,
-            file.name,
-            targetDir,
-            refreshTarget,
-          );
-        }
-        const overwrite = preApprovedOverwrite(name, approval, overwrites, batchApproved);
-        const report = await runUpload(
-          targetPane.connectionId!,
-          targetPane.protocol!,
-          file.path,
-          approval.copies[name] ?? file.name,
-          targetDir,
-          file.size,
-          overwrite,
+              copyName,
+              targetDir,
+              file.size,
+              overwrite,
+            );
+            return outcomeOf(report, 'copied');
+          }),
         );
-        return outcomeOf(report, 'copied');
       },
+      { stopOnError: false },
     );
     refreshTarget?.();
-    return results;
+    return settled.map((item, index) =>
+      item.status === 'fulfilled'
+        ? item.value
+        : { name: files[index]?.name ?? '', outcome: 'failed' as const, sourceRetained: false },
+    );
   };
 
   /**

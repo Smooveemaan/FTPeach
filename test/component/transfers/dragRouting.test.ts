@@ -166,3 +166,128 @@ test('downloads and remote copies forward known entry sizes so queued rows know 
     4096,
   );
 });
+
+test('OS drop routing preserves distinct source paths when two dropped files share a name', async () => {
+  window.api = {
+    ...tauriApi,
+    fsLocal: { ...tauriApi.fsLocal, validateCopy: vi.fn().mockResolvedValue({ ok: true }) },
+  };
+  const runLocalCopy = vi.fn().mockResolvedValue({ ok: true });
+  const runUpload = vi.fn().mockResolvedValue({ ok: true });
+  const routing = createTransferRouting(
+    {
+      runLocalCopy,
+      runRecursive: vi.fn(),
+      runUpload,
+      runDownload: vi.fn(),
+      runRemoteCopy: vi.fn(),
+    },
+    vi.fn(async (target) => ({ path: target.path, overwrite: false })),
+    'ask',
+    vi.fn(),
+  );
+  const files = [
+    { path: 'C:\\A\\report.csv', name: 'report.csv', isDirectory: false, size: 10 },
+    { path: 'C:\\B\\report.csv', name: 'report.csv', isDirectory: false, size: 20 },
+  ];
+  const approval = {
+    names: ['C:\\A\\report.csv', 'C:\\B\\report.csv'],
+    overwrites: [],
+    copies: { 'C:\\B\\report.csv': 'report (copy).csv' },
+  };
+  const localPane = { ...makePane('a', 'local'), path: 'C:\\dst', entries: [] };
+  await routing.handleOsDropFiles(localPane, files, null, undefined, approval);
+  expect(runLocalCopy).toHaveBeenNthCalledWith(
+    1,
+    'C:\\A\\report.csv',
+    'C:\\dst\\report.csv',
+    false,
+    10,
+  );
+  expect(runLocalCopy).toHaveBeenNthCalledWith(
+    2,
+    'C:\\B\\report.csv',
+    'C:\\dst\\report (copy).csv',
+    false,
+    20,
+  );
+
+  const remotePane = {
+    ...makePane('b', 'remote'),
+    status: 'connected' as const,
+    protocol: 'sftp' as const,
+    connectionId: 'conn-1',
+    path: '/dst',
+    entries: [],
+  };
+  await routing.handleOsDropFiles(remotePane, files, null, undefined, approval);
+  expect(runUpload).toHaveBeenNthCalledWith(
+    1,
+    'conn-1',
+    'sftp',
+    'C:\\A\\report.csv',
+    'report.csv',
+    '/dst',
+    10,
+    'create',
+  );
+  expect(runUpload).toHaveBeenNthCalledWith(
+    2,
+    'conn-1',
+    'sftp',
+    'C:\\B\\report.csv',
+    'report (copy).csv',
+    '/dst',
+    20,
+    'create',
+  );
+});
+
+test('OS drop routing serializes duplicate basenames that overwrite the same destination', async () => {
+  window.api = {
+    ...tauriApi,
+    fsLocal: { ...tauriApi.fsLocal, validateCopy: vi.fn().mockResolvedValue({ ok: true }) },
+  };
+  let active = 0;
+  let maxActive = 0;
+  const order: string[] = [];
+  const runLocalCopy = vi.fn(async (source: string) => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    order.push(`start:${source}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    order.push(`end:${source}`);
+    active -= 1;
+    return { ok: true };
+  });
+  const routing = createTransferRouting(
+    {
+      runLocalCopy,
+      runRecursive: vi.fn(),
+      runUpload: vi.fn(),
+      runDownload: vi.fn(),
+      runRemoteCopy: vi.fn(),
+    },
+    vi.fn(async (target) => ({ path: target.path, overwrite: true })),
+    'overwrite',
+    vi.fn(),
+  );
+  const files = [
+    { path: 'C:\\A\\report.csv', name: 'report.csv', isDirectory: false, size: 10 },
+    { path: 'C:\\B\\report.csv', name: 'report.csv', isDirectory: false, size: 20 },
+  ];
+  const approval = {
+    names: ['C:\\A\\report.csv', 'C:\\B\\report.csv'],
+    overwrites: ['C:\\B\\report.csv'],
+    copies: {},
+  };
+  const localPane = { ...makePane('a', 'local'), path: 'C:\\dst', entries: [] };
+  await routing.handleOsDropFiles(localPane, files, null, undefined, approval);
+  expect(maxActive).toBe(1);
+  expect(order).toEqual([
+    'start:C:\\A\\report.csv',
+    'end:C:\\A\\report.csv',
+    'start:C:\\B\\report.csv',
+    'end:C:\\B\\report.csv',
+  ]);
+});

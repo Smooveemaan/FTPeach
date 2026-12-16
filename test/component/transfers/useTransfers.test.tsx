@@ -4263,3 +4263,52 @@ test('approveBatch resolves 10k conflicts with keepBoth + applyToAll preserving 
     userAgent.mockRestore();
   }
 });
+
+test('OS drop with duplicate filenames from different folders transfers both without losing either', async () => {
+  const confirm = vi.fn().mockResolvedValue({ action: 'keepBoth' });
+  await withHarness(
+    async ({ getApi, mockApi, errors }) => {
+      const copies: string[][] = [];
+      const uploads: string[][] = [];
+      mockApi.fsLocal.validateCopy = async () => ({ ok: true });
+      mockApi.fsLocal.copyFile = async (source, destination) => {
+        copies.push([source, destination]);
+        return { ok: true };
+      };
+      mockApi.transfer.upload = async (_conn, _id, localPath, remotePath) => {
+        uploads.push([localPath, remotePath]);
+        return { ok: true };
+      };
+      const sameNamed = [
+        { path: 'C:\\A\\report.csv', name: 'report.csv', isDirectory: false, size: 10 },
+        { path: 'C:\\B\\report.csv', name: 'report.csv', isDirectory: false, size: 20 },
+      ];
+      await act(async () => {
+        await getApi().handleOsDropFiles(localDropTarget, sameNamed);
+      });
+      assert.deepEqual(copies, [
+        ['C:\\A\\report.csv', 'C:\\target\\report.csv'],
+        ['C:\\B\\report.csv', 'C:\\target\\report (copy).csv'],
+      ]);
+
+      const remoteTarget: Parameters<TransfersApi['handleOsDropFiles']>[0] = {
+        kind: 'remote',
+        status: 'connected',
+        connectionId: 'conn-1',
+        protocol: 'sftp',
+        path: '/remote',
+        entries: [],
+      };
+      await act(async () => {
+        await getApi().handleOsDropFiles(remoteTarget, sameNamed);
+      });
+      assert.deepEqual(uploads, [
+        ['C:\\A\\report.csv', '/remote/report.csv'],
+        ['C:\\B\\report.csv', '/remote/report (copy).csv'],
+      ]);
+      assert.equal(confirm.mock.calls.length, 2);
+      assert.deepEqual(errors, []);
+    },
+    { overwriteAction: 'ask', confirmOverwrite: confirm },
+  );
+});

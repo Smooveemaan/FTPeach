@@ -5,9 +5,12 @@ import { useTransferSummary } from './useTransferSummary.ts';
 import { createTransferRouting } from './createTransferRouting.ts';
 import type { TransferRoutingModel } from './createTransferRouting.ts';
 import { useOverwriteApproval } from './useOverwriteApproval.ts';
-import type { BatchApproval, TransferOverwriteOptions } from './useOverwriteApproval.ts';
+import type {
+  BatchApproval,
+  BatchSource,
+  TransferOverwriteOptions,
+} from './useOverwriteApproval.ts';
 import type { BatchTarget } from './useOverwriteApproval.ts';
-import type { FileEntry } from '../../shared/paneContracts.ts';
 import { api } from '../../platform/api/index.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { dropDestinationPath, joinLocalPath, joinRemotePath } from '../../shared/paths.ts';
@@ -67,7 +70,7 @@ export function useTransfers({
     target: BatchTarget,
     folder: string | null | undefined,
     names: string[],
-    sources: Pick<FileEntry, 'name' | 'isDirectory'>[],
+    sources: BatchSource[],
     // `settled` are the names approval left out; the executor counts them in
     // the batch it reports, so "2 of 12" still says 12 when 2 were skipped.
     execute: (
@@ -80,10 +83,13 @@ export function useTransfers({
     try {
       const approval = await approveBatch(target, folder, names, sources);
       const included = new Set(approval.names);
+      const sourceNameByKey = new Map(
+        sources.map((entry) => [entry.key ?? entry.name, entry.name]),
+      );
       const settled = names
-        .filter((name) => !included.has(name))
-        .map((name) => ({
-          name,
+        .filter((key) => !included.has(key))
+        .map((key) => ({
+          name: sourceNameByKey.get(key) ?? key,
           outcome: 'skipped' as const,
           sourceRetained: moving,
         }));
@@ -109,13 +115,13 @@ export function useTransfers({
     runBatch(
       target,
       folder,
-      files.map((file) => file.name),
-      files,
+      files.map((file) => file.path),
+      files.map((file) => ({ ...file, key: file.path })),
       (approval, settled) => {
-        const approvedNames = new Set(approval.names);
+        const approvedKeys = new Set(approval.names);
         return routing.handleOsDropFiles(
           target,
-          files.filter((file) => approvedNames.has(file.name)),
+          files.filter((file) => approvedKeys.has(file.path)),
           folder,
           refresh,
           approval,

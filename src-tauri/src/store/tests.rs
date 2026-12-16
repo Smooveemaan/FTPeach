@@ -2871,3 +2871,98 @@ async fn storage_split_flag_is_per_store_instance_and_rmw_preserves_backup_and_r
     let _ = std::fs::remove_dir_all(dir_b);
     let _ = std::fs::remove_dir_all(newer_dir);
 }
+
+#[tokio::test]
+async fn vault_migration_keeps_unreadable_secrets_incomplete_and_refuses_empty_passwords() {
+    let root =
+        std::env::temp_dir().join(format!("ftpeach-unreadable-mig-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+    let unreadable = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        b"not valid ciphertext",
+    );
+    store
+        .write_json(
+            &root.join("sites.json"),
+            &json!([{
+                "id": "s1",
+                "name": "s1",
+                "protocol": "sftp",
+                "host": "example.test",
+                "enc": unreadable,
+            }]),
+        )
+        .await
+        .unwrap();
+    store
+        .write_json(
+            &root.join("settings.json"),
+            &json!({
+                "proxyEnabled": true,
+                "proxyType": "http",
+                "proxyHost": "proxy.test",
+                "proxyPort": 8080,
+                "proxyUsername": "alice",
+                "proxyPasswordEnc": unreadable,
+            }),
+        )
+        .await
+        .unwrap();
+
+    store.migrate_secrets_to_vault(&vault).await.unwrap();
+    let migration: JsonMap = store
+        .read_json(&root.join("vault-migration.json"), JsonMap::new())
+        .await;
+    assert_ne!(
+        migration.get("status").and_then(Value::as_str),
+        Some("complete"),
+        "migration must not be marked complete while undecryptable legacy fields remain"
+    );
+
+    let site_err = store.saved_server("s1", &vault).await.err().unwrap();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&site_err).code,
+        crate::ipc::ErrorCode::SavedSecretUnreadable,
+    );
+
+    let proxy_err = store
+        .connection_defaults(
+            &vault,
+            WindowConnectionSettings {
+                timeout_ms: 0,
+                active_mode: false,
+            },
+        )
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&proxy_err).code,
+        crate::ipc::ErrorCode::SavedSecretUnreadable,
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn vault_migration_marks_complete_when_no_legacy_secrets_exist() {
+    let root = std::env::temp_dir().join(format!("ftpeach-empty-mig-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    store.migrate_secrets_to_vault(&vault).await.unwrap();
+    let migration: JsonMap = store
+        .read_json(&root.join("vault-migration.json"), JsonMap::new())
+        .await;
+    assert_eq!(
+        migration.get("status").and_then(Value::as_str),
+        Some("complete"),
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}

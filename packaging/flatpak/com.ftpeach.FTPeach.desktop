@@ -6,6 +6,6 @@ Exec=ftpeach
 Icon=com.ftpeach.FTPeach
 Terminal=false
 Categories=Network;FileTransfer;Utility;
-StartupWMClass=FTPeach
+StartupWMClass=com.ftpeach.FTPeach
 StartupNotify=false
 X-GNOME-UsesNotifications=true

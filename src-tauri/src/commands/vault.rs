@@ -261,15 +261,10 @@ pub(crate) async fn authorized_reset<R: tauri::Runtime>(
     guard: &VaultGuard,
     store: &Store,
 ) -> CommandResult<()> {
-    let Ok(permit) = guard.acquire().await else {
+    let Ok(permit) = guard.acquire_for_reset().await else {
         return Err(authentication_failed());
     };
-    let result: anyhow::Result<()> = async {
-        vault.reset().await?;
-        store.clear_vault_secret_flags().await?;
-        Ok(())
-    }
-    .await;
+    let result = store.reset_vault(vault).await;
     crate::runtime::vault_auto_lock::announce(app, crate::security::auto_lock::LockReason::User);
     // A reset is authorized by the confirmation window, not by a password,
     // so it proves nothing about one. Completing it does clear the history,
@@ -285,8 +280,8 @@ pub(crate) async fn authorized_reset<R: tauri::Runtime>(
 }
 
 /// Turns enhanced protection off. The grant for it is issued only after
-/// the backend's own confirmation window approved the switch and, if the
-/// vault was locked, authenticated the user.
+/// the backend's own confirmation window approved the switch and
+/// authenticated the user with the master password.
 #[tauri::command]
 pub async fn vault_use_system_protection(
     window: tauri::WebviewWindow,

@@ -21,6 +21,10 @@ pub(crate) fn window_handle<R: tauri::Runtime>(
     Ok(0)
 }
 
+fn should_hide_for_hello() -> bool {
+    cfg!(windows)
+}
+
 /// Windows Hello stands alone, over the main window: a confirmation already
 /// on screen steps aside while it asks. Gives the handle to show Hello over,
 /// and whether the confirmation was showing, so it comes back when Hello
@@ -28,10 +32,15 @@ pub(crate) fn window_handle<R: tauri::Runtime>(
 pub(crate) fn hello_owner(window: &tauri::WebviewWindow) -> anyhow::Result<(isize, bool)> {
     let main = window.app_handle().get_webview_window("main");
     let hwnd = window_handle(main.as_ref().unwrap_or(window))?;
-    let shown = window.is_visible().unwrap_or(false);
-    if shown {
-        let _ = window.hide();
-    }
+    let shown = if should_hide_for_hello() {
+        let visible = window.is_visible().unwrap_or(false);
+        if visible {
+            let _ = window.hide();
+        }
+        visible
+    } else {
+        false
+    };
     Ok((hwnd, shown))
 }
 
@@ -650,5 +659,10 @@ mod appearance_tests {
         ] {
             assert!(serde_json::from_value::<Appearance>(value).is_err());
         }
+    }
+
+    #[test]
+    fn hello_owner_hides_confirmation_window_only_on_windows() {
+        assert_eq!(should_hide_for_hello(), cfg!(windows));
     }
 }

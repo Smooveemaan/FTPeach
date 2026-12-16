@@ -628,13 +628,14 @@ pub async fn respond_sensitive_confirmation(
     master_password: Option<String>,
     use_system_unlock: Option<bool>,
 ) -> CommandResult<()> {
-    let requires_reauthentication = match pending_prompt(&state, window.label(), &request_id) {
-        Ok(prompt) => prompt.requires_reauthentication,
-        Err(error) => {
-            close_if_own_request(&window, &request_id);
-            return Err(error);
-        }
-    };
+    let (requires_reauthentication, system_unlock_allowed) =
+        match pending_prompt(&state, window.label(), &request_id) {
+            Ok(prompt) => (prompt.requires_reauthentication, prompt.system_unlock),
+            Err(error) => {
+                close_if_own_request(&window, &request_id);
+                return Err(error);
+            }
+        };
     if approved && requires_reauthentication {
         let mut password = master_password.unwrap_or_default();
         let permit = guard
@@ -642,10 +643,14 @@ pub async fn respond_sensitive_confirmation(
             .await
             .map_err(|_| denied("Authentication failed"))?;
         let verified = if use_system_unlock == Some(true) {
-            reauthenticate_with_system(&window, &vault, &window.state::<Store>())
-                .await
-                .then_some(())
-                .ok_or_else(crate::security::vault::refused)
+            if !system_unlock_allowed {
+                Err(crate::security::vault::refused())
+            } else {
+                reauthenticate_with_system(&window, &vault, &window.state::<Store>())
+                    .await
+                    .then_some(())
+                    .ok_or_else(crate::security::vault::refused)
+            }
         } else {
             reauthenticate(
                 window.app_handle(),
@@ -818,7 +823,7 @@ pub async fn authorize_sensitive(
 }
 
 async fn resolve_prompt_system_unlock(prompt: &mut ConfirmationPrompt, vault: &Vault) {
-    if prompt.requires_reauthentication {
+    if prompt.requires_reauthentication && prompt.kind != ConfirmationKind::UseSystemProtection {
         let status = vault.status().await;
         prompt.system_unlock = status.system_unlock_available && status.system_unlock_enabled;
     }

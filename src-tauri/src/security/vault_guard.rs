@@ -140,6 +140,19 @@ impl VaultGuard {
         })
     }
 
+    /// Acquires the KDF slot for an already-confirmed vault reset without
+    /// enforcing password-attempt lockouts, so a user who forgot their
+    /// password is never locked out of resetting the vault.
+    pub(crate) async fn acquire_for_reset(&self) -> anyhow::Result<VaultPermit> {
+        let permit = self.kdf_slot.clone().acquire_owned().await.map_err(|_| {
+            anyhow::anyhow!("Vault authentication failed or temporarily unavailable")
+        })?;
+        Ok(VaultPermit {
+            guard: self.clone(),
+            permit: Some(permit),
+        })
+    }
+
     async fn record(&self, outcome: AttemptOutcome) {
         match outcome {
             AttemptOutcome::Rejected => self.failed().await,
@@ -305,5 +318,31 @@ mod tests {
         // The waiter resumes only after the failure is on the books, so it
         // sees the backoff rather than an empty history.
         assert!(waiting.await.unwrap().is_err());
+    }
+
+    #[tokio::test]
+    async fn reset_permit_bypasses_lockout_but_still_serializes_with_active_attempts() {
+        let guard = guard();
+        for _ in 0..3 {
+            guard
+                .acquire()
+                .await
+                .unwrap()
+                .finish(AttemptOutcome::Rejected)
+                .await;
+            tokio::time::sleep(Duration::from_millis(45)).await;
+        }
+        assert!(guard.acquire().await.is_err());
+
+        let reset = guard.acquire_for_reset().await.unwrap();
+        let waiting = tokio::spawn({
+            let guard = guard.clone();
+            async move { guard.acquire_for_reset().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        reset.finish(AttemptOutcome::Accepted).await;
+        assert!(waiting.await.unwrap().is_ok());
+        assert!(guard.acquire().await.is_ok());
     }
 }

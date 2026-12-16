@@ -42,13 +42,14 @@ export interface BatchApproval {
   overwrites: string[];
   copies: Record<string, string>;
 }
+export type BatchSource = Pick<FileEntry, 'name' | 'isDirectory'> & { key?: string };
 interface OverwriteApprovalModel {
   approveTarget: OverwriteApproval;
   approveBatch: (
     target: BatchTarget,
     targetFolder: string | null | undefined,
     names: string[],
-    sources: Pick<FileEntry, 'name' | 'isDirectory'>[],
+    sources: BatchSource[],
   ) => Promise<BatchApproval>;
 }
 
@@ -121,7 +122,7 @@ export function useOverwriteApproval(
     target: BatchTarget,
     targetFolder: string | null | undefined,
     names: string[],
-    sources: Pick<FileEntry, 'name' | 'isDirectory'>[],
+    sources: BatchSource[],
   ) => {
     let entries = target.entries;
     if (targetFolder) {
@@ -133,65 +134,78 @@ export function useOverwriteApproval(
         throw new Error(friendlyError(commandResultError(listing)) || 'Cannot list destination');
       entries = listing.entries;
     }
-    const sourcesByName = new Map<string, Pick<FileEntry, 'name' | 'isDirectory'>>();
+    const sourcesByKey = new Map<string, BatchSource>();
     for (const entry of sources) {
-      if (!sourcesByName.has(entry.name)) sourcesByName.set(entry.name, entry);
+      const key = entry.key ?? entry.name;
+      if (!sourcesByKey.has(key)) sourcesByKey.set(key, entry);
     }
-    const destinationByKey = new Map<string, FileEntry>();
+    const occupiedByKey = new Map<string, Pick<FileEntry, 'name' | 'isDirectory'>>();
     for (const entry of entries) {
       const key = transferNameKey(target.kind, entry.name);
-      if (!destinationByKey.has(key)) destinationByKey.set(key, entry);
+      if (!occupiedByKey.has(key)) occupiedByKey.set(key, entry);
     }
-    const sourceOf = (name: string) => sourcesByName.get(name);
-    const destinationOf = (name: string) =>
-      destinationByKey.get(transferNameKey(target.kind, name));
-    const taken = names.filter((name) => {
-      const source = sourceOf(name);
-      const destination = destinationOf(name);
-      return source && destination && source.isDirectory !== destination.isDirectory;
-    });
-    if (taken.length) {
-      reportError(t('errors.typeConflict', { name: taken.map(isolate).join(', ') }));
-      const takenSet = new Set(taken);
-      names = names.filter((name) => !takenSet.has(name));
+    const sourceOf = (itemKey: string) => sourcesByKey.get(itemKey);
+    const displayNameOf = (itemKey: string) => sourceOf(itemKey)?.name ?? itemKey;
+    const kept: string[] = [];
+    const takenNames: string[] = [];
+    const conflicts: string[] = [];
+    for (const itemKey of names) {
+      const source = sourceOf(itemKey);
+      const displayName = source?.name ?? itemKey;
+      const destKey = transferNameKey(target.kind, displayName);
+      const existing = occupiedByKey.get(destKey);
+      if (source && existing && source.isDirectory !== existing.isDirectory) {
+        takenNames.push(displayName);
+        continue;
+      }
+      kept.push(itemKey);
+      if (isTransferNameConflict(source, existing)) {
+        conflicts.push(itemKey);
+      } else {
+        occupiedByKey.set(destKey, {
+          name: displayName,
+          isDirectory: source?.isDirectory ?? false,
+        });
+      }
     }
-    const conflicts = names.filter((name) =>
-      isTransferNameConflict(sourceOf(name), destinationOf(name)),
-    );
-    if (!conflicts.length) return { names, overwrites: [], copies: {} };
-    if (overwriteAction === 'overwrite') return { names, overwrites: conflicts, copies: {} };
+    if (takenNames.length) {
+      reportError(t('errors.typeConflict', { name: takenNames.map(isolate).join(', ') }));
+    }
+    if (!conflicts.length) return { names: kept, overwrites: [], copies: {} };
+    if (overwriteAction === 'overwrite') return { names: kept, overwrites: conflicts, copies: {} };
     const conflictSet = new Set(conflicts);
     if (overwriteAction === 'skip')
       return {
-        names: names.filter((name) => !conflictSet.has(name)),
+        names: kept.filter((itemKey) => !conflictSet.has(itemKey)),
         overwrites: [],
         copies: {},
       };
-    const approvedNameSet = new Set(names.filter((name) => !conflictSet.has(name)));
+    const approvedNameSet = new Set(kept.filter((itemKey) => !conflictSet.has(itemKey)));
     const approved: BatchApproval = {
       names: [],
       overwrites: [],
       copies: {},
     };
-    const occupiedKeys = new Set(destinationByKey.keys());
+    const occupiedKeys = new Set(occupiedByKey.keys());
     let applyToAll: NameConflictAction | undefined;
-    for (const [index, name] of conflicts.entries()) {
+    for (const [index, itemKey] of conflicts.entries()) {
+      const displayName = displayNameOf(itemKey);
       const decision = applyToAll
         ? { action: applyToAll }
         : confirmOverwrite
-          ? await confirm(() => confirmOverwrite(name, conflicts.length - index - 1))
+          ? await confirm(() => confirmOverwrite(displayName, conflicts.length - index - 1))
           : { action: 'skip' as const };
       if (decision.applyToAll) applyToAll = decision.action;
       if (decision.action === 'skip') continue;
-      approvedNameSet.add(name);
-      if (decision.action === 'overwrite') approved.overwrites.push(name);
+      approvedNameSet.add(itemKey);
+      if (decision.action === 'overwrite') approved.overwrites.push(itemKey);
       else {
-        const copyName = availableCopyNameFromKeys(name, occupiedKeys, target.kind);
-        approved.copies[name] = copyName;
+        const copyName = availableCopyNameFromKeys(displayName, occupiedKeys, target.kind);
+        approved.copies[itemKey] = copyName;
         occupiedKeys.add(transferNameKey(target.kind, copyName));
       }
     }
-    approved.names = names.filter((name) => approvedNameSet.has(name));
+    approved.names = kept.filter((itemKey) => approvedNameSet.has(itemKey));
     return approved;
   };
   return { approveTarget, approveBatch };

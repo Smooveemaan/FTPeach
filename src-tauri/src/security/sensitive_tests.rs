@@ -545,7 +545,8 @@ fn switching_off_enhanced_protection_is_always_confirmed() {
         assert!(plan.required);
         let prompt = plan.prompt.unwrap();
         assert_eq!(prompt.kind, ConfirmationKind::UseSystemProtection);
-        assert_eq!(prompt.requires_reauthentication, !unlocked);
+        assert!(prompt.requires_reauthentication);
+        assert!(!prompt.system_unlock);
         assert!(should_prompt(
             Op::VaultUseSystemProtection,
             plan.required,
@@ -1071,7 +1072,15 @@ async fn reauth_prompt_checks_vault_system_unlock_only_when_reauthentication_is_
     assert!(prompt.system_unlock);
     assert_eq!(keys.available_calls.load(Ordering::SeqCst), 1);
 
+    // Switching off enhanced protection always requires the master password, never system unlock.
+    prompt.kind = ConfirmationKind::UseSystemProtection;
+    prompt.system_unlock = false;
+    resolve_prompt_system_unlock(&mut prompt, &vault).await;
+    assert!(!prompt.system_unlock);
+    assert_eq!(keys.available_calls.load(Ordering::SeqCst), 1);
+
     // Reauth prompt when TPM/Hello is unavailable falls back to master password only.
+    prompt.kind = ConfirmationKind::ExecuteLocalFile;
     keys.available.store(false, Ordering::SeqCst);
     resolve_prompt_system_unlock(&mut prompt, &vault).await;
     assert!(!prompt.system_unlock);

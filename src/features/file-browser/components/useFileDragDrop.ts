@@ -10,8 +10,11 @@ import { api } from '../../../platform/api/index.ts';
 import { hostPlatform } from '../../../platform/os.ts';
 import { getInterfaceScale } from '../../../platform/interfaceScale.ts';
 import { handler } from '../../../shared/asyncFailure.ts';
+import { mapWithConcurrency } from '../../../shared/lang.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { PaneId } from '../panes/paneModel.ts';
+
+const IS_DIR_CONCURRENCY = 16;
 
 export interface DroppedFile {
   name: string;
@@ -134,10 +137,9 @@ export default function useFileDragDrop({
     [],
   );
 
-  const rowFromEvent = (e: ReactDragEvent<HTMLElement>): FileEntry | null => {
-    const rowEl = e.target instanceof Element ? e.target.closest<HTMLElement>('.row') : null;
-    if (!rowEl) return null;
-    return sorted.find((en) => en.name === rowEl.dataset.name) || null;
+  const folderRowName = (el: EventTarget | null) => {
+    const rowEl = el instanceof Element ? el.closest<HTMLElement>('.row') : null;
+    return rowEl?.classList.contains('is-dir') ? (rowEl.dataset.name ?? null) : null;
   };
 
   const isDropArea = (el: EventTarget | null) =>
@@ -156,8 +158,7 @@ export default function useFileDragDrop({
     moveGhost(accepts ? { x: e.clientX, y: e.clientY } : null);
     const path = accepts ? crumbPath(e.target) : null;
     setDragOverPath(path);
-    const entry = accepts ? rowFromEvent(e) : null;
-    const overFolder = entry && entry.isDirectory ? entry.name : null;
+    const overFolder = accepts ? folderRowName(e.target) : null;
     if (overFolder || path) {
       if (dragOver) setDragOver(false);
       if (dragOverRowName !== overFolder) setDragOverRowName(overFolder);
@@ -176,8 +177,7 @@ export default function useFileDragDrop({
   const handleDrop = (e: ReactDragEvent<HTMLElement>) => {
     e.preventDefault();
     if (dragClearTimeoutRef.current) clearTimeout(dragClearTimeoutRef.current);
-    const entry = rowFromEvent(e);
-    const targetFolder = crumbPath(e.target) ?? (entry && entry.isDirectory ? entry.name : null);
+    const targetFolder = crumbPath(e.target) ?? folderRowName(e.target);
     setDragOver(false);
     setShowGhost(false);
     setDragOverPath(null);
@@ -214,14 +214,7 @@ export default function useFileDragDrop({
       }
       return undefined;
     };
-    const folderNameAt = (el: Element | null) => {
-      const crumb = crumbPath(el);
-      if (crumb) return crumb;
-      const rowEl = el?.closest<HTMLElement>('.row');
-      if (!rowEl) return null;
-      const entry = dragStateRef.current.sorted.find((en) => en.name === rowEl.dataset.name);
-      return entry && entry.isDirectory ? entry.name : null;
-    };
+    const folderNameAt = (el: Element | null) => crumbPath(el) ?? folderRowName(el);
     const clear = (bodyToo: boolean) => {
       if (dragClearTimeoutRef.current) clearTimeout(dragClearTimeoutRef.current);
       setDragOver(false);
@@ -279,13 +272,11 @@ export default function useFileDragDrop({
         // themselves.
         if (outbound?.current) return;
         if (!evt.paths || evt.paths.length === 0 || !drop || !isDropArea(el)) return;
-        const files = await Promise.all(
-          evt.paths.map(async (path) => ({
-            name: path.split(/[\\/]/).filter(Boolean).pop() || path,
-            path,
-            isDirectory: Boolean(await api.fsLocal.isDir(path)),
-          })),
-        );
+        const files = await mapWithConcurrency(evt.paths, IS_DIR_CONCURRENCY, async (path) => ({
+          name: path.split(/[\\/]/).filter(Boolean).pop() || path,
+          path,
+          isDirectory: Boolean(await api.fsLocal.isDir(path)),
+        }));
         drop(files, targetFolder);
       }),
     );

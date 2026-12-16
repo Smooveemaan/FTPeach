@@ -152,7 +152,7 @@ fn run_portal_monitor(
                     && message.member().as_deref() == Some("StateChanged") =>
             {
                 if let Ok((session_handle, props)) = message.read2::<dbus::Path<'_>, PropMap>() {
-                    if &*session_handle != expected_session {
+                    if *session_handle != expected_session {
                         continue;
                     }
                     let saw_screensaver = prop_cast::<bool>(&props, "screensaver-active").copied();

@@ -70,6 +70,7 @@ impl VaultAttempt<'_> {
         // The vault is unlocked; saying "authentication failed" here would
         // describe the wrong thing and hide a storage problem.
         self.store.migrate_secrets_to_vault(self.vault).await?;
+        self.auto_lock.note_activity();
         Ok(())
     }
 }

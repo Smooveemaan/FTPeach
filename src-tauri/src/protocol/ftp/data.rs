@@ -207,6 +207,7 @@ pub(super) struct DataChannel {
     pub(super) active: bool,
     /// EPSV instead of PASV: over IPv6, or once the server turned PASV away.
     pub(super) extended: Arc<AtomicBool>,
+    pub(super) command_timeout: Duration,
 }
 
 impl DataChannel {
@@ -230,9 +231,17 @@ impl DataChannel {
             if offset > 0 {
                 let offset =
                     usize::try_from(offset).context("FTP resume offset exceeds platform size")?;
-                control.resume_transfer(offset).await?;
+                tokio::time::timeout(self.command_timeout, control.resume_transfer(offset))
+                    .await
+                    .context("FTP REST command timed out")??;
             }
-            return match control.custom_data_command(command, expected).await {
+            let reply = tokio::time::timeout(
+                self.command_timeout,
+                control.custom_data_command(command, expected),
+            )
+            .await
+            .context("FTP active data command timed out")?;
+            return match reply {
                 Ok((_, stream)) => Ok(Data::Active(stream)),
                 Err(suppaftp::FtpError::UnexpectedResponse(response))
                     if active_mode_refused(&response) =>
@@ -260,19 +269,27 @@ impl DataChannel {
                     .with_context(|| format!("could not connect to {peer}:{port}")),
             }
         };
-        let tcp = tokio::time::timeout(TRANSFER_STALL_TIMEOUT, connect)
+        let tcp = tokio::time::timeout(self.command_timeout, connect)
             .await
             .context("FTP data connection timed out")?
             .context("opening the FTP data connection")?;
         let _ = tcp.set_nodelay(true);
         // RFC 3659 §5.3 requires REST immediately before the transfer command.
         if offset > 0 {
-            control
-                .custom_command(format!("REST {offset}"), &[Status::RequestFilePending])
-                .await?;
+            tokio::time::timeout(
+                self.command_timeout,
+                control.custom_command(format!("REST {offset}"), &[Status::RequestFilePending]),
+            )
+            .await
+            .context("FTP REST command timed out")??;
         }
         let Some((connector, name)) = self.tls.clone() else {
-            control.custom_command(command, expected).await?;
+            tokio::time::timeout(
+                self.command_timeout,
+                control.custom_command(command, expected),
+            )
+            .await
+            .context("FTP data command timed out")??;
             return Ok(Data::Passive(AsyncDataStream::Tcp(tcp)));
         };
         let upload = command.starts_with("STOR ") || command.starts_with("APPE ");
@@ -284,28 +301,32 @@ impl DataChannel {
         let reply = control.custom_command(command, expected);
         tokio::pin!(reply);
         let mut secured = None;
-        // Most servers reply before they take the handshake, and starting it
-        // spends a session ticket even when the reply turns out a refusal.
-        // A server that wants the handshake first gets it after a moment.
-        let early = tokio::select! {
-            reply = &mut reply => Some(reply),
-            _ = tokio::time::sleep(HANDSHAKE_FIRST_WAIT) => None,
-        };
-        // Servers differ on whether the reply or the handshake comes first.
-        let reply = match early {
-            Some(reply) => reply,
-            None => loop {
-                tokio::select! {
-                    reply = &mut reply => break reply,
-                    done = &mut handshake, if secured.is_none() => secured = Some(done),
-                }
-            },
-        };
+        let reply = tokio::time::timeout(self.command_timeout, async {
+            // Most servers reply before they take the handshake, and starting it
+            // spends a session ticket even when the reply turns out a refusal.
+            // A server that wants the handshake first gets it after a moment.
+            let early = tokio::select! {
+                reply = &mut reply => Some(reply),
+                _ = tokio::time::sleep(HANDSHAKE_FIRST_WAIT) => None,
+            };
+            // Servers differ on whether the reply or the handshake comes first.
+            match early {
+                Some(reply) => reply,
+                None => loop {
+                    tokio::select! {
+                        reply = &mut reply => break reply,
+                        done = &mut handshake, if secured.is_none() => secured = Some(done),
+                    }
+                },
+            }
+        })
+        .await
+        .context("FTP data command timed out")?;
         // A refusal drops the handshake that is still waiting for an answer.
         reply?;
         let tls = match secured {
             Some(done) => done,
-            None => tokio::time::timeout(TRANSFER_STALL_TIMEOUT, handshake)
+            None => tokio::time::timeout(self.command_timeout, handshake)
                 .await
                 .context("FTP data TLS handshake timed out")?,
         }
@@ -352,7 +373,13 @@ impl DataChannel {
         control: &mut AsyncRustlsFtpStream,
     ) -> BackendResult<u16> {
         if !self.extended.load(Ordering::SeqCst) {
-            match control.custom_command("PASV", &[Status::PassiveMode]).await {
+            let reply = tokio::time::timeout(
+                self.command_timeout,
+                control.custom_command("PASV", &[Status::PassiveMode]),
+            )
+            .await
+            .context("FTP PASV command timed out")?;
+            match reply {
                 Ok(reply) => {
                     return pasv_port(&reply.as_string().unwrap_or_default())
                         .ok_or_else(|| anyhow!("Unreadable reply to PASV"));
@@ -368,9 +395,12 @@ impl DataChannel {
                 }
             }
         }
-        let reply = control
-            .custom_command("EPSV", &[Status::ExtendedPassiveMode])
-            .await?;
+        let reply = tokio::time::timeout(
+            self.command_timeout,
+            control.custom_command("EPSV", &[Status::ExtendedPassiveMode]),
+        )
+        .await
+        .context("FTP EPSV command timed out")??;
         epsv_port(&reply.as_string().unwrap_or_default())
             .ok_or_else(|| anyhow!("Unreadable reply to EPSV"))
     }

@@ -9,9 +9,13 @@ impl FtpBackend {
     /// asked for the parent's listing instead.
     pub(super) async fn exists(&mut self, path: &str) -> BackendResult<bool> {
         let probe = path.to_string();
+        let timeout = self.command_timeout;
         let size = self
             .with_stream(move |s| Box::pin(async move {
-                match s.size(&probe).await {
+                let reply = tokio::time::timeout(timeout, s.size(&probe))
+                    .await
+                    .context("FTP SIZE command timed out")?;
+                match reply {
                     Ok(size) => Ok(Ok(size)),
                     Err(error @ suppaftp::FtpError::UnexpectedResponse(_)) => {
                         if matches!(&error, suppaftp::FtpError::UnexpectedResponse(response) if response.status == Status::NotAvailable) {
@@ -44,10 +48,14 @@ impl FtpBackend {
         new_path: &str,
     ) -> BackendResult<Option<suppaftp::FtpError>> {
         let (from, to) = (old_path.to_string(), new_path.to_string());
+        let timeout = self.command_timeout;
         let refusal = self
             .with_stream(move |s| {
                 Box::pin(async move {
-                    match s.rename(&from, &to).await {
+                    let reply = tokio::time::timeout(timeout, s.rename(&from, &to))
+                        .await
+                        .context("FTP rename command timed out")?;
+                    match reply {
                         Ok(()) => Ok(None),
                         Err(error @ suppaftp::FtpError::UnexpectedResponse(_))
                             if !matches!(&error, suppaftp::FtpError::UnexpectedResponse(response) if response.status == Status::NotAvailable) =>
@@ -124,10 +132,14 @@ impl FtpBackend {
     ) -> crate::protocol::transfer_file::SourceIdentity {
         let remote_size = self.known_size(remote_path).await;
         let version_path = remote_path.to_string();
+        let timeout = self.command_timeout;
         let version = self
             .with_stream(move |s| {
                 Box::pin(async move {
-                    Ok(optional_reply(s.mdtm(&version_path).await)?.map(|date| date.to_string()))
+                    let reply = tokio::time::timeout(timeout, s.mdtm(&version_path))
+                        .await
+                        .context("FTP MDTM command timed out")?;
+                    Ok(optional_reply(reply)?.map(|date| date.to_string()))
                 })
             })
             .await
@@ -238,8 +250,16 @@ impl FtpBackend {
 
     pub(super) async fn remove_file(&mut self, path: &str) -> BackendResult<()> {
         let target = path.to_string();
+        let timeout = self.command_timeout;
         match self
-            .with_stream(move |s| Box::pin(async move { Ok(s.rm(&target).await?) }))
+            .with_stream(move |s| {
+                Box::pin(async move {
+                    tokio::time::timeout(timeout, s.rm(&target))
+                        .await
+                        .context("FTP DELE command timed out")??;
+                    Ok(())
+                })
+            })
             .await
         {
             Err(error) => Err(self.explain_refusal(path, error).await),
@@ -255,8 +275,16 @@ impl FtpBackend {
         while let Some((path, depth, listed)) = stack.pop() {
             if let Some(listed) = listed {
                 let folder = path.clone();
+                let timeout = self.command_timeout;
                 match self
-                    .with_stream(move |s| Box::pin(async move { Ok(s.rmdir(&folder).await?) }))
+                    .with_stream(move |s| {
+                        Box::pin(async move {
+                            tokio::time::timeout(timeout, s.rmdir(&folder))
+                                .await
+                                .context("FTP RMD command timed out")??;
+                            Ok(())
+                        })
+                    })
                     .await
                 {
                     Ok(()) => {}

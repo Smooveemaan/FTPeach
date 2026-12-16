@@ -191,7 +191,9 @@ async fn relay(
                     .await?;
                 continue;
             }
-            if !bytes.contains(&IAC) {
+            let needs_probe =
+                reads_telnet.is_none() && (bytes.contains(&IAC) || is_compound_start(&text));
+            if !needs_probe && !bytes.contains(&IAC) {
                 server_write.write_all(&bytes).await?;
                 continue;
             }
@@ -216,7 +218,7 @@ async fn relay(
                     *reads_telnet.insert(telnet)
                 }
             };
-            if telnet {
+            if telnet && bytes.contains(&IAC) {
                 server_write.write_all(&double_iac(&bytes)).await?;
             } else {
                 server_write.write_all(&bytes).await?;
@@ -229,6 +231,22 @@ async fn relay(
         _ = replies => {}
         _ = commands => {}
     }
+}
+
+/// Commands that start a multi-command FTP sequence (`RNFR`+`RNTO`, `REST`+data,
+/// `PASV`/`EPSV`/`PORT`/`EPRT`+data). Probing before these prevents injecting
+/// `TELNET_PROBE` mid-sequence if the second command is the first to carry 0xFF.
+fn is_compound_start(command: &str) -> bool {
+    let verb = command
+        .trim_end_matches(['\r', '\n'])
+        .split_once(' ')
+        .map_or_else(|| command.trim_end_matches(['\r', '\n']), |(v, _)| v);
+    verb.eq_ignore_ascii_case("RNFR")
+        || verb.eq_ignore_ascii_case("REST")
+        || verb.eq_ignore_ascii_case("PASV")
+        || verb.eq_ignore_ascii_case("EPSV")
+        || verb.eq_ignore_ascii_case("PORT")
+        || verb.eq_ignore_ascii_case("EPRT")
 }
 
 /// Reads the answers to [`TELNET_PROBE`]: whether the server took the NOOP
@@ -496,6 +514,16 @@ mod tests {
         Ignores,
     }
 
+    impl Telnet {
+        fn probe_reply(self) -> Option<&'static [u8]> {
+            match self {
+                Self::Reads => Some(b"200 NOOP ok\r\n"),
+                Self::Refuses => Some(b"500 Unknown command\r\n"),
+                Self::Ignores => None,
+            }
+        }
+    }
+
     /// Runs a session through the relay: the fake answers the probe as
     /// `telnet` says, then gets `MKD <name>` and echoes the path it made.
     /// Answers with the path suppaftp saw and the bytes the server made.
@@ -511,11 +539,10 @@ mod tests {
                 stream.read_until(b'\n', &mut line).await.unwrap();
                 let line = line.strip_suffix(b"\r\n").unwrap().to_vec();
                 let reply: Vec<u8> = if line == b"\xff\xf2NOOP" {
-                    match telnet {
-                        Telnet::Reads => b"200 NOOP ok\r\n".to_vec(),
-                        Telnet::Refuses => b"500 Unknown command\r\n".to_vec(),
-                        Telnet::Ignores => continue,
-                    }
+                    let Some(reply) = telnet.probe_reply() else {
+                        continue;
+                    };
+                    reply.to_vec()
                 } else if line == b"PWD" {
                     b"257 \"/\" is the current directory\r\n".to_vec()
                 } else if let Some(name) = line.strip_prefix(b"MKD ") {
@@ -637,6 +664,91 @@ mod tests {
                 trailing.is_empty(),
                 "relay must not forward MKD after probe timeout (partial_reply={partial_reply}), got {trailing:?}"
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn rnfr_then_rnto_with_0xff_does_not_inject_telnet_probe_between_them() {
+        for telnet in [Telnet::Reads, Telnet::Refuses, Telnet::Ignores] {
+            let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = server.local_addr().unwrap();
+            let fake = tokio::spawn(async move {
+                let (stream, _) = server.accept().await.unwrap();
+                let mut stream = BufReader::new(stream);
+                stream.get_mut().write_all(b"220 ready\r\n").await.unwrap();
+                let mut rnfr_pending = false;
+                loop {
+                    let mut line = Vec::new();
+                    if stream.read_until(b'\n', &mut line).await.unwrap() == 0 {
+                        panic!("client closed before RNTO completed");
+                    }
+                    let line = line.strip_suffix(b"\r\n").unwrap().to_vec();
+                    let reply: Vec<u8> = if line == b"\xff\xf2NOOP" {
+                        if rnfr_pending {
+                            rnfr_pending = false;
+                            b"503 Bad sequence of commands\r\n".to_vec()
+                        } else {
+                            let Some(reply) = telnet.probe_reply() else {
+                                continue;
+                            };
+                            reply.to_vec()
+                        }
+                    } else if line == b"PWD" {
+                        if rnfr_pending {
+                            rnfr_pending = false;
+                            b"503 Bad sequence of commands\r\n".to_vec()
+                        } else {
+                            b"257 \"/\" is the current directory\r\n".to_vec()
+                        }
+                    } else if line == b"RNFR /.ftpeach-1.part" {
+                        rnfr_pending = true;
+                        b"350 Ready for RNTO\r\n".to_vec()
+                    } else if let Some(target) = line.strip_prefix(b"RNTO ") {
+                        if !rnfr_pending {
+                            b"503 Bad sequence of commands\r\n".to_vec()
+                        } else {
+                            let renamed = match telnet {
+                                Telnet::Reads => undouble_iac(target).into_owned(),
+                                _ => target.to_vec(),
+                            };
+                            stream
+                                .get_mut()
+                                .write_all(b"250 Renamed\r\n")
+                                .await
+                                .unwrap();
+                            return renamed;
+                        }
+                    } else {
+                        panic!("unexpected command {line:?}");
+                    };
+                    stream.get_mut().write_all(&reply).await.unwrap();
+                }
+            });
+
+            let tcp = TcpStream::connect(address).await.unwrap();
+            let mut client =
+                BufReader::new(start(tcp, encoding_rs::WINDOWS_1251, None).await.unwrap());
+            let mut line = String::new();
+            client.read_line(&mut line).await.unwrap();
+
+            // Target name ends with U+044F (0xFF in windows-1251).
+            let target = "/\u{43a}\u{43e}\u{43f}\u{438}\u{44f}.txt";
+            for (cmd, prefix) in [
+                ("RNFR /.ftpeach-1.part\r\n".to_string(), "350 "),
+                (format!("RNTO {target}\r\n"), "250 "),
+            ] {
+                client.get_mut().write_all(cmd.as_bytes()).await.unwrap();
+                line.clear();
+                client.read_line(&mut line).await.unwrap();
+                assert!(
+                    line.starts_with(prefix),
+                    "unexpected reply to {cmd:?}: {line:?}"
+                );
+            }
+
+            let renamed = fake.await.unwrap();
+            let expected = encoding_rs::WINDOWS_1251.encode(target).0.into_owned();
+            assert_eq!(renamed, expected);
         }
     }
 }

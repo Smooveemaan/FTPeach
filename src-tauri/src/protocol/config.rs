@@ -145,6 +145,9 @@ impl ConnectionConfig {
             if trimmed.is_empty() {
                 bail!("host is required");
             }
+            if trimmed.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+                bail!("host must not contain control characters or whitespace");
+            }
             Ok(super::transport::parse_ipv6_host(trimmed)
                 .map_or_else(|| trimmed.to_owned(), |address| address.to_string()))
         };

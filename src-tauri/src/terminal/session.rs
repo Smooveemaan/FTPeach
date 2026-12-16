@@ -3,16 +3,21 @@
 use super::{CreditState, MAX_IN_FLIGHT_BYTES, TerminalEvent, TerminalEventSink, TerminalInput};
 use base64::Engine;
 use russh::{ChannelMsg, Pty};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const CLOSE_IO_TIMEOUT: Duration = Duration::from_secs(2);
 const OUTPUT_COALESCE_BYTES: usize = 16 * 1024;
 const OUTPUT_COALESCE_DELAY: Duration = Duration::from_millis(10);
+/// Hard cap on output buffered locally while the renderer withholds acks.
+/// Exceeding it closes only this terminal channel so the shared SSH session
+/// (SFTP) stays responsive without unbounded memory growth.
+const MAX_BUFFERED_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 const TERM_NAME: &str = "xterm-256color";
 /// RFC 8160: tell the remote PTY line discipline that input bytes are UTF-8 so
 /// canonical-mode editing (e.g. Backspace) erases whole multibyte characters.
@@ -125,10 +130,12 @@ pub(super) async fn run_terminal_loop(
     credit: Arc<CreditState>,
     sink: TerminalEventSink,
 ) {
-    let mut pending = early_output;
+    let mut pending = VecDeque::from(early_output);
     let mut flush_deadline: Option<Instant> = None;
     let mut exit_code: Option<u32> = None;
     let mut closed_locally = false;
+    let mut close_reason: Option<String> = None;
+    let mut remote_closed = false;
 
     if !pending.is_empty() && !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
         close_channel_bounded(&mut channel).await;
@@ -136,12 +143,33 @@ pub(super) async fn run_terminal_loop(
     }
 
     loop {
+        if remote_closed && pending.is_empty() {
+            break;
+        }
         let notified = credit.notify.notified();
         tokio::pin!(notified);
         // Enable the waiter before reading the atomic counter so an ack()
         // racing with this check can never leave us parked.
         notified.as_mut().enable();
-        let can_read = credit.in_flight.load(Ordering::Acquire) < MAX_IN_FLIGHT_BYTES;
+        let in_flight = credit.in_flight.load(Ordering::Acquire);
+        let can_send = in_flight < MAX_IN_FLIGHT_BYTES;
+
+        if can_send && !pending.is_empty() {
+            if pending.len() >= OUTPUT_COALESCE_BYTES
+                || (in_flight == 0 && flush_deadline.is_none())
+                || remote_closed
+            {
+                if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
+                    closed_locally = true;
+                    close_channel_bounded(&mut channel).await;
+                    break;
+                }
+                continue;
+            }
+            if flush_deadline.is_none() {
+                flush_deadline = Some(Instant::now() + OUTPUT_COALESCE_DELAY);
+            }
+        }
 
         tokio::select! {
             biased;
@@ -193,7 +221,7 @@ pub(super) async fn run_terminal_loop(
                     Some(deadline) => tokio::time::sleep_until(deadline).await,
                     None => std::future::pending::<()>().await,
                 }
-            }, if flush_deadline.is_some() => {
+            }, if can_send && flush_deadline.is_some() => {
                 if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
                     closed_locally = true;
                     close_channel_bounded(&mut channel).await;
@@ -201,19 +229,31 @@ pub(super) async fn run_terminal_loop(
                 }
             }
 
-            msg = channel.wait(), if can_read => {
+            // Always drain the SSH channel while open: stopping reads fills russh's
+            // internal channel queue and stalls the shared SSH session (including SFTP).
+            msg = channel.wait(), if !remote_closed => {
                 match msg {
                     Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => {
                         if !data.is_empty() {
-                            pending.extend_from_slice(&data);
-                            if pending.len() >= OUTPUT_COALESCE_BYTES {
-                                if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
-                                    closed_locally = true;
-                                    close_channel_bounded(&mut channel).await;
-                                    break;
+                            if pending.len().saturating_add(data.len()) > MAX_BUFFERED_OUTPUT_BYTES {
+                                closed_locally = true;
+                                close_reason = Some("Terminal output buffer exceeded".to_owned());
+                                close_channel_bounded(&mut channel).await;
+                                break;
+                            }
+                            pending.extend(data.as_ref());
+                            if can_send {
+                                if pending.len() >= OUTPUT_COALESCE_BYTES
+                                    || (in_flight == 0 && flush_deadline.is_none())
+                                {
+                                    if !flush_output(&mut pending, &mut flush_deadline, &credit, &sink) {
+                                        closed_locally = true;
+                                        close_channel_bounded(&mut channel).await;
+                                        break;
+                                    }
+                                } else if flush_deadline.is_none() {
+                                    flush_deadline = Some(Instant::now() + OUTPUT_COALESCE_DELAY);
                                 }
-                            } else if flush_deadline.is_none() {
-                                flush_deadline = Some(Instant::now() + OUTPUT_COALESCE_DELAY);
                             }
                         }
                     }
@@ -221,7 +261,8 @@ pub(super) async fn run_terminal_loop(
                         exit_code = Some(exit_status);
                     }
                     Some(ChannelMsg::Eof) => {
-                        if !pending.is_empty()
+                        if can_send
+                            && !pending.is_empty()
                             && !flush_output(&mut pending, &mut flush_deadline, &credit, &sink)
                         {
                             closed_locally = true;
@@ -230,28 +271,37 @@ pub(super) async fn run_terminal_loop(
                         }
                     }
                     Some(ChannelMsg::Close) | None => {
-                        if !pending.is_empty() {
-                            let _ = flush_output(&mut pending, &mut flush_deadline, &credit, &sink);
+                        remote_closed = true;
+                        if can_send
+                            && !pending.is_empty()
+                            && !flush_output(&mut pending, &mut flush_deadline, &credit, &sink)
+                        {
+                            closed_locally = true;
+                            break;
                         }
-                        break;
+                        if pending.is_empty() {
+                            break;
+                        }
                     }
                     Some(_) => {}
                 }
             }
 
-            _ = &mut notified, if !can_read => {}
+            _ = &mut notified, if !can_send => {}
         }
     }
 
     if closed_locally {
-        let _ = sink(TerminalEvent::Closed { reason: None });
+        let _ = sink(TerminalEvent::Closed {
+            reason: close_reason,
+        });
     } else {
         let _ = sink(TerminalEvent::Exit { code: exit_code });
     }
 }
 
 fn flush_output(
-    pending: &mut Vec<u8>,
+    pending: &mut VecDeque<u8>,
     flush_deadline: &mut Option<Instant>,
     credit: &CreditState,
     sink: &TerminalEventSink,
@@ -260,7 +310,12 @@ fn flush_output(
     if pending.is_empty() {
         return true;
     }
-    let chunk = std::mem::take(pending);
+    let room = MAX_IN_FLIGHT_BYTES.saturating_sub(credit.in_flight.load(Ordering::Acquire));
+    if room == 0 {
+        return true;
+    }
+    let take = pending.len().min(room);
+    let chunk: Vec<u8> = pending.drain(..take).collect();
     let bytes = chunk.len();
     let encoded = base64::engine::general_purpose::STANDARD.encode(&chunk);
     credit.in_flight.fetch_add(bytes, Ordering::AcqRel);

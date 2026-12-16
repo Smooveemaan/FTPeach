@@ -96,7 +96,7 @@ impl WebDavBackend {
                 } else {
                     ("", "")
                 };
-                let reply = Self::propfind(
+                let reply = Self::propfind_with_url(
                     &client,
                     format!("{webdav_url}/"),
                     0,
@@ -138,7 +138,7 @@ impl WebDavBackend {
                         "This WebDAV server asks for a password over an unencrypted connection. Use an https:// address, or allow unencrypted sign-in for this connection.",
                     ));
                 }
-                let reply = reply.map_err(|error| {
+                let (reply, final_url) = reply.map_err(|error| {
                     if needs_login {
                         crate::protocol::fail(
                             ErrorCode::AuthFailed,
@@ -152,6 +152,12 @@ impl WebDavBackend {
                     !parse_propfind(&reply)?.is_empty(),
                     "WebDAV server returned no resource metadata"
                 );
+                // Adopt the redirected base path (e.g. /webdav -> /remote.php/webdav)
+                // so subsequent Depth: 1 listings match returned href prefixes.
+                let mut resolved = final_url;
+                resolved.set_query(None);
+                resolved.set_fragment(None);
+                webdav_url = resolved.as_str().trim_end_matches('/').to_owned();
                 return Ok::<(), anyhow::Error>(());
             }
         };

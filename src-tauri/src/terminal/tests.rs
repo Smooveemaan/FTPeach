@@ -25,6 +25,7 @@ struct PtyServerOpts {
     refuse_shell: bool,
     exit_immediately: bool,
     flood_bytes: usize,
+    delay_shell_reply: Option<Duration>,
     resizes: Arc<StdMutex<Vec<(u32, u32)>>>,
     pty_terms: Arc<StdMutex<Vec<(String, u32, u32)>>>,
     pty_modes: RecordedPtyModes,
@@ -95,6 +96,9 @@ impl russh::server::Handler for PtyTestHandler {
         if self.opts.refuse_shell {
             sess.channel_failure(id)?;
             return Ok(());
+        }
+        if let Some(delay) = self.opts.delay_shell_reply {
+            tokio::time::sleep(delay).await;
         }
         let ch = self.take_channel(id).await;
         sess.channel_success(id)?;
@@ -635,4 +639,91 @@ async fn stop_entry_aborts_wedged_task_after_timeout() {
         .await
         .expect("wedged terminal task should be aborted promptly")
         .unwrap();
+}
+
+#[tokio::test]
+async fn heavy_unacked_terminal_flood_does_not_block_sftp_or_ctrl_c_or_close() {
+    let opts = PtyServerOpts {
+        flood_bytes: 5 * 1024 * 1024,
+        ..Default::default()
+    };
+    let (mut backend, dir, server) = connect_test_sftp(opts, "flood-sftp").await;
+    let ssh = backend.ssh_handle().unwrap();
+
+    let terminals = Terminals::default();
+    let (terminal_id, mut rx) = open_terminal_id(&terminals, "conn-flood", ssh).await;
+
+    // Drain initial unacked output until credit window is full, without ever calling ack().
+    let mut received = 0usize;
+    while let Ok(Some(event)) = tokio::time::timeout(Duration::from_millis(200), rx.recv()).await {
+        if let Some(chunk) = decode_output(&event) {
+            received += chunk.len();
+        }
+    }
+    assert!(
+        received >= MAX_IN_FLIGHT_BYTES,
+        "expected at least {MAX_IN_FLIGHT_BYTES} bytes before pause, got {received}"
+    );
+
+    // SFTP on the shared SSH session must stay responsive.
+    let entries = tokio::time::timeout(Duration::from_secs(2), backend.list("/"))
+        .await
+        .expect("SFTP list hung under unacked terminal flood")
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+
+    // Sending Ctrl+C and closing the terminal must also stay responsive.
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        terminals.write(&terminal_id, vec![0x03]),
+    )
+    .await
+    .expect("terminal write (Ctrl+C) hung under flood")
+    .unwrap();
+    terminals.close(&terminal_id).unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(event) = rx.recv().await {
+            if matches!(event, TerminalEvent::Closed { .. }) {
+                return true;
+            }
+        }
+        false
+    })
+    .await
+    .expect("terminal close hung under flood");
+    assert!(closed);
+
+    backend.disconnect().await.unwrap();
+    server.abort();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn close_for_connection_during_open_handshake_prevents_orphaned_terminal() {
+    let opts = PtyServerOpts {
+        delay_shell_reply: Some(Duration::from_millis(150)),
+        ..Default::default()
+    };
+    let (mut backend, dir, server) = connect_test_sftp(opts, "open-race").await;
+    let ssh = backend.ssh_handle().unwrap();
+    let terminals = Terminals::default();
+    let terminals_open = terminals.clone();
+    let (sink, _rx) = event_sink();
+
+    let open_task =
+        tokio::spawn(async move { terminals_open.open("conn-race", ssh, 80, 24, sink).await });
+
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    terminals.close_for_connection("conn-race");
+
+    let outcome = open_task.await.unwrap();
+    assert!(
+        outcome.is_err(),
+        "open racing with close_for_connection must fail instead of registering an orphan: {outcome:?}"
+    );
+    assert_eq!(terminals.active_count(), 0);
+
+    backend.disconnect().await.unwrap();
+    server.abort();
+    let _ = std::fs::remove_dir_all(dir);
 }

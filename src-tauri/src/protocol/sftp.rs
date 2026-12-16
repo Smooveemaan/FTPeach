@@ -1,3 +1,4 @@
+use super::BusyGuard;
 use super::backend_logger::{BackendLogger, LogSink};
 use super::{BackendResult, EntryInfo, LogKind, ProgressInfo, ProgressSink, ProtocolBackend};
 use crate::ipc::ErrorCode;
@@ -15,7 +16,7 @@ use russh_sftp::client::rawsession::RawSftpSession;
 use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, SftpHandle, StatusCode};
 use sha2::{Digest, Sha256};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock as StdRwLock};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -81,6 +82,7 @@ pub struct SftpBackend {
     sftp: Arc<StdRwLock<Option<Arc<RawSftpSession>>>>,
     cached_key: SharedPrivateKey,
     connected: Arc<AtomicBool>,
+    busy: Arc<AtomicUsize>,
     keep_alive_handle: Option<tokio::task::JoinHandle<()>>,
     logger: BackendLogger,
     endpoint: String,
@@ -119,6 +121,7 @@ impl SftpBackend {
             sftp: Arc::new(StdRwLock::new(None)),
             cached_key,
             connected: Arc::new(AtomicBool::new(false)),
+            busy: Arc::new(AtomicUsize::new(0)),
             keep_alive_handle: None,
             logger: BackendLogger::default(),
             endpoint: String::new(),
@@ -235,21 +238,36 @@ impl SftpBackend {
 
     fn spawn_keep_alive(
         sftp: Arc<StdRwLock<Option<Arc<RawSftpSession>>>>,
+        session: Arc<StdRwLock<Option<Arc<client::Handle<TofuHandler>>>>>,
         connected: Arc<AtomicBool>,
+        busy: Arc<AtomicUsize>,
+        interval_every: Duration,
+        probe_timeout: Duration,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(KEEP_ALIVE_INTERVAL);
+            let mut interval = tokio::time::interval(interval_every);
             interval.tick().await; // first tick is immediate; skip it
             loop {
                 interval.tick().await;
-                let session = sftp.read().unwrap().clone();
-                match session {
+                if busy.load(Ordering::SeqCst) > 0 {
+                    continue;
+                }
+                let raw = sftp.read().unwrap().clone();
+                match raw {
                     Some(raw) => {
-                        let reply = tokio::time::timeout(GRACEFUL_IO_TIMEOUT, raw.stat(".")).await;
+                        let reply = tokio::time::timeout(probe_timeout, raw.stat(".")).await;
                         // A permission-denied STAT is still a live server reply.
                         if !matches!(reply, Ok(Ok(_)) | Ok(Err(SftpClientError::Status(_)))) {
                             connected.store(false, Ordering::SeqCst);
                             *sftp.write().unwrap() = None;
+                            let handle = session.write().unwrap().take();
+                            if let Some(handle) = handle {
+                                let _ = tokio::time::timeout(
+                                    GRACEFUL_IO_TIMEOUT,
+                                    handle.disconnect(russh::Disconnect::ByApplication, "", "en"),
+                                )
+                                .await;
+                            }
                             break;
                         }
                     }
@@ -260,6 +278,7 @@ impl SftpBackend {
     }
 
     async fn list_entries(&self, path: &str, recursive: bool) -> BackendResult<Vec<EntryInfo>> {
+        let _busy = BusyGuard::enter(&self.busy);
         let target = if path.is_empty() {
             "/".to_string()
         } else {
@@ -521,42 +540,57 @@ impl ProtocolBackend for SftpBackend {
         self.lost_if_closed(result).await
     }
     async fn mkdir(&mut self, path: &str) -> BackendResult<()> {
-        let raw = self.sftp()?;
-        raw.mkdir(path.to_string(), FileAttributes::empty()).await?;
-        Ok(())
+        let _busy = BusyGuard::enter(&self.busy);
+        let result = async {
+            let raw = self.sftp()?;
+            raw.mkdir(path.to_string(), FileAttributes::empty()).await?;
+            Ok(())
+        }
+        .await;
+        self.lost_if_closed(result).await
     }
 
     async fn create_file(&mut self, path: &str) -> BackendResult<()> {
-        let raw = self.sftp()?;
-        let opened = raw
-            .open(
-                path.to_string(),
-                OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE,
-                FileAttributes::empty(),
-            )
-            .await;
-        let handle = match opened {
-            Ok(handle) => handle.handle,
-            // v3 has no "file exists" status: EXCLUDE on a taken name is a plain failure.
-            Err(SftpClientError::Status(status))
-                if status.status_code == StatusCode::Failure
-                    && raw.lstat(path.to_string()).await.is_ok() =>
-            {
-                return Err(already_exists(path));
-            }
-            Err(error) => return Err(error.into()),
-        };
-        raw.close(handle).await?;
-        Ok(())
+        let _busy = BusyGuard::enter(&self.busy);
+        let result = async {
+            let raw = self.sftp()?;
+            let opened = raw
+                .open(
+                    path.to_string(),
+                    OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE,
+                    FileAttributes::empty(),
+                )
+                .await;
+            let handle = match opened {
+                Ok(handle) => handle.handle,
+                // v3 has no "file exists" status: EXCLUDE on a taken name is a plain failure.
+                Err(SftpClientError::Status(status))
+                    if status.status_code == StatusCode::Failure
+                        && raw.lstat(path.to_string()).await.is_ok() =>
+                {
+                    return Err(already_exists(path));
+                }
+                Err(error) => return Err(error.into()),
+            };
+            raw.close(handle).await?;
+            Ok(())
+        }
+        .await;
+        self.lost_if_closed(result).await
     }
 
     async fn remove(&mut self, path: &str, is_dir: bool) -> BackendResult<()> {
-        if is_dir {
+        let _busy = BusyGuard::enter(&self.busy);
+        let result = if is_dir {
             self.remove_tree(path).await
         } else {
-            self.sftp()?.remove(path.to_string()).await?;
-            Ok(())
-        }
+            async {
+                self.sftp()?.remove(path.to_string()).await?;
+                Ok(())
+            }
+            .await
+        };
+        self.lost_if_closed(result).await
     }
 
     /// Replaces whatever stands at `new_path`. SSH_FXP_RENAME (v3) leaves an
@@ -565,69 +599,85 @@ impl ProtocolBackend for SftpBackend {
     /// which some servers let replace, and when it is refused with both files
     /// still there, the existing one is set aside rather than deleted.
     async fn rename(&mut self, old_path: &str, new_path: &str) -> BackendResult<()> {
-        let raw = self.sftp()?;
-        if self.posix_rename {
-            return match raw
-                .extended(POSIX_RENAME, posix_rename_request(old_path, new_path))
-                .await?
-            {
-                Packet::Status(status) if status.status_code == StatusCode::Ok => Ok(()),
-                Packet::Status(status) => Err(SftpClientError::Status(status).into()),
-                _ => Err(anyhow!("Unexpected reply to {POSIX_RENAME}")),
+        let _busy = BusyGuard::enter(&self.busy);
+        let result = async {
+            let raw = self.sftp()?;
+            if self.posix_rename {
+                return match raw
+                    .extended(POSIX_RENAME, posix_rename_request(old_path, new_path))
+                    .await?
+                {
+                    Packet::Status(status) if status.status_code == StatusCode::Ok => Ok(()),
+                    Packet::Status(status) => Err(SftpClientError::Status(status).into()),
+                    _ => Err(anyhow!("Unexpected reply to {POSIX_RENAME}")),
+                };
+            }
+            let Err(error) = raw.rename(old_path.to_string(), new_path.to_string()).await else {
+                return Ok(());
             };
+            let refused = matches!(
+                &error,
+                SftpClientError::Status(status) if status.status_code == StatusCode::Failure
+            );
+            // Only a file is set aside; a folder in the way stays an error.
+            if refused
+                && raw
+                    .stat(new_path.to_string())
+                    .await
+                    .is_ok_and(|target| !target.attrs.is_dir())
+                && raw.stat(old_path.to_string()).await.is_ok()
+            {
+                return super::replace_by_setting_aside(self, old_path, new_path).await;
+            }
+            Err(error.into())
         }
-        let Err(error) = raw.rename(old_path.to_string(), new_path.to_string()).await else {
-            return Ok(());
-        };
-        let refused = matches!(
-            &error,
-            SftpClientError::Status(status) if status.status_code == StatusCode::Failure
-        );
-        // Only a file is set aside; a folder in the way stays an error.
-        if refused
-            && raw
-                .stat(new_path.to_string())
-                .await
-                .is_ok_and(|target| !target.attrs.is_dir())
-            && raw.stat(old_path.to_string()).await.is_ok()
-        {
-            return super::replace_by_setting_aside(self, old_path, new_path).await;
-        }
-        Err(error.into())
+        .await;
+        self.lost_if_closed(result).await
     }
 
     async fn chmod(&mut self, path: &str, mode: u32) -> BackendResult<()> {
-        anyhow::ensure!(mode <= 0o7777, "Invalid permission mode");
-        let raw = self.sftp()?;
-        let mut attrs = FileAttributes::empty();
-        attrs.permissions = Some(mode);
-        raw.setstat(path.to_string(), attrs).await?;
-        Ok(())
+        let _busy = BusyGuard::enter(&self.busy);
+        let result = async {
+            anyhow::ensure!(mode <= 0o7777, "Invalid permission mode");
+            let raw = self.sftp()?;
+            let mut attrs = FileAttributes::empty();
+            attrs.permissions = Some(mode);
+            raw.setstat(path.to_string(), attrs).await?;
+            Ok(())
+        }
+        .await;
+        self.lost_if_closed(result).await
     }
 
     async fn rename_no_replace(&mut self, old_path: &str, new_path: &str) -> BackendResult<()> {
+        let _busy = BusyGuard::enter(&self.busy);
         // SSH_FXP_RENAME (v3), without the posix-rename extension, fails when
         // newpath exists. Do not substitute the overwriting POSIX extension.
         // Not every server keeps to that (SFTPGo replaces the target), so an
         // existing target is refused before the rename is sent.
-        let raw = self.sftp()?;
-        if raw.lstat(new_path.to_string()).await.is_ok() {
-            return Err(already_exists(new_path));
+        let result = async {
+            let raw = self.sftp()?;
+            if raw.lstat(new_path.to_string()).await.is_ok() {
+                return Err(already_exists(new_path));
+            }
+            let Err(error) = raw.rename(old_path.to_string(), new_path.to_string()).await else {
+                return Ok(());
+            };
+            let refused = matches!(
+                &error,
+                SftpClientError::Status(status) if status.status_code == StatusCode::Failure
+            );
+            if refused && raw.stat(new_path.to_string()).await.is_ok() {
+                return Err(already_exists(new_path));
+            }
+            Err(error.into())
         }
-        let Err(error) = raw.rename(old_path.to_string(), new_path.to_string()).await else {
-            return Ok(());
-        };
-        let refused = matches!(
-            &error,
-            SftpClientError::Status(status) if status.status_code == StatusCode::Failure
-        );
-        if refused && raw.stat(new_path.to_string()).await.is_ok() {
-            return Err(already_exists(new_path));
-        }
-        Err(error.into())
+        .await;
+        self.lost_if_closed(result).await
     }
 
     async fn known_size(&mut self, path: &str) -> Option<u64> {
+        let _busy = BusyGuard::enter(&self.busy);
         let Ok(raw) = self.sftp() else { return None };
         raw.stat(path.to_string())
             .await
@@ -636,6 +686,7 @@ impl ProtocolBackend for SftpBackend {
     }
 
     async fn read_range(&mut self, path: &str, offset: u64, len: usize) -> BackendResult<Vec<u8>> {
+        let _busy = BusyGuard::enter(&self.busy);
         let raw = self.sftp()?;
         let handle = raw
             .open(path.to_string(), OpenFlags::READ, FileAttributes::empty())
@@ -692,6 +743,7 @@ impl ProtocolBackend for SftpBackend {
         resume: bool,
         progress: ProgressSink,
     ) -> BackendResult<()> {
+        let _busy = BusyGuard::enter(&self.busy);
         let raw = match self.sftp() {
             Ok(raw) => raw,
             Err(err) => {
@@ -743,6 +795,7 @@ impl ProtocolBackend for SftpBackend {
         resume: bool,
         progress: ProgressSink,
     ) -> BackendResult<()> {
+        let _busy = BusyGuard::enter(&self.busy);
         let result = self
             .download_file(remote_path, local_path, resume, &progress)
             .await;
@@ -756,6 +809,7 @@ impl ProtocolBackend for SftpBackend {
         remote_path: &str,
         writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send),
     ) -> BackendResult<()> {
+        let _busy = BusyGuard::enter(&self.busy);
         let raw = self.sftp()?;
         let handle = raw
             .open(
@@ -780,6 +834,7 @@ impl ProtocolBackend for SftpBackend {
         reader: &mut (dyn tokio::io::AsyncRead + Unpin + Send),
         remote_path: &str,
     ) -> BackendResult<()> {
+        let _busy = BusyGuard::enter(&self.busy);
         let raw = self.sftp()?;
         let handle = raw
             .open(

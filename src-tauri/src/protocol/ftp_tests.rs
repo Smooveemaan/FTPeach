@@ -2485,3 +2485,61 @@ async fn upload_shutdown_error_still_reads_server_disk_full_reply() {
     let _ = control.quit().await;
     server.abort();
 }
+
+#[tokio::test]
+async fn ftp_control_command_times_out_when_server_stops_answering() {
+    use tokio::io::AsyncBufReadExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut reader = tokio::io::BufReader::new(stream);
+        reader.get_mut().write_all(b"220 ready\r\n").await.unwrap();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if reader.read_line(&mut line).await.unwrap() == 0 {
+                return;
+            }
+            let cmd = line.trim().to_ascii_uppercase();
+            if cmd.starts_with("USER ") {
+                reader.get_mut().write_all(b"331 ok\r\n").await.unwrap();
+            } else if cmd.starts_with("PASS ") {
+                reader.get_mut().write_all(b"230 in\r\n").await.unwrap();
+            } else if cmd == "SYST" {
+                reader.get_mut().write_all(b"215 UNIX\r\n").await.unwrap();
+            } else if cmd == "FEAT" {
+                reader.get_mut().write_all(b"211 end\r\n").await.unwrap();
+            } else if cmd.starts_with("OPTS ") || cmd.starts_with("TYPE ") {
+                reader.get_mut().write_all(b"200 ok\r\n").await.unwrap();
+            } else if cmd.starts_with("RNFR ") {
+                // Silent NAT drop: never reply.
+                std::future::pending::<()>().await;
+                return;
+            }
+        }
+    });
+
+    let map = serde_json::json!({
+        "protocol": "ftp",
+        "host": "127.0.0.1",
+        "port": port,
+        "user": "u",
+        "password": "p",
+        "timeout": 250
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+    let mut backend = FtpBackend::new();
+    backend.connect(&config).await.unwrap();
+
+    let result = tokio::time::timeout(Duration::from_secs(2), backend.rename("/a", "/b"))
+        .await
+        .expect("FTP rename must time out instead of hanging forever");
+    assert!(result.is_err());
+    assert!(!backend.is_connected());
+
+    server.abort();
+}

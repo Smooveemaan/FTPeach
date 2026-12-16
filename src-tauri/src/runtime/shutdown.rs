@@ -544,6 +544,7 @@ mod tests {
         app.manage(ShutdownCoordinator::default());
         app.manage(ConnectingClients::default());
         app.manage(Sessions::default());
+        app.manage(crate::terminal::Terminals::default());
         app.manage(OpenWithWatchers::new(session.dir.clone()));
         app.manage(session);
         app.manage(tray::TrayState::default());
@@ -1174,6 +1175,7 @@ mod tests {
             crate::commands::session::browse::session_list(
                 app_for_browse.state::<Sessions>(),
                 app_for_browse.state::<ConnectingClients>(),
+                app_for_browse.state::<crate::terminal::Terminals>(),
                 "conn-browse".into(),
                 Some("/".into()),
             )

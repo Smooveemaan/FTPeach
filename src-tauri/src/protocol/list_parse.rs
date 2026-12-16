@@ -19,7 +19,7 @@ fn posix_re() -> &'static regex::Regex {
     static RE: OnceLock<regex::Regex> = OnceLock::new();
     RE.get_or_init(|| {
         regex::Regex::new(
-            r#"^([\-ld])([\-rwxsStT]{9})\s+(\d+)\s+([^ ]+)\s+([^ ]+)\s+(\d+)\s+([^ ]+\s+\d{1,2}\s+(?:\d{1,2}:\d{1,2}|\d{4})) (.+)$"#,
+            r#"^([\-ld])([\-rwxsStT]{9})[.@+]?\s+(\d+)\s+([^ ]+)\s+([^ ]+)\s+(\d+)\s+([^ ]+\s+\d{1,2}\s+(?:\d{1,2}:\d{1,2}|\d{4})) (.+)$"#,
         )
         .unwrap()
     })
@@ -80,11 +80,12 @@ pub fn parse_line(line: &str, now: Timestamp) -> Option<RawEntry> {
     if let Some(caps) = posix_re().captures(line) {
         let file_type = caps.get(1)?.as_str();
         let name_field = caps.get(8)?.as_str();
-        let name = name_field
-            .split(" -> ")
-            .next()
-            .unwrap_or(name_field)
-            .to_string();
+        let name = if file_type == "l" {
+            name_field.split(" -> ").next().unwrap_or(name_field)
+        } else {
+            name_field
+        }
+        .to_string();
         return Some(RawEntry {
             name,
             is_directory: file_type == "d",
@@ -125,7 +126,13 @@ pub fn parse_line(line: &str, now: Timestamp) -> Option<RawEntry> {
 /// names every entry in the folder, dot-files included. The folder itself and
 /// its parent are listed too, and come back as `None`.
 pub fn parse_mlsd_line(line: &str) -> Option<RawEntry> {
-    let (facts, name) = line.split_once(' ')?;
+    // RFC 3659 terminates the fact list with `; ` before the pathname; fall
+    // back to a plain space only when a server omits the trailing semicolon.
+    let (facts, name) = if let Some(name) = line.strip_prefix(' ') {
+        ("", name)
+    } else {
+        line.split_once("; ").or_else(|| line.split_once(' '))?
+    };
     if name.is_empty() || name == "." || name == ".." {
         return None;
     }
@@ -441,5 +448,49 @@ mod mlsd_tests {
             }
             assert!(std::panic::catch_unwind(|| parse_mlsd_line(&input)).is_ok());
         }
+    }
+
+    #[test]
+    fn parses_posix_selinux_acl_and_xattr_markers() {
+        let now = utc(2026, 6, 15, 12, 0, 0);
+        for (marker, file) in [('.', "selinux.txt"), ('+', "acl.txt"), ('@', "xattr.txt")] {
+            let line = format!("-rw-r--r--{marker} 1 user group 42 Nov 5 2018 {file}");
+            let entry = parse_line(&line, now)
+                .unwrap_or_else(|| panic!("failed to parse marker {marker:?}: {line}"));
+            assert_eq!(entry.name, file);
+            assert_eq!(entry.permissions.as_deref(), Some("rw-r--r--"));
+            assert_eq!(entry.size, 42);
+        }
+    }
+
+    #[test]
+    fn preserves_arrow_in_regular_file_and_dir_names() {
+        let now = utc(2026, 6, 15, 12, 0, 0);
+        let file = parse_line("-rw-r--r-- 1 user group 10 Nov 5 2018 A -> B.txt", now).unwrap();
+        assert_eq!(file.name, "A -> B.txt");
+        assert!(!file.is_symlink);
+
+        let dir = parse_line("drwxr-xr-x 2 user group 4096 Nov 5 2018 X -> Y", now).unwrap();
+        assert_eq!(dir.name, "X -> Y");
+        assert!(dir.is_directory);
+
+        let link = parse_line("lrwxrwxrwx 1 user group 5 Nov 5 2018 sym -> target", now).unwrap();
+        assert_eq!(link.name, "sym");
+        assert!(link.is_symlink);
+    }
+
+    #[test]
+    fn parses_mlsd_with_spaces_in_fact_values() {
+        let entry = parse_mlsd_line(
+            "type=file;size=42;UNIX.groupname=Domain Users;UNIX.ownername=John Doe; report.txt",
+        )
+        .unwrap();
+        assert_eq!(entry.name, "report.txt");
+        assert_eq!(entry.size, 42);
+        assert_eq!(entry.group.as_deref(), Some("Domain Users"));
+        assert_eq!(entry.owner.as_deref(), Some("John Doe"));
+
+        let semicolon_name = parse_mlsd_line("type=file;size=10; a; b.txt").unwrap();
+        assert_eq!(semicolon_name.name, "a; b.txt");
     }
 }

@@ -144,11 +144,12 @@ impl SftpBackend {
             let raw = RawSftpSession::new(channel.into_stream());
             // A request the server leaves unanswered fails after the site's
             // timeout, as an idle FTP or WebDAV transfer does (60 s when unset).
-            raw.set_timeout(if timeout_ms == 0 {
+            let request_timeout_secs = if timeout_ms == 0 {
                 60
             } else {
                 timeout_ms.div_ceil(1000)
-            });
+            };
+            raw.set_timeout(request_timeout_secs);
             let version = raw.init().await.context("sftp init failed")?;
             let posix_rename = version
                 .extensions
@@ -200,9 +201,18 @@ impl SftpBackend {
         *self.sftp.write().unwrap() = Some(Arc::new(raw));
         self.posix_rename = posix_rename;
         self.connected.store(true, Ordering::SeqCst);
+        let probe_timeout = Duration::from_secs(if timeout_ms == 0 {
+            60
+        } else {
+            timeout_ms.div_ceil(1000)
+        });
         self.keep_alive_handle = Some(Self::spawn_keep_alive(
             self.sftp.clone(),
+            self.session.clone(),
             self.connected.clone(),
+            self.busy.clone(),
+            KEEP_ALIVE_INTERVAL,
+            probe_timeout,
         ));
         Ok(())
     }

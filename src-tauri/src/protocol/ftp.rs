@@ -1,3 +1,4 @@
+use super::BusyGuard;
 use super::backend_logger::{BackendLogger, LogSink};
 use super::list_parse;
 use super::{
@@ -38,7 +39,6 @@ mod paths;
 
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(20);
 const COPY_CHUNK_SIZE: usize = 64 * 1024;
-const DATA_IDLE_TIMEOUT: Duration = Duration::from_secs(3);
 const GRACEFUL_IO_TIMEOUT: Duration = Duration::from_secs(5);
 const TRANSFER_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// Links in one listing whose kind is looked up, one CWD each.
@@ -56,8 +56,6 @@ const HANDSHAKE_FIRST_WAIT: Duration = Duration::from_millis(500);
 /// can enter them without checking again.
 const MAX_REAL_FOLDERS: usize = 100_000;
 
-struct BusyGuard(Arc<AtomicUsize>);
-
 /// An interrupted command can leave replies queued on the control socket.
 /// Keep it out of the pool unless the entire operation completed safely.
 struct StreamOperation<'a> {
@@ -72,17 +70,6 @@ impl Drop for StreamOperation<'_> {
             *self.slot = None;
             self.connected.store(false, Ordering::SeqCst);
         }
-    }
-}
-impl BusyGuard {
-    fn enter(busy: &Arc<AtomicUsize>) -> Self {
-        busy.fetch_add(1, Ordering::SeqCst);
-        Self(busy.clone())
-    }
-}
-impl Drop for BusyGuard {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -212,6 +199,7 @@ pub struct FtpBackend {
     /// which many servers print without the names that start with a dot.
     mlsd: bool,
     busy: Arc<AtomicUsize>,
+    command_timeout: Duration,
     keep_alive_handle: Option<tokio::task::JoinHandle<()>>,
     logger: BackendLogger,
     endpoint: String,
@@ -238,6 +226,7 @@ impl Default for FtpBackend {
             data: None,
             real_folders: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             busy: Arc::new(AtomicUsize::new(0)),
+            command_timeout: TRANSFER_STALL_TIMEOUT,
             keep_alive_handle: None,
             logger: BackendLogger::default(),
             endpoint: String::new(),
@@ -530,8 +519,15 @@ impl ProtocolBackend for FtpBackend {
     async fn mkdir(&mut self, path: &str) -> BackendResult<()> {
         self.logger.emit(format!("MKD {path}"), LogKind::Command);
         let target = path.to_string();
+        let timeout = self.command_timeout;
         let made = self
-            .with_stream(move |s| Box::pin(async move { Self::ensure_dir(s, &target).await }))
+            .with_stream(move |s| {
+                Box::pin(async move {
+                    tokio::time::timeout(timeout, Self::ensure_dir(s, &target))
+                        .await
+                        .context("FTP MKD command timed out")?
+                })
+            })
             .await;
         // An existing folder already counts as made, so a plain 550 left
         // over is the server refusing to create one.
@@ -697,10 +693,14 @@ impl ProtocolBackend for FtpBackend {
 
     async fn known_size(&mut self, path: &str) -> Option<u64> {
         let path = path.to_string();
+        let timeout = self.command_timeout;
         self.with_stream(move |s| {
-            Box::pin(
-                async move { Ok(optional_reply(s.size(&path).await)?.map(|size| size as u64)) },
-            )
+            Box::pin(async move {
+                let reply = tokio::time::timeout(timeout, s.size(&path))
+                    .await
+                    .context("FTP SIZE command timed out")?;
+                Ok(optional_reply(reply)?.map(|size| size as u64))
+            })
         })
         .await
         .ok()

@@ -4,6 +4,7 @@ use crate::protocol::EntryInfo;
 use crate::session::{
     ConnectingClients, Sessions, TEARDOWN_DEADLINE, teardown_session, teardown_unresponsive,
 };
+use crate::terminal::Terminals;
 use tauri::State;
 
 const UNSAFE_PATH_MSG: &str = "Path must not contain carriage return or newline characters";
@@ -51,6 +52,7 @@ async fn with_browse_timeout<T>(
 pub async fn session_list(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
     connection_id: String,
     remote_path: Option<String>,
 ) -> CommandResult<Vec<EntryInfo>> {
@@ -87,11 +89,13 @@ pub async fn session_list(
         }
         BrowseOutcome::Completed(Err(err)) => Err(CommandError::from_anyhow(&err)),
         BrowseOutcome::TimedOut => {
+            terminals.close_for_connection(&connection_id);
             teardown_unresponsive(&mut guard, &connection_id, timeout_ms).await;
             Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
         }
         BrowseOutcome::Cancelled => {
             if !sessions.is_shutting_down() {
+                terminals.close_for_connection(&connection_id);
                 teardown_session(&mut guard, &connection_id, Some(TEARDOWN_DEADLINE)).await;
             }
             Err(CommandError::new(
@@ -106,7 +110,7 @@ pub async fn session_list(
 }
 
 macro_rules! run_unit_browse_operation {
-    ($sessions:expr_2021, $connecting:expr_2021, $connection_id:expr_2021, $method:ident $(, $argument:expr_2021)* $(,)?) => {{
+    ($sessions:expr_2021, $connecting:expr_2021, $terminals:expr_2021, $connection_id:expr_2021, $method:ident $(, $argument:expr_2021)* $(,)?) => {{
         let slot = $sessions.lookup_slot(&$connection_id);
         let mut guard = slot.lock().await;
         let Some(session) = guard.as_mut() else {
@@ -125,11 +129,13 @@ macro_rules! run_unit_browse_operation {
             BrowseOutcome::Completed(Ok(())) => Ok(()),
             BrowseOutcome::Completed(Err(err)) => Err(CommandError::from_anyhow(&err)),
             BrowseOutcome::TimedOut => {
+                $terminals.close_for_connection(&$connection_id);
                 teardown_unresponsive(&mut guard, &$connection_id, timeout_ms).await;
                 Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
             }
             BrowseOutcome::Cancelled => {
                 if !$sessions.is_shutting_down() {
+                    $terminals.close_for_connection(&$connection_id);
                     teardown_session(&mut guard, &$connection_id, Some(TEARDOWN_DEADLINE)).await;
                 }
                 Err(CommandError::new(ErrorCode::Cancelled, "Operation cancelled"))
@@ -149,23 +155,7 @@ fn invalid_path() -> CommandError {
 pub async fn session_mkdir(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,
-    connection_id: String,
-    remote_path: String,
-) -> CommandResult<()> {
-    if !is_safe_path(&remote_path) {
-        return Err(invalid_path());
-    }
-    let _target =
-        Reservation::acquire_remote(&sessions, &connection_id, &remote_path, Access::Write)
-            .await
-            .map_err(CommandError::from)?;
-    run_unit_browse_operation!(sessions, connecting, connection_id, mkdir, &remote_path)
-}
-
-#[tauri::command]
-pub async fn session_create_file(
-    sessions: State<'_, Sessions>,
-    connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
     connection_id: String,
     remote_path: String,
 ) -> CommandResult<()> {
@@ -179,6 +169,32 @@ pub async fn session_create_file(
     run_unit_browse_operation!(
         sessions,
         connecting,
+        terminals,
+        connection_id,
+        mkdir,
+        &remote_path
+    )
+}
+
+#[tauri::command]
+pub async fn session_create_file(
+    sessions: State<'_, Sessions>,
+    connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
+    connection_id: String,
+    remote_path: String,
+) -> CommandResult<()> {
+    if !is_safe_path(&remote_path) {
+        return Err(invalid_path());
+    }
+    let _target =
+        Reservation::acquire_remote(&sessions, &connection_id, &remote_path, Access::Write)
+            .await
+            .map_err(CommandError::from)?;
+    run_unit_browse_operation!(
+        sessions,
+        connecting,
+        terminals,
         connection_id,
         create_file,
         &remote_path
@@ -189,6 +205,7 @@ pub async fn session_create_file(
 pub async fn session_delete(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
     connection_id: String,
     remote_path: String,
     is_dir: bool,
@@ -203,6 +220,7 @@ pub async fn session_delete(
     run_unit_browse_operation!(
         sessions,
         connecting,
+        terminals,
         connection_id,
         remove,
         &remote_path,
@@ -230,6 +248,7 @@ impl Drop for DirectRenameGuard {
 async fn rename_with_overwrite(
     sessions: &Sessions,
     connecting: &ConnectingClients,
+    terminals: &Terminals,
     connection_id: &str,
     old_path: &str,
     new_path: &str,
@@ -271,6 +290,7 @@ async fn rename_with_overwrite(
             }
         }
         BrowseOutcome::TimedOut => {
+            terminals.close_for_connection(connection_id);
             teardown_unresponsive(&mut guard, connection_id, timeout_ms).await;
             rename_guard.active = false;
             if crate::protocol::strand_direct_rename(&server, old_path) {
@@ -284,6 +304,7 @@ async fn rename_with_overwrite(
         }
         BrowseOutcome::Cancelled => {
             if !sessions.is_shutting_down() {
+                terminals.close_for_connection(connection_id);
                 teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
             }
             rename_guard.active = false;
@@ -309,6 +330,7 @@ async fn rename_with_overwrite(
 pub async fn session_rename(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
     connection_id: String,
     old_path: String,
     new_path: String,
@@ -332,12 +354,20 @@ pub async fn session_rename(
     // Only an explicit `true` may replace: a caller that omits the flag has
     // not resolved a conflict, so an existing target must survive.
     if overwrite == Some(true) {
-        return rename_with_overwrite(&sessions, &connecting, &connection_id, &old_path, &new_path)
-            .await;
+        return rename_with_overwrite(
+            &sessions,
+            &connecting,
+            &terminals,
+            &connection_id,
+            &old_path,
+            &new_path,
+        )
+        .await;
     }
     run_unit_browse_operation!(
         sessions,
         connecting,
+        terminals,
         connection_id,
         rename_no_replace,
         &old_path,
@@ -349,6 +379,7 @@ pub async fn session_rename(
 pub async fn session_chmod(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
     connection_id: String,
     remote_path: String,
     mode: String,
@@ -368,6 +399,7 @@ pub async fn session_chmod(
     run_unit_browse_operation!(
         sessions,
         connecting,
+        terminals,
         connection_id,
         chmod,
         &remote_path,
@@ -549,6 +581,7 @@ mod tests {
         let error = rename_with_overwrite(
             &sessions,
             &connecting,
+            &Terminals::default(),
             "conn-1",
             "/dir/source.txt",
             "/dir/target.txt",

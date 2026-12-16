@@ -41,10 +41,17 @@ pub struct ProxyTestRequest {
 /// no bespoke result shape needed here.
 #[tauri::command]
 pub async fn proxy_test(request: ProxyTestRequest) -> CommandResult<()> {
-    if request.target_host.trim().is_empty() {
+    let target_host = request.target_host.trim();
+    if target_host.is_empty() {
         return Err(CommandError::new(
             ErrorCode::InvalidInput,
             "Target host is required to test a proxy",
+        ));
+    }
+    if target_host.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return Err(CommandError::new(
+            ErrorCode::InvalidInput,
+            "Target host must not contain control characters or whitespace",
         ));
     }
     if request.proxy_host.trim().is_empty() {
@@ -63,7 +70,7 @@ pub async fn proxy_test(request: ProxyTestRequest) -> CommandResult<()> {
     let _permit = PROXY_TESTS.try_acquire().map_err(|_| {
         CommandError::new(ErrorCode::ResourceLimit, "A proxy test is already running")
     })?;
-    let attempt = transport::connect(&request.target_host, request.target_port, Some(&proxy));
+    let attempt = transport::connect(target_host, request.target_port, Some(&proxy));
     match tokio::time::timeout(PROXY_TEST_DEADLINE, attempt).await {
         Ok(result) => result
             .map(|_stream| ())

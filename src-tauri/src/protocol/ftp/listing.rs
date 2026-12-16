@@ -36,8 +36,9 @@ impl FtpBackend {
         command: &str,
         path: &str,
     ) -> (BackendResult<Vec<String>>, bool) {
+        let timeout = data.command_timeout;
         let mut data_stream = match tokio::time::timeout(
-            GRACEFUL_IO_TIMEOUT,
+            timeout,
             data.open(
                 stream,
                 format!("{command} {path}"),
@@ -52,7 +53,7 @@ impl FtpBackend {
             Err(error) => return (Err(error), false),
         };
 
-        let raw = match read_list_data(data_stream.stream(), DATA_IDLE_TIMEOUT).await {
+        let raw = match read_list_data(data_stream.stream(), timeout).await {
             Ok(raw) => raw,
             Err(error) => {
                 let synced = if is_resource_limit(&error) {
@@ -68,7 +69,7 @@ impl FtpBackend {
         };
         let encoding = data.encoding;
 
-        if let Err(error) = tokio::time::timeout(GRACEFUL_IO_TIMEOUT, data_stream.settle(stream))
+        if let Err(error) = tokio::time::timeout(timeout, data_stream.settle(stream))
             .await
             .with_context(|| format!("FTP {command} completion timed out"))
             .and_then(|res| res.with_context(|| format!("closing {command} data connection")))
@@ -89,14 +90,19 @@ impl FtpBackend {
     /// `None` when that could not be found out.
     pub(super) async fn folder_opens(&self, folder: &str) -> Option<bool> {
         let folder = folder.to_owned();
+        let timeout = self.command_timeout;
         self.with_stream(move |s| {
             Box::pin(async move {
-                let original = s.pwd().await.context("saving working directory")?;
-                let opens = s.cwd(&folder).await.is_ok();
-                s.cwd(&original)
-                    .await
-                    .context("restoring working directory")?;
-                Ok(opens)
+                tokio::time::timeout(timeout, async {
+                    let original = s.pwd().await.context("saving working directory")?;
+                    let opens = s.cwd(&folder).await.is_ok();
+                    s.cwd(&original)
+                        .await
+                        .context("restoring working directory")?;
+                    Ok(opens)
+                })
+                .await
+                .context("FTP CWD probe timed out")?
             })
         })
         .await

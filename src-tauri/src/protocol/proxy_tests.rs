@@ -279,15 +279,7 @@ async fn http_connect_success_leaves_trailing_bytes_untouched() {
 async fn http_connect_non_2xx_status_surfaces_as_error() {
     let (mut client, mut server) = loopback_pair().await;
     let server_task = tokio::spawn(async move {
-        let mut buf = vec![0u8; 4096];
-        let mut total = 0;
-        loop {
-            let n = server.read(&mut buf[total..]).await.unwrap();
-            total += n;
-            if buf[..total].ends_with(b"\r\n\r\n") {
-                break;
-            }
-        }
+        let _ = read_connect_headers(&mut server).await;
         server
             .write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
             .await
@@ -300,18 +292,22 @@ async fn http_connect_non_2xx_status_surfaces_as_error() {
     server_task.await.unwrap();
 }
 
+async fn read_connect_headers(server: &mut TcpStream) -> String {
+    let mut request = Vec::new();
+    let mut byte = [0u8; 1];
+    while !request.ends_with(b"\r\n\r\n") {
+        server.read_exact(&mut byte).await.unwrap();
+        request.push(byte[0]);
+    }
+    String::from_utf8(request).unwrap()
+}
+
 #[tokio::test]
 async fn http_connect_brackets_ipv6_authorities() {
     for target in ["::1", "[::1]"] {
         let (mut client, mut server) = loopback_pair().await;
         let server_task = tokio::spawn(async move {
-            let mut request = Vec::new();
-            let mut byte = [0u8; 1];
-            while !request.ends_with(b"\r\n\r\n") {
-                server.read_exact(&mut byte).await.unwrap();
-                request.push(byte[0]);
-            }
-            let request = String::from_utf8(request).unwrap();
+            let request = read_connect_headers(&mut server).await;
             assert!(request.starts_with("CONNECT [::1]:443 HTTP/1.1\r\n"));
             assert!(request.contains("\r\nHost: [::1]:443\r\n"));
             server
@@ -323,5 +319,109 @@ async fn http_connect_brackets_ipv6_authorities() {
             .await
             .unwrap_or_else(|e| panic!("IPv6 authority for {target} should be accepted: {e:#}"));
         server_task.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn socks5_and_http_connect_authenticate_with_username_and_empty_password() {
+    // SOCKS5: username with None/empty password must still offer method 0x02 and send empty password.
+    {
+        let (mut client, mut server) = loopback_pair().await;
+        let server_task = tokio::spawn(async move {
+            let mut greeting = [0u8; 4];
+            tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                server.read_exact(&mut greeting),
+            )
+            .await
+            .expect("SOCKS5 client must offer 2 auth methods (including username/password)")
+            .unwrap();
+            assert_eq!(greeting, [0x05, 0x02, 0x00, 0x02]);
+            server.write_all(&[0x05, 0x02]).await.unwrap();
+            let mut auth = [0u8; 8]; // 0x01, len(5), "alice", len(0)
+            server.read_exact(&mut auth).await.unwrap();
+            assert_eq!(&auth, b"\x01\x05alice\x00");
+            server.write_all(&[0x01, 0x00]).await.unwrap();
+            let mut req_head = [0u8; 5];
+            server.read_exact(&mut req_head).await.unwrap();
+            let mut rest = vec![0u8; req_head[4] as usize + 2];
+            server.read_exact(&mut rest).await.unwrap();
+            server
+                .write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+                .await
+                .unwrap();
+        });
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            socks5_handshake(&mut client, "ftp.example.com", 21, Some("alice"), None),
+        )
+        .await
+        .expect("SOCKS5 handshake timed out")
+        .unwrap();
+        server_task.await.unwrap();
+    }
+
+    // HTTP CONNECT: username with None password must send Basic base64("alice:").
+    {
+        let (mut client, mut server) = loopback_pair().await;
+        let server_task = tokio::spawn(async move {
+            let text = read_connect_headers(&mut server).await;
+            // base64("alice:") == "YWxpY2U6"
+            assert!(
+                text.contains("Proxy-Authorization: Basic YWxpY2U6\r\n"),
+                "missing Basic auth header with empty password: {text:?}"
+            );
+            server
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        http_connect_handshake(&mut client, "ftp.example.com", 21, Some("alice"), None)
+            .await
+            .unwrap();
+        server_task.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn proxy_handshakes_reject_crlf_nul_and_spaces_in_host_or_username() {
+    let deadline = std::time::Duration::from_millis(300);
+    for bad_host in ["evil.com\r\nX-Inject: 1", "evil.com\0ignored", "bad host"] {
+        let (mut client, _server) = loopback_pair().await;
+        let res = tokio::time::timeout(deadline, socks4_handshake(&mut client, bad_host, 21, None))
+            .await
+            .expect("SOCKS4 must reject bad host locally before waiting on proxy");
+        assert!(res.is_err(), "SOCKS4 must reject {bad_host:?}");
+
+        let (mut client, _server) = loopback_pair().await;
+        let res = tokio::time::timeout(
+            deadline,
+            http_connect_handshake(&mut client, bad_host, 21, None, None),
+        )
+        .await
+        .expect("HTTP CONNECT must reject bad host locally before waiting on proxy");
+        assert!(res.is_err(), "HTTP CONNECT must reject {bad_host:?}");
+    }
+    for bad_user in ["user\0extra", "user\r\nInject: 1", "bad user"] {
+        let (mut client, _server) = loopback_pair().await;
+        let res = tokio::time::timeout(
+            deadline,
+            socks4_handshake(&mut client, "ftp.example.com", 21, Some(bad_user)),
+        )
+        .await
+        .expect("SOCKS4 must reject bad username locally before waiting on proxy");
+        assert!(res.is_err(), "SOCKS4 must reject username {bad_user:?}");
+
+        let (mut client, _server) = loopback_pair().await;
+        let res = tokio::time::timeout(
+            deadline,
+            http_connect_handshake(&mut client, "ftp.example.com", 21, Some(bad_user), None),
+        )
+        .await
+        .expect("HTTP CONNECT must reject bad username locally before waiting on proxy");
+        assert!(
+            res.is_err(),
+            "HTTP CONNECT must reject username {bad_user:?}"
+        );
     }
 }

@@ -43,6 +43,14 @@ impl ProxyConfig {
         username: Option<&str>,
         password: Option<SensitiveString>,
     ) -> anyhow::Result<Self> {
+        let username = username
+            .filter(|username| !username.is_empty())
+            .map(str::to_owned);
+        if let Some(u) = &username
+            && u.bytes().any(|b| b <= 0x20 || b == 0x7f)
+        {
+            anyhow::bail!("proxyUsername must not contain control characters or whitespace");
+        }
         Ok(Self {
             kind: match kind {
                 Some("socks4") => ProxyKind::Socks4,
@@ -51,9 +59,7 @@ impl ProxyConfig {
             },
             host: normalize_proxy_host(host)?,
             port,
-            username: username
-                .filter(|username| !username.is_empty())
-                .map(str::to_owned),
+            username,
             password: password.filter(|password| !password.is_empty()),
         })
     }

@@ -37,6 +37,23 @@ fn unbracket_ipv6(host: &str) -> &str {
         .unwrap_or(host)
 }
 
+fn validate_target_host(host: &str) -> Result<&str> {
+    let host = unbracket_ipv6(host);
+    if host.is_empty() || host.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        bail!("Target host must not be empty or contain control characters or whitespace");
+    }
+    Ok(host)
+}
+
+fn validate_username(username: Option<&str>) -> Result<Option<&str>> {
+    if let Some(u) = username
+        && u.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    {
+        bail!("Proxy username must not contain control characters or whitespace");
+    }
+    Ok(username)
+}
+
 // ---------- SOCKS4 / SOCKS4a ----------
 
 /// Sends a CONNECT request. Uses plain SOCKS4 (binary IPv4 in the request)
@@ -49,7 +66,8 @@ pub async fn socks4_handshake(
     target_port: u16,
     username: Option<&str>,
 ) -> Result<()> {
-    let target_host = unbracket_ipv6(target_host);
+    let target_host = validate_target_host(target_host)?;
+    let username = validate_username(username)?;
     if target_host.parse::<std::net::Ipv6Addr>().is_ok() {
         bail!("SOCKS4 cannot connect to an IPv6 address; use SOCKS5 or HTTP CONNECT");
     }
@@ -107,10 +125,11 @@ pub async fn socks5_handshake(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Result<()> {
-    let creds = match (username, password) {
-        (Some(u), Some(p)) if !u.is_empty() => Some((u, p)),
-        _ => None,
-    };
+    let target_host = validate_target_host(target_host)?;
+    let username = validate_username(username)?;
+    let creds = username
+        .filter(|u| !u.is_empty())
+        .map(|u| (u, password.unwrap_or("")));
 
     let methods: &[u8] = if creds.is_some() {
         &[0x00, 0x02]
@@ -267,16 +286,16 @@ pub async fn http_connect_handshake(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Result<()> {
-    let target_host = unbracket_ipv6(target_host);
+    let target_host = validate_target_host(target_host)?;
+    let username = validate_username(username)?;
     let authority = if target_host.parse::<std::net::Ipv6Addr>().is_ok() {
         format!("[{target_host}]:{target_port}")
     } else {
         format!("{target_host}:{target_port}")
     };
     let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
-    if let (Some(user), Some(pass)) = (username, password)
-        && !user.is_empty()
-    {
+    if let Some(user) = username.filter(|u| !u.is_empty()) {
+        let pass = password.unwrap_or("");
         use base64::Engine as _;
         use base64::engine::general_purpose::STANDARD as base64_standard;
         let token = base64_standard.encode(format!("{user}:{pass}"));

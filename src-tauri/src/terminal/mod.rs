@@ -12,7 +12,7 @@ use crate::ipc::{CommandError, CommandResult, ErrorCode};
 use crate::protocol::SshSessionHandle;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot};
@@ -82,18 +82,30 @@ struct TerminalEntry {
     task: tokio::task::JoinHandle<()>,
 }
 
+#[derive(Default)]
+struct TerminalState {
+    entries: HashMap<String, TerminalEntry>,
+    /// In-flight PTY/shell handshakes, keyed by unique id so `close_for_connection`
+    /// and `close_all` can cancel them before registration.
+    pending: HashMap<u64, (String, Arc<AtomicBool>)>,
+    next_pending_id: u64,
+}
+
 /// Process-wide registry of live SSH terminal channels.
 #[derive(Clone, Default)]
 pub struct Terminals {
-    entries: Arc<StdMutex<HashMap<String, TerminalEntry>>>,
-    /// Counts slots reserved while an async PTY/shell handshake is in flight.
-    pending_opens: Arc<AtomicUsize>,
+    state: Arc<StdMutex<TerminalState>>,
 }
 
-struct PendingGuard(Arc<AtomicUsize>);
+struct PendingGuard {
+    state: Arc<StdMutex<TerminalState>>,
+    id: u64,
+    cancelled: Arc<AtomicBool>,
+}
+
 impl Drop for PendingGuard {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        self.state.lock().unwrap().pending.remove(&self.id);
     }
 }
 
@@ -127,12 +139,20 @@ impl Terminals {
             ));
         }
 
-        let pending = self.reserve_slot()?;
+        let pending = self.reserve_slot(connection_id)?;
 
-        let mut channel = match ssh.open_session_channel().await {
+        let opened = tokio::time::timeout(session::HANDSHAKE_TIMEOUT, ssh.open_session_channel())
+            .await
+            .map_err(|_| {
+                CommandError::new(
+                    ErrorCode::ConnectionLost,
+                    "Timed out waiting for server terminal response",
+                )
+            })?;
+        let mut channel = match opened {
             Ok(channel) => channel,
             Err(error) => {
-                if ssh.is_closed() {
+                if ssh.is_closed() || pending.cancelled.load(Ordering::Acquire) {
                     return Err(CommandError::new(
                         ErrorCode::ConnectionLost,
                         "The SSH connection is closed",
@@ -161,16 +181,22 @@ impl Terminals {
         let (close_tx, close_rx) = oneshot::channel();
         let credit = Arc::new(CreditState::default());
 
-        let cleanup_entries = self.entries.clone();
+        let cleanup_state = self.state.clone();
         let cleanup_id = terminal_id.clone();
         let task_credit = credit.clone();
 
-        // Hold `entries` across spawn + insert so an immediately exiting shell
-        // cannot run its cleanup `remove` before `insert` has populated the map.
-        let rejected_channel = {
-            let mut entries = self.entries.lock().unwrap();
-            if entries.len() >= MAX_TERMINALS {
-                Some(channel)
+        // Hold `state` across cancellation check, spawn, and insert so neither
+        // `close_for_connection` nor an immediately exiting shell can race.
+        enum Reject {
+            Closed(russh::Channel<russh::client::Msg>),
+            Limit(russh::Channel<russh::client::Msg>),
+        }
+        let rejected = {
+            let mut state = self.state.lock().unwrap();
+            if pending.cancelled.load(Ordering::Acquire) || ssh.is_closed() {
+                Some(Reject::Closed(channel))
+            } else if state.entries.len() >= MAX_TERMINALS {
+                Some(Reject::Limit(channel))
             } else {
                 let task = tokio::spawn(async move {
                     session::run_terminal_loop(
@@ -182,9 +208,9 @@ impl Terminals {
                         sink,
                     )
                     .await;
-                    cleanup_entries.lock().unwrap().remove(&cleanup_id);
+                    cleanup_state.lock().unwrap().entries.remove(&cleanup_id);
                 });
-                entries.insert(
+                state.entries.insert(
                     terminal_id.clone(),
                     TerminalEntry {
                         connection_id: connection_id.to_owned(),
@@ -198,28 +224,47 @@ impl Terminals {
             }
         };
         drop(pending);
-        if let Some(channel) = rejected_channel {
-            let _ = channel.close().await;
-            return Err(CommandError::new(
-                ErrorCode::ResourceLimit,
-                "Too many terminals are open",
-            ));
+        if let Some(reject) = rejected {
+            match reject {
+                Reject::Closed(channel) => {
+                    let _ = channel.close().await;
+                    return Err(CommandError::new(
+                        ErrorCode::ConnectionLost,
+                        "The SSH connection is closed",
+                    ));
+                }
+                Reject::Limit(channel) => {
+                    let _ = channel.close().await;
+                    return Err(CommandError::new(
+                        ErrorCode::ResourceLimit,
+                        "Too many terminals are open",
+                    ));
+                }
+            }
         }
 
         Ok(TerminalOpenOutcome::Opened { terminal_id })
     }
 
-    fn reserve_slot(&self) -> CommandResult<PendingGuard> {
-        let entries = self.entries.lock().unwrap();
-        let in_flight = self.pending_opens.load(Ordering::Acquire);
-        if entries.len().saturating_add(in_flight) >= MAX_TERMINALS {
+    fn reserve_slot(&self, connection_id: &str) -> CommandResult<PendingGuard> {
+        let mut state = self.state.lock().unwrap();
+        if state.entries.len().saturating_add(state.pending.len()) >= MAX_TERMINALS {
             return Err(CommandError::new(
                 ErrorCode::ResourceLimit,
                 "Too many terminals are open",
             ));
         }
-        self.pending_opens.fetch_add(1, Ordering::AcqRel);
-        Ok(PendingGuard(self.pending_opens.clone()))
+        let id = state.next_pending_id;
+        state.next_pending_id = id.wrapping_add(1);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        state
+            .pending
+            .insert(id, (connection_id.to_owned(), cancelled.clone()));
+        Ok(PendingGuard {
+            state: self.state.clone(),
+            id,
+            cancelled,
+        })
     }
 
     pub async fn write(&self, terminal_id: &str, data: Vec<u8>) -> CommandResult<()> {
@@ -248,8 +293,11 @@ impl Terminals {
 
     pub fn ack(&self, terminal_id: &str, bytes: usize) -> CommandResult<()> {
         let credit = {
-            let entries = self.entries.lock().unwrap();
-            entries.get(terminal_id).map(|entry| entry.credit.clone())
+            let state = self.state.lock().unwrap();
+            state
+                .entries
+                .get(terminal_id)
+                .map(|entry| entry.credit.clone())
         };
         let Some(credit) = credit else {
             // An ack arriving just after close is harmless.
@@ -267,7 +315,7 @@ impl Terminals {
     }
 
     pub fn close(&self, terminal_id: &str) -> CommandResult<()> {
-        let entry = self.entries.lock().unwrap().remove(terminal_id);
+        let entry = self.state.lock().unwrap().entries.remove(terminal_id);
         if let Some(entry) = entry {
             stop_entry(entry);
         }
@@ -276,14 +324,20 @@ impl Terminals {
 
     pub fn close_for_connection(&self, connection_id: &str) {
         let removed: Vec<TerminalEntry> = {
-            let mut entries = self.entries.lock().unwrap();
-            let ids: Vec<String> = entries
+            let mut state = self.state.lock().unwrap();
+            for (pending_conn, cancelled) in state.pending.values() {
+                if pending_conn == connection_id {
+                    cancelled.store(true, Ordering::Release);
+                }
+            }
+            let ids: Vec<String> = state
+                .entries
                 .iter()
                 .filter(|(_, entry)| entry.connection_id == connection_id)
                 .map(|(id, _)| id.clone())
                 .collect();
             ids.into_iter()
-                .filter_map(|id| entries.remove(&id))
+                .filter_map(|id| state.entries.remove(&id))
                 .collect()
         };
         for entry in removed {
@@ -293,8 +347,11 @@ impl Terminals {
 
     pub fn close_all(&self) {
         let removed: Vec<TerminalEntry> = {
-            let mut entries = self.entries.lock().unwrap();
-            entries.drain().map(|(_, entry)| entry).collect()
+            let mut state = self.state.lock().unwrap();
+            for (_, cancelled) in state.pending.values() {
+                cancelled.store(true, Ordering::Release);
+            }
+            state.entries.drain().map(|(_, entry)| entry).collect()
         };
         for entry in removed {
             stop_entry(entry);
@@ -302,13 +359,14 @@ impl Terminals {
     }
 
     pub(crate) fn active_count(&self) -> usize {
-        self.entries.lock().unwrap().len()
+        self.state.lock().unwrap().entries.len()
     }
 
     fn sender_for(&self, terminal_id: &str) -> CommandResult<mpsc::Sender<TerminalInput>> {
-        self.entries
+        self.state
             .lock()
             .unwrap()
+            .entries
             .get(terminal_id)
             .map(|entry| entry.input_tx.clone())
             .ok_or_else(|| CommandError::new(ErrorCode::NotFound, "Terminal session not found"))

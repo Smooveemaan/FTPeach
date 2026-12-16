@@ -135,6 +135,7 @@ pub(super) struct RawEntry {
     pub(super) is_dir: bool,
     pub(super) size: Option<u64>,
     pub(super) last_modified: Option<String>,
+    pub(super) status: Option<u16>,
 }
 
 fn local_name_lower(raw: &str) -> String {
@@ -143,6 +144,16 @@ fn local_name_lower(raw: &str) -> String {
 
 /// Namespace-agnostic PROPFIND parser based on DAV local element names.
 pub(super) fn parse_propfind(xml: &str) -> BackendResult<Vec<RawEntry>> {
+    parse_propfind_inner(xml, true)
+}
+
+/// Parses a `PROPFIND Depth: 1` listing without failing immediately on an
+/// individual child's `<d:status>`, leaving status handling to the caller.
+pub(super) fn parse_propfind_listing(xml: &str) -> BackendResult<Vec<RawEntry>> {
+    parse_propfind_inner(xml, false)
+}
+
+fn parse_propfind_inner(xml: &str, strict_status: bool) -> BackendResult<Vec<RawEntry>> {
     let mut reader = Reader::from_str(xml);
     let mut entries = Vec::new();
     let mut current: Option<RawEntry> = None;
@@ -205,6 +216,11 @@ pub(super) fn parse_propfind(xml: &str) -> BackendResult<Vec<RawEntry>> {
             Ok(Event::Text(event)) => {
                 if current_tag.is_some() {
                     text.push_str(&event.xml10_content());
+                }
+            }
+            Ok(Event::CData(event)) => {
+                if current_tag.is_some() {
+                    text.push_str(event.as_ref());
                 }
             }
             // The reader hands `&amp;` and `&#38;` over separately from the
@@ -274,10 +290,13 @@ pub(super) fn parse_propfind(xml: &str) -> BackendResult<Vec<RawEntry>> {
                         }
                     }
                     "response" => {
-                        if response_status.is_some_and(|code| !(200..300).contains(&code)) {
+                        if strict_status
+                            && response_status.is_some_and(|code| !(200..300).contains(&code))
+                        {
                             return Err(status_error(response_status.unwrap(), "response"));
                         }
-                        if let Some(entry) = current.take() {
+                        if let Some(mut entry) = current.take() {
+                            entry.status = response_status;
                             if entries.len() >= crate::protocol::MAX_RAW_DIRECTORY_ENTRIES {
                                 return Err(fail(
                                     ErrorCode::ResourceLimit,

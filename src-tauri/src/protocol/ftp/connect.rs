@@ -38,6 +38,11 @@ impl FtpBackend {
         // `0` is a deliberate, explicit "no timeout" — must not collapse it
         // into the 20s default the way `timeout || 20000` would in JS.
         let timeout_ms = config.common.timeout_ms;
+        let command_timeout = if timeout_ms == 0 {
+            TRANSFER_STALL_TIMEOUT
+        } else {
+            Duration::from_millis(timeout_ms)
+        };
 
         let addr = format!("{host}:{port}");
         self.logger.event(
@@ -148,6 +153,7 @@ impl FtpBackend {
                 encoding,
                 active: active_mode,
                 extended: Arc::new(AtomicBool::new(ipv6)),
+                command_timeout,
             };
             if let Some((config, _)) = &tls {
                 if encoding.is_some() {
@@ -235,6 +241,7 @@ impl FtpBackend {
             "ftp: connected; secure={secure}; active={active_mode}; listing={}",
             if self.mlsd { "MLSD" } else { "LIST" }
         );
+        self.command_timeout = command_timeout;
         self.data = Some(data);
         *self.stream.lock().await = Some(stream);
         self.connected.store(true, Ordering::SeqCst);

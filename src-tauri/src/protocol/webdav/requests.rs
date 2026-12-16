@@ -10,6 +10,17 @@ impl WebDavBackend {
         user: &str,
         password: &str,
     ) -> BackendResult<String> {
+        let (text, _) = Self::propfind_with_url(client, url, depth, user, password).await?;
+        Ok(text)
+    }
+
+    pub(super) async fn propfind_with_url(
+        client: &Client,
+        url: String,
+        depth: u8,
+        user: &str,
+        password: &str,
+    ) -> BackendResult<(String, reqwest::Url)> {
         let mut req = client
             .request(Method::from_bytes(b"PROPFIND").unwrap(), url)
             .header("Depth", depth.to_string())
@@ -19,6 +30,7 @@ impl WebDavBackend {
             req = req.basic_auth(user, Some(password));
         }
         let mut res = req.send().await.context("PROPFIND request failed")?;
+        let final_url = res.url().clone();
         let status = res.status();
         if status.is_redirection() {
             let location = res
@@ -66,7 +78,7 @@ impl WebDavBackend {
             body.extend_from_slice(&chunk);
         }
         let text = String::from_utf8(body).context("PROPFIND response is not UTF-8")?;
-        Ok(text)
+        Ok((text, final_url))
     }
 
     pub(super) async fn send_upload(

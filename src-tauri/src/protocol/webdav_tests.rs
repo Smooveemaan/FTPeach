@@ -2463,3 +2463,158 @@ async fn shared_webdav_session_reuses_validated_clients_without_extra_propfind()
     );
     tokio::fs::remove_dir_all(root).await.unwrap();
 }
+
+fn multistatus_http(xml: &str) -> String {
+    format!(
+        "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        xml.len(),
+        xml
+    )
+}
+
+#[tokio::test]
+async fn propfind_depth_1_skips_403_404_child_and_supports_cdata() {
+    use tokio::io::AsyncWriteExt;
+    let body = r#"<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:">
+  <d:response>
+    <d:href>/dav/</d:href>
+    <d:propstat>
+      <d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/forbidden.txt</d:href>
+    <d:status>HTTP/1.1 403 Forbidden</d:status>
+  </d:response>
+  <d:response>
+    <d:href>/dav/gone.txt</d:href>
+    <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:response>
+  <d:response>
+    <d:href><![CDATA[/dav/ok.txt]]></d:href>
+    <d:propstat>
+      <d:prop><d:getcontentlength><![CDATA[123]]></d:getcontentlength></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>"#;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = read_request(&mut socket).await;
+        socket
+            .write_all(multistatus_http(body).as_bytes())
+            .await
+            .unwrap();
+    });
+
+    let mut backend = WebDavBackend {
+        base_url: format!("http://{address}/dav"),
+        ..backend_at(address)
+    };
+    let entries = backend.list("/").await.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "ok.txt");
+    assert_eq!(entries[0].size, 123);
+    server.await.unwrap();
+}
+
+fn cleartext_webdav_config(url: String) -> crate::protocol::config::ConnectionConfig {
+    let map = serde_json::json!({
+        "protocol": "webdav",
+        "webdavUrl": url,
+        "user": "",
+        "password": "",
+        "allowCleartextAuth": true
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    crate::protocol::config::ConnectionConfig::for_test(&map).unwrap()
+}
+
+#[tokio::test]
+async fn connect_updates_base_url_on_same_origin_301_and_308_redirect() {
+    use tokio::io::AsyncWriteExt;
+    for status in ["301 Moved Permanently", "308 Permanent Redirect"] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for _ in 0..3 {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let head = read_request(&mut socket).await;
+                let first_line = head.lines().next().unwrap_or("");
+                if first_line.starts_with("PROPFIND /webdav/") {
+                    let reply = format!(
+                        "HTTP/1.1 {status}\r\nLocation: /remote.php/webdav/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    socket.write_all(reply.as_bytes()).await.unwrap();
+                } else if first_line.starts_with("PROPFIND /remote.php/webdav/") {
+                    let xml = "<d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/remote.php/webdav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/remote.php/webdav/hello.txt</d:href><d:propstat><d:prop><d:getcontentlength>5</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>";
+                    socket
+                        .write_all(multistatus_http(xml).as_bytes())
+                        .await
+                        .unwrap();
+                } else {
+                    panic!("unexpected request for {status}: {first_line}");
+                }
+            }
+        });
+
+        let cfg = cleartext_webdav_config(format!("http://{address}/webdav"));
+        let mut backend = WebDavBackend::new();
+        backend.connect(&cfg).await.unwrap();
+        assert_eq!(
+            backend.base_url,
+            format!("http://{address}/remote.php/webdav"),
+            "base_url must follow same-origin {status}"
+        );
+        let entries = backend.list("/").await.unwrap();
+        assert_eq!(entries.len(), 1, "listing after {status} must not be empty");
+        assert_eq!(entries[0].name, "hello.txt");
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn connect_rejects_303_see_other_redirect() {
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let replies: &[&[u8]] = &[
+            b"HTTP/1.1 303 See Other\r\nLocation: /other/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        ];
+        for (i, reply) in replies.iter().enumerate() {
+            let Ok(Ok((mut socket, _))) =
+                tokio::time::timeout(Duration::from_millis(500), listener.accept()).await
+            else {
+                break;
+            };
+            let head = read_request(&mut socket).await;
+            if i == 0 {
+                assert!(head.starts_with("PROPFIND /webdav/"));
+            }
+            let _ = socket.write_all(reply).await;
+        }
+    });
+
+    let cfg = cleartext_webdav_config(format!("http://{address}/webdav"));
+    let mut backend = WebDavBackend::new();
+    let err = backend
+        .connect(&cfg)
+        .await
+        .expect_err("303 See Other must not be followed for WebDAV");
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&err).code,
+        ErrorCode::WebdavRedirect
+    );
+    server.abort();
+}

@@ -1095,7 +1095,7 @@ mod local_integration_tests {
             .unwrap()
     }
 
-    async fn spawn_sftp_server() -> (
+    pub(super) async fn spawn_sftp_server() -> (
         u16,
         Arc<StdMutex<russh::keys::PrivateKey>>,
         tokio::task::JoinHandle<()>,
@@ -1653,10 +1653,7 @@ mod tofu_tests {
         ));
         let raw = Arc::new(RawSftpSession::new(client));
         raw.init().await.unwrap();
-        let (store, dir) = test_store();
-        let mut backend = SftpBackend::new(Arc::new(store));
-        *backend.sftp.write().unwrap() = Some(raw);
-        backend.connected.store(true, Ordering::SeqCst);
+        let (mut backend, dir) = sftp_with_raw(raw);
 
         let entries = backend.list("/").await.unwrap();
         let by_name: std::collections::HashMap<_, _> =
@@ -1664,6 +1661,207 @@ mod tofu_tests {
         assert!(by_name["dir_link"].is_directory);
         assert!(!by_name["file_link"].is_directory);
         assert!(!by_name["broken_link"].is_directory);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn keepalive_does_not_drop_connection_during_slow_upload() {
+        use russh_sftp::protocol::{Attrs, Handle, Status};
+        struct SlowWriteServer;
+        impl russh_sftp::server::Handler for SlowWriteServer {
+            type Error = StatusCode;
+            fn unimplemented(&self) -> Self::Error {
+                StatusCode::OpUnsupported
+            }
+            async fn open(
+                &mut self,
+                id: u32,
+                filename: String,
+                _: OpenFlags,
+                _: FileAttributes,
+            ) -> Result<Handle, Self::Error> {
+                Ok(Handle {
+                    id,
+                    handle: filename.into(),
+                })
+            }
+            async fn write(
+                &mut self,
+                id: u32,
+                _: SftpHandle,
+                _: u64,
+                _: Vec<u8>,
+            ) -> Result<Status, Self::Error> {
+                // Exceeds keepalive interval (40ms) + probe timeout (60ms).
+                tokio::time::sleep(Duration::from_millis(220)).await;
+                Ok(Status {
+                    id,
+                    status_code: StatusCode::Ok,
+                    error_message: String::new(),
+                    language_tag: String::new(),
+                })
+            }
+            async fn close(&mut self, id: u32, _: SftpHandle) -> Result<Status, Self::Error> {
+                Ok(Status {
+                    id,
+                    status_code: StatusCode::Ok,
+                    error_message: String::new(),
+                    language_tag: String::new(),
+                })
+            }
+            async fn stat(&mut self, id: u32, _: String) -> Result<Attrs, Self::Error> {
+                Ok(Attrs {
+                    id,
+                    attrs: FileAttributes::empty(),
+                })
+            }
+            async fn rename(
+                &mut self,
+                id: u32,
+                _: String,
+                _: String,
+            ) -> Result<Status, Self::Error> {
+                Ok(Status {
+                    id,
+                    status_code: StatusCode::Ok,
+                    error_message: String::new(),
+                    language_tag: String::new(),
+                })
+            }
+        }
+        let (client, server) = tokio::io::duplex(256 * 1024);
+        tokio::spawn(russh_sftp::server::run(server, SlowWriteServer));
+        let raw = Arc::new(RawSftpSession::new(client));
+        raw.set_timeout(5);
+        raw.init().await.unwrap();
+        let (mut backend, dir) = sftp_with_raw(raw);
+        backend.keep_alive_handle = Some(SftpBackend::spawn_keep_alive(
+            backend.sftp.clone(),
+            backend.session.clone(),
+            backend.connected.clone(),
+            backend.busy.clone(),
+            Duration::from_millis(40),
+            Duration::from_millis(60),
+        ));
+
+        let payload = vec![b'x'; 1024];
+        backend
+            .upload_from_reader(&mut payload.as_slice(), "/part")
+            .await
+            .unwrap();
+        assert!(
+            backend.is_connected(),
+            "keepalive must not drop an active slow upload"
+        );
+        backend.rename("/part", "/final").await.unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn sftp_with_raw(raw: Arc<RawSftpSession>) -> (SftpBackend, std::path::PathBuf) {
+        let (store, dir) = test_store();
+        let backend = SftpBackend::new(Arc::new(store));
+        *backend.sftp.write().unwrap() = Some(raw);
+        backend.connected.store(true, Ordering::SeqCst);
+        (backend, dir)
+    }
+
+    async fn silent_sftp_session(
+        timeout_secs: u64,
+    ) -> (Arc<RawSftpSession>, tokio::task::JoinHandle<()>) {
+        let (client, mut peer) = tokio::io::duplex(64 * 1024);
+        let silent = tokio::spawn(async move {
+            let len = peer.read_u32().await.unwrap();
+            let mut init = vec![0u8; len as usize];
+            peer.read_exact(&mut init).await.unwrap();
+            peer.write_all(&[0, 0, 0, 5, 2, 0, 0, 0, 3]).await.unwrap();
+            let _keep_open = peer;
+            std::future::pending::<()>().await;
+        });
+        let raw = Arc::new(RawSftpSession::new(client));
+        raw.set_timeout(timeout_secs);
+        raw.init().await.unwrap();
+        (raw, silent)
+    }
+
+    #[tokio::test]
+    async fn keepalive_failure_closes_ssh_session() {
+        let (port, _, server) = super::local_integration_tests::spawn_sftp_server().await;
+        let (store, dir) = test_store();
+        let map = serde_json::json!({
+            "protocol": "sftp",
+            "host": "127.0.0.1",
+            "port": port,
+            "user": "local",
+            "password": "test",
+            "strictHostKeyCheck": false
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+        let mut backend = SftpBackend::new(Arc::new(store));
+        backend.connect(&config).await.unwrap();
+        let ssh = backend.ssh_handle().unwrap();
+        assert!(!ssh.is_closed());
+
+        // Replace the SFTP channel with one that completes INIT and then never answers STAT.
+        let (raw, silent) = silent_sftp_session(5).await;
+        *backend.sftp.write().unwrap() = Some(raw);
+        if let Some(handle) = backend.keep_alive_handle.take() {
+            handle.abort();
+        }
+        let ka = SftpBackend::spawn_keep_alive(
+            backend.sftp.clone(),
+            backend.session.clone(),
+            backend.connected.clone(),
+            backend.busy.clone(),
+            Duration::from_millis(20),
+            Duration::from_millis(50),
+        );
+        ka.await.unwrap();
+
+        assert!(!backend.is_connected());
+        assert!(
+            backend.session.read().unwrap().is_none(),
+            "dead keepalive must clear SftpBackend::session"
+        );
+        assert!(
+            ssh.is_closed(),
+            "dead keepalive must disconnect the underlying SSH session"
+        );
+
+        silent.abort();
+        server.abort();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn mutations_report_connection_lost_when_session_is_closed() {
+        let (raw, silent) = silent_sftp_session(1).await;
+        let (mut backend, dir) = sftp_with_raw(raw);
+        // `backend.session` is None, representing a closed SSH transport.
+
+        let cases: Vec<(&str, BackendResult<()>)> = vec![
+            ("mkdir", backend.mkdir("/dir").await),
+            ("create_file", backend.create_file("/file").await),
+            ("remove", backend.remove("/file", false).await),
+            ("rename", backend.rename("/a", "/b").await),
+            ("chmod", backend.chmod("/a", 0o644).await),
+            (
+                "rename_no_replace",
+                backend.rename_no_replace("/a", "/b").await,
+            ),
+        ];
+        for (name, outcome) in cases {
+            let err = outcome.expect_err(name);
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&err).code,
+                ErrorCode::ConnectionLost,
+                "{name} must map timeout on closed session to ConnectionLost, got: {err:#}"
+            );
+        }
+
+        silent.abort();
         let _ = std::fs::remove_dir_all(dir);
     }
 }

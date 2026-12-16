@@ -1,6 +1,6 @@
 use self::response::{
-    decode_href, href_basename, parse_http_date, parse_propfind, resumed_response_start,
-    validate_content_range,
+    decode_href, href_basename, parse_http_date, parse_propfind, parse_propfind_listing,
+    resumed_response_start, validate_content_range,
 };
 use super::backend_logger::{BackendLogger, LogSink};
 use super::transfer_file;
@@ -51,6 +51,10 @@ impl std::error::Error for CrossOriginRedirect {}
 /// credentials already go, and stops at any other.
 fn same_origin_redirects() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
+        // 303 See Other rewrites WebDAV methods (PROPFIND/PUT/MOVE) into GET.
+        if attempt.status() == StatusCode::SEE_OTHER {
+            return attempt.stop();
+        }
         let Some(first) = attempt.previous().first() else {
             return attempt.follow();
         };
@@ -570,7 +574,7 @@ impl ProtocolBackend for WebDavBackend {
                 return Err(err);
             }
         };
-        let raw_entries = parse_propfind(&xml)?;
+        let raw_entries = parse_propfind_listing(&xml)?;
 
         let self_path = decode_href(&self.build_url(&target));
         let self_path = self_path.trim_end_matches('/');
@@ -579,7 +583,16 @@ impl ProtocolBackend for WebDavBackend {
         for raw in raw_entries {
             let decoded = decode_href(&raw.href);
             if decoded.trim_end_matches('/') == self_path {
+                if let Some(code) = raw.status.filter(|code| !(200..300).contains(code)) {
+                    return Err(response::status_error(code, "response"));
+                }
                 continue; // the listed directory itself, not a child entry
+            }
+            if let Some(code) = raw.status.filter(|code| !(200..300).contains(code)) {
+                if matches!(code, 403 | 404) {
+                    continue;
+                }
+                return Err(response::status_error(code, "response"));
             }
             let child = decoded
                 .trim_end_matches('/')

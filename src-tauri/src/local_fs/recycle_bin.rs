@@ -1022,7 +1022,7 @@ fn no_recycle_bin() -> CommandError {
     )
 }
 
-#[cfg(any(unix, test))]
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
 fn classify_trash_io_error(error: &std::io::Error) -> CommandError {
     match error.kind() {
         std::io::ErrorKind::PermissionDenied => {

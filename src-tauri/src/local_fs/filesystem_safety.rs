@@ -204,12 +204,14 @@ fn path_is_within(path: &Path, base: &Path) -> bool {
 }
 
 #[cfg(test)]
-static FILE_IDENTITY_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    static FILE_IDENTITY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 #[cfg(unix)]
 fn file_identity(path: &Path) -> Option<(u64, u64)> {
     #[cfg(test)]
-    FILE_IDENTITY_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    FILE_IDENTITY_CALLS.with(|c| c.set(c.get() + 1));
     use std::os::unix::fs::MetadataExt;
     let metadata = std::fs::metadata(path).ok()?;
     Some((metadata.dev(), metadata.ino()))
@@ -218,7 +220,7 @@ fn file_identity(path: &Path) -> Option<(u64, u64)> {
 #[cfg(windows)]
 fn file_identity(path: &Path) -> Option<(u32, u32, u32)> {
     #[cfg(test)]
-    FILE_IDENTITY_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    FILE_IDENTITY_CALLS.with(|c| c.set(c.get() + 1));
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{
@@ -1079,31 +1081,37 @@ mod tests {
     fn app_owned_check_minimizes_file_identity_calls_per_file() {
         let root =
             std::env::temp_dir().join(format!("ftpeach-perf-safety-{}", uuid::Uuid::new_v4()));
-        let nested = root.join("a").join("b").join("c");
+        let nested = root.join("user").join("a").join("b");
+        let app_dir = root.join("app");
+        let data_dir = root.join("data");
+        let missing_updates = root.join("local").join("updates");
         std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::create_dir_all(missing_updates.parent().unwrap()).unwrap();
+
+        let entries = vec![
+            CachedProtectedPath::new(resolved_path(&app_dir).unwrap()),
+            CachedProtectedPath::new(resolved_path(&data_dir).unwrap()),
+            CachedProtectedPath::new(resolved_path(&missing_updates).unwrap()),
+        ];
         let sample = resolved_path(&nested.join("file.txt")).unwrap();
-        // Warm up OnceLock statics.
-        assert!(!is_app_owned(&sample));
+        // Warm up the OnceLock caches for existing protected dirs.
+        assert!(!path_is_within_any(&sample, &entries));
 
         let depth = sample.ancestors().count();
         let files: Vec<PathBuf> = (0..100)
             .map(|i| resolved_path(&nested.join(format!("file-{i}.txt"))).unwrap())
             .collect();
-        FILE_IDENTITY_CALLS.store(0, std::sync::atomic::Ordering::Relaxed);
-        let started = std::time::Instant::now();
+        FILE_IDENTITY_CALLS.with(|c| c.set(0));
         for path in &files {
-            assert!(!is_app_owned(path));
+            assert!(!path_is_within_any(path, &entries));
         }
-        let elapsed = started.elapsed();
-        let calls = FILE_IDENTITY_CALLS.load(std::sync::atomic::Ordering::Relaxed);
+        let calls = FILE_IDENTITY_CALLS.with(std::cell::Cell::get);
         let calls_per_file = calls / files.len();
-        eprintln!(
-            "4.1 baseline/check: 100x is_app_owned took {:?}, file_identity calls={calls} ({calls_per_file}/file, path depth={depth})",
-            elapsed
-        );
         let _ = std::fs::remove_dir_all(root);
-        // Single ancestor pass over `path` plus at most one probe per missing
-        // protected dir; must stay well below 2 * depth (unoptimized is 3 * depth + base ancestors).
+        // Single ancestor pass over `path` plus 2 probes for the one missing
+        // protected dir (`updates` + its existing parent); unoptimized is > 3 * depth.
         assert!(
             calls_per_file <= depth + 3,
             "too many file_identity calls per file: {calls_per_file} (depth={depth})"

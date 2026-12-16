@@ -66,7 +66,7 @@ test('the vault state uses lightweight lockState on mount, visibilitychange and 
 });
 
 test('VaultUnlockDialog makes background inert while awaiting biometric system unlock', async () => {
-  let finishBiometric!: (result: { ok: boolean }) => void;
+  let finishBiometric!: (_result: { ok: boolean }) => void;
   const vaultApi = {
     status: vi.fn(async () => ({
       configured: true,

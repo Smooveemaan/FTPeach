@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub(crate) use crate::protocol::transfer_file::is_artifact_name;
 pub(crate) mod concurrency_limiter;
 pub(crate) mod error_kind;
 pub(crate) mod paused_downloads;

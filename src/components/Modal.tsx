@@ -58,6 +58,25 @@ function syncInertBackground() {
   releaseBackground = () => held.forEach((element) => element.removeAttribute('inert'));
 }
 
+/** Keeps the workspace inert behind a non-dialog blocking overlay (e.g. OS biometric prompt). */
+export function useInertOverlay(overlayRef: RefObject<HTMLElement | null>, active: boolean): void {
+  const stackToken = useRef({}).current;
+  useLayoutEffect(() => {
+    if (!active) return;
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    openModals.push(stackToken);
+    overlays.set(stackToken, overlay);
+    syncInertBackground();
+    return () => {
+      const idx = openModals.indexOf(stackToken);
+      if (idx !== -1) openModals.splice(idx, 1);
+      overlays.delete(stackToken);
+      syncInertBackground();
+    };
+  }, [active, overlayRef, stackToken]);
+}
+
 /** Whether `element` can take focus right now: rendered, visible, not inert. */
 function isFocusableNow(element: HTMLElement): boolean {
   if (element.closest('[inert], [hidden]')) return false;

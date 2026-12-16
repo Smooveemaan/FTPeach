@@ -69,6 +69,12 @@ impl OpenWithStarted {
     }
 }
 
+async fn cleanup_failed_session_dir(dir: &Path) {
+    // Removes `.ftpeach-*.part` and `.ftpeach-resume.json` left by a failed or
+    // cancelled download so abandoned temp files do not eat the 1 GiB quota.
+    let _ = tokio::fs::remove_dir_all(dir).await;
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn open_with_start(
@@ -142,8 +148,7 @@ pub async fn open_with_start(
         })
     });
     if let Err(err) = pool.run(id.clone(), task).await {
-        let _ = tokio::fs::remove_file(&local_path).await;
-        let _ = tokio::fs::remove_dir(&dir).await;
+        cleanup_failed_session_dir(&dir).await;
         return Err(CommandError::from_anyhow(&err));
     }
 
@@ -154,8 +159,7 @@ pub async fn open_with_start(
             .await
             .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
     if let Err(error) = admitted {
-        let _ = tokio::fs::remove_file(&local_path).await;
-        let _ = tokio::fs::remove_dir(&dir).await;
+        cleanup_failed_session_dir(&dir).await;
         return Err(CommandError::from_anyhow(&error));
     }
 
@@ -163,8 +167,7 @@ pub async fn open_with_start(
     let (local_path, application) = match authorized_launch(&approved_paths, &intent, &local_path) {
         Ok(launch) => launch,
         Err(error) => {
-            let _ = tokio::fs::remove_file(&local_path).await;
-            let _ = tokio::fs::remove_dir(&dir).await;
+            cleanup_failed_session_dir(&dir).await;
             return Err(error);
         }
     };
@@ -173,8 +176,7 @@ pub async fn open_with_start(
     watchers.register(&id, local_path.clone(), remote_path.clone());
     if let Err(error) = open_in(&app, &window, &local_path, application, choose).await {
         watchers.forget(&id);
-        let _ = tokio::fs::remove_file(&local_path).await;
-        let _ = tokio::fs::remove_dir(&dir).await;
+        cleanup_failed_session_dir(&dir).await;
         return Err(error);
     }
 
@@ -234,19 +236,20 @@ async fn open_with_chooser<R: tauri::Runtime>(
 ) -> anyhow::Result<()> {
     use tauri_plugin_dialog::DialogExt;
     let app = window.app_handle();
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .set_directory("/Applications")
-        .add_filter("Applications", &["app"])
-        .add_filter("All files", &["*"])
-        .pick_file(move |chosen| {
-            let _ = tx.send(chosen);
-        });
-    let chosen = rx.await.ok().flatten();
-    if let Some(app_path) = chosen {
+    let chosen = crate::runtime::file_dialog::picked(|tx| {
+        app.dialog()
+            .file()
+            .set_parent(window)
+            .set_directory("/Applications")
+            .add_filter("Applications", &["app"])
+            .add_filter("All files", &["*"])
+            .pick_file(move |picked| {
+                let _ = tx.send(picked);
+            });
+    })
+    .await;
+    if let Some(app_str) = chosen {
         let file = crate::local_fs::local_open::shell_path(path);
-        let app_str = app_path.to_string();
         let approved = window.state::<crate::local_fs::local_open::ApprovedLocalPaths>();
         approved.approve_from_dialog(std::path::Path::new(&app_str));
         let store = window.state::<crate::store::Store>();
@@ -412,18 +415,38 @@ pub async fn open_with_recovered_edits(
 
 /// Opens the recovery folder itself; the renderer never names a path here.
 #[tauri::command]
-pub fn open_with_reveal_recovered_edits(app: AppHandle) -> CommandResult<()> {
+pub async fn open_with_reveal_recovered_edits(app: AppHandle) -> CommandResult<()> {
     let root = recovery_root(&app)?;
     #[cfg(feature = "smoke-test")]
     if crate::runtime::e2e_browser::hold_back_opening(&root.to_string_lossy()) {
         return Ok(());
     }
-    app.opener()
-        .open_path(
-            crate::local_fs::local_open::external_path(&root),
-            None::<String>,
-        )
-        .map_err(|error| CommandError::from_anyhow(&anyhow::anyhow!(error.to_string())))
+    let dir = root.clone();
+    tokio::task::spawn_blocking(move || std::fs::create_dir_all(&dir))
+        .await
+        .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+        .map_err(CommandError::from)?;
+    #[cfg(target_os = "linux")]
+    if crate::app_config::is_flatpak() {
+        return tokio::task::spawn_blocking(move || {
+            crate::local_fs::open_with_applications::linux::open_via_portal(&root, false)
+        })
+        .await
+        .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
+        .map_err(|error| CommandError::from_anyhow(&error));
+    }
+    let app_handle = app.clone();
+    tokio::task::spawn_blocking(move || {
+        app_handle
+            .opener()
+            .open_path(
+                crate::local_fs::local_open::external_path(&root),
+                None::<String>,
+            )
+            .map_err(|error| CommandError::from_anyhow(&anyhow::anyhow!(error.to_string())))
+    })
+    .await
+    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?
 }
 
 #[tauri::command]
@@ -585,5 +608,14 @@ mod tests {
             value.get("localPath").is_some(),
             "expected localPath, got {value}"
         );
+    }
+
+    #[tokio::test]
+    async fn cleanup_failed_session_dir_removes_part_and_resume_sidecar() {
+        let dir = workspace();
+        std::fs::write(dir.join(".ftpeach-123.part"), b"partial").unwrap();
+        std::fs::write(dir.join(".ftpeach-resume.json"), b"{}").unwrap();
+        cleanup_failed_session_dir(&dir).await;
+        assert!(!dir.exists());
     }
 }

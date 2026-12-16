@@ -64,6 +64,7 @@ interface UsePanesOptions {
   defaultLocalPath: string;
   showHiddenFiles?: boolean;
   sites?: readonly ManagedSite[];
+  getInitialSites?: (() => Promise<ManagedSite[]>) | undefined;
   onVaultUnlockRequired: (retry: () => unknown) => void;
   stopTransfersForConnection: (connectionId: string) => Promise<unknown>;
 }
@@ -168,6 +169,7 @@ export function usePanes({
   defaultLocalPath,
   showHiddenFiles = false,
   sites = [],
+  getInitialSites,
   onVaultUnlockRequired,
   stopTransfersForConnection,
 }: UsePanesOptions): PanesModel {
@@ -310,6 +312,7 @@ export function usePanes({
     onVaultUnlockRequired,
     inFlightRefreshesRef,
     stopTransfersForConnection,
+    hasTab: (tabId) => tabsRef.current.some((tab) => tab.id === tabId),
     clearErrorMessage: () => setErrorMessage(''),
   });
 
@@ -322,6 +325,7 @@ export function usePanes({
     saveSessionOnExit,
     refreshPane,
     connectPane,
+    getInitialSites,
   });
 
   // Tabs

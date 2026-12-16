@@ -10,6 +10,7 @@ import {
   withdrawAsyncFailure,
 } from '../../../shared/asyncFailure.ts';
 import { commandResultError } from '../../../shared/errorMessages.ts';
+import type { ManagedSite } from '../../../shared/siteContracts.ts';
 import type { ConnectionForm, PaneId, PaneState, TabState } from './paneModel.ts';
 import { PANE_IDS } from './paneModel.ts';
 import { restorePaneTabs, serializePaneTabs } from './panePersistenceModel.ts';
@@ -29,7 +30,7 @@ type ConnectPane = (
   paneOverride?: PaneState,
   tabId?: string,
   startPath?: string,
-  options?: { openTerminal?: boolean },
+  options?: { openTerminal?: boolean; timeoutMs?: number; activeMode?: boolean },
 ) => () => Promise<void>;
 
 /** Tells one failed write from a different one, so a repeat can stay quiet. */
@@ -101,6 +102,7 @@ interface UsePaneSessionPersistenceOptions {
   saveSessionOnExit: boolean;
   refreshPane: RefreshPane;
   connectPane: ConnectPane;
+  getInitialSites?: (() => Promise<ManagedSite[]>) | undefined;
 }
 
 export function usePaneSessionPersistence({
@@ -112,12 +114,20 @@ export function usePaneSessionPersistence({
   saveSessionOnExit,
   refreshPane,
   connectPane,
+  getInitialSites,
 }: UsePaneSessionPersistenceOptions): boolean {
   const [hydrated, setHydrated] = useState(false);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistenceEnabledRef = useRef(true);
   const prevSavePropRef = useRef(saveSessionOnExit);
-  const hydrationRef = useRef({ panes, setTabs, setActiveTabId, refreshPane, connectPane });
+  const hydrationRef = useRef({
+    panes,
+    setTabs,
+    setActiveTabId,
+    refreshPane,
+    connectPane,
+    getInitialSites,
+  });
   const latestRef = useRef({ panes, activeTabId });
   latestRef.current = { panes, activeTabId };
 
@@ -209,10 +219,24 @@ export function usePaneSessionPersistence({
       // Only tabs with a saved siteId depend on `sites_list`; local-only
       // sessions can restore and start their initial `fs_list` right away.
       const needsSites = shouldPersistSession && hasPersistedSiteReference(persisted);
-      const siteList = needsSites ? await api.sites.list() : [];
+      const initial = hydrationRef.current;
+      const siteList = needsSites
+        ? await (initial.getInitialSites ? initial.getInitialSites() : api.sites.list())
+        : [];
       if (isCancelled()) return;
 
-      const initial = hydrationRef.current;
+      const storedDefaultLocalPath =
+        typeof storedSettings.defaultLocalPath === 'string' && storedSettings.defaultLocalPath
+          ? storedSettings.defaultLocalPath
+          : undefined;
+      const storedConnectTimeout =
+        typeof storedSettings.connectTimeout === 'number'
+          ? storedSettings.connectTimeout
+          : undefined;
+      const storedFtpActiveMode =
+        typeof storedSettings.ftpActiveMode === 'boolean'
+          ? storedSettings.ftpActiveMode
+          : undefined;
       const restored =
         shouldPersistSession && Array.isArray(siteList)
           ? restorePaneTabs(persisted, siteList)
@@ -228,7 +252,9 @@ export function usePaneSessionPersistence({
         PANE_IDS.forEach((id) => {
           if (startPanes[id].kind === 'local' && !opened.includes(id)) {
             reportRejection(
-              initial.refreshPane(id, undefined, undefined, undefined, { fallbackToHome: true }),
+              initial.refreshPane(id, storedDefaultLocalPath, undefined, undefined, {
+                fallbackToHome: true,
+              }),
             );
           }
         });
@@ -269,7 +295,7 @@ export function usePaneSessionPersistence({
           if (tab.id === startTabId && opened.includes(id)) return;
           if (pane.kind === 'local') {
             reportRejection(
-              initial.refreshPane(id, pane.path || undefined, pane, tab.id, {
+              initial.refreshPane(id, pane.path || storedDefaultLocalPath, pane, tab.id, {
                 fallbackToHome: true,
               }),
             );
@@ -281,11 +307,15 @@ export function usePaneSessionPersistence({
               pane.form.protocol === 'sftp' &&
               site?.protocol === 'sftp' &&
               Boolean(site.openTerminalOnConnect);
-            const connect = openTerminal
-              ? initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/', {
-                  openTerminal: true,
-                })
-              : initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/');
+            const connectOptions = {
+              ...(openTerminal ? { openTerminal: true } : {}),
+              ...(storedConnectTimeout !== undefined ? { timeoutMs: storedConnectTimeout } : {}),
+              ...(storedFtpActiveMode !== undefined ? { activeMode: storedFtpActiveMode } : {}),
+            };
+            const connect =
+              Object.keys(connectOptions).length > 0
+                ? initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/', connectOptions)
+                : initial.connectPane(id, pane.form, pane, tab.id, pane.path || '/');
             reportRejection(connect());
           }
         });

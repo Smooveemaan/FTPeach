@@ -280,6 +280,7 @@ export function stopOpenTransferBatches(): void {
 }
 export const COMPLETED_RETENTION = 1000;
 export const PENDING_TRANSFER_LIMIT = 1000;
+export const TRANSFER_ADMISSION_LIMIT = 64;
 export const TRANSFER_RESOURCE_LIMIT = 10_000;
 /** Admission control only: never evict an existing active or paused operation. */
 export function hasTransferCapacity(adding = true): boolean {

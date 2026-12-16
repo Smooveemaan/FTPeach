@@ -144,6 +144,7 @@ pub(super) fn take_any(id: &str) -> Option<Paused> {
 }
 
 pub(super) fn close_connection(connection_id: &str) {
+    let mut dropped_ids = Vec::new();
     PAUSED.lock().unwrap().retain(|(id, paused)| {
         if paused.source.connection() != connection_id
             && paused.target.connection() != connection_id
@@ -157,8 +158,12 @@ pub(super) fn close_connection(connection_id: &str) {
             "Disconnected recursive journal {id}; results retained at {}",
             paused.target.path("")
         );
+        dropped_ids.push(id.clone());
         false
     });
+    for id in dropped_ids {
+        crate::transfer::paused_downloads::remove_prefix(&format!("{id}:file:"));
+    }
 }
 
 /// Removes what the journal says this walk made on `target`, files first and

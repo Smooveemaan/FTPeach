@@ -622,3 +622,100 @@ test('TerminalPanel renders directional move-pane button and docked source label
   expect(container.querySelector('[data-action="terminal-collapse"]')).toBeNull();
   expect(container.querySelector('[data-action="terminal-maximize"]')).toBeNull();
 });
+
+test('switching an errored remote pane to local closes its lingering terminal session', async () => {
+  const closeSpy = vi.spyOn(terminalStore, 'close').mockImplementation(() => {});
+  const disconnect = vi.fn(async () => ({ ok: true as const }));
+  const panes = {
+    a: makePane('a', 'local'),
+    b: {
+      ...makePane('b', 'remote'),
+      status: 'error' as const,
+      connectionId: 'conn-errored',
+    },
+  };
+  const lifecycle = createPaneSessionLifecycle({
+    client: {
+      session: {
+        ...tauriApi.session,
+        disconnect,
+      },
+    },
+    connectTimeout: 5000,
+    ftpActiveMode: false,
+    panes,
+    activeTabId: 't1',
+    setTabs: vi.fn(),
+    updatePane: vi.fn(),
+    ensureRequestIds: () => ({ a: 0, b: 0 }),
+    refreshPane: vi.fn(async () => ({ ok: true as const })),
+    pushRecentSite: vi.fn(),
+    onVaultUnlockRequired: vi.fn(),
+    inFlightRefreshesRef: { current: {} },
+    stopTransfersForConnection: vi.fn(async () => []),
+  });
+
+  lifecycle.switchPaneToLocal('b', 't1');
+  expect(closeSpy).toHaveBeenCalledWith('conn-errored');
+  expect(disconnect).toHaveBeenCalledWith('conn-errored');
+});
+
+test('terminalStore keeps snapshot references stable for unchanged sessions', async () => {
+  const fakeApi = makeFakeApi();
+  const store = createTerminalStore({
+    terminalApi: () => fakeApi.api,
+    createXterm: async () => makeFakeXterm(),
+  });
+  await act(async () => {
+    await store.open('conn-a');
+    await store.open('conn-b');
+  });
+  const beforeA = store.getSession('conn-a');
+  act(() => {
+    store.toggleCollapse('conn-b');
+  });
+  expect(store.getSession('conn-a')).toBe(beforeA);
+});
+
+test('vaultLocked retry is skipped if the tab was closed before unlock finishes', async () => {
+  const connect = vi.fn(async () => ({ ok: false as const, errorCode: 'vaultLocked' as const }));
+  const retries: Array<() => unknown> = [];
+  let tabAlive = true;
+  const panes = {
+    a: makePane('a', 'local'),
+    b: {
+      ...makePane('b', 'remote'),
+      siteId: 'site-1',
+      form: { ...initialForm, protocol: 'sftp' as const, host: 'example.com' },
+    },
+  };
+  const lifecycle = createPaneSessionLifecycle({
+    client: {
+      session: {
+        ...tauriApi.session,
+        connect,
+      },
+    },
+    connectTimeout: 5000,
+    ftpActiveMode: false,
+    panes,
+    activeTabId: 't1',
+    setTabs: vi.fn(),
+    updatePane: vi.fn(),
+    ensureRequestIds: () => ({ a: 0, b: 0 }),
+    refreshPane: vi.fn(async () => ({ ok: true as const })),
+    pushRecentSite: vi.fn(),
+    onVaultUnlockRequired: (retry) => retries.push(retry),
+    inFlightRefreshesRef: { current: {} },
+    stopTransfersForConnection: vi.fn(async () => []),
+    hasTab: () => tabAlive,
+  } as Parameters<typeof createPaneSessionLifecycle>[0]);
+
+  await lifecycle.connectPane('b', panes.b.form, panes.b, 't1')();
+  expect(connect).toHaveBeenCalledTimes(1);
+  expect(retries).toHaveLength(1);
+
+  tabAlive = false;
+  await retries[0]!();
+  expect(connect).toHaveBeenCalledTimes(1);
+});

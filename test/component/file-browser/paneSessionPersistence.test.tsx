@@ -763,4 +763,91 @@ describe('pane session startup hydration optimizations', () => {
     expect(writes).toHaveLength(1);
     expect(JSON.stringify(writes[0]?.args)).not.toContain('deleted-site');
   });
+
+  test('startup hydration applies stored defaultLocalPath, ftpActiveMode, connectTimeout and reuses bootstrap sites', async () => {
+    const sitesListCalls: number[] = [];
+    const connectCalls: Array<{
+      id: string;
+      options: { openTerminal?: boolean; timeoutMs?: number; activeMode?: boolean } | undefined;
+    }> = [];
+    const refreshCalls: Array<{ id: string; targetPath: string | undefined }> = [];
+
+    installApi({
+      tabs_get: () => ({
+        activeTabId: 'saved',
+        tabs: [
+          {
+            id: 'saved',
+            name: 'Saved',
+            panes: {
+              a: { kind: 'local', path: '' },
+              b: { kind: 'remote', siteId: 'site-1', path: '/pub' },
+            },
+          },
+        ],
+      }),
+      tabs_set: () => ({ ok: true }),
+    });
+    window.api.sites.list = async () => {
+      sitesListCalls.push(1);
+      return [
+        {
+          id: 'site-1',
+          name: 'FTP Box',
+          protocol: 'ftp',
+          host: 'ftp.example.com',
+          port: 21,
+          user: 'demo',
+          remotePath: '/pub',
+        },
+      ];
+    };
+    window.api.settings.get = async () =>
+      ({
+        saveSessionOnExit: true,
+        autoReconnectTabs: true,
+        defaultLocalPath: 'D:\\Projects',
+        ftpActiveMode: true,
+        connectTimeout: 45000,
+      }) as never;
+
+    const refreshPane = vi.fn(async (id: 'a' | 'b', targetPath?: string) => {
+      refreshCalls.push({ id, targetPath });
+    });
+    const connectPane = vi.fn(
+      (
+        id: 'a' | 'b',
+        _overrideForm?: unknown,
+        _paneOverride?: unknown,
+        _tabId?: string,
+        _startPath?: string,
+        options?: { openTerminal?: boolean; timeoutMs?: number; activeMode?: boolean },
+      ) =>
+        async () => {
+          connectCalls.push({ id, options });
+        },
+    );
+
+    const bootstrapSites = window.api.sites.list();
+    const tab = makeTab('initial');
+    renderHook(() =>
+      usePaneSessionPersistence({
+        tabs: [tab],
+        activeTabId: tab.id,
+        setTabs: vi.fn(),
+        setActiveTabId: vi.fn(),
+        panes: tab.panes,
+        saveSessionOnExit: true,
+        refreshPane,
+        connectPane,
+        getInitialSites: () => bootstrapSites,
+      } as Parameters<typeof usePaneSessionPersistence>[0]),
+    );
+
+    await act(async () => {});
+
+    expect(refreshCalls).toEqual([{ id: 'a', targetPath: 'D:\\Projects' }]);
+    expect(connectCalls).toEqual([{ id: 'b', options: { timeoutMs: 45000, activeMode: true } }]);
+    expect(sitesListCalls).toHaveLength(1);
+  });
 });

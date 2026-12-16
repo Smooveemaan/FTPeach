@@ -329,6 +329,7 @@ function FilePane({
     }
   }, [terminalMode, hasDockedTerminal]);
   const wasRenamingRef = useRef(false);
+  const renameSelectedForRef = useRef<string | null>(null);
   const renameScrollRef = useRef<{ top: number; left: number } | null>(null);
   const snapshotRenameScroll = useCallback(() => {
     if (renameScrollRef.current) return;
@@ -338,10 +339,11 @@ function FilePane({
   useLayoutEffect(() => {
     const wasRenaming = wasRenamingRef.current;
     wasRenamingRef.current = !!rename.renamingName;
+    if (!rename.renamingName) renameSelectedForRef.current = null;
     if (!wasRenaming || rename.renamingName) return;
     const saved = renameScrollRef.current;
     renameScrollRef.current = null;
-    paneRef.current?.focus({ preventScroll: true });
+    if (document.hasFocus()) paneRef.current?.focus({ preventScroll: true });
     if (!saved) return;
     const restore = () => {
       const list = paneRef.current?.querySelector<HTMLElement>('.pane-list');
@@ -474,6 +476,17 @@ function FilePane({
     [selectForContextMenu, openFiles],
   );
 
+  const startRename = useCallback(
+    (entry: FileEntry) => {
+      if (isVirtualized) {
+        const index = sorted.findIndex((candidate) => candidate.name === entry.name);
+        if (index >= 0) listRef.current?.scrollToRow({ index, align: 'auto' });
+      }
+      rename.start(entry);
+    },
+    [isVirtualized, listRef, rename, sorted],
+  );
+
   const handlePaneKeyDown = useFilePaneKeyboard({
     entries,
     sortedEntries: sorted,
@@ -481,7 +494,7 @@ function FilePane({
     selectedNames,
     keyboardShortcuts,
     onSelectionChange,
-    onStartRename: onRename ? rename.start : undefined,
+    onStartRename: onRename ? startRename : undefined,
     onDeleteSelected,
     onNavigateUp,
     onNavigateBack,
@@ -511,8 +524,11 @@ function FilePane({
           spellCheck={false}
           autoCapitalize="off"
           value={rename.value}
-          // Like Explorer: the name is selected without its extension.
+          // Like Explorer: the name is selected without its extension on initial
+          // focus only, so returning from Alt+Tab keeps the user's cursor.
           onFocus={(e) => {
+            if (renameSelectedForRef.current === entry.name) return;
+            renameSelectedForRef.current = entry.name;
             const dot = entry.isDirectory ? -1 : e.target.value.lastIndexOf('.');
             e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length);
           }}
@@ -531,6 +547,9 @@ function FilePane({
             }
           }}
           onBlur={() => {
+            // Switching windows (Alt+Tab) to copy text for the new name must
+            // not commit a half-typed rename or return focus to `.pane`.
+            if (!document.hasFocus()) return;
             snapshotRenameScroll();
             rename.commit(entry);
           }}

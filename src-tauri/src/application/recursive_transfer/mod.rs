@@ -90,6 +90,7 @@ pub fn cancel(id: &str, intent: CancelIntent) {
 /// Takes back what a paused walk wrote, now that a stop means it will never
 /// be resumed.
 pub async fn discard(sessions: &Sessions, id: &str) -> crate::ipc::CommandResult<()> {
+    crate::transfer::paused_downloads::remove_prefix(&format!("{id}:file:"));
     let Some(paused) = journal::take_any(id) else {
         return Err(CommandError::new(
             ErrorCode::CleanupIncomplete,

@@ -33,7 +33,15 @@ export interface TargetApproval {
   path: string;
   overwrite: boolean;
 }
-export type OverwriteApproval = (target: TransferTarget) => Promise<TargetApproval | null>;
+export interface BatchOverwriteSession {
+  remaining: number;
+  applyToAll?: NameConflictAction;
+  occupiedByParent: Map<string, Set<string>>;
+}
+export type OverwriteApproval = (
+  target: TransferTarget,
+  batch?: BatchOverwriteSession,
+) => Promise<TargetApproval | null>;
 export interface BatchTarget extends TransferTarget {
   entries: FileEntry[];
 }
@@ -86,8 +94,11 @@ export function useOverwriteApproval(
     return decision;
   };
   const matches = namesMatchForTransfer;
-  const approveTarget: OverwriteApproval = async (target) => {
-    if (overwriteAction === 'overwrite') return { path: target.path, overwrite: true };
+  const approveTarget: OverwriteApproval = async (target, batch) => {
+    if (overwriteAction === 'overwrite') {
+      if (batch) batch.remaining = Math.max(0, batch.remaining - 1);
+      return { path: target.path, overwrite: true };
+    }
     const separator = target.kind === 'local' ? localSeparator() : '/';
     const parts = target.path.split(separator === '\\' ? /[\\/]/ : /\//);
     const name = parts.pop()!;
@@ -99,23 +110,56 @@ export function useOverwriteApproval(
     const exists = listing.entries.find((entry) => matches(target.kind, entry.name, name));
     if (target.merge && exists && !exists.isDirectory)
       throw new Error(t('errors.typeConflict', { name: isolate(name) }));
+    const parentKey = JSON.stringify([target.kind, target.connectionId ?? null, parent]);
+    const destKey = transferNameKey(target.kind, name);
+    const ensureOccupied = () => {
+      if (!batch) return null;
+      let occupied = batch.occupiedByParent.get(parentKey);
+      if (!occupied) {
+        occupied = new Set(
+          listing.entries.map((entry) => transferNameKey(target.kind, entry.name)),
+        );
+        batch.occupiedByParent.set(parentKey, occupied);
+      }
+      return occupied;
+    };
+    const occupiedNow = ensureOccupied();
     // A free name needs no permission: every backend commits without
     // replacing, so a file that appears there meanwhile is refused, not lost.
-    if (!exists) return { path: target.path, overwrite: false };
+    if (!exists && !occupiedNow?.has(destKey)) {
+      if (batch) batch.remaining = Math.max(0, batch.remaining - 1);
+      occupiedNow?.add(destKey);
+      return { path: target.path, overwrite: false };
+    }
     const ask = target.merge ? confirmMerge : undefined;
     if (target.merge) {
+      if (batch) batch.remaining = Math.max(0, batch.remaining - 1);
       if (overwriteAction === 'skip' || !ask) return null;
       return (await confirm(() => ask(target.path)))
         ? { path: target.path, overwrite: true }
         : null;
     }
-    if (overwriteAction === 'skip' || !confirmOverwrite) return null;
-    const decision = await confirm(() => confirmOverwrite(target.path, 0));
-    if (decision.action === 'skip') return null;
-    if (decision.action === 'overwrite') return { path: target.path, overwrite: true };
-    const copyName = availableCopyName(name, listing.entries, target.kind);
-    const join = target.kind === 'local' ? joinLocalPath : joinRemotePath;
-    return { path: join(parent, copyName), overwrite: false };
+    if (overwriteAction === 'skip' || !confirmOverwrite) {
+      if (batch) batch.remaining = Math.max(0, batch.remaining - 1);
+      return null;
+    }
+    return confirm(async () => {
+      const remaining = batch ? Math.max(0, batch.remaining - 1) : 0;
+      if (batch) batch.remaining = remaining;
+      const decision = batch?.applyToAll
+        ? { action: batch.applyToAll }
+        : await confirmOverwrite(target.path, remaining);
+      if (batch && decision.applyToAll) batch.applyToAll = decision.action;
+      if (decision.action === 'skip') return null;
+      if (decision.action === 'overwrite') return { path: target.path, overwrite: true };
+      const occupied = ensureOccupied();
+      const copyName = occupied
+        ? availableCopyNameFromKeys(name, occupied, target.kind)
+        : availableCopyName(name, listing.entries, target.kind);
+      occupied?.add(transferNameKey(target.kind, copyName));
+      const join = target.kind === 'local' ? joinLocalPath : joinRemotePath;
+      return { path: join(parent, copyName), overwrite: false };
+    });
   };
   /** Batch approval keeps folder merges and type collisions distinct from file replacement. */
   const approveBatch = async (

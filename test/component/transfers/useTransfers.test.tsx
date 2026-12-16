@@ -4312,3 +4312,119 @@ test('OS drop with duplicate filenames from different folders transfers both wit
     { overwriteAction: 'ask', confirmOverwrite: confirm },
   );
 });
+
+test('stopping a paused single-file transfer stays cancelling until cancel completes and blocks retry', async () => {
+  await withHarness(async ({ getApi, getSnapshot, calls, mockApi }) => {
+    const { id, runPromise } = await startStuckUpload(getApi, getSnapshot);
+    await act(async () => {
+      await getApi().pauseTransfer(id);
+      mockApi._nextUpload.resolve({ ok: false, errorCode: 'cancelled' });
+      await runPromise;
+    });
+    assert.equal(getSnapshot()[id]!.status, 'paused');
+
+    const finishCancel = createDeferred<CommandResult>();
+    mockApi.transfer.cancel = (connectionId, transferId, intent) => {
+      calls.cancel.push({ connectionId, id: transferId, intent });
+      return finishCancel.promise;
+    };
+
+    let stopPromise!: Promise<void>;
+    await act(async () => {
+      stopPromise = getApi().stopTransfer(id);
+      await Promise.resolve();
+    });
+    assert.equal(getSnapshot()[id]!.status, 'cancelling');
+
+    await act(async () => {
+      await getApi().retryTransfer(id);
+    });
+    assert.equal(calls.upload.length, 1);
+
+    await act(async () => {
+      finishCancel.resolve({ ok: true });
+      await stopPromise;
+    });
+    assert.equal(getSnapshot()[id]!.status, 'stopped');
+  });
+});
+
+test('retryAllTransfers passes batch remaining count for applyToAll, respects admission limit, and refreshes once', async () => {
+  const confirmCalls: Array<{ name: string; remaining: number }> = [];
+  const confirm = vi.fn(async (name: string, remaining: number) => {
+    confirmCalls.push({ name, remaining });
+    return { action: 'copy' as const, applyToAll: true };
+  });
+  await withHarness(
+    async ({ getApi, setSnapshot, mockApi }) => {
+      const downloads: string[] = [];
+      mockApi.fsLocal.list = async () => ({
+        ok: true,
+        path: 'C:\\target',
+        entries: [
+          { name: 'a.txt', isDirectory: false, size: 1, modified: '' },
+          { name: 'b.txt', isDirectory: false, size: 1, modified: '' },
+          { name: 'c.txt', isDirectory: false, size: 1, modified: '' },
+        ],
+      });
+      mockApi.transfer.download = async (_conn, _id, _remote, localTarget) => {
+        downloads.push(localTarget);
+        return { ok: true };
+      };
+      setSnapshot(() => ({
+        r1: {
+          id: 'r1',
+          direction: 'down',
+          name: 'a.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          remoteFile: '/a.txt',
+          localTarget: 'C:\\target\\a.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 0,
+        },
+        r2: {
+          id: 'r2',
+          direction: 'down',
+          name: 'b.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          remoteFile: '/b.txt',
+          localTarget: 'C:\\target\\b.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 0,
+        },
+        r3: {
+          id: 'r3',
+          direction: 'down',
+          name: 'c.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          remoteFile: '/c.txt',
+          localTarget: 'C:\\target\\c.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 0,
+        },
+      }));
+      const refresh = vi.fn();
+      await act(async () => {
+        await getApi().retryAllTransfers(refresh);
+      });
+      assert.equal(confirmCalls.length, 1);
+      assert.equal(confirmCalls[0]!.remaining, 2);
+      assert.deepEqual(downloads, [
+        'C:\\target\\a (copy).txt',
+        'C:\\target\\b (copy).txt',
+        'C:\\target\\c (copy).txt',
+      ]);
+      assert.equal(refresh.mock.calls.length, 1);
+    },
+    { overwriteAction: 'ask', confirmOverwrite: confirm },
+  );
+});

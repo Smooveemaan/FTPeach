@@ -805,12 +805,19 @@ mod macos_impl {
         let task: TaskFn = Box::new(move |backend| {
             Box::pin(async move {
                 // Scan the remote tree first so the Transfers row shows the real
-                // folder total and the current file inside it.
+                // folder total and the current file inside it. Enforce the same
+                // depth and entry budgets as `recursive_transfer::scan`.
+                const MAX_DEPTH: usize = 40;
+                const MAX_ENTRIES: usize = 100_000;
                 let mut dirs = vec![local_dir.clone()];
                 let mut files = Vec::new();
-                let mut queue = VecDeque::from([(remote_dir, String::new(), local_dir.clone())]);
-                while let Some((rem, rel, loc)) = queue.pop_front() {
-                    let items = backend.list(&rem).await?;
+                let mut queue =
+                    VecDeque::from([(remote_dir, String::new(), local_dir.clone(), 0usize)]);
+                while let Some((rem, rel, loc, depth)) = queue.pop_front() {
+                    if depth > MAX_DEPTH {
+                        bail!("recursive depth exceeds budget");
+                    }
+                    let items = backend.list_for_recursive(&rem).await?;
                     for item in items {
                         if item.name == "."
                             || item.name == ".."
@@ -819,6 +826,12 @@ mod macos_impl {
                             || item.name.contains('\0')
                         {
                             continue;
+                        }
+                        if !item.is_directory && crate::transfer::is_artifact_name(&item.name) {
+                            continue;
+                        }
+                        if dirs.len() + files.len() >= MAX_ENTRIES {
+                            bail!("recursive entry count exceeds budget");
                         }
                         let child_rem = format!("{}/{}", rem.trim_end_matches('/'), item.name);
                         let child_rel = if rel.is_empty() {
@@ -829,7 +842,7 @@ mod macos_impl {
                         let child_loc = loc.join(&item.name);
                         if item.is_directory {
                             dirs.push(child_loc.clone());
-                            queue.push_back((child_rem, child_rel, child_loc));
+                            queue.push_back((child_rem, child_rel, child_loc, depth + 1));
                         } else {
                             files.push(PlannedFile {
                                 remote_path: child_rem,

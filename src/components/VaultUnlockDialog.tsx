@@ -1,7 +1,7 @@
 import { reportAsyncFailure } from '../shared/asyncFailure.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Modal, { ModalFooterActions } from './Modal.tsx';
+import Modal, { ModalFooterActions, useInertOverlay } from './Modal.tsx';
 import Icon from './Icon.tsx';
 import PasswordInput from './PasswordInput.tsx';
 import { reportRejection, handler } from '../shared/asyncFailure.ts';
@@ -26,6 +26,7 @@ export default function VaultUnlockDialog({
   const { t } = useTranslation();
   const passwordId = useId();
   const passwordRef = useRef<HTMLInputElement | null>(null);
+  const biometricOverlayRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -121,7 +122,19 @@ export default function VaultUnlockDialog({
     if (unlocked) onUnlocked();
   };
 
-  if (!shown) return null;
+  useInertOverlay(biometricOverlayRef, !shown);
+
+  if (!shown) {
+    return (
+      <div
+        ref={biometricOverlayRef}
+        className="modal-overlay"
+        style={{ background: 'transparent' }}
+        role="presentation"
+        aria-busy="true"
+      />
+    );
+  }
 
   return (
     <Modal

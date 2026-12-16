@@ -102,104 +102,142 @@ pub async fn drag_out_start(
                 std::fs::create_dir(&work)?;
                 let _batch = reporter.begin_batch();
                 tauri::async_runtime::block_on(async move {
+                    let mut tasks = tokio::task::JoinSet::new();
                     for file in files {
                         let id = uuid::Uuid::new_v4().to_string();
                         let target = work.join(&file.name);
                         reporter.started(&id, &file, file.size);
                         reporter.status(&id, "queued");
-                        let outcome = if file.is_directory {
-                            let published = publisher.clone();
-                            let root = file.name.clone();
-                            let source = target.clone();
-                            let observer = std::sync::Arc::new(
-                                move |event: recursive_transfer::Delivery<'_>| match event {
-                                    recursive_transfer::Delivery::Listed(entries) => published
-                                        .list(
-                                            &root,
-                                            entries.iter().map(|entry| {
-                                                (
-                                                    entry.relative.as_str(),
-                                                    entry.directory,
-                                                    entry.size,
-                                                )
-                                            }),
-                                        ),
-                                    recursive_transfer::Delivery::File(relative) => published.file(
-                                        &std::path::Path::new(&root).join(relative),
-                                        &source.join(relative),
-                                    ),
-                                },
-                            );
-                            let report = recursive_transfer::run_observed(
-                                &sessions,
-                                Some(&progress),
-                                Intent {
-                                    id: id.clone(),
-                                    source: Endpoint::Remote {
-                                        path: file.remote_path.clone(),
-                                        connection_id: connection_id.clone(),
+                        let sessions = sessions.clone();
+                        let progress = progress.clone();
+                        let connection_id = connection_id.clone();
+                        let origin_base = origin_base.clone();
+                        let publisher = publisher.clone();
+                        let reporter = reporter.clone();
+                        tasks.spawn(async move {
+                            let outcome = if file.is_directory {
+                                let published = publisher.clone();
+                                let root = file.name.clone();
+                                let source = target.clone();
+                                let observer = std::sync::Arc::new(
+                                    move |event: recursive_transfer::Delivery<'_>| match event {
+                                        recursive_transfer::Delivery::Listed(entries) => published
+                                            .list(
+                                                &root,
+                                                entries.iter().map(|entry| {
+                                                    (
+                                                        entry.relative.as_str(),
+                                                        entry.directory,
+                                                        entry.size,
+                                                    )
+                                                }),
+                                            ),
+                                        recursive_transfer::Delivery::File(relative) => published
+                                            .file(
+                                                &std::path::Path::new(&root).join(relative),
+                                                &source.join(relative),
+                                            ),
                                     },
-                                    target: Endpoint::Local {
-                                        path: target.to_string_lossy().into_owned(),
-                                    },
-                                    moving: false,
-                                    overwrite: false,
-                                    skip_existing: false,
-                                    resume_from: None,
-                                },
-                                Some(observer),
-                            )
-                            .await;
-                            if report.ok {
-                                Ok(())
-                            } else {
-                                Err(report.errors.into_iter().next().unwrap_or_else(|| {
-                                    CommandError::new(
-                                        ErrorCode::Cancelled,
-                                        "Drag download cancelled",
-                                    )
-                                }))
-                            }
-                        } else {
-                            async {
-                                publisher
-                                    .list("", [(file.name.as_str(), false, file.size.unwrap_or(0))])
-                                    .map_err(CommandError::from)?;
-                                crate::application::transfer_service::transfer_download(
+                                );
+                                let report = recursive_transfer::run_observed(
                                     &sessions,
-                                    &progress,
-                                    connection_id.clone(),
-                                    id.clone(),
-                                    file.remote_path.clone(),
-                                    target.to_string_lossy().into_owned(),
-                                    false,
-                                    Some(false),
+                                    Some(&progress),
+                                    Intent {
+                                        id: id.clone(),
+                                        source: Endpoint::Remote {
+                                            path: file.remote_path.clone(),
+                                            connection_id: connection_id.clone(),
+                                        },
+                                        target: Endpoint::Local {
+                                            path: target.to_string_lossy().into_owned(),
+                                        },
+                                        moving: false,
+                                        overwrite: false,
+                                        skip_existing: false,
+                                        resume_from: None,
+                                    },
+                                    Some(observer),
                                 )
-                                .await
-                                .and_then(|()| {
-                                    let origin = crate::local_fs::provenance::Origin::for_url(
-                                        &origin_base,
-                                        &file.remote_path,
-                                    );
-                                    crate::local_fs::provenance::mark(&target, &origin);
+                                .await;
+                                if report.ok {
+                                    Ok(())
+                                } else {
+                                    Err(report.errors.into_iter().next().unwrap_or_else(|| {
+                                        CommandError::new(
+                                            ErrorCode::Cancelled,
+                                            "Drag download cancelled",
+                                        )
+                                    }))
+                                }
+                            } else {
+                                async {
                                     publisher
-                                        .file(std::path::Path::new(&file.name), &target)
-                                        .map_err(CommandError::from)
-                                })
+                                        .list(
+                                            "",
+                                            [(file.name.as_str(), false, file.size.unwrap_or(0))],
+                                        )
+                                        .map_err(CommandError::from)?;
+                                    crate::application::transfer_service::transfer_download(
+                                        &sessions,
+                                        &progress,
+                                        connection_id.clone(),
+                                        id.clone(),
+                                        file.remote_path.clone(),
+                                        target.to_string_lossy().into_owned(),
+                                        false,
+                                        Some(false),
+                                    )
+                                    .await
+                                    .and_then(|()| {
+                                        let origin = crate::local_fs::provenance::Origin::for_url(
+                                            &origin_base,
+                                            &file.remote_path,
+                                        );
+                                        crate::local_fs::provenance::mark(&target, &origin);
+                                        publisher
+                                            .file(std::path::Path::new(&file.name), &target)
+                                            .map_err(CommandError::from)
+                                    })
+                                }
+                                .await
+                            };
+                            if let Err(error) = outcome {
+                                reporter.error(&id, error.clone());
+                                return Err(error);
                             }
-                            .await
-                        };
-                        if let Err(error) = outcome {
-                            reporter.error(&id, error.clone());
-                            return Err(error);
-                        }
-                        let origin = crate::local_fs::provenance::Origin::for_url(
-                            &origin_base,
-                            &file.remote_path,
-                        );
-                        crate::local_fs::provenance::mark(&target, &origin);
+                            if file.is_directory {
+                                let origin = crate::local_fs::provenance::Origin::for_url(
+                                    &origin_base,
+                                    &file.remote_path,
+                                );
+                                crate::local_fs::provenance::mark(&target, &origin);
+                            }
+                            Ok::<(), CommandError>(())
+                        });
                     }
-                    Ok(())
+                    let mut first_error: Option<CommandError> = None;
+                    while let Some(joined) = tasks.join_next().await {
+                        match joined {
+                            Ok(Ok(())) => {}
+                            Ok(Err(err)) => {
+                                if first_error.is_none() {
+                                    first_error = Some(err);
+                                }
+                            }
+                            Err(err) => {
+                                if first_error.is_none() {
+                                    first_error = Some(CommandError::new(
+                                        ErrorCode::Internal,
+                                        err.to_string(),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    match first_error {
+                        Some(err) => Err(err),
+                        None => Ok(()),
+                    }
                 })
             }),
         )

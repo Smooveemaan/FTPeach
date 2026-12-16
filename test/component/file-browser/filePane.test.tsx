@@ -769,4 +769,24 @@ describe('FilePane interactions', () => {
     expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(3);
     expect(document.activeElement).toBe(pane);
   });
+
+  test('F2 rename does not commit on blur when the window loses focus (Alt+Tab)', () => {
+    const onRename = vi.fn();
+    const { container } = renderPane({ selectedNames: new Set(['Alpha']), onRename });
+    const pane = requireHtml(container.querySelector('.pane'));
+    pane.focus();
+    fireEvent.keyDown(pane, { key: 'F2', code: 'F2' });
+    const rename = requireHtml(container.querySelector('.rename-input')) as HTMLInputElement;
+    fireEvent.change(rename, { target: { value: 'Alpha-edited' } });
+
+    const hasFocusSpy = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    try {
+      fireEvent.blur(rename);
+    } finally {
+      hasFocusSpy.mockRestore();
+    }
+
+    expect(onRename).not.toHaveBeenCalled();
+    expect(container.querySelector('.rename-input')).not.toBeNull();
+  });
 });

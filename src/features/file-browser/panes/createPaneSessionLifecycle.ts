@@ -37,6 +37,8 @@ interface PaneSessionLifecycleOptions {
   onVaultUnlockRequired: (retry: () => unknown) => void;
   inFlightRefreshesRef: MutableRefObject<InFlightRefreshes>;
   stopTransfersForConnection: (connectionId: string) => Promise<unknown>;
+  /** Checks whether a tab is still open before firing a deferred retry. */
+  hasTab?: (tabId: string) => boolean;
   /** The window's error line, which a working connection leaves nothing to say. */
   clearErrorMessage?: () => void;
 }
@@ -55,6 +57,7 @@ export function createPaneSessionLifecycle({
   onVaultUnlockRequired,
   inFlightRefreshesRef,
   stopTransfersForConnection,
+  hasTab,
   clearErrorMessage,
 }: PaneSessionLifecycleOptions) {
   const closeConnection = async (connectionId: string) => {
@@ -96,13 +99,14 @@ export function createPaneSessionLifecycle({
   const startPaneConnect = (id: PaneId, tabId = activeTabId) => {
     const pane = panes[id];
     ensureRequestIds(tabId)[id] += 1;
-    if (pane.kind === 'remote' && (pane.status === 'connected' || pane.status === 'connecting')) {
-      reportRejection(closeConnection(pane.connectionId!));
+    if (pane.kind === 'remote' && pane.connectionId) {
+      reportRejection(closeConnection(pane.connectionId));
     }
     updatePane(
       id,
       {
         kind: 'remote',
+        connectionId: null,
         status: 'idle',
         errorMessage: '',
         errorOrigin: undefined,
@@ -125,8 +129,8 @@ export function createPaneSessionLifecycle({
   const switchPaneToLocal = (id: PaneId, tabId = activeTabId, targetPath = '') => {
     const pane = panes[id];
     ensureRequestIds(tabId)[id] += 1;
-    if (pane.kind === 'remote' && (pane.status === 'connected' || pane.status === 'connecting')) {
-      reportRejection(closeConnection(pane.connectionId!));
+    if (pane.kind === 'remote' && pane.connectionId) {
+      reportRejection(closeConnection(pane.connectionId));
     }
     // A jump to a saved path is normal pane navigation, so it joins the Back
     // stack too — unless the pane's kind changes, which resets history/future.
@@ -174,7 +178,7 @@ export function createPaneSessionLifecycle({
       paneOverride?: PaneState,
       tabId = activeTabId,
       startPath = '/',
-      options?: { openTerminal?: boolean },
+      options?: { openTerminal?: boolean; timeoutMs?: number; activeMode?: boolean },
     ) =>
     async () => {
       const pane = paneOverride || panes[id];
@@ -222,8 +226,8 @@ export function createPaneSessionLifecycle({
         tabId,
       );
       const res = await client.session.connect(connectionId, connectRequest(f, pane.siteId), {
-        timeoutMs: connectTimeout,
-        activeMode: !!ftpActiveMode,
+        timeoutMs: options?.timeoutMs ?? connectTimeout,
+        activeMode: options?.activeMode ?? !!ftpActiveMode,
       });
       if (requestId !== requestIds[id]) {
         // This connect was superseded by a newer one; closing the orphan is
@@ -287,7 +291,10 @@ export function createPaneSessionLifecycle({
       }
       if (res.errorCode === 'vaultLocked') {
         updatePane(id, { status: 'idle', errorMessage: '', errorOrigin: undefined }, tabId);
-        onVaultUnlockRequired(() => connectPane(id, f, pane, tabId, startPath, options)());
+        onVaultUnlockRequired(() => {
+          if (requestId !== requestIds[id] || (hasTab && !hasTab(tabId))) return;
+          return connectPane(id, f, pane, tabId, startPath, options)();
+        });
         return;
       }
       if (res.hostKeyMismatch) {

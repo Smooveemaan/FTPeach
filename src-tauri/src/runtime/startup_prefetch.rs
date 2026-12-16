@@ -368,9 +368,16 @@ fn resolve_initial_local_paths(
         .and_then(Value::as_bool)
         .unwrap_or(true);
 
+    let default_local = settings
+        .get("defaultLocalPath")
+        .and_then(Value::as_str)
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.clone());
+
     let default_paths = || {
         if show_a {
-            home.clone().into_iter().collect()
+            default_local.clone().into_iter().collect()
         } else {
             Vec::new()
         }
@@ -419,7 +426,7 @@ fn resolve_initial_local_paths(
             .and_then(Value::as_str)
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
-            .or_else(|| home.clone());
+            .or_else(|| default_local.clone());
         if let Some(target) = path {
             targets.push(target);
         }
@@ -477,9 +484,42 @@ mod tests {
         let no_session = resolve_initial_local_paths(
             &JsonMap::from_iter([("saveSessionOnExit".into(), Value::Bool(false))]),
             Some(&tabs),
-            home,
+            home.clone(),
         );
         assert_eq!(no_session, vec![PathBuf::from("C:\\Users\\demo")]);
+
+        let custom_default = resolve_initial_local_paths(
+            &JsonMap::from_iter([
+                ("saveSessionOnExit".into(), Value::Bool(false)),
+                (
+                    "defaultLocalPath".into(),
+                    Value::String("D:\\Projects".into()),
+                ),
+            ]),
+            Some(&tabs),
+            home.clone(),
+        );
+        assert_eq!(custom_default, vec![PathBuf::from("D:\\Projects")]);
+
+        let empty_restored_path = serde_json::json!({
+            "activeTabId": "t1",
+            "tabs": [{
+                "id": "t1",
+                "panes": {
+                    "a": { "kind": "local", "path": "" },
+                    "b": { "kind": "remote", "path": "/" }
+                }
+            }]
+        });
+        let restored_default = resolve_initial_local_paths(
+            &JsonMap::from_iter([(
+                "defaultLocalPath".into(),
+                Value::String("D:\\Projects".into()),
+            )]),
+            Some(&empty_restored_path),
+            home,
+        );
+        assert_eq!(restored_default, vec![PathBuf::from("D:\\Projects")]);
     }
 
     #[tokio::test]

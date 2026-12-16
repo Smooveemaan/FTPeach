@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import ContextMenu from '../../components/ContextMenu.tsx';
@@ -42,7 +42,7 @@ function TerminalPanel({
   const isCollapsed = !dockedInOtherPane && mode === 'collapsed';
   const isMaximized = !dockedInOtherPane && mode === 'maximized';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = bodyRef.current;
     if (!container) return;
     return store.attachHost(connectionId, container);

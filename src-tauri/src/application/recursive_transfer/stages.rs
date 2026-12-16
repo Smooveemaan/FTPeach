@@ -287,7 +287,7 @@ pub(super) async fn copy_files(
         .fold(0u64, |total, entry| total.saturating_add(entry.size));
     // So do files the pause cut short, which carry on from what they kept;
     // left out, the row would drop back to the files before them.
-    let resumable = journal
+    let resumable_by_relative: HashMap<&str, u64> = journal
         .in_flight
         .iter()
         .filter_map(|relative| {
@@ -309,9 +309,23 @@ pub(super) async fn copy_files(
                 }
                 _ => None,
             }?;
-            Some(kept.min(entry.size))
+            Some((entry.relative.as_str(), kept.min(entry.size)))
         })
+        .collect();
+    let resumable = resumable_by_relative
+        .values()
+        .copied()
         .fold(0u64, u64::saturating_add);
+    let _parent_aggregate = progress.map(|progress| {
+        progress.begin_aggregate_parent(
+            intent.id.clone(),
+            intent.target.connection().into(),
+            completed_bytes,
+            completed_bytes.saturating_add(resumable),
+            total_bytes,
+            landed(journal),
+        )
+    });
     // The scan is the first moment the size of the job is known; without
     // this the row shows "0 B / 0 B" until a file finishes. It is also the
     // moment the target's folders are all in place.
@@ -434,6 +448,14 @@ pub(super) async fn copy_files(
                             parent_id: intent.id.clone(),
                             connection_id: intent.target.connection().into(),
                             base: completed_bytes,
+                            initial_bytes: if resume {
+                                resumable_by_relative
+                                    .get(entry.relative.as_str())
+                                    .copied()
+                                    .unwrap_or(0)
+                            } else {
+                                0
+                            },
                             total: total_bytes,
                             landed: landed(journal),
                             file: file.clone(),

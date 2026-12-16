@@ -1,5 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import VaultUnlockDialog from '../../../src/components/VaultUnlockDialog.tsx';
 import { useVaultState } from '../../../src/app/useVaultState.ts';
 import { vaultLockEvents } from '../helpers/vaultLocks.ts';
 
@@ -62,4 +63,45 @@ test('the vault state uses lightweight lockState on mount, visibilitychange and 
 
   view.unmount();
   expect(view.locks.listening()).toBe(0);
+});
+
+test('VaultUnlockDialog makes background inert while awaiting biometric system unlock', async () => {
+  let finishBiometric!: (result: { ok: boolean }) => void;
+  const vaultApi = {
+    status: vi.fn(async () => ({
+      configured: true,
+      locked: true,
+      systemUnlockAvailable: true,
+      systemUnlockEnabled: true,
+    })),
+    unlock: vi.fn(async () => ({ ok: true })),
+    unlockSystem: vi.fn(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          finishBiometric = resolve;
+        }),
+    ),
+  };
+
+  const { container, unmount } = render(
+    <div>
+      <main data-testid="workspace">
+        <button type="button">Background action</button>
+      </main>
+      <VaultUnlockDialog onUnlocked={vi.fn()} onClose={vi.fn()} vaultApi={vaultApi} />
+    </div>,
+  );
+
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  const main = container.querySelector('main')!;
+  expect(main.hasAttribute('inert')).toBe(true);
+
+  await act(async () => {
+    finishBiometric({ ok: true });
+    await Promise.resolve();
+  });
+  unmount();
 });

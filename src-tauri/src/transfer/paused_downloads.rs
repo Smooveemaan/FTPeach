@@ -53,6 +53,42 @@ pub(crate) fn stop(
     (kept.remove(transfer_id), staged)
 }
 
+/// Drops retained paused-download entries whose attempt id starts with `prefix`
+/// (e.g. a recursive walk's `{id}:file:` children on discard or disconnect).
+pub(crate) fn remove_prefix(prefix: &str) {
+    PAUSED_DOWNLOADS
+        .lock()
+        .unwrap()
+        .retain(|id, _| !id.starts_with(prefix));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remove_prefix_drops_only_matching_walk_children() {
+        let walk = format!("walk-{}:file:", uuid::Uuid::new_v4());
+        let child_a = format!("{walk}1");
+        let child_b = format!("{walk}2");
+        let other = format!("other-{}", uuid::Uuid::new_v4());
+
+        {
+            let mut kept = PAUSED_DOWNLOADS.lock().unwrap();
+            kept.insert(child_a.clone(), PathBuf::from("a.bin"));
+            kept.insert(child_b.clone(), PathBuf::from("b.bin"));
+            kept.insert(other.clone(), PathBuf::from("other.bin"));
+        }
+
+        remove_prefix(&walk);
+
+        let mut kept = PAUSED_DOWNLOADS.lock().unwrap();
+        assert!(!kept.contains_key(&child_a));
+        assert!(!kept.contains_key(&child_b));
+        assert!(kept.remove(&other).is_some());
+    }
+}
+
 /// Moves a paused macOS drag-out download's partial artifact and resume sidecar
 /// out of its hidden staging directory into the final destination's parent so a
 /// subsequent Resume (`transfer_download(..., resume: true)`) continues from

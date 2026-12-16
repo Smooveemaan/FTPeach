@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { OverwriteApproval, TransferTarget } from './useOverwriteApproval.ts';
+import { mapWithConcurrency } from '../../shared/lang.ts';
+import type {
+  BatchOverwriteSession,
+  OverwriteApproval,
+  TransferTarget,
+} from './useOverwriteApproval.ts';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../platform/api/index.ts';
 import type { RecursiveIntent, RecursiveReport } from '../../platform/api/transfers.ts';
@@ -18,6 +23,7 @@ import type { SiteProtocol } from '../../shared/siteContracts.ts';
 import type { TransferRow, TransferStatus } from './transferStore.ts';
 import {
   activeTransferForTarget,
+  beginTransferBatch,
   canPauseTransfer,
   canRetryTransfer,
   getTransfersSnapshot,
@@ -26,6 +32,7 @@ import {
   setTransfersStore,
   stopOpenTransferBatches,
   subscribeTransferStructure,
+  TRANSFER_ADMISSION_LIMIT,
   transferTouchesConnection,
 } from './transferStore.ts';
 import { validateWindowsDownloadName } from './windowsDownloadName.ts';
@@ -115,8 +122,8 @@ export interface TransferLifecycleModel {
   stopTransfersForConnection: (connectionId: string) => Promise<void[]>;
   pauseAllTransfers: () => void;
   stopAllTransfers: () => void;
-  resumeAllTransfers: (refreshTargets?: RefreshCallback) => void;
-  retryAllTransfers: (refreshTargets?: RefreshCallback) => void;
+  resumeAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
+  retryAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
   clearCompletedTransfers: () => void;
 }
 
@@ -575,7 +582,11 @@ export function useTransferLifecycle(
     return { ...report, cancelled };
   };
 
-  const retryTransfer = async (id: string, refreshTarget?: RefreshCallback) => {
+  const retryTransfer = async (
+    id: string,
+    refreshTarget?: RefreshCallback,
+    batch?: BatchOverwriteSession,
+  ) => {
     const transfer = getTransferRow(id);
     // On Windows/Linux, drag-out's local destination is unknown; macOS file
     // promises supply `localTarget`, so retry/resume can run normally.
@@ -591,7 +602,7 @@ export function useTransferLifecycle(
       const attemptId = requeueAttempt(id, { keepBytes: false });
       const target = { kind: 'local' as const, path: transfer.localTarget };
       try {
-        const approval = await approveTarget(target);
+        const approval = await approveTarget(target, batch);
         if (getTransferRow(id)?.attemptId !== attemptId) return;
         if (approval === null) {
           setTransfersStore((previous) => {
@@ -704,6 +715,7 @@ export function useTransferLifecycle(
                         : transfer.targetConnectionId,
                     path: transfer.remoteTarget,
                   },
+              batch,
             );
     } catch (error) {
       settleTransferResult(id, failureResult(error), attemptId, {
@@ -810,10 +822,15 @@ export function useTransferLifecycle(
     )
       return;
     const wasRunning = current.status === 'progress' || current.status === 'queued';
-    // A paused folder walk still holds what it wrote, kept for a resume a stop
-    // now rules out. The row reads "cancelling" while that is taken back.
+    // A paused transfer still holds what it wrote (journal, partial or staging),
+    // kept for a resume a stop now rules out. The row reads "cancelling" while
+    // that is taken back, blocking premature Retry during cleanup.
     const discarding =
-      intent === 'stopped' && current.direction === 'recursive' && current.status === 'paused';
+      intent === 'stopped' &&
+      current.status === 'paused' &&
+      (current.direction === 'recursive' ||
+        current.direction === 'down' ||
+        current.direction === 'up');
     cancelIntentRef.current[id] = intent;
     setTransfersStore((previous) =>
       previous[id] &&
@@ -842,6 +859,18 @@ export function useTransferLifecycle(
           : previous;
       });
     };
+    const finishDiscard = () => {
+      const latest = getTransferRow(id);
+      if (latest && latest.attemptId === current.attemptId) {
+        delete cancelIntentRef.current[id];
+      }
+      setTransfersStore((previous) => {
+        const row = previous[id];
+        return row && row.attemptId === current.attemptId && row.status === 'cancelling'
+          ? { ...previous, [id]: { ...row, status: 'stopped' } }
+          : previous;
+      });
+    };
     if (current.direction === 'recursive') {
       const waiting = waitingRecursive.current.get(id);
       if (waiting) {
@@ -860,16 +889,7 @@ export function useTransferLifecycle(
         try {
           await api.transfer.discardRecursive(attemptId);
         } finally {
-          const latest = getTransferRow(id);
-          if (latest && latest.attemptId === current.attemptId) {
-            delete cancelIntentRef.current[id];
-          }
-          setTransfersStore((previous) => {
-            const row = previous[id];
-            return row && row.attemptId === current.attemptId && row.status === 'cancelling'
-              ? { ...previous, [id]: { ...row, status: 'stopped' } }
-              : previous;
-          });
+          finishDiscard();
         }
       } else if (current.status === 'cancelling' && intent === 'stopped') {
         // A stop overtaking a pause still winding down: the walk takes back
@@ -901,6 +921,8 @@ export function useTransferLifecycle(
       } catch (error) {
         if (wasRunning) restoreRunning();
         throw error;
+      } finally {
+        if (discarding) finishDiscard();
       }
     }
   };
@@ -984,12 +1006,31 @@ export function useTransferLifecycle(
       reportRejection(stopTransfer(id)),
     );
   };
+  const runRetryBatch = async (ids: string[], refreshTargets?: RefreshCallback) => {
+    if (ids.length === 0) return;
+    const batch = beginTransferBatch();
+    const overwriteSession: BatchOverwriteSession = {
+      remaining: ids.length,
+      occupiedByParent: new Map(),
+    };
+    try {
+      await mapWithConcurrency(ids, TRANSFER_ADMISSION_LIMIT, async (id) => {
+        if (batch.stopped()) return;
+        try {
+          await retryTransfer(id, undefined, overwriteSession);
+        } catch (error) {
+          reportAsyncFailure(error);
+        }
+      });
+    } finally {
+      batch.end();
+      refreshTargets?.();
+    }
+  };
   const resumeAllTransfers = (refreshTargets?: RefreshCallback) =>
-    idsWithStatus('paused').forEach((id) => reportRejection(retryTransfer(id, refreshTargets)));
+    runRetryBatch(idsWithStatus('paused'), refreshTargets);
   const retryAllTransfers = (refreshTargets?: RefreshCallback) =>
-    idsWithStatus('error', 'stopped').forEach((id) =>
-      reportRejection(retryTransfer(id, refreshTargets)),
-    );
+    runRetryBatch(idsWithStatus('error', 'stopped'), refreshTargets);
   const clearCompletedTransfers = () => {
     setTransfersStore((previous) =>
       Object.fromEntries(

@@ -21,6 +21,9 @@ export interface AppSettings {
   recentSiteIds?: string[];
   saveSessionOnExit?: boolean;
   autoReconnectTabs?: boolean;
+  defaultLocalPath?: string;
+  ftpActiveMode?: boolean;
+  connectTimeout?: number;
   [key: string]: unknown;
 }
 

@@ -11,7 +11,6 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, State};
-use tauri_plugin_dialog::DialogExt;
 #[path = "app_settings_transfer/import.rs"]
 mod import;
 #[cfg(test)]
@@ -417,8 +416,7 @@ pub async fn app_import_preview(
         options,
         || async {
             crate::runtime::file_dialog::picked(|tx| {
-                app.dialog()
-                    .file()
+                crate::runtime::file_dialog::dialog_builder(&app)
                     .set_title("Import FTPeach settings")
                     .add_filter("JSON", &["json"])
                     .pick_file(move |path| {

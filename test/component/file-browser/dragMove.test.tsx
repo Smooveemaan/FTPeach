@@ -240,3 +240,88 @@ test('unmounting during a drag clears highlights and drag body classes', () => {
   expect(crumb.classList.contains('drag-target')).toBe(false);
   expect(document.body.classList.contains('drag-move-active')).toBe(false);
 });
+
+test('auto-scroll at list edge updates folder target under a stationary pointer', () => {
+  const rafCallbacks: FrameRequestCallback[] = [];
+  const origRaf = window.requestAnimationFrame;
+  const origCancel = window.cancelAnimationFrame;
+  const origElementFromPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+  window.requestAnimationFrame = (cb) => {
+    rafCallbacks.push(cb);
+    return rafCallbacks.length;
+  };
+  window.cancelAnimationFrame = () => {};
+
+  document.body.innerHTML =
+    '<div class="pane" data-side="a"><div class="pane-list" data-side="a"><div class="row" data-name="folder"></div></div></div>' +
+    '<div class="pane" data-side="b"><div class="pane-list" data-side="b"><div class="row is-dir" data-name="sub1"></div><div class="row is-dir" data-name="sub2"></div></div></div>';
+  const listB = document.querySelector<HTMLElement>('.pane-list[data-side="b"]')!;
+  const sub1 = listB.querySelector<HTMLElement>('[data-name="sub1"]')!;
+  const sub2 = listB.querySelector<HTMLElement>('[data-name="sub2"]')!;
+  listB.getBoundingClientRect = () => ({
+    top: 0,
+    bottom: 200,
+    left: 0,
+    right: 300,
+    width: 300,
+    height: 200,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  for (const row of [sub1, sub2]) {
+    row.style.setProperty('--name-cell-width', '200');
+    row.getBoundingClientRect = () => ({
+      top: 180,
+      bottom: 200,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 20,
+      x: 0,
+      y: 180,
+      toJSON: () => ({}),
+    });
+  }
+  let underPointer: Element = sub1;
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true,
+    value: () => underPointer,
+  });
+
+  const drop = vi.fn();
+  const hook = renderHook(() =>
+    useDragMove(drop, {
+      resolveAction: () => 'move',
+    }),
+  );
+
+  try {
+    act(() =>
+      hook.result.current.startDrag('a', ['folder'], { name: 'folder', isDirectory: true }, {
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      } as ReactMouseEvent),
+    );
+    fireEvent.mouseMove(sub1, { clientX: 50, clientY: 190 });
+    expect(sub1.classList.contains('drag-target')).toBe(true);
+    expect(sub2.classList.contains('drag-target')).toBe(false);
+
+    // Simulate scrolling revealing sub2 under the stationary pointer.
+    underPointer = sub2;
+    const tick = rafCallbacks.pop();
+    expect(tick).toBeDefined();
+    act(() => tick!(16));
+
+    expect(sub2.classList.contains('drag-target')).toBe(true);
+    expect(sub1.classList.contains('drag-target')).toBe(false);
+  } finally {
+    hook.unmount();
+    window.requestAnimationFrame = origRaf;
+    window.cancelAnimationFrame = origCancel;
+    if (origElementFromPoint)
+      Object.defineProperty(document, 'elementFromPoint', origElementFromPoint);
+    else Reflect.deleteProperty(document, 'elementFromPoint');
+  }
+});

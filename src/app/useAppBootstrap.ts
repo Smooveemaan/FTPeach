@@ -29,6 +29,7 @@ export function pendingSecurityNotices(settings: AppSettings) {
 export interface AppBootstrapModel {
   settingsLoaded: boolean;
   sites: ManagedSite[];
+  getInitialSites: () => Promise<ManagedSite[]>;
   refreshSites: () => Promise<ManagedSite[]>;
   legacyPasswordNotice: boolean;
   setLegacyPasswordNotice: Dispatch<SetStateAction<boolean>>;
@@ -54,7 +55,13 @@ export function useAppBootstrap({
   const [secretNotPersistedNotice, setSecretNotPersistedNotice] = useState(false);
   const applySettingsRef = useRef(applySettings);
   const sitesRequestIdRef = useRef(0);
+  const initialSitesPromiseRef = useRef<Promise<ManagedSite[]> | null>(null);
   applySettingsRef.current = applySettings;
+
+  const getInitialSites = useCallback(
+    () => initialSitesPromiseRef.current ?? sitesApi.list(),
+    [sitesApi],
+  );
 
   const refreshSites = useCallback(async () => {
     const requestId = ++sitesRequestIdRef.current;
@@ -67,7 +74,10 @@ export function useAppBootstrap({
     let cancelled = false;
     const sitesRequestId = ++sitesRequestIdRef.current;
 
-    Promise.all([settingsApi.get(), sitesApi.list()])
+    const sitesPromise = sitesApi.list();
+    initialSitesPromiseRef.current = sitesPromise;
+
+    Promise.all([settingsApi.get(), sitesPromise])
       .then(async ([storedSettings, storedSites]) => {
         if (cancelled) return;
         const { settings, detectedLanguage } = resolveBootstrapSettings(storedSettings);
@@ -108,6 +118,7 @@ export function useAppBootstrap({
   return {
     settingsLoaded,
     sites,
+    getInitialSites,
     refreshSites,
     legacyPasswordNotice,
     setLegacyPasswordNotice,

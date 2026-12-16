@@ -106,18 +106,32 @@ pub async fn sites_save(
         crate::security::sensitive::SensitiveOperation::SitesSave,
         &crate::security::credential_scope::site_save_target(&site.0, transfer.as_ref()),
     )?;
+    let mut site = site.0;
+    normalize_portable_site_paths(&mut site, crate::local_fs::portable::root());
     // The store checks the move again under its write lock, against the
     // bookmark and the password as they are when the save lands.
     if let Some(prefetch) = window.try_state::<StartupPrefetch>() {
         prefetch.invalidate_sites();
     }
     let saved = store
-        .save_site_with_vault(site.0, transfer.as_ref(), &vault)
+        .save_site_with_vault(site, transfer.as_ref(), &vault)
         .await?;
     Ok(SiteSaved {
         id: saved.id,
         secret_not_persisted: saved.secret_not_persisted,
     })
+}
+
+/// Normalizes manually typed `keyPath` and `caCertPath` into paths relative to
+/// a portable copy so bookmarks travel when the portable folder moves.
+fn normalize_portable_site_paths(site: &mut JsonMap, portable_root: Option<&std::path::Path>) {
+    for key in ["keyPath", "caCertPath"] {
+        if let Some(serde_json::Value::String(path)) = site.get_mut(key)
+            && !path.is_empty()
+        {
+            *path = crate::local_fs::portable::stored_path(path, portable_root);
+        }
+    }
 }
 
 #[tauri::command]
@@ -178,5 +192,33 @@ mod tests {
 
         assert_eq!(value["secretNotPersisted"], true);
         assert!(value.get("secret_not_persisted").is_none());
+    }
+
+    #[test]
+    fn normalize_portable_site_paths_makes_key_and_cert_relative() {
+        let root = std::env::temp_dir().join(format!("ftpeach-site-port-{}", uuid::Uuid::new_v4()));
+        let key = root.join("keys").join("id_ed25519");
+        let cert = root.join("certificates").join("ca.pem");
+        let mut site = JsonMap::new();
+        site.insert(
+            "keyPath".into(),
+            serde_json::Value::String(key.to_string_lossy().into_owned()),
+        );
+        site.insert(
+            "caCertPath".into(),
+            serde_json::Value::String(cert.to_string_lossy().into_owned()),
+        );
+
+        normalize_portable_site_paths(&mut site, Some(&root));
+        let expected_key = std::path::Path::new("keys").join("id_ed25519");
+        let expected_cert = std::path::Path::new("certificates").join("ca.pem");
+        assert_eq!(
+            site.get("keyPath").and_then(serde_json::Value::as_str),
+            Some(expected_key.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            site.get("caCertPath").and_then(serde_json::Value::as_str),
+            Some(expected_cert.to_string_lossy().as_ref())
+        );
     }
 }

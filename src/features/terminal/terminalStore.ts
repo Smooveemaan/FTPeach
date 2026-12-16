@@ -109,10 +109,25 @@ export function createTerminalStore(deps: TerminalStoreDeps = {}) {
   let snapshot: ReadonlyMap<string, TerminalSessionSnapshot> = new Map();
   let fontSize = TERMINAL_FONT_SIZE_DEFAULT;
 
+  function snapshotsEqual(a: TerminalSessionSnapshot, b: TerminalSessionSnapshot): boolean {
+    return (
+      a.connectionId === b.connectionId &&
+      a.terminalId === b.terminalId &&
+      a.mode === b.mode &&
+      a.dock === b.dock &&
+      a.status === b.status &&
+      a.exitCode === b.exitCode &&
+      a.message === b.message &&
+      a.hasSelection === b.hasSelection
+    );
+  }
+
   function emit(): void {
     const next = new Map<string, TerminalSessionSnapshot>();
     for (const [id, entry] of sessions) {
-      next.set(id, toSnapshot(entry));
+      const candidate = toSnapshot(entry);
+      const prev = snapshot.get(id);
+      next.set(id, prev && snapshotsEqual(prev, candidate) ? prev : candidate);
     }
     snapshot = next;
     for (const listener of listeners) {

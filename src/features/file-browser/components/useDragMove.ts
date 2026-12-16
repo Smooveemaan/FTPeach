@@ -141,7 +141,24 @@ export function useDragMove(
 
     const scrollTick = () => {
       const { el, speed } = autoScrollRef.current;
-      if (el && speed) el.scrollTop += speed;
+      if (el && speed) {
+        el.scrollTop += speed;
+        if (
+          lastPointer &&
+          dragRef.current?.active &&
+          typeof document.elementFromPoint === 'function'
+        ) {
+          const under = document.elementFromPoint(lastPointer.clientX, lastPointer.clientY);
+          updateTarget(
+            {
+              target: under,
+              clientX: lastPointer.clientX,
+              clientY: lastPointer.clientY,
+            } as unknown as MouseEvent,
+            lastKeys,
+          );
+        }
+      }
       autoScrollRafRef.current = requestAnimationFrame(scrollTick);
     };
 
@@ -225,8 +242,10 @@ export function useDragMove(
     };
 
     let lastPointer: MouseEvent | null = null;
+    let lastKeys: DropKeys = { ctrlKey: false, shiftKey: false, altKey: false };
     const clearVisuals = () => {
       lastPointer = null;
+      lastKeys = { ctrlKey: false, shiftKey: false, altKey: false };
       stopAutoScroll();
       clearWash();
       setFolderTarget(null);
@@ -275,6 +294,7 @@ export function useDragMove(
       const drag = dragRef.current;
       if (!drag) return;
       lastPointer = e;
+      lastKeys = { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey };
 
       if (!drag.active) {
         const dx = e.clientX - drag.startX;
@@ -319,6 +339,7 @@ export function useDragMove(
     };
 
     const handleModifierKey = (e: KeyboardEvent) => {
+      lastKeys = { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey };
       if ((e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt') && lastPointer)
         updateTarget(lastPointer, e);
     };

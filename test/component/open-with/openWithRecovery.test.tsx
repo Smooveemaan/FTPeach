@@ -505,3 +505,49 @@ test('disconnecting in the same commit as a queued save does not start an automa
   expect(uploadCopy).not.toHaveBeenCalled();
   expect(h.hook.result.current.changed).toBeNull();
 });
+
+test('uploadChanged defers re-prompting when the same target is alreadyRunning until it settles', async () => {
+  const { setTransfersStore, resetTransfersStoreForTests } =
+    await import('../../../src/features/transfers/transferStore.ts');
+  resetTransfersStoreForTests();
+  try {
+    setTransfersStore(() => ({
+      active1: {
+        id: 'active1',
+        direction: 'up',
+        name: 'a.txt',
+        connectionId: 'session',
+        protocol: 'sftp',
+        localFile: 'C:\\tmp\\a.txt',
+        remoteTarget: '/a.txt',
+        status: 'progress',
+        bytes: 10,
+        total: 100,
+        startedAt: 0,
+      },
+    }));
+    const uploadCopy = vi.fn().mockResolvedValue({ ok: false, alreadyRunning: true });
+    const h = openWithHarness({ autoUploadAll: false, uploadCopy });
+    h.open('a');
+    h.emit({ id: 'a', revision: '1' });
+    expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' });
+
+    await act(async () => {
+      h.hook.result.current.uploadChanged({ id: 'a', revision: '1' });
+      await Promise.resolve();
+    });
+    // Must not immediately re-open the modal in a loop while the transfer is still running.
+    expect(h.hook.result.current.changed).toBeNull();
+
+    // Once the active transfer finishes, the deferred change is offered again.
+    act(() => {
+      setTransfersStore((prev) => ({
+        ...prev,
+        active1: { ...prev.active1!, status: 'done' },
+      }));
+    });
+    await waitFor(() => expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' }));
+  } finally {
+    resetTransfersStoreForTests();
+  }
+});

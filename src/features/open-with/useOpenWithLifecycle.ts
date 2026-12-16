@@ -9,6 +9,7 @@ import type {
 import { reportAsyncFailure, reportRejection } from '../../shared/asyncFailure.ts';
 import { commandResultError } from '../../shared/errorMessages.ts';
 import type { PaneId } from '../../shared/paneContracts.ts';
+import { activeTransferForTarget, subscribeTransferStructure } from '../transfers/transferStore.ts';
 
 interface ConnectionTab {
   panes: Record<PaneId, { kind: string; status: string; connectionId: string | null }>;
@@ -40,6 +41,7 @@ export interface OpenWithWatch {
 export interface OpenWithUploadResult {
   ok: boolean;
   skipped?: boolean | undefined;
+  alreadyRunning?: boolean | undefined;
 }
 
 export interface OpenWithLifecycleOptions {
@@ -273,6 +275,36 @@ export function useOpenWithLifecycle(
     [syncUploaded],
   );
 
+  const deferredUnsubscribersRef = useRef(new Set<() => void>());
+  useEffect(
+    () => () => {
+      for (const unsubscribe of deferredUnsubscribersRef.current) unsubscribe();
+      deferredUnsubscribersRef.current.clear();
+    },
+    [],
+  );
+
+  const deferUntilTargetIdle = useCallback(
+    (watch: OpenWithWatch, change: OpenWithChange) => {
+      const targetKey = `remote:${watch.connectionId}:${watch.remotePath}`;
+      if (!activeTransferForTarget(targetKey)) {
+        retryChanged(change);
+        return;
+      }
+      let unsubscribe = () => {};
+      const check = () => {
+        if (activeTransferForTarget(targetKey)) return;
+        unsubscribe();
+        deferredUnsubscribersRef.current.delete(unsubscribe);
+        retryChanged(change);
+      };
+      unsubscribe = subscribeTransferStructure(check);
+      deferredUnsubscribersRef.current.add(unsubscribe);
+      check();
+    },
+    [retryChanged],
+  );
+
   const uploadChanged = useCallback(
     (change: OpenWithChange) => {
       const watch = watchesRef.current[change.id];
@@ -297,13 +329,23 @@ export function useOpenWithLifecycle(
             // failed acknowledgement cannot re-queue a stale revision after a
             // newer save has already started.
             const synced = result.ok ? syncUploaded(change) : undefined;
-            if (!result.ok && !result.skipped) retryChanged(change);
+            if (!result.ok && !result.skipped) {
+              if (result.alreadyRunning) deferUntilTargetIdle(watch, change);
+              else retryChanged(change);
+            }
             return Promise.all([synced, afterUploadRef.current?.(watch)]);
           })
           .finally(() => uploadSettled(change)),
       );
     },
-    [dismissChanged, retryChanged, syncUploaded, uploadSettled, uploadStarted],
+    [
+      deferUntilTargetIdle,
+      dismissChanged,
+      retryChanged,
+      syncUploaded,
+      uploadSettled,
+      uploadStarted,
+    ],
   );
 
   const autoUploadAll = Boolean(options?.autoUploadAll);

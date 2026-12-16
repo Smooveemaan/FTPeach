@@ -163,6 +163,7 @@ export default function Application() {
   const {
     settingsLoaded,
     sites,
+    getInitialSites,
     refreshSites,
     legacyPasswordNotice,
     setLegacyPasswordNotice,
@@ -256,6 +257,7 @@ export default function Application() {
     defaultLocalPath: settings.interface.defaultLocalPath,
     showHiddenFiles: layout.showHiddenFiles,
     sites,
+    getInitialSites,
     onVaultUnlockRequired: handler(handleVaultUnlockRequired),
     stopTransfersForConnection,
   });
@@ -352,7 +354,9 @@ export default function Application() {
       hasRetryableTransfers,
     },
     pauseAllTransfers,
-    resumeAllTransfers: () => resumeAllTransfers(browser.refreshBothPanes),
+    resumeAllTransfers: () => {
+      reportRejection(resumeAllTransfers(browser.refreshBothPanes));
+    },
     quit: quitWhenIdle,
     settings: settings.transfers,
     updateTransfers: updateSettings.transfers,

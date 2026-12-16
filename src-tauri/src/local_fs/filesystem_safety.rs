@@ -321,12 +321,24 @@ fn app_owned_paths_for(
 /// The folders of the local data that hold the user's own files: copies
 /// opened in an editor and edits recovered from one.
 const WORKING_FOLDERS: [&str; 2] = ["edit-sessions", "recovered-edits"];
+/// Folders a portable copy ships beside the executable for user-managed keys
+/// and CA certificates; `data`, `updates` and the binary itself stay protected.
+const PORTABLE_USER_FOLDERS: [&str; 2] = ["keys", "certificates"];
 
 fn is_app_owned(path: &Path) -> bool {
     app_owned_paths()
         .iter()
         .any(|protected| path_is_within(path, protected))
-        && !is_working_copy(path, working_local_dir())
+        && !is_working_copy(path, working_local_dir(), working_portable_root())
+}
+
+fn working_portable_root() -> Option<&'static Path> {
+    static ROOT: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        super::portable::root()
+            .map(|root| resolved_trusted_path(root).unwrap_or_else(|_| root.to_path_buf()))
+    })
+    .as_deref()
 }
 
 /// The local data inside a protected folder: a portable copy's `data\local`
@@ -347,12 +359,17 @@ fn working_local_dir_for(portable_root: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// Editor copies are downloaded, edited and uploaded like any other file, so
-/// they are let through; the staged update and the data beside them are not.
-fn is_working_copy(path: &Path, local: Option<&Path>) -> bool {
+/// they are let through; portable `keys/` and `certificates/` are user-managed
+/// too, while the staged update, executable and `data/` stay protected.
+fn is_working_copy(path: &Path, local: Option<&Path>, portable_root: Option<&Path>) -> bool {
     local.is_some_and(|local| {
         WORKING_FOLDERS
             .iter()
             .any(|folder| path_is_within(path, &local.join(folder)))
+    }) || portable_root.is_some_and(|root| {
+        PORTABLE_USER_FOLDERS
+            .iter()
+            .any(|folder| path_is_within(path, &root.join(folder)))
     })
 }
 
@@ -728,7 +745,7 @@ mod tests {
         assert_eq!(working_local_dir_for(None).is_some(), !cfg!(windows));
         let within = |path: PathBuf| {
             let path = resolved_path(&path).unwrap();
-            is_working_copy(&path, Some(&resolved_local))
+            is_working_copy(&path, Some(&resolved_local), Some(&root))
         };
         assert!(within(local.join("edit-sessions/run/file/notes.txt")));
         assert!(within(local.join("recovered-edits/a/file/notes.txt")));
@@ -738,7 +755,8 @@ mod tests {
         assert!(!within(root.join("FTPeach.exe")));
         assert!(!is_working_copy(
             &local.join("edit-sessions/run/notes.txt"),
-            None
+            None,
+            None,
         ));
     }
 
@@ -918,6 +936,44 @@ mod tests {
         assert!(external.join("file.txt").exists());
 
         let _ = tokio::fs::remove_dir_all(base).await;
+    }
+
+    #[test]
+    fn portable_keys_and_certificates_are_allowed_while_app_data_stays_protected() {
+        let root = std::env::temp_dir().join(format!("ftpeach-portable-{}", uuid::Uuid::new_v4()));
+        let local = super::super::portable::local_dir(&root);
+        std::fs::create_dir_all(root.join("keys")).unwrap();
+        std::fs::create_dir_all(root.join("certificates")).unwrap();
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        std::fs::create_dir_all(root.join("updates")).unwrap();
+
+        assert!(is_working_copy(
+            &root.join("keys").join("id_ed25519"),
+            Some(&local),
+            Some(&root),
+        ));
+        assert!(is_working_copy(
+            &root.join("certificates").join("ca.pem"),
+            Some(&local),
+            Some(&root),
+        ));
+        assert!(!is_working_copy(
+            &root.join("FTPeach.exe"),
+            Some(&local),
+            Some(&root)
+        ));
+        assert!(!is_working_copy(
+            &root.join("data").join("sites.json"),
+            Some(&local),
+            Some(&root),
+        ));
+        assert!(!is_working_copy(
+            &root.join("updates").join("setup.exe"),
+            Some(&local),
+            Some(&root),
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The links the system keeps (macOS `/var`, `/tmp`; `/bin`, `/lib` on

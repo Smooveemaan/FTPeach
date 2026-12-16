@@ -8,7 +8,7 @@ import type {
 import type { CommandResult } from '../../platform/ipcContracts.ts';
 import { mapSettled, mapWithConcurrency } from '../../shared/lang.ts';
 import { emptyBatch, failedBatch, summarizeBatch } from './transferBatchResult.ts';
-import { beginTransferBatch } from './transferStore.ts';
+import { beginTransferBatch, TRANSFER_ADMISSION_LIMIT } from './transferStore.ts';
 import type {
   TransferBatchResult,
   TransferItemOutcome,
@@ -53,15 +53,6 @@ interface OsDropFile {
   size?: number;
 }
 const RENDERER_FANOUT_LIMIT = 8;
-/**
- * How many transfers a selection may have in flight at once. The backend owns
- * network concurrency and queues what it cannot start, but admitting a whole
- * 10 000-file selection in one go builds that queue in the renderer first —
- * thousands of pending calls, rows and progress subscriptions, most of them for
- * work the destination may already have refused. Items are admitted as earlier
- * ones settle instead, which keeps the order and the visible queue intact.
- */
-const TRANSFER_ADMISSION_LIMIT = 64;
 // Paused, stopped, skipped or already queued is the user's call, not a refusal.
 const outcomeOf = (
   report: { ok: boolean; skipped?: boolean; alreadyRunning?: boolean; cancelled?: boolean },

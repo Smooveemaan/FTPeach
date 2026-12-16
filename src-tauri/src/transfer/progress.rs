@@ -76,6 +76,8 @@ pub struct Aggregate {
     pub connection_id: String,
     /// Bytes the parent had already finished before this child started.
     pub base: u64,
+    /// Bytes already on target for this child before this attempt started (resume).
+    pub initial_bytes: u64,
     pub total: u64,
     /// What the parent had put in place before this child started.
     pub landed: u64,
@@ -93,7 +95,16 @@ struct ParentAggregate {
     total: u64,
     landed: u64,
     high_water: u64,
+    /// Held open by an `AggregateParentGuard` for the full folder walk so
+    /// `high_water` never resets during gaps between files.
+    scoped: bool,
     children: HashMap<String, ChildProgress>,
+}
+
+enum RollupOutcome {
+    NotChild,
+    Suppressed,
+    RolledUp(TransferProgressPayload),
 }
 
 #[derive(Default)]
@@ -114,6 +125,46 @@ struct AggregateState {
 struct AggregateIndex(Arc<Mutex<AggregateState>>);
 
 impl AggregateIndex {
+    fn begin_parent(
+        &self,
+        parent_id: String,
+        connection_id: String,
+        base: u64,
+        initial_high_water: u64,
+        total: u64,
+        landed: u64,
+    ) -> AggregateParentGuard {
+        let mut state = self.0.lock().unwrap();
+        let high_water = base.max(initial_high_water);
+        let parent = state
+            .parents
+            .entry(parent_id.clone())
+            .or_insert_with(|| ParentAggregate {
+                connection_id: connection_id.clone(),
+                base,
+                total,
+                landed,
+                high_water,
+                scoped: true,
+                children: HashMap::new(),
+            });
+        parent.base = parent.base.max(base);
+        parent.landed = parent.landed.max(landed);
+        parent.total = total;
+        parent.high_water = parent.high_water.max(high_water);
+        parent.scoped = true;
+        AggregateParentGuard {
+            index: self.clone(),
+            parent_id,
+        }
+    }
+
+    fn end_parent(&self, parent_id: &str) {
+        let mut state = self.0.lock().unwrap();
+        state.parents.remove(parent_id);
+        state.child_to_parent.retain(|_, pid| pid != parent_id);
+    }
+
     fn track(&self, child_id: String, aggregate: Aggregate) -> AggregateGuard {
         let mut state = self.0.lock().unwrap();
         let parent_id = aggregate.parent_id;
@@ -126,6 +177,7 @@ impl AggregateIndex {
                 total: aggregate.total,
                 landed: aggregate.landed,
                 high_water: aggregate.base,
+                scoped: false,
                 children: HashMap::new(),
             });
         parent.base = parent.base.max(aggregate.base);
@@ -134,7 +186,7 @@ impl AggregateIndex {
         parent.children.insert(
             child_id.clone(),
             ChildProgress {
-                bytes: 0,
+                bytes: aggregate.initial_bytes,
                 file: aggregate.file,
             },
         );
@@ -161,7 +213,7 @@ impl AggregateIndex {
         );
         parent.high_water = parent.high_water.max(sum);
         let reported = parent.high_water;
-        if parent.children.is_empty() {
+        if parent.children.is_empty() && !parent.scoped {
             state.parents.remove(&parent_id);
         }
         Some(reported)
@@ -173,28 +225,35 @@ impl AggregateIndex {
             && let Some(parent) = state.parents.get_mut(&parent_id)
         {
             parent.children.remove(child_id);
-            if parent.children.is_empty() {
+            if parent.children.is_empty() && !parent.scoped {
                 state.parents.remove(&parent_id);
             }
         }
     }
 
-    /// The parent's version of a child payload, if that child is reporting for
-    /// one. Only in-progress payloads roll up: a child's terminal event says
-    /// nothing about whether the parent is finished.
-    fn rolled_up(&self, payload: &TransferProgressPayload) -> Option<TransferProgressPayload> {
-        if payload.status != "progress" {
-            return None;
-        }
+    /// Rolls a child payload up into its parent's payload. Private child ids
+    /// never leak to the WebView: non-progress child events are suppressed.
+    fn roll_up(&self, payload: &TransferProgressPayload) -> RollupOutcome {
         let mut state = self.0.lock().unwrap();
-        let parent_id = state.child_to_parent.get(&payload.id)?.clone();
-        let parent = state.parents.get_mut(&parent_id)?;
-        let file = {
-            let child = parent.children.get_mut(&payload.id)?;
+        let Some(parent_id) = state.child_to_parent.get(&payload.id).cloned() else {
+            return RollupOutcome::NotChild;
+        };
+        if payload.status != "progress" {
+            return RollupOutcome::Suppressed;
+        }
+        let Some(parent) = state.parents.get_mut(&parent_id) else {
+            return RollupOutcome::Suppressed;
+        };
+        let Some(file) = ({
+            let Some(child) = parent.children.get_mut(&payload.id) else {
+                return RollupOutcome::Suppressed;
+            };
             if let Some(bytes) = payload.bytes {
                 child.bytes = child.bytes.max(bytes);
             }
-            child.file.clone()
+            Some(child.file.clone())
+        }) else {
+            return RollupOutcome::Suppressed;
         };
         // A child's notice that it has started carries no byte count. It
         // puts the parent to work and leaves its count alone: read as
@@ -210,7 +269,7 @@ impl AggregateIndex {
             parent.high_water = parent.high_water.max(sum);
             parent.high_water
         });
-        Some(TransferProgressPayload {
+        RollupOutcome::RolledUp(TransferProgressPayload {
             bytes,
             total: Some(parent.total),
             // Carried along, or a child's report overtaking the parent's own
@@ -219,6 +278,26 @@ impl AggregateIndex {
             file: Some(file),
             ..TransferProgressPayload::status(parent_id, parent.connection_id.clone(), "progress")
         })
+    }
+
+    #[cfg(test)]
+    fn rolled_up(&self, payload: &TransferProgressPayload) -> Option<TransferProgressPayload> {
+        match self.roll_up(payload) {
+            RollupOutcome::RolledUp(rolled) => Some(rolled),
+            _ => None,
+        }
+    }
+}
+
+/// Keeps a parent's monotonic high-water mark alive for the full folder walk.
+pub struct AggregateParentGuard {
+    index: AggregateIndex,
+    parent_id: String,
+}
+
+impl Drop for AggregateParentGuard {
+    fn drop(&mut self) {
+        self.index.end_parent(&self.parent_id);
     }
 }
 
@@ -280,6 +359,28 @@ impl ProgressEmitter {
         }
     }
 
+    /// Holds the parent's monotonic aggregate state for the duration of a
+    /// folder walk so resumed partial bytes and gaps between files never reset
+    /// the high-water mark.
+    pub fn begin_aggregate_parent(
+        &self,
+        parent_id: String,
+        connection_id: String,
+        base: u64,
+        initial_high_water: u64,
+        total: u64,
+        landed: u64,
+    ) -> AggregateParentGuard {
+        self.aggregates.begin_parent(
+            parent_id,
+            connection_id,
+            base,
+            initial_high_water,
+            total,
+            landed,
+        )
+    }
+
     /// Starts folding progress sent under `child_id` into its parent's own
     /// running total. The guard stops it again, so an early return cannot
     /// leave a stale entry behind.
@@ -288,10 +389,10 @@ impl ProgressEmitter {
     }
 
     pub fn send(&self, payload: TransferProgressPayload) {
-        let rolled_up = self.aggregates.rolled_up(&payload);
-        self.enqueue(payload);
-        if let Some(rolled_up) = rolled_up {
-            self.enqueue(rolled_up);
+        match self.aggregates.roll_up(&payload) {
+            RollupOutcome::NotChild => self.enqueue(payload),
+            RollupOutcome::Suppressed => {}
+            RollupOutcome::RolledUp(rolled_up) => self.enqueue(rolled_up),
         }
     }
 
@@ -383,6 +484,7 @@ mod tests {
             parent_id: "walk".into(),
             connection_id: "walk-connection".into(),
             base: 100,
+            initial_bytes: 0,
             total: 900,
             landed: 3,
             file: FolderFile {
@@ -517,6 +619,7 @@ mod tests {
             parent_id: "walk".into(),
             connection_id: "conn".into(),
             base: 0,
+            initial_bytes: 0,
             total: 300,
             landed: 1,
             file: FolderFile {
@@ -570,5 +673,101 @@ mod tests {
 
         let after_g2 = g2.complete(200, 3);
         assert_eq!(after_g2, Some(200));
+    }
+
+    #[tokio::test]
+    async fn aggregated_child_events_do_not_leak_to_sink() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&sent);
+        let emitter = ProgressEmitter::for_tests(move |payload| seen.lock().unwrap().push(payload));
+        let _guard = emitter.aggregate_into("walk:file:1".into(), aggregate());
+
+        emitter.send(payload("walk:file:1", "queued", None));
+        emitter.send(payload("walk:file:1", "progress", Some(25)));
+        emitter.send(payload("walk:file:1", "error", None));
+        emitter.send(payload("walk:file:1", "done", None));
+
+        tokio::time::sleep(Duration::from_millis(FLUSH_INTERVAL_MS * 3)).await;
+        let sent = sent.lock().unwrap();
+        assert!(
+            sent.iter().all(|p| p.id == "walk"),
+            "private child ids leaked to sink: {:?}",
+            sent.iter().map(|p| (&p.id, p.status)).collect::<Vec<_>>()
+        );
+        assert!(sent.iter().any(|p| p.id == "walk" && p.bytes == Some(125)));
+    }
+
+    #[test]
+    fn scoped_parent_preserves_resumed_high_water_across_children_and_gaps() {
+        let index = AggregateIndex::default();
+        // Completed 100 B + 2 resumed partials (50 B + 60 B = 110 B) => initial high_water 210 B.
+        let _parent = index.begin_parent("walk".into(), "conn".into(), 100, 210, 500, 2);
+        let g1 = index.track(
+            "walk:file:1".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 100,
+                initial_bytes: 50,
+                total: 500,
+                landed: 2,
+                file: FolderFile {
+                    number: 1,
+                    count: 3,
+                    path: "a.bin".into(),
+                },
+            },
+        );
+        // First report from child 1 (55 B) before child 2 registers must stay >= 210 B.
+        let r1 = index
+            .rolled_up(&payload("walk:file:1", "progress", Some(55)))
+            .unwrap();
+        assert_eq!(r1.bytes, Some(210));
+
+        // Child 2 registers with its 60 B partial; child 1 advances to 55 B => 100 + 55 + 60 = 215 B.
+        let g2 = index.track(
+            "walk:file:2".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 100,
+                initial_bytes: 60,
+                total: 500,
+                landed: 2,
+                file: FolderFile {
+                    number: 2,
+                    count: 3,
+                    path: "b.bin".into(),
+                },
+            },
+        );
+        let r2 = index
+            .rolled_up(&payload("walk:file:1", "progress", Some(56)))
+            .unwrap();
+        assert_eq!(r2.bytes, Some(216));
+
+        // Both children drop (gap between files); high_water must NOT reset while _parent lives.
+        drop(g1);
+        drop(g2);
+        let _g3 = index.track(
+            "walk:file:3".into(),
+            Aggregate {
+                parent_id: "walk".into(),
+                connection_id: "conn".into(),
+                base: 100,
+                initial_bytes: 0,
+                total: 500,
+                landed: 2,
+                file: FolderFile {
+                    number: 3,
+                    count: 3,
+                    path: "c.bin".into(),
+                },
+            },
+        );
+        let r3 = index
+            .rolled_up(&payload("walk:file:3", "progress", Some(10)))
+            .unwrap();
+        assert_eq!(r3.bytes, Some(216));
     }
 }

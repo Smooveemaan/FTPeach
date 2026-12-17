@@ -551,3 +551,83 @@ test('uploadChanged defers re-prompting when the same target is alreadyRunning u
     resetTransfersStoreForTests();
   }
 });
+
+test('uploadChanged re-prompts when alreadyRunning settles immediately, on rejection, or without an upload handler', async () => {
+  const { resetTransfersStoreForTests } =
+    await import('../../../src/features/transfers/transferStore.ts');
+  resetTransfersStoreForTests();
+
+  // alreadyRunning with no active transfer remaining re-queues immediately.
+  const uploadCopy = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, alreadyRunning: true })
+    .mockRejectedValueOnce(new Error('network lost'));
+  const h = openWithHarness({ autoUploadAll: false, uploadCopy });
+  h.open('a');
+  h.emit({ id: 'a', revision: '1' });
+
+  await act(async () => {
+    h.hook.result.current.uploadChanged({ id: 'a', revision: '1' });
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' }));
+
+  // A rejected uploadCopy falls back to the confirmation prompt and disconnecting clears manual state.
+  await act(async () => {
+    h.hook.result.current.uploadChanged({ id: 'a', revision: '1' });
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(h.hook.result.current.changed).toEqual({ id: 'a', revision: '1' }));
+
+  h.hook.rerender({ tabs: [] });
+  expect(h.hook.result.current.changed).toBeNull();
+
+  // markSynced rejection also re-queues the change; missing uploadCopy falls back safely.
+  const h2 = openWithHarness();
+  h2.open('b');
+  h2.emit({ id: 'b', revision: '1' });
+  act(() => h2.hook.result.current.uploadChanged({ id: 'b', revision: '1' }));
+  expect(h2.hook.result.current.changed).toEqual({ id: 'b', revision: '1' });
+
+  act(() => h2.hook.result.current.dismissChanged({ id: 'b', revision: '1' }));
+  h2.openWithApi.markSynced.mockRejectedValueOnce(new Error('ipc lost'));
+  await act(async () => h2.hook.result.current.confirmUploaded({ id: 'b', revision: '1' }));
+  await waitFor(() => expect(h2.hook.result.current.changed).toEqual({ id: 'b', revision: '1' }));
+});
+
+test('unmounting while a deferred alreadyRunning upload is waiting cleans up its store subscription', async () => {
+  const { setTransfersStore, resetTransfersStoreForTests } =
+    await import('../../../src/features/transfers/transferStore.ts');
+  resetTransfersStoreForTests();
+  try {
+    setTransfersStore(() => ({
+      active1: {
+        id: 'active1',
+        direction: 'up',
+        name: 'a.txt',
+        connectionId: 'session',
+        protocol: 'sftp',
+        localFile: 'C:\\tmp\\a.txt',
+        remoteTarget: '/a.txt',
+        status: 'progress',
+        bytes: 10,
+        total: 100,
+        startedAt: 0,
+      },
+    }));
+    const uploadCopy = vi.fn().mockResolvedValue({ ok: false, alreadyRunning: true });
+    const h = openWithHarness({ autoUploadAll: false, uploadCopy });
+    h.open('a');
+    h.emit({ id: 'a', revision: '1' });
+
+    await act(async () => {
+      h.hook.result.current.uploadChanged({ id: 'a', revision: '1' });
+      await Promise.resolve();
+    });
+    expect(h.hook.result.current.changed).toBeNull();
+
+    h.hook.unmount();
+  } finally {
+    resetTransfersStoreForTests();
+  }
+});

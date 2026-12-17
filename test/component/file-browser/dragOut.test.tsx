@@ -155,9 +155,11 @@ test.each(['focus', 'directory event'] as const)(
       if (trigger === 'focus') window.dispatchEvent(new Event('focus'));
       else directoryWatcher.emit('/work');
     });
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    expect(result.current.a.entries).toEqual([]);
-    expect(result.current.a.selected.size).toBe(0);
+    await waitFor(() => {
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(result.current.a.entries).toEqual([]);
+      expect(result.current.a.selected.size).toBe(0);
+    });
   },
 );
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   ApiHttpError,
   checkTitle,
+  computeRemoteTestTreeHash,
   assertCurrentSuccess,
   findOrDispatch,
   findReusablePrivateCheck,
@@ -255,6 +256,84 @@ test('reusable receipt matches unchanged appTreeHash and current testSha across 
       [{ id: 5, name: 'suite', conclusion: 'failure' }, jobs[2]!],
       appTreeHash,
       run.head_sha,
+    ),
+  );
+});
+
+test('reusable receipt survives non-test commits in the closed repo when testTreeHash matches', async () => {
+  const appTreeHash = 'e'.repeat(64);
+  const newMainSha = '9'.repeat(40);
+  const newParent = { repository: 'owner/app', runId: '999', sha: 'f'.repeat(40) };
+  const manifestContent = Buffer.from(
+    JSON.stringify({ prefixes: ['e2e/'], files: ['package.json', 'test-inputs.json'] }),
+  ).toString('base64');
+  const treeBlobs = [
+    { path: 'e2e/app.e2e.ts', mode: '100644', type: 'blob', sha: '1'.repeat(40) },
+    { path: 'package.json', mode: '100644', type: 'blob', sha: '2'.repeat(40) },
+    { path: 'docs/notes.md', mode: '100644', type: 'blob', sha: '3'.repeat(40) },
+  ];
+
+  const makeApi =
+    (truncated = false): Api =>
+    async (route) => {
+      if (route === 'commits/main') return { sha: newMainSha };
+      if (route === `contents/test-inputs.json?ref=${newMainSha}`) {
+        return { content: manifestContent, encoding: 'base64' };
+      }
+      if (route === `git/trees/${newMainSha}?recursive=1`) {
+        return { tree: treeBlobs, truncated };
+      }
+      if (route.includes('/runs?')) return { workflow_runs: [{ ...run, id: 450 }] };
+      if (route === 'actions/runs/450/jobs?filter=all&per_page=50&page=1') return { jobs };
+      if (route === 'actions/runs/450') return { ...run, id: 450 };
+      throw new Error(`Unexpected route: ${route}`);
+    };
+
+  const expectedTestTreeHash = await computeRemoteTestTreeHash(makeApi(), newMainSha);
+  assert.match(expectedTestTreeHash ?? '', /^[0-9a-f]{64}$/);
+  const matchingReceipt: Receipt = {
+    ...receipt,
+    appTreeHash,
+    testTreeHash: expectedTestTreeHash!,
+  };
+
+  // Private main moved to newMainSha via docs-only commit; receipt from older head_sha is reused.
+  const reused = await findReusablePrivateCheck(
+    makeApi(),
+    newParent,
+    7,
+    'checks.yml',
+    'main',
+    appTreeHash,
+    async () => matchingReceipt,
+  );
+  assert.equal(reused?.evidence.reused, true);
+  assert.equal(reused?.evidence.testTreeHash, expectedTestTreeHash);
+  assert.equal(reused?.evidence.testSha, run.head_sha);
+
+  // Truncated Git tree fails closed back to exact head_sha matching (refusing older head_sha).
+  const truncatedResult = await findReusablePrivateCheck(
+    makeApi(true),
+    newParent,
+    7,
+    'checks.yml',
+    'main',
+    appTreeHash,
+    async () => matchingReceipt,
+  );
+  assert.equal(truncatedResult, undefined);
+
+  // Mismatched testTreeHash refuses reuse.
+  assert.throws(() =>
+    validateReusablePrivateCheck(
+      newParent,
+      run,
+      7,
+      { ...matchingReceipt, testTreeHash: '0'.repeat(64) },
+      jobs,
+      appTreeHash,
+      newMainSha,
+      expectedTestTreeHash,
     ),
   );
 });

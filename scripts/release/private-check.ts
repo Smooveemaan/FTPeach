@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,6 +29,7 @@ export interface Receipt {
   parentRunId: string;
   sha: string;
   appTreeHash?: string;
+  testTreeHash?: string;
   testSha: string;
   requiredJobs: string[];
 }
@@ -43,6 +45,7 @@ export interface PrivateEvidence {
   testSha: string;
   requiredJobCount: number;
   appTreeHash?: string;
+  testTreeHash?: string;
   reused?: boolean;
 }
 export type Api = (_route: string, _body?: unknown) => Promise<unknown>;
@@ -120,6 +123,57 @@ export function validatePrivateCheck(
   };
 }
 
+export async function computeRemoteTestTreeHash(
+  api: Api,
+  sha: string,
+): Promise<string | undefined> {
+  try {
+    const file = (await api(`contents/test-inputs.json?ref=${encodeURIComponent(sha)}`)) as {
+      content?: string;
+      encoding?: string;
+    };
+    if (typeof file?.content !== 'string' || file.encoding !== 'base64') return undefined;
+    const manifest = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')) as {
+      prefixes?: unknown;
+      files?: unknown;
+    };
+    if (
+      !Array.isArray(manifest.prefixes) ||
+      !Array.isArray(manifest.files) ||
+      !manifest.prefixes.every((item): item is string => typeof item === 'string') ||
+      !manifest.files.every((item): item is string => typeof item === 'string')
+    ) {
+      return undefined;
+    }
+    const prefixes: string[] = manifest.prefixes;
+    const fileSet = new Set<string>(manifest.files);
+    const tree = (await api(`git/trees/${encodeURIComponent(sha)}?recursive=1`)) as {
+      tree?: Array<{ path?: string; mode?: string; type?: string; sha?: string }>;
+      truncated?: boolean;
+    };
+    if (!Array.isArray(tree?.tree) || tree.truncated) return undefined;
+    const included = tree.tree
+      .filter(
+        (entry): entry is { path: string; mode: string; type: 'blob'; sha: string } =>
+          entry.type === 'blob' &&
+          typeof entry.path === 'string' &&
+          typeof entry.mode === 'string' &&
+          typeof entry.sha === 'string' &&
+          (fileSet.has(entry.path) || prefixes.some((prefix) => entry.path!.startsWith(prefix))),
+      )
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    if (included.length === 0) return undefined;
+    const hash = createHash('sha256');
+    hash.update('ftpeach-test-inputs-v1\n');
+    for (const entry of included) {
+      hash.update(`${entry.mode} ${entry.sha} ${entry.path}\n`);
+    }
+    return hash.digest('hex');
+  } catch {
+    return undefined;
+  }
+}
+
 export function validateReusablePrivateCheck(
   parent: ParentCheck,
   run: CheckRun,
@@ -128,12 +182,12 @@ export function validateReusablePrivateCheck(
   jobs: CheckJob[],
   expectedAppTreeHash: string,
   expectedTestSha: string,
+  expectedTestTreeHash?: string,
 ): PrivateEvidence {
   assert.match(expectedAppTreeHash, /^[0-9a-f]{64}$/);
   assert.match(expectedTestSha, /^[0-9a-f]{40}$/);
   assert.equal(run.event, 'workflow_dispatch');
   assert.equal(run.workflow_id, workflowId);
-  assert.equal(run.head_sha, expectedTestSha);
   assert.equal(run.status, 'completed');
   assert.equal(run.conclusion, 'success');
   assert.equal(receipt.schema, 1);
@@ -144,7 +198,14 @@ export function validateReusablePrivateCheck(
     run.display_title,
     checkTitle({ repository: receipt.repository, runId: receipt.parentRunId, sha: receipt.sha }),
   );
-  assert.equal(receipt.testSha, expectedTestSha);
+  assert.equal(receipt.testSha, run.head_sha);
+  assert.match(receipt.testSha, /^[0-9a-f]{40}$/);
+  if (expectedTestTreeHash && receipt.testTreeHash) {
+    assert.match(expectedTestTreeHash, /^[0-9a-f]{64}$/);
+    assert.equal(receipt.testTreeHash, expectedTestTreeHash);
+  } else {
+    assert.equal(run.head_sha, expectedTestSha);
+  }
   assert.equal(receipt.appTreeHash, expectedAppTreeHash);
   assertRequiredJobsSucceeded(receipt, jobs);
   return {
@@ -154,6 +215,7 @@ export function validateReusablePrivateCheck(
     testSha: run.head_sha,
     requiredJobCount: receipt.requiredJobs.length,
     appTreeHash: expectedAppTreeHash,
+    ...(expectedTestTreeHash && receipt.testTreeHash ? { testTreeHash: expectedTestTreeHash } : {}),
     reused: true,
   };
 }
@@ -182,6 +244,7 @@ export async function findReusablePrivateCheck(
   assert.match(appTreeHash, /^[0-9a-f]{64}$/);
   const commit = (await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string };
   assert.match(commit.sha, /^[0-9a-f]{40}$/);
+  const expectedTestTreeHash = await computeRemoteTestTreeHash(api, commit.sha);
   const response = (await api(
     `actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=${encodeURIComponent(ref)}&status=completed&per_page=30`,
   )) as { workflow_runs: CheckRun[] };
@@ -190,7 +253,7 @@ export async function findReusablePrivateCheck(
     .filter(
       (run) =>
         run.head_branch === ref &&
-        run.head_sha === commit.sha &&
+        (expectedTestTreeHash !== undefined || run.head_sha === commit.sha) &&
         run.status === 'completed' &&
         run.conclusion === 'success' &&
         run.display_title.startsWith(titlePrefix),
@@ -213,6 +276,7 @@ export async function findReusablePrivateCheck(
         jobs,
         appTreeHash,
         commit.sha,
+        expectedTestTreeHash,
       );
       return { run, evidence };
     } catch {

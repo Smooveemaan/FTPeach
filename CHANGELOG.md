@@ -4,15 +4,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-17
+
 ### Added
 
 - Server files opened in another application can upload saved changes automatically, in Settings >
   Transfers ("Edited server files") or per file in "File changed" (thanks @FilipePSSouza).
 - Flatpak packaging (`com.ftpeach.FTPeach`) for Flathub, using Linux desktop portals for Trash,
-  opening files, revealing folders, notifications, and sleep inhibition.
+  opening files, revealing folders, notifications, session lock, and sleep inhibition.
+
+### Changed
+
+- Dragging a remote folder to Finder on macOS downloads files in parallel, applies the macOS
+  quarantine mark to folders, and keeps existing destination files intact.
+
+### Security
+
+- Switching from "Enhanced protection" back to "System protection" always requires the master
+  password instead of Windows Hello or Touch ID.
 
 ### Fixed
 
+- Heavy output in the built-in SSH terminal no longer stalls SFTP browsing, `Ctrl+C`, or closing
+  the terminal.
+- FTP listings with ACL or SELinux markers and WebDAV folders with inaccessible entries or
+  same-origin path redirects open without failing the listing.
+- Dragging files with the same name from different folders into FTPeach transfers every file
+  instead of dropping duplicates.
+- Resetting the vault with `RESET` works even when failed unlock attempts are temporarily
+  throttled.
 - The Linux window keeps its saved size across restarts instead of growing by its shadow border.
 - The Transfers and Log panels keep their saved heights when the window starts hidden on Wayland.
 

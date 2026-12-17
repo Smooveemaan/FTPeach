@@ -108,3 +108,23 @@ test('analyzeRustCoverageImpact flags changed floored Rust files and validates o
   assert.equal(bad.markerErrors.length, 1);
   assert.match(bad.markerErrors[0]!, /src-tauri\/src\/runtime\/bad\.rs:1:.*reason in parentheses/);
 });
+
+test('preflight runs frontend coverage on floored frontend edits or Release-Check commits', () => {
+  const onFloored = buildPreflightPlan(['src/features/open-with/useOpenWithLifecycle.ts'], {
+    fileExists: allExist,
+  });
+  assert.ok(onFloored.parallelSteps.some((step) => step.name === 'coverage'));
+  assert.ok(!onFloored.parallelSteps.some((step) => step.name === 'test:unit'));
+  assert.ok(!onFloored.parallelSteps.some((step) => step.name.startsWith('test:components')));
+
+  const onRelease = buildPreflightPlan(['CHANGELOG.md'], {
+    fileExists: allExist,
+    releaseCheck: true,
+  });
+  assert.ok(onRelease.parallelSteps.some((step) => step.name === 'coverage'));
+
+  const onOrdinary = buildPreflightPlan(['src/features/settings/useSettings.ts'], {
+    fileExists: allExist,
+  });
+  assert.ok(!onOrdinary.parallelSteps.some((step) => step.name === 'coverage'));
+});

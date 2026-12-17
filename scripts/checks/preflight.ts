@@ -117,16 +117,30 @@ export function buildPreflightPlan(
   changedFiles: readonly string[],
   options: {
     forceAll?: boolean;
+    releaseCheck?: boolean;
     repoRoot?: string;
     fileExists?: (_relativePath: string) => boolean;
+    readText?: (_relativePath: string) => string;
   } = {},
 ): PreflightPlan {
   const forceAll = options.forceAll ?? false;
+  const releaseCheck = options.releaseCheck ?? false;
   const repoRoot = options.repoRoot ?? root;
   const fileExists = options.fileExists ?? ((rel: string) => existsSync(path.join(repoRoot, rel)));
+  const readText =
+    options.readText ?? ((rel: string) => readFileSync(path.join(repoRoot, rel), 'utf8'));
   const normalized = [
     ...new Set(changedFiles.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))),
   ];
+
+  const floors = JSON.parse(readText('scripts/coverage/coverage-floors.json')) as {
+    unit?: Record<string, number>;
+    component?: Record<string, number>;
+  };
+  const touchesFlooredFrontend = normalized.some(
+    (file) => Object.hasOwn(floors.unit ?? {}, file) || Object.hasOwn(floors.component ?? {}, file),
+  );
+  const runFrontendCoverage = releaseCheck || touchesFlooredFrontend;
 
   const classification = classifyChangeSet(normalized, {
     source: forceAll ? 'explicit' : 'branch',
@@ -248,7 +262,16 @@ export function buildPreflightPlan(
       args: ['run', 'lint'],
       hintOnFailure: 'ESLint, feature boundaries, or TypeScript typecheck failed.',
     });
-    if (!classification.toolingOnly) {
+    if (runFrontendCoverage) {
+      // `npm run coverage` runs both test:unit and test:components and checks all frontend floors.
+      parallelSteps.push({
+        name: 'coverage',
+        command: 'npm',
+        args: ['run', 'coverage'],
+        hintOnFailure:
+          'Frontend tests or coverage floors failed. Run "npm run coverage" to inspect.',
+      });
+    } else if (!classification.toolingOnly) {
       parallelSteps.push({
         name: 'test:unit',
         command: 'npm',
@@ -289,6 +312,13 @@ export function buildPreflightPlan(
         });
       }
     }
+  } else if (releaseCheck) {
+    parallelSteps.push({
+      name: 'coverage',
+      command: 'npm',
+      args: ['run', 'coverage'],
+      hintOnFailure: 'Frontend tests or coverage floors failed. Run "npm run coverage" to inspect.',
+    });
   }
 
   // 4. Rust checks (serial lane so Cargo does not contend on target locks)
@@ -424,7 +454,8 @@ async function main() {
     });
   }
 
-  const plan = buildPreflightPlan(changedFiles, { forceAll });
+  const releaseCheck = /^Release-Check:\s*true\s*$/m.test(runGit(['log', '-1', '--pretty=%B']));
+  const plan = buildPreflightPlan(changedFiles, { forceAll, releaseCheck });
   const totalSteps = plan.parallelSteps.length + plan.rustSteps.length;
   const start = Date.now();
   console.log(`Preflight running ${totalSteps} targeted check(s) in parallel:\n`);

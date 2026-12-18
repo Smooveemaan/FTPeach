@@ -55,7 +55,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   min-width: 0;
   /* Room for "+" is kept whatever the tabs measure, so a new tab can always
      be opened. */
-  max-width: calc(100% - 40px);
+  max-width: calc(100% - 32px);
   padding-block: 0;
   padding-inline: var(--chrome-inset) 0;
   overflow: hidden;
@@ -253,19 +253,21 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
+  /* Centered on the tabs' dot and icon, not on the strip: the strip's top
+     padding would lift a centered button 3px above them. A tab is 32px tall
+     and its dot sits 15px above its bottom edge. At 20px the hover square
+     keeps about as much room below it as before it. */
+  align-self: flex-end;
   flex: 0 0 auto;
-  margin: 0 8px;
-  width: 24px;
-  height: 24px;
+  margin: 0 6px 5px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: none;
   background: var(--bg-base);
   color: var(--text-faint);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
 }
 .tab-strip-add:hover { background: var(--bg-raised); color: var(--text-primary); }
 

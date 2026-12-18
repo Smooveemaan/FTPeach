@@ -128,7 +128,7 @@ const MIN_TAB_WIDTH = 92;
 const MAX_TAB_WIDTH = 160;
 const TAB_GAP = 3;
 const SCROLL_PADDING = 10; // .tab-strip-scroll's own left padding (no right padding — the "+" button's own margin provides that gap)
-const ADD_BUTTON_SPACE = 40; // "+" button width + its margins on both sides
+const ADD_BUTTON_SPACE = 32; // "+" button width + its margins on both sides
 const ITEM_PADDING = 22; // .tab-strip-item's own 7px 10px padding plus its 1px borders, horizontal sum
 const ICON_SPACE = 19; // a bookmark's icon (13px) + the gap after it (6px)
 const DOT_SPACE = 12; // status dot (6px) + the gap before the label (6px) — only tabs with a status dot pay this
@@ -613,7 +613,9 @@ export default function TabStrip({
         data-tooltip={newTabTooltip}
         aria-label={newTabTooltip}
       >
-        +
+        {/* An SVG, not a "+" glyph: a glyph's height depends on the font, so
+        it sat off-center whenever the interface font changed. */}
+        <Icon name="plus" size={14} />
       </button>
     </div>
   );

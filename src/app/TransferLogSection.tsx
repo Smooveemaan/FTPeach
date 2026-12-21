@@ -35,7 +35,10 @@ interface TransferLogSectionProps {
     onRetry: (id: string) => unknown;
     onRetryAll?: TransferQueueProps['onRetryAll'];
     onPause: TransferQueueProps['onPause'];
+    onPauseAll?: TransferQueueProps['onPauseAll'];
+    onResumeAll?: TransferQueueProps['onResumeAll'];
     onStop: TransferQueueProps['onStop'];
+    onStopAll?: TransferQueueProps['onStopAll'];
     onRemove?: TransferQueueProps['onRemove'];
     onClearCompleted: TransferQueueProps['onClearCompleted'];
     connectionLabels: TransferQueueProps['connectionLabels'];

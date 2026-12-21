@@ -502,6 +502,10 @@ export default function Application() {
     () => reportRejection(retryAllTransfers(browser.refreshBothPanes)),
     [retryAllTransfers, browser.refreshBothPanes],
   );
+  const handleResumeAllTransfers = useCallback(
+    () => reportRejection(resumeAllTransfers(browser.refreshBothPanes)),
+    [resumeAllTransfers, browser.refreshBothPanes],
+  );
   const handleShowFailedTransfers = useCallback(() => {
     if (!layout.showTransferQueue) toggleTransferQueue();
     const minExpanded = windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT;
@@ -587,7 +591,10 @@ export default function Application() {
       onRetry: handleRetryTransfer,
       onRetryAll: handleRetryAllTransfers,
       onPause: handlePauseTransfer,
+      onPauseAll: pauseAllTransfers,
+      onResumeAll: handleResumeAllTransfers,
       onStop: handleStopTransfer,
+      onStopAll: stopAllTransfers,
       onRemove: removeTransfer,
       onClearCompleted: clearCompletedTransfers,
       connectionLabels: routeConnectionLabels,

@@ -214,6 +214,7 @@ function queueRow(
   id: string,
   startedAt: number,
   status: TransferRow['status'] = 'queued',
+  protocol: 'sftp' | 'webdav' = 'sftp',
 ): TransferRow {
   return {
     id,
@@ -221,7 +222,7 @@ function queueRow(
     startedAt,
     status,
     direction: 'up',
-    protocol: 'sftp',
+    protocol,
     connectionId: id,
     localFile: id,
     remoteTarget: '/' + id,
@@ -965,6 +966,102 @@ test('revealFailedToken focuses and reveals the first failed transfer row and no
   } finally {
     unmount();
     scrollIntoView.mockRestore();
+    resetTransfersStoreForTests();
+  }
+});
+
+test('header queue controls place Pause/Resume and Stop after Clear, never switch to Retry, and stay usable when collapsed or narrow', () => {
+  resetTransfersStoreForTests();
+  const onPauseAll = vi.fn();
+  const onResumeAll = vi.fn();
+  const onStopAll = vi.fn();
+  const onRetryAll = vi.fn();
+  const { container, rerender, unmount } = render(
+    <TransferQueue
+      {...queueProps}
+      onPauseAll={onPauseAll}
+      onResumeAll={onResumeAll}
+      onStopAll={onStopAll}
+      onRetryAll={onRetryAll}
+      height={240}
+    />,
+  );
+  const pauseBtn = () =>
+    container.querySelector<HTMLButtonElement>('[data-action="transfer-pause-all"]');
+  const resumeBtn = () =>
+    container.querySelector<HTMLButtonElement>('[data-action="transfer-resume-all"]');
+  const stopBtn = () =>
+    container.querySelector<HTMLButtonElement>('[data-action="transfer-stop-all"]');
+  const clearBtn = () =>
+    container.querySelector<HTMLButtonElement>('[data-action="transfer-clear-completed"]');
+  try {
+    // Idle queue: Pause and Stop are mounted in a .btn-group trailing Clear and disabled.
+    expect(pauseBtn()?.disabled).toBe(true);
+    expect(stopBtn()?.disabled).toBe(true);
+    expect(resumeBtn()).toBeNull();
+    const right = container.querySelector('.transfer-queue-header-right')!;
+    const group = pauseBtn()!.closest('.btn-group')!;
+    expect(clearBtn()!.nextElementSibling).toBe(group);
+    expect(right.lastElementChild).toBe(group);
+    expect(pauseBtn()!.nextElementSibling).toBe(stopBtn());
+
+    // Failed/stopped rows show the dedicated Retry all button; slot 1 stays disabled Pause (never Retry).
+    act(() => {
+      setTransfersStore({ err1: queueRow('err1', 1, 'error') });
+    });
+    const retryAllBtn = container.querySelector('[data-action="retry-all"]');
+    expect(retryAllBtn).not.toBeNull();
+    expect(retryAllBtn?.nextElementSibling).toBe(right);
+    expect(pauseBtn()?.disabled).toBe(true);
+    expect(resumeBtn()).toBeNull();
+    expect(stopBtn()?.disabled).toBe(true);
+
+    // Active pausable transfer arms and enables both Pause and Stop.
+    act(() => {
+      setTransfersStore({ active: queueRow('active', 1, 'progress') });
+    });
+    expect(pauseBtn()?.disabled).toBe(false);
+    expect(pauseBtn()?.className).toContain('armed');
+    expect(stopBtn()?.disabled).toBe(false);
+    expect(stopBtn()?.className).toContain('armed');
+    fireEvent.click(pauseBtn()!);
+    fireEvent.click(stopBtn()!);
+    expect(onPauseAll).toHaveBeenCalledTimes(1);
+    expect(onStopAll).toHaveBeenCalledTimes(1);
+
+    // Non-pausable active WebDAV upload disables Pause with the unsupported tooltip while Stop stays armed.
+    act(() => {
+      setTransfersStore({
+        dav: queueRow('dav', 1, 'progress', 'webdav'),
+      });
+    });
+    expect(pauseBtn()?.disabled).toBe(true);
+    expect(pauseBtn()?.getAttribute('data-tooltip')).toContain('WebDAV');
+    expect(stopBtn()?.disabled).toBe(false);
+
+    // Paused transfer switches slot 1 to Resume while Stop stays armed, even when collapsed and narrow.
+    act(() => {
+      setTransfersStore({ paused: queueRow('paused', 1, 'paused') });
+    });
+    rerender(
+      <TransferQueue
+        {...queueProps}
+        onPauseAll={onPauseAll}
+        onResumeAll={onResumeAll}
+        onStopAll={onStopAll}
+        onRetryAll={onRetryAll}
+        height={24}
+        narrow
+      />,
+    );
+    expect(pauseBtn()).toBeNull();
+    expect(resumeBtn()?.disabled).toBe(false);
+    expect(resumeBtn()?.className).toContain('armed');
+    expect(stopBtn()?.disabled).toBe(false);
+    fireEvent.click(resumeBtn()!);
+    expect(onResumeAll).toHaveBeenCalledTimes(1);
+  } finally {
+    unmount();
     resetTransfersStoreForTests();
   }
 });

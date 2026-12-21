@@ -362,19 +362,19 @@ body.column-resize-active .transfer-item.is-alt:hover {
 .transfer-overall-sep {
   color: var(--text-faint);
 }
-@container (max-width: 500px) {
+@container (max-width: 550px) {
   .transfer-overall-stat.is-speed { display: none; }
 }
-@container (max-width: 440px) {
+@container (max-width: 490px) {
   .transfer-overall-stat.is-remain { display: none; }
 }
-@container (max-width: 360px) {
+@container (max-width: 410px) {
   .transfer-overall-stat.is-bytes { display: none; }
 }
-@container (max-width: 260px) {
+@container (max-width: 310px) {
   .transfer-overall-stat.is-count { display: none; }
 }
-@container (max-width: 190px) {
+@container (max-width: 240px) {
   .transfer-overall:not([data-indeterminate='true']) .transfer-overall-track { display: none; }
 }
 .p-pct {

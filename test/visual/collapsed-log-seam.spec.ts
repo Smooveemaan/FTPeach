@@ -956,3 +956,87 @@ test('reset layout fits exactly two transfers flush on a 1px seam with equal log
     );
   }
 });
+
+test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped at the 12px inset', async ({
+  page,
+}) => {
+  for (const lang of ['en', 'de'] as const) {
+    await page.setViewportSize({ width: 560, height: 720 });
+    await page.goto(`/test/visual/visual.html?lang=${lang}`);
+    await expect(page.locator('.transfer-item').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+
+    // Open Log so Transfers shares the narrow row side-by-side (~275px wide).
+    await page.locator('.view-toolbar button[data-action="toggle-log"]').click();
+    await expect(page.locator('.narrow-sections')).toBeVisible();
+
+    const measureHeaderControls = () =>
+      page.evaluate(() => {
+        const header = document.querySelector<HTMLElement>('.transfer-queue-header')!;
+        const clear = header.querySelector<HTMLElement>(
+          '[data-action="transfer-clear-completed"]',
+        )!;
+        const pause = header.querySelector<HTMLElement>('[data-action="transfer-pause-all"]')!;
+        const stop = header.querySelector<HTMLElement>('[data-action="transfer-stop-all"]')!;
+        const h = header.getBoundingClientRect();
+        const c = clear.getBoundingClientRect();
+        const p = pause.getBoundingClientRect();
+        const s = stop.getBoundingClientRect();
+        return {
+          trailingInset: h.right - s.right,
+          clearWidth: c.width,
+          pauseWidth: p.width,
+          stopWidth: s.width,
+          stopInsideHeader: s.right <= h.right - 11 && s.left >= h.left,
+        };
+      });
+
+    // Active transfer + overall progress only.
+    const activeMetrics = await measureHeaderControls();
+    expect(activeMetrics.stopInsideHeader, `${lang} active`).toBe(true);
+    expect(Math.abs(activeMetrics.trailingInset - 12), `${lang} active inset`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(activeMetrics.clearWidth, `${lang} clear width`).toBe(20);
+    expect(activeMetrics.pauseWidth, `${lang} pause width`).toBe(20);
+    expect(activeMetrics.stopWidth, `${lang} stop width`).toBe(19);
+
+    // Active transfer + failed transfer (adds Retry all button beside overall progress).
+    await page.evaluate(() => {
+      const store = (
+        window as unknown as {
+          transferStore: {
+            setTransfersStore: (_updater: (_prev: Record<string, unknown>) => unknown) => void;
+          };
+        }
+      ).transferStore;
+      store.setTransfersStore((prev) => ({
+        ...prev,
+        failedRow: {
+          id: 'failedRow',
+          name: 'archive.tar.gz',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'visual-remote',
+          localFile: 'C:/archive.tar.gz',
+          remoteTarget: '/archive.tar.gz',
+          status: 'error',
+          bytes: 0,
+          total: 1024,
+          startedAt: Date.now(),
+        },
+      }));
+    });
+    await expect(page.locator('.transfer-queue-header [data-action="retry-all"]')).toBeVisible();
+
+    const withRetryMetrics = await measureHeaderControls();
+    expect(withRetryMetrics.stopInsideHeader, `${lang} retry+active`).toBe(true);
+    expect(
+      Math.abs(withRetryMetrics.trailingInset - 12),
+      `${lang} retry+active inset`,
+    ).toBeLessThanOrEqual(1);
+    expect(withRetryMetrics.clearWidth).toBe(20);
+    expect(withRetryMetrics.pauseWidth).toBe(20);
+    expect(withRetryMetrics.stopWidth).toBe(19);
+  }
+});

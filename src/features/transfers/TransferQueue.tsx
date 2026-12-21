@@ -67,7 +67,10 @@ interface TransferQueueProps {
   onRetry: (id: string) => void;
   onRetryAll?: (() => void) | undefined;
   onPause: (id: string) => void;
+  onPauseAll?: (() => void) | undefined;
+  onResumeAll?: (() => void) | undefined;
   onStop: (id: string) => void;
+  onStopAll?: (() => void) | undefined;
   onRemove?: ((id: string) => void) | undefined;
   onClearCompleted: () => void;
   /** Open connections' names. Closed ones come from `rememberConnectionLabels`. */
@@ -264,7 +267,10 @@ function TransferQueue({
   onRetry,
   onRetryAll,
   onPause,
+  onPauseAll,
+  onResumeAll,
   onStop,
+  onStopAll,
   onRemove,
   onClearCompleted,
   connectionLabels,
@@ -813,27 +819,28 @@ function TransferQueue({
             subscribeSpeedChanges={speedTracker.subscribeAny}
           />
         )}
-        <span className="transfer-queue-header-right">
-          {retryableCount > 0 && onRetryAll && (
-            <button
-              type="button"
-              className="btn transfer-retry-all-btn"
-              data-action="retry-all"
-              data-tooltip={t('viewToolbar.retryAllStopped')}
-              onClick={onRetryAll}
-            >
-              <Icon name="retry" size={11} />
-              <span className="transfer-retry-all-label">
-                {t('transferQueue.retryAll', { count: retryableCount })}
-              </span>
-            </button>
-          )}
+        {retryableCount > 0 && onRetryAll && (
+          <button
+            type="button"
+            className="btn transfer-retry-all-btn"
+            data-action="retry-all"
+            data-tooltip={t('viewToolbar.retryAllStopped')}
+            onClick={onRetryAll}
+          >
+            <Icon name="retry" size={11} />
+            <span className="transfer-retry-all-label">
+              {t('transferQueue.retryAll', { count: retryableCount })}
+            </span>
+          </button>
+        )}
+        <div className="transfer-queue-header-right">
           {/* Matches the log panel's own icon-only treatment (see
               LogPanel.tsx) in both narrow and full layouts now, rather than
               switching to a text label once there's room to spare. */}
           <button
             type="button"
             className="btn btn-icon header-icon-btn"
+            data-action="transfer-clear-completed"
             data-tooltip={t('menu.transfer.clearCompleted')}
             aria-label={t('menu.transfer.clearCompleted')}
             onClick={onClearCompleted}
@@ -841,7 +848,56 @@ function TransferQueue({
           >
             <Icon name="broom" size={12} />
           </button>
-        </span>
+          <div className="btn-group">
+            {summary.canResumeAllTransfers ? (
+              <button
+                type="button"
+                className="btn btn-icon header-icon-btn armed"
+                data-action="transfer-resume-all"
+                data-tooltip={t('viewToolbar.resumeAllPaused')}
+                aria-label={t('viewToolbar.resumeAllPaused')}
+                onClick={onResumeAll}
+              >
+                <Icon name="play" size={11} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`btn btn-icon header-icon-btn ${
+                  summary.hasActiveTransfers && summary.hasPausableTransfers ? 'armed' : ''
+                }`}
+                data-action="transfer-pause-all"
+                data-tooltip={
+                  summary.hasActiveTransfers && !summary.hasPausableTransfers
+                    ? t('viewToolbar.pauseUnsupportedWebdav')
+                    : t('viewToolbar.pauseActive')
+                }
+                aria-label={
+                  summary.hasActiveTransfers && !summary.hasPausableTransfers
+                    ? t('viewToolbar.pauseUnsupportedWebdav')
+                    : t('viewToolbar.pauseActive')
+                }
+                onClick={onPauseAll}
+                disabled={!summary.hasActiveTransfers || !summary.hasPausableTransfers}
+              >
+                <Icon name="pause" size={11} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn btn-icon header-icon-btn ${
+                summary.hasActiveTransfers || summary.hasPausedTransfers ? 'armed' : ''
+              }`}
+              data-action="transfer-stop-all"
+              data-tooltip={t('viewToolbar.stopActive')}
+              aria-label={t('viewToolbar.stopActive')}
+              onClick={onStopAll}
+              disabled={!summary.hasActiveTransfers && !summary.hasPausedTransfers}
+            >
+              <Icon name="stop" size={11} />
+            </button>
+          </div>
+        </div>
       </div>
       {!isCollapsed && items.length > 0 && (
         <div

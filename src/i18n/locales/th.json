@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "จัดเรียงตามคอลัมน์ \"{{column}}\"",
     "rowProbeSample": "ตัวอย่าง",
     "loading": "กำลังโหลด…",
-    "nothingFound": "ไม่พบผลลัพธ์"
+    "nothingFound": "ไม่พบผลลัพธ์",
+    "summaryFolders_one": "{{count}} โฟลเดอร์",
+    "summaryFolders_other": "{{count}} โฟลเดอร์",
+    "summaryFiles_one": "{{count}} ไฟล์",
+    "summaryFiles_other": "{{count}} ไฟล์",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "เลือก: {{selected}} / {{total}}",
+    "summarySelectedWithSize": "เลือก: {{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "แสดง: {{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "อัปเดต v{{version}} พร้อมแล้ว — คลิก \"รีสตาร์ทและติดตั้ง\" เพื่อติดตั้ง",
@@ -1067,11 +1076,6 @@
     "transfers": "การโอน: {{count}}",
     "quitPending": "จะออกจากโปรแกรมเมื่อการโอนเสร็จสิ้น",
     "cancelQuit": "ยกเลิก",
-    "leftCount": "ด้านซ้าย: {{count}}",
-    "rightCount": "ด้านขวา: {{count}}",
-    "topCount": "ด้านบน: {{count}}",
-    "bottomCount": "ด้านล่าง: {{count}}",
-    "selectedSuffix": " (เลือก {{count}} รายการ)",
     "status": {
       "transferring": "กำลังโอนไฟล์",
       "paused": "หยุดชั่วคราว",

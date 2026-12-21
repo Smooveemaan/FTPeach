@@ -789,4 +789,37 @@ describe('FilePane interactions', () => {
     expect(onRename).not.toHaveBeenCalled();
     expect(container.querySelector('.rename-input')).not.toBeNull();
   });
+
+  test('renders pane summary for local and remote folders and hides it when empty or disconnected', () => {
+    const local = renderPane({ kind: 'local' });
+    expect(local.container.querySelector('.pane-summary')?.textContent).toBe(
+      'filePane.summaryWithSize',
+    );
+    local.unmount();
+
+    const remote = renderPane({ kind: 'remote', side: 'b', disconnected: false });
+    expect(remote.container.querySelector('.pane-summary')?.textContent).toBe(
+      'filePane.summaryWithSize',
+    );
+    remote.unmount();
+
+    const selected = renderPane({ selectedNames: new Set(['Zoo.txt']) });
+    expect(selected.container.querySelector('.pane-summary')?.textContent).toBe(
+      'filePane.summarySelectedWithSize',
+    );
+    selected.unmount();
+
+    const filtered = renderPane({ filterText: 'beta', onFilterTextChange: vi.fn() });
+    expect(filtered.container.querySelector('.pane-summary')?.textContent).toBe(
+      'filePane.summaryFiltered',
+    );
+    filtered.unmount();
+
+    const empty = renderPane({ entries: [] });
+    expect(empty.container.querySelector('.pane-summary')).toBeNull();
+    empty.unmount();
+
+    const disconnected = renderPane({ kind: 'remote', disconnected: true });
+    expect(disconnected.container.querySelector('.pane-summary')).toBeNull();
+  });
 });

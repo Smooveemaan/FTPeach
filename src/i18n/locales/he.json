@@ -174,7 +174,18 @@
     "sortByColumnTooltip": "מיין לפי העמודה \"{{column}}\"",
     "rowProbeSample": "דוגמה",
     "loading": "טוען…",
-    "nothingFound": "לא נמצא דבר"
+    "nothingFound": "לא נמצא דבר",
+    "summaryFolders_one": "{{count}} תיקייה",
+    "summaryFolders_other": "{{count}} תיקיות",
+    "summaryFiles_one": "{{count}} קובץ",
+    "summaryFiles_other": "{{count}} קבצים",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "נבחר: {{selected}} מתוך {{total}}",
+    "summarySelectedWithSize": "נבחר: {{selected}} מתוך {{total}} · {{size}}",
+    "summaryFiltered": "מוצג: {{shown}} מתוך {{total}}",
+    "summaryFolders_two": "{{count}} תיקיות",
+    "summaryFiles_two": "{{count}} קבצים"
   },
   "update": {
     "readyToInstall": "העדכון v{{version}} זמין — לחץ על \"הפעלה מחדש והתקנה\" כדי להחיל אותו.",
@@ -1073,11 +1084,6 @@
     "transfers": "העברות: {{count}}",
     "quitPending": "היציאה תתבצע בסיום ההעברות",
     "cancelQuit": "ביטול",
-    "leftCount": "משמאל: {{count}}",
-    "rightCount": "מימין: {{count}}",
-    "topCount": "למעלה: {{count}}",
-    "bottomCount": "למטה: {{count}}",
-    "selectedSuffix": " (נבחר: {{count}})",
     "status": {
       "transferring": "מעביר קובץ",
       "paused": "בהשהיה",

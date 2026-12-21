@@ -15,8 +15,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-function renderBar(narrow: boolean, notice: string) {
-  return render(barElement(narrow, notice));
+function renderBar(notice: string) {
+  return render(barElement(notice));
 }
 
 test('update actions download an available version and install only a downloaded version', () => {
@@ -52,9 +52,9 @@ test('update actions download an available version and install only a downloaded
 });
 
 function barElement(
-  narrow: boolean,
   notice: string,
   extra: {
+    syncBrowsing?: boolean;
     extendedLogging?: boolean;
     onOpenLoggingSettings?: () => void;
   } = {},
@@ -62,19 +62,12 @@ function barElement(
   return (
     <StatusBar
       status={{} as never}
-      paneOrientation="horizontal"
-      leftCount={3}
-      rightCount={4}
-      leftSelectedCount={0}
-      rightSelectedCount={0}
-      syncBrowsing={false}
+      syncBrowsing={extra.syncBrowsing ?? false}
       extendedLogging={extra.extendedLogging ?? false}
       onOpenLoggingSettings={extra.onOpenLoggingSettings}
       connectionVisualState="idle"
-      hasActiveTransfers={false}
       activeTransfersCount={0}
       hasPausedTransfers={false}
-      narrow={narrow}
       update={<span className="status-update">v2.0.0</span>}
       notice={notice ? { text: notice, short: notice, id: 1 } : undefined}
     />
@@ -82,24 +75,18 @@ function barElement(
 }
 
 test.each([
-  [false, 'Imported', false],
-  [false, '', true],
-  [true, '', true],
-  [true, 'Imported', false],
-])(
-  'narrow=%s notice=%j keeps the connection status, transfers, update and pane counts: %s',
-  (narrow, notice, shown) => {
-    renderBar(narrow, notice);
-    expect(screen.getByRole('status').textContent).toBe(notice.repeat(2));
-    expect(screen.queryByText('statusBar.status.disconnected') !== null).toBe(shown);
-    expect(screen.queryByText('statusBar.leftCount') !== null).toBe(shown);
-    expect(screen.queryByText('statusBar.transfers') !== null).toBe(shown);
-    expect(screen.queryByText('v2.0.0') !== null).toBe(shown);
-  },
-);
+  ['Imported', false],
+  ['', true],
+])('notice=%j keeps the connection status, transfers and update: %s', (notice, shown) => {
+  renderBar(notice);
+  expect(screen.getByRole('status').textContent).toBe(notice.repeat(2));
+  expect(screen.queryByText('statusBar.status.disconnected') !== null).toBe(shown);
+  expect(screen.queryByText('statusBar.transfers') !== null).toBe(shown);
+  expect(screen.queryByText('v2.0.0') !== null).toBe(shown);
+});
 
 test('a message fades the status out, takes its place, and fades it back in', () => {
-  const view = renderBar(false, '');
+  const view = renderBar('');
   const bar = () => view.container.querySelector('.status-bar')!;
   const statusText = () => screen.queryByText('statusBar.status.disconnected');
   // jsdom has no AnimationEvent, so React listens for the prefixed name there.
@@ -107,7 +94,7 @@ test('a message fades the status out, takes its place, and fades it back in', ()
     fireEvent(statusText()!, new Event('webkitAnimationEnd', { bubbles: true }));
   expect(bar().className).toBe('status-bar');
 
-  view.rerender(barElement(false, 'Imported'));
+  view.rerender(barElement('Imported'));
   expect(bar().className).toBe('status-bar is-leaving');
   expect(screen.getByRole('status').textContent).toBe('');
   finishFade();
@@ -115,7 +102,7 @@ test('a message fades the status out, takes its place, and fades it back in', ()
   expect(statusText()).toBeNull();
   expect(screen.getByRole('status').textContent).toBe('ImportedImported');
 
-  view.rerender(barElement(false, ''));
+  view.rerender(barElement(''));
   expect(bar().className).toBe('status-bar is-returning');
   expect(statusText()).not.toBeNull();
   finishFade();
@@ -127,14 +114,8 @@ test('quitPending separates its status label from the Cancel button with a bulle
   const { container } = render(
     <StatusBar
       status={{} as never}
-      paneOrientation="horizontal"
-      leftCount={0}
-      rightCount={0}
-      leftSelectedCount={0}
-      rightSelectedCount={0}
       syncBrowsing={false}
       connectionVisualState="idle"
-      hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
       quitPending={{ onCancel }}
@@ -148,13 +129,17 @@ test('quitPending separates its status label from the Cancel button with a bulle
   expect(onCancel).toHaveBeenCalledOnce();
 });
 
-test('extended diagnostic log indicator renders as a bug icon separated by a bullet and opens Logging settings', () => {
+test('extended diagnostic log indicator renders as a bug icon separated by a bullet when sync follows and opens Logging settings', () => {
   const onOpenLoggingSettings = vi.fn();
-  const view = render(barElement(false, '', { extendedLogging: false, onOpenLoggingSettings }));
+  const view = render(
+    barElement('', { syncBrowsing: true, extendedLogging: false, onOpenLoggingSettings }),
+  );
   expect(view.container.querySelector('.status-debug-indicator')).toBeNull();
   expect(view.container.querySelector('.status-debug-sep')).toBeNull();
 
-  view.rerender(barElement(false, '', { extendedLogging: true, onOpenLoggingSettings }));
+  view.rerender(
+    barElement('', { syncBrowsing: true, extendedLogging: true, onOpenLoggingSettings }),
+  );
   const button = screen.getByRole('button', { name: 'statusBar.debugLoggingTooltip' });
   expect(button.getAttribute('data-tooltip')).toBe('statusBar.debugLoggingTooltip');
   expect(button.textContent).toBe('');
@@ -164,29 +149,24 @@ test('extended diagnostic log indicator renders as a bug icon separated by a bul
   expect(onOpenLoggingSettings).toHaveBeenCalledOnce();
 
   // Hidden while a status notice owns the bar.
-  view.rerender(barElement(false, 'Imported', { extendedLogging: true, onOpenLoggingSettings }));
+  view.rerender(
+    barElement('Imported', { syncBrowsing: true, extendedLogging: true, onOpenLoggingSettings }),
+  );
   const statusText = screen.getByText('statusBar.status.disconnected');
   fireEvent(statusText, new Event('webkitAnimationEnd', { bubbles: true }));
   expect(view.container.querySelector('.status-debug-indicator')).toBeNull();
   expect(view.container.querySelector('.status-debug-sep')).toBeNull();
 });
 
-test('extended diagnostic log bullet hides when no right-side counts or sync indicator follow it', () => {
+test('extended diagnostic log bullet hides when no sync indicator follows it', () => {
   const { container } = render(
     <StatusBar
       status={{} as never}
-      paneOrientation="horizontal"
-      leftCount={3}
-      rightCount={4}
-      leftSelectedCount={0}
-      rightSelectedCount={0}
       syncBrowsing={false}
       extendedLogging={true}
       connectionVisualState="transferring"
-      hasActiveTransfers={true}
       activeTransfersCount={1}
       hasPausedTransfers={false}
-      narrow={true}
     />,
   );
   expect(container.querySelector('.status-debug-indicator')).not.toBeNull();
@@ -204,7 +184,7 @@ test('StatusBar log activity pulse stays quiet on initial history and clear, and
       return readyUnsubscribe(() => {});
     }),
   };
-  const view = render(<StrictMode>{barElement(false, '')}</StrictMode>);
+  const view = render(<StrictMode>{barElement('')}</StrictMode>);
   const pulse = () => view.container.querySelector('.line-pulse') as SVGSVGElement;
   const mountedSvg = pulse();
   expect(mountedSvg.classList.contains('lit')).toBe(false);
@@ -250,15 +230,15 @@ test('under prefers-reduced-motion, status notices swap immediately without wait
     })),
   );
   try {
-    const view = renderBar(false, '');
+    const view = renderBar('');
     const bar = () => view.container.querySelector('.status-bar')!;
     expect(bar().className).toBe('status-bar');
 
-    view.rerender(barElement(false, 'Imported'));
+    view.rerender(barElement('Imported'));
     expect(bar().className).toBe('status-bar is-notice');
     expect(screen.getByRole('status').textContent).toBe('ImportedImported');
 
-    view.rerender(barElement(false, ''));
+    view.rerender(barElement(''));
     expect(bar().className).toBe('status-bar');
     expect(screen.getByText('statusBar.status.disconnected')).not.toBeNull();
   } finally {

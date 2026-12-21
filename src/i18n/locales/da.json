@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Sortér efter kolonnen »{{column}}«",
     "rowProbeSample": "Eksempel",
     "loading": "Indlæser…",
-    "nothingFound": "Intet fundet"
+    "nothingFound": "Intet fundet",
+    "summaryFolders_one": "{{count}} mappe",
+    "summaryFolders_other": "{{count}} mapper",
+    "summaryFiles_one": "{{count}} fil",
+    "summaryFiles_other": "{{count}} filer",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Valgt: {{selected}} af {{total}}",
+    "summarySelectedWithSize": "Valgt: {{selected}} af {{total}} · {{size}}",
+    "summaryFiltered": "Vist: {{shown}} af {{total}}"
   },
   "update": {
     "readyToInstall": "Opdatering v{{version}} er nu tilgængelig – klik på »Genstart og installer« for at installere den.",
@@ -1067,11 +1076,6 @@
     "transfers": "Overførsler: {{count}}",
     "quitPending": "Afslutter, når overførslerne er færdige",
     "cancelQuit": "Annuller",
-    "leftCount": "Venstre: {{count}}",
-    "rightCount": "Højre: {{count}}",
-    "topCount": "Øverst: {{count}}",
-    "bottomCount": "Nederst: {{count}}",
-    "selectedSuffix": " ({{count}} valgt)",
     "status": {
       "transferring": "Overfører fil",
       "paused": "Pauset",

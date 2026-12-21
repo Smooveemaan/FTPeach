@@ -5,9 +5,12 @@ import {
   DEFAULT_FILE_SORT,
   filterAndSortEntries,
   fileIconName,
+  formatPaneSummary,
   nextFileSortState,
   shouldVirtualize,
+  summarizeFolderEntries,
 } from '../../../src/features/file-browser/components/fileListModel.ts';
+import { isolate } from '../../../src/shared/bidi.ts';
 
 test('file pane model maps known extensions and keeps a neutral fallback', () => {
   assert.equal(fileIconName({ name: 'photo.PNG', isDirectory: false }), 'fileImage');
@@ -84,4 +87,142 @@ test('secondary column sorting returns to the implicit name order after descendi
   const descending = nextFileSortState(ascending, 'size');
   assert.equal(descending.direction, 'desc');
   assert.equal(nextFileSortState(descending, 'size'), DEFAULT_FILE_SORT);
+});
+
+const summaryT = (key: string, params?: Record<string, unknown>) =>
+  params
+    ? `${key}(${Object.entries(params)
+        .map(([k, v]) => `${k}=${String(v)}`)
+        .join(',')})`
+    : key;
+
+test('pane summary formats folder, file and byte breakdowns without inventing folder sizes', () => {
+  assert.equal(
+    formatPaneSummary({
+      folderSummary: summarizeFolderEntries([]),
+      visibleEntries: [],
+      selectedNames: new Set(),
+      filterText: '',
+      t: summaryT,
+    }),
+    null,
+  );
+
+  const mixed = [
+    { name: 'docs', isDirectory: true },
+    { name: 'a.txt', isDirectory: false, size: 1024 },
+    { name: 'b.txt', isDirectory: false, size: 2048 },
+  ];
+  assert.equal(
+    formatPaneSummary({
+      folderSummary: summarizeFolderEntries(mixed),
+      visibleEntries: mixed,
+      selectedNames: new Set(),
+      filterText: '',
+      t: summaryT,
+    }),
+    `filePane.summaryWithSize(items=filePane.summaryFoldersAndFiles(folders=filePane.summaryFolders(count=1),files=filePane.summaryFiles(count=2)),size=${isolate('3.0 KB')})`,
+  );
+
+  const foldersOnly = [{ name: 'docs', isDirectory: true, size: 0 }];
+  assert.equal(
+    formatPaneSummary({
+      folderSummary: summarizeFolderEntries(foldersOnly),
+      visibleEntries: foldersOnly,
+      selectedNames: new Set(),
+      filterText: '',
+      t: summaryT,
+    }),
+    'filePane.summaryFolders(count=1)',
+  );
+
+  const unknownSizeFiles = [{ name: 'remote.bin', isDirectory: false }];
+  assert.equal(
+    formatPaneSummary({
+      folderSummary: summarizeFolderEntries(unknownSizeFiles),
+      visibleEntries: unknownSizeFiles,
+      selectedNames: new Set(),
+      filterText: '',
+      t: summaryT,
+    }),
+    'filePane.summaryFiles(count=1)',
+  );
+
+  const emptyFile = [{ name: 'empty.txt', isDirectory: false, size: 0 }];
+  assert.equal(
+    formatPaneSummary({
+      folderSummary: summarizeFolderEntries(emptyFile),
+      visibleEntries: emptyFile,
+      selectedNames: new Set(),
+      filterText: '',
+      t: summaryT,
+    }),
+    `filePane.summaryWithSize(items=filePane.summaryFiles(count=1),size=${isolate('0 B')})`,
+  );
+});
+
+test('pane summary reflects selection, folder-only selection and active filters', () => {
+  const entries = [
+    { name: 'Program Files', isDirectory: true },
+    { name: 'note.txt', isDirectory: false, size: 512 },
+    { name: 'photo.jpg', isDirectory: false, size: 1536 },
+  ];
+  const folderSummary = summarizeFolderEntries(entries);
+
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['Program Files']),
+      filterText: '',
+      t: summaryT,
+    }),
+    'filePane.summarySelected(selected=1,total=3)',
+  );
+
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['Program Files', 'note.txt']),
+      filterText: '',
+      t: summaryT,
+    }),
+    `filePane.summarySelectedWithSize(selected=2,total=3,size=${isolate('512 B')})`,
+  );
+
+  // Whitespace filter matches fileListModel's filtering rule (e.g. names with spaces).
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: [entries[0]!],
+      selectedNames: new Set(),
+      filterText: ' ',
+      t: summaryT,
+    }),
+    'filePane.summaryFiltered(shown=1,total=3)',
+  );
+
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: [],
+      selectedNames: new Set(),
+      filterText: 'missing',
+      t: summaryT,
+    }),
+    'filePane.summaryFiltered(shown=0,total=3)',
+  );
+
+  // Selecting inside a filtered list counts against the filtered matches.
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: [entries[1]!, entries[2]!],
+      selectedNames: new Set(['photo.jpg']),
+      filterText: '.',
+      t: summaryT,
+    }),
+    `filePane.summarySelectedWithSize(selected=1,total=2,size=${isolate('1.5 KB')})`,
+  );
 });

@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "按“{{column}}”列排序",
     "rowProbeSample": "示例",
     "loading": "正在加载…",
-    "nothingFound": "未找到结果"
+    "nothingFound": "未找到结果",
+    "summaryFolders_one": "{{count}} 个文件夹",
+    "summaryFolders_other": "{{count}} 个文件夹",
+    "summaryFiles_one": "{{count}} 个文件",
+    "summaryFiles_other": "{{count}} 个文件",
+    "summaryFoldersAndFiles": "{{folders}}、{{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "已选中：{{selected}} / {{total}}",
+    "summarySelectedWithSize": "已选中：{{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "已显示：{{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "v{{version}} 更新可用——点击“重新启动并安装”即可应用。",
@@ -1067,11 +1076,6 @@
     "transfers": "传输：{{count}}",
     "quitPending": "传输完成后将退出",
     "cancelQuit": "取消",
-    "leftCount": "左侧：{{count}}",
-    "rightCount": "右侧：{{count}}",
-    "topCount": "上方：{{count}}",
-    "bottomCount": "下方：{{count}}",
-    "selectedSuffix": "（已选中 {{count}} 个）",
     "status": {
       "transferring": "正在传输文件",
       "paused": "已暂停",

@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Sắp xếp theo cột “{{column}}”",
     "rowProbeSample": "Ví dụ",
     "loading": "Đang tải…",
-    "nothingFound": "Không tìm thấy kết quả"
+    "nothingFound": "Không tìm thấy kết quả",
+    "summaryFolders_one": "{{count}} thư mục",
+    "summaryFolders_other": "{{count}} thư mục",
+    "summaryFiles_one": "{{count}} tệp",
+    "summaryFiles_other": "{{count}} tệp",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Đã chọn: {{selected}} / {{total}}",
+    "summarySelectedWithSize": "Đã chọn: {{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "Hiển thị: {{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "Đã có bản cập nhật v{{version}} — nhấp “Khởi động lại và cài đặt” để áp dụng.",
@@ -1067,11 +1076,6 @@
     "transfers": "Lượt truyền: {{count}}",
     "quitPending": "Sẽ thoát khi các lượt truyền hoàn tất",
     "cancelQuit": "Hủy",
-    "leftCount": "Trái: {{count}}",
-    "rightCount": "Phải: {{count}}",
-    "topCount": "Trên: {{count}}",
-    "bottomCount": "Dưới: {{count}}",
-    "selectedSuffix": " (đã chọn {{count}})",
     "status": {
       "transferring": "Đang truyền tệp",
       "paused": "Đã tạm dừng",

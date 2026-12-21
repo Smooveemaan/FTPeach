@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Sorteren op kolom \"{{column}}\"",
     "rowProbeSample": "Voorbeeld",
     "loading": "Bezig met laden…",
-    "nothingFound": "Niets gevonden"
+    "nothingFound": "Niets gevonden",
+    "summaryFolders_one": "{{count}} map",
+    "summaryFolders_other": "{{count}} mappen",
+    "summaryFiles_one": "{{count}} bestand",
+    "summaryFiles_other": "{{count}} bestanden",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Geselecteerd: {{selected}} van {{total}}",
+    "summarySelectedWithSize": "Geselecteerd: {{selected}} van {{total}} · {{size}}",
+    "summaryFiltered": "Weergegeven: {{shown}} van {{total}}"
   },
   "update": {
     "readyToInstall": "Update v{{version}} is beschikbaar — klik op \"Opnieuw starten en installeren\" om deze toe te passen.",
@@ -1067,11 +1076,6 @@
     "transfers": "Overdrachten: {{count}}",
     "quitPending": "Wordt afgesloten zodra de overdrachten klaar zijn",
     "cancelQuit": "Annuleren",
-    "leftCount": "Links: {{count}}",
-    "rightCount": "Rechts: {{count}}",
-    "topCount": "Boven: {{count}}",
-    "bottomCount": "Onder: {{count}}",
-    "selectedSuffix": " ({{count}} geselecteerd)",
     "status": {
       "transferring": "Bestand wordt overgedragen",
       "paused": "Gepauzeerd",

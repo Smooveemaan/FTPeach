@@ -10,26 +10,17 @@ import type { PaneStatus } from '../shared/paneContracts.ts';
 import type { connectionVisualState } from './applicationWorkspaceModel.ts';
 import { useNoticeSwap, type StatusNotice } from '../hooks/useStatusNotice.ts';
 
-type PaneOrientation = 'horizontal' | 'vertical';
 type ConnectionVisualState = ReturnType<typeof connectionVisualState>;
 
 interface StatusBarProps {
   status: PaneStatus;
-  paneOrientation: PaneOrientation;
-  leftCount: number;
-  rightCount: number;
-  leftSelectedCount: number;
-  rightSelectedCount: number;
   syncBrowsing: boolean;
   extendedLogging?: boolean;
   onOpenLoggingSettings?: (() => void) | undefined;
   connectionVisualState: ConnectionVisualState;
-  hasActiveTransfers: boolean;
   activeTransfersCount: number;
   hasPausedTransfers: boolean;
   update?: ReactNode;
-  /** The window is in its narrow layout, where the pane counts give way to a transfer. */
-  narrow?: boolean;
   /** Quitting waits for the transfers; offers to stop waiting. */
   quitPending?: { onCancel: () => void } | undefined;
   /** A short-lived result message, such as what an import brought in. */
@@ -52,33 +43,22 @@ function ActivityPulse({ state }: { state: ConnectionVisualState }) {
 }
 
 export default function StatusBar({
-  paneOrientation,
-  leftCount,
-  rightCount,
-  leftSelectedCount,
-  rightSelectedCount,
   syncBrowsing,
   extendedLogging = false,
   onOpenLoggingSettings,
   connectionVisualState,
-  hasActiveTransfers,
   activeTransfersCount,
   update,
-  narrow = false,
   quitPending,
   notice,
 }: StatusBarProps) {
   const { t } = useTranslation();
 
-  const [firstCountKey, secondCountKey] =
-    paneOrientation === 'vertical'
-      ? ['statusBar.topCount', 'statusBar.bottomCount']
-      : ['statusBar.leftCount', 'statusBar.rightCount'];
   // The message stands in for the connection status, the transfer count, the
-  // update status, the sync indicator and the pane counts.
+  // update status and the sync indicator.
   const { showingNotice, phaseClass, onReplacedAnimationEnd } = useNoticeSwap(notice);
   // What does not fit is shortened in this order (FIT), in a wide window as in
-  // a narrow one; only then does the status text or a count get cut off.
+  // a narrow one; only then does the status text get cut off.
   const [barRef, fitLevel] = useFitLevel<HTMLDivElement>(
     FIT.quitButton,
     [
@@ -89,17 +69,9 @@ export default function StatusBar({
       !!quitPending,
       extendedLogging,
       syncBrowsing,
-      leftCount,
-      rightCount,
-      leftSelectedCount,
-      rightSelectedCount,
-      narrow,
-      hasActiveTransfers,
-      paneOrientation,
     ].join('|'),
   );
   const debugTooltip = t('statusBar.debugLoggingTooltip');
-  const showCounts = !(narrow && hasActiveTransfers);
   const syncLabel = t('menu.view.syncBrowsing');
   const quitLabel = t('statusBar.quitPending');
   return (
@@ -175,7 +147,7 @@ export default function StatusBar({
             >
               <Icon name="bug" size={12} />
             </button>
-            {(syncBrowsing || showCounts) && (
+            {syncBrowsing && (
               <span className="status-debug-sep notice-replaced" aria-hidden="true">
                 ·
               </span>
@@ -192,19 +164,6 @@ export default function StatusBar({
             <Icon name="arrowLeftRight" size={12} />
             {fitLevel < FIT.syncIcon && <span>{syncLabel}</span>}
           </span>
-        )}
-        {showCounts && !showingNotice && (
-          <>
-            <span className="status-count notice-replaced fit-shrink">
-              {t(firstCountKey, { count: leftCount })}
-              {leftSelectedCount > 0 && t('statusBar.selectedSuffix', { count: leftSelectedCount })}
-            </span>
-            <span className="status-count notice-replaced fit-shrink">
-              {t(secondCountKey, { count: rightCount })}
-              {rightSelectedCount > 0 &&
-                t('statusBar.selectedSuffix', { count: rightSelectedCount })}
-            </span>
-          </>
         )}
       </span>
     </div>

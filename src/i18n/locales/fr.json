@@ -174,7 +174,18 @@
     "sortByColumnTooltip": "Trier par la colonne « {{column}} »",
     "rowProbeSample": "Exemple",
     "loading": "Chargement en cours…",
-    "nothingFound": "Aucun résultat trouvé"
+    "nothingFound": "Aucun résultat trouvé",
+    "summaryFolders_one": "{{count}} dossier",
+    "summaryFolders_other": "{{count}} dossiers",
+    "summaryFiles_one": "{{count}} fichier",
+    "summaryFiles_other": "{{count}} fichiers",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Sélection : {{selected}} sur {{total}}",
+    "summarySelectedWithSize": "Sélection : {{selected}} sur {{total}} · {{size}}",
+    "summaryFiltered": "Affichés : {{shown}} sur {{total}}",
+    "summaryFolders_many": "{{count}} dossiers",
+    "summaryFiles_many": "{{count}} fichiers"
   },
   "update": {
     "readyToInstall": "La mise à jour v{{version}} est disponible — cliquez sur « Redémarrer et installer » pour l'appliquer.",
@@ -1073,11 +1084,6 @@
     "transfers": "Transferts : {{count}}",
     "quitPending": "Fermeture à la fin des transferts",
     "cancelQuit": "Annuler",
-    "leftCount": "À gauche : {{count}}",
-    "rightCount": "À droite : {{count}}",
-    "topCount": "En haut : {{count}}",
-    "bottomCount": "En bas : {{count}}",
-    "selectedSuffix": " ({{count}} sélectionné(s))",
     "status": {
       "transferring": "Transfert de fichier",
       "paused": "En pause",

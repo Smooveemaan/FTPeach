@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Urutkan berdasarkan kolom \"{{column}}\"",
     "rowProbeSample": "Contoh",
     "loading": "Sedang dimuat…",
-    "nothingFound": "Tidak ada hasil"
+    "nothingFound": "Tidak ada hasil",
+    "summaryFolders_one": "{{count}} folder",
+    "summaryFolders_other": "{{count}} folder",
+    "summaryFiles_one": "{{count}} file",
+    "summaryFiles_other": "{{count}} file",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Dipilih: {{selected}} dari {{total}}",
+    "summarySelectedWithSize": "Dipilih: {{selected}} dari {{total}} · {{size}}",
+    "summaryFiltered": "Ditampilkan: {{shown}} dari {{total}}"
   },
   "update": {
     "readyToInstall": "Pembaruan v{{version}} tersedia — klik \"Mulai Ulang dan Instal\" untuk menerapkannya.",
@@ -1067,11 +1076,6 @@
     "transfers": "Transfer: {{count}}",
     "quitPending": "Akan keluar setelah transfer selesai",
     "cancelQuit": "Batal",
-    "leftCount": "Kiri: {{count}}",
-    "rightCount": "Kanan: {{count}}",
-    "topCount": "Atas: {{count}}",
-    "bottomCount": "Bawah: {{count}}",
-    "selectedSuffix": " ({{count}} dipilih)",
     "status": {
       "transferring": "Mentransfer file",
       "paused": "Dijeda",

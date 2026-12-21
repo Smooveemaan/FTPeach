@@ -174,7 +174,18 @@
     "sortByColumnTooltip": "Sortează după coloana „{{column}}”",
     "rowProbeSample": "Exemplu",
     "loading": "Se încarcă…",
-    "nothingFound": "Nu s-a găsit nimic"
+    "nothingFound": "Nu s-a găsit nimic",
+    "summaryFolders_one": "{{count}} folder",
+    "summaryFolders_other": "{{count}} de foldere",
+    "summaryFiles_one": "{{count}} fișier",
+    "summaryFiles_other": "{{count}} de fișiere",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Selectate: {{selected}} din {{total}}",
+    "summarySelectedWithSize": "Selectate: {{selected}} din {{total}} · {{size}}",
+    "summaryFiltered": "Afișate: {{shown}} din {{total}}",
+    "summaryFolders_few": "{{count}} foldere",
+    "summaryFiles_few": "{{count}} fișiere"
   },
   "update": {
     "readyToInstall": "Este disponibilă actualizarea v{{version}} — faceți clic pe „Repornește și instalează” pentru a o aplica.",
@@ -1073,11 +1084,6 @@
     "transfers": "Transferuri: {{count}}",
     "quitPending": "Ieșire după finalizarea transferurilor",
     "cancelQuit": "Anulează",
-    "leftCount": "Stânga: {{count}}",
-    "rightCount": "Dreapta: {{count}}",
-    "topCount": "Sus: {{count}}",
-    "bottomCount": "Jos: {{count}}",
-    "selectedSuffix": " (selectate: {{count}})",
     "status": {
       "transferring": "Se transferă fișierul",
       "paused": "În pauză",

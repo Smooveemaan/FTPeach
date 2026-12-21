@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Nach der Spalte „{{column}}“ sortieren",
     "rowProbeSample": "Beispiel",
     "loading": "Wird geladen…",
-    "nothingFound": "Nichts gefunden"
+    "nothingFound": "Nichts gefunden",
+    "summaryFolders_one": "{{count}} Ordner",
+    "summaryFolders_other": "{{count}} Ordner",
+    "summaryFiles_one": "{{count}} Datei",
+    "summaryFiles_other": "{{count}} Dateien",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Ausgewählt: {{selected}} von {{total}}",
+    "summarySelectedWithSize": "Ausgewählt: {{selected}} von {{total}} · {{size}}",
+    "summaryFiltered": "Angezeigt: {{shown}} von {{total}}"
   },
   "update": {
     "readyToInstall": "Update v{{version}} ist verfügbar – klicken Sie auf „Neu starten und installieren“, um es zu installieren.",
@@ -1067,11 +1076,6 @@
     "transfers": "Übertragungen: {{count}}",
     "quitPending": "Wird nach Abschluss der Übertragungen beendet",
     "cancelQuit": "Abbrechen",
-    "leftCount": "Links: {{count}}",
-    "rightCount": "Rechts: {{count}}",
-    "topCount": "Oben: {{count}}",
-    "bottomCount": "Unten: {{count}}",
-    "selectedSuffix": " ({{count}} ausgewählt)",
     "status": {
       "transferring": "Datei wird übertragen",
       "paused": "Pausiert",

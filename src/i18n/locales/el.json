@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Ταξινόμηση κατά τη στήλη «{{column}}»",
     "rowProbeSample": "Δείγμα",
     "loading": "Φόρτωση…",
-    "nothingFound": "Δεν βρέθηκε τίποτα"
+    "nothingFound": "Δεν βρέθηκε τίποτα",
+    "summaryFolders_one": "{{count}} φάκελος",
+    "summaryFolders_other": "{{count}} φάκελοι",
+    "summaryFiles_one": "{{count}} αρχείο",
+    "summaryFiles_other": "{{count}} αρχεία",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Επιλεγμένα: {{selected}} από {{total}}",
+    "summarySelectedWithSize": "Επιλεγμένα: {{selected}} από {{total}} · {{size}}",
+    "summaryFiltered": "Εμφανίζονται: {{shown}} από {{total}}"
   },
   "update": {
     "readyToInstall": "Η ενημέρωση v{{version}} είναι διαθέσιμη — κάντε κλικ στην επιλογή «Επανεκκίνηση και εγκατάσταση» για να την εφαρμόσετε.",
@@ -1067,11 +1076,6 @@
     "transfers": "Μεταφορές: {{count}}",
     "quitPending": "Έξοδος μετά την ολοκλήρωση των μεταφορών",
     "cancelQuit": "Ακύρωση",
-    "leftCount": "Αριστερά: {{count}}",
-    "rightCount": "Δεξιά: {{count}}",
-    "topCount": "Πάνω: {{count}}",
-    "bottomCount": "Κάτω: {{count}}",
-    "selectedSuffix": " (επιλεγμένα: {{count}})",
     "status": {
       "transferring": "Μεταφορά αρχείου",
       "paused": "Σε παύση",

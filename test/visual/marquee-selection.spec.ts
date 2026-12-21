@@ -17,8 +17,8 @@ async function openLongList(page: Page) {
 
 const selectedCount = (page: Page) =>
   page
-    .locator('.status-bar')
-    .getByText(/\(\d+ selected\)/)
+    .locator('.pane[data-side="a"] .pane-summary')
+    .getByText(/Selected: \d+ of \d+/)
     .first();
 
 test('shrinking the rectangle after scrolling away keeps only the rows still inside it', async ({
@@ -29,7 +29,7 @@ test('shrinking the rectangle after scrolling away keeps only the rows still ins
   await page.mouse.move(startX, top);
   await page.mouse.down();
   await page.mouse.move(row.x + 40, top + 3 * row.height, { steps: 5 });
-  await expect(selectedCount(page)).toHaveText(/\(4 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 4 of 500/);
 
   // Jump far down, as the wheel or the scroll bar can while dragging: the
   // rows passed over were never mounted, yet all of them are in the rectangle.
@@ -39,7 +39,7 @@ test('shrinking the rectangle after scrolling away keeps only the rows still ins
   await page.mouse.move(row.x + 40, box.y + box.height / 2, { steps: 2 });
   const passed = Math.floor((box.y + box.height / 2 - top + 4000) / row.height) + 1;
   await expect(selectedCount(page)).toHaveText(
-    new RegExp(`\\((${passed - 1}|${passed}|${passed + 1}) selected\\)`),
+    new RegExp(`Selected: (${passed - 1}|${passed}|${passed + 1}) of 500`),
   );
 
   // Jump back and shrink the rectangle: the rows it left while they were
@@ -48,7 +48,7 @@ test('shrinking the rectangle after scrolling away keeps only the rows still ins
     el.scrollTop = 0;
   });
   await page.mouse.move(row.x + 40, top + 3 * row.height, { steps: 2 });
-  await expect(selectedCount(page)).toHaveText(/\(4 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 4 of 500/);
   await page.mouse.up();
 
   // Scrolling to the edges while dragging still works.
@@ -67,16 +67,16 @@ test('Ctrl+drag adds to the selection and shrinking it gives the old selection b
     /Macintosh|Mac OS X/i.test(navigator.userAgent) ? 'Meta' : 'Control',
   );
   await list.locator('.row[data-name="file-0006.txt"]').click();
-  await expect(selectedCount(page)).toHaveText(/\(1 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 1 of 500/);
 
   const top = row.y + 2;
   await page.keyboard.down(additiveMod);
   await page.mouse.move(startX, top);
   await page.mouse.down();
   await page.mouse.move(row.x + 40, top + 2 * row.height, { steps: 5 });
-  await expect(selectedCount(page)).toHaveText(/\(4 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 4 of 500/);
   await page.mouse.move(row.x + 40, top + row.height / 2, { steps: 5 });
-  await expect(selectedCount(page)).toHaveText(/\(2 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 2 of 500/);
   await page.mouse.up();
   await page.keyboard.up(additiveMod);
   await expect(list.locator('.row[data-name="file-0006.txt"]')).toHaveAttribute(
@@ -103,7 +103,7 @@ test('Shift+click after sorting extends from the file clicked, not from its old 
     el.scrollTop = el.scrollHeight;
   });
   await list.locator('.row[data-name="file-0005.txt"]').click({ modifiers: ['Shift'] });
-  await expect(selectedCount(page)).toHaveText(/\(4 selected\)/);
+  await expect(selectedCount(page)).toHaveText(/Selected: 4 of 500/);
 });
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {

@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Rendezés a(z) „{{column}}” oszlop szerint",
     "rowProbeSample": "Példa",
     "loading": "Betöltés…",
-    "nothingFound": "Nincs találat"
+    "nothingFound": "Nincs találat",
+    "summaryFolders_one": "{{count}} mappa",
+    "summaryFolders_other": "{{count}} mappa",
+    "summaryFiles_one": "{{count}} fájl",
+    "summaryFiles_other": "{{count}} fájl",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Kiválasztva: {{selected}} / {{total}}",
+    "summarySelectedWithSize": "Kiválasztva: {{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "Megjelenítve: {{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "Elérhető a v{{version}} frissítés – a telepítéshez kattintson az „Újraindítás és telepítés” gombra.",
@@ -1067,11 +1076,6 @@
     "transfers": "Átvitelek: {{count}}",
     "quitPending": "Kilépés az átvitelek befejezése után",
     "cancelQuit": "Mégse",
-    "leftCount": "Bal: {{count}}",
-    "rightCount": "Jobb: {{count}}",
-    "topCount": "Felül: {{count}}",
-    "bottomCount": "Alul: {{count}}",
-    "selectedSuffix": " ({{count}} kiválasztva)",
     "status": {
       "transferring": "Fájl átvitele folyamatban",
       "paused": "Szüneteltetve",

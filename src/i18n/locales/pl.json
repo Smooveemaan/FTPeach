@@ -176,7 +176,20 @@
     "sortByColumnTooltip": "Sortuj według kolumny „{{column}}”",
     "rowProbeSample": "Przykład",
     "loading": "Ładowanie…",
-    "nothingFound": "Nic nie znaleziono"
+    "nothingFound": "Nic nie znaleziono",
+    "summaryFolders_one": "{{count}} folder",
+    "summaryFolders_other": "{{count}} folderu",
+    "summaryFiles_one": "{{count}} plik",
+    "summaryFiles_other": "{{count}} pliku",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Zaznaczono: {{selected}} z {{total}}",
+    "summarySelectedWithSize": "Zaznaczono: {{selected}} z {{total}} · {{size}}",
+    "summaryFiltered": "Wyświetlono: {{shown}} z {{total}}",
+    "summaryFolders_few": "{{count}} foldery",
+    "summaryFolders_many": "{{count}} folderów",
+    "summaryFiles_few": "{{count}} pliki",
+    "summaryFiles_many": "{{count}} plików"
   },
   "update": {
     "readyToInstall": "Dostępna jest aktualizacja w wersji {{version}} — kliknij „Uruchom ponownie i zainstaluj”, aby ją zastosować.",
@@ -1079,11 +1092,6 @@
     "transfers": "Transfery: {{count}}",
     "quitPending": "Wyjście po zakończeniu transferów",
     "cancelQuit": "Anuluj",
-    "leftCount": "Po lewej: {{count}}",
-    "rightCount": "Po prawej: {{count}}",
-    "topCount": "U góry: {{count}}",
-    "bottomCount": "Na dole: {{count}}",
-    "selectedSuffix": " (zaznaczono: {{count}})",
     "status": {
       "transferring": "Przesyłanie pliku",
       "paused": "Wstrzymane",

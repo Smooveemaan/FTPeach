@@ -176,7 +176,20 @@
     "sortByColumnTooltip": "Seřadit podle sloupce „{{column}}“",
     "rowProbeSample": "Ukázka",
     "loading": "Načítání…",
-    "nothingFound": "Nic nenalezeno"
+    "nothingFound": "Nic nenalezeno",
+    "summaryFolders_one": "{{count}} složka",
+    "summaryFolders_other": "{{count}} složek",
+    "summaryFiles_one": "{{count}} soubor",
+    "summaryFiles_other": "{{count}} souborů",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Vybráno: {{selected}} z {{total}}",
+    "summarySelectedWithSize": "Vybráno: {{selected}} z {{total}} · {{size}}",
+    "summaryFiltered": "Zobrazeno: {{shown}} z {{total}}",
+    "summaryFolders_few": "{{count}} složky",
+    "summaryFolders_many": "{{count}} složky",
+    "summaryFiles_few": "{{count}} soubory",
+    "summaryFiles_many": "{{count}} souboru"
   },
   "update": {
     "readyToInstall": "Je k dispozici aktualizace v{{version}} – kliknutím na „Restartovat a nainstalovat“ ji nainstalujete.",
@@ -1079,11 +1092,6 @@
     "transfers": "Přenosy: {{count}}",
     "quitPending": "Aplikace se ukončí po dokončení přenosů",
     "cancelQuit": "Zrušit",
-    "leftCount": "Vlevo: {{count}}",
-    "rightCount": "Vpravo: {{count}}",
-    "topCount": "Nahoře: {{count}}",
-    "bottomCount": "Dole: {{count}}",
-    "selectedSuffix": " (vybráno {{count}})",
     "status": {
       "transferring": "Přenos souboru",
       "paused": "Pozastaveno",

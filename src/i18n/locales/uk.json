@@ -176,7 +176,20 @@
     "sortByColumnTooltip": "Сортувати за стовпцем «{{column}}»",
     "rowProbeSample": "Приклад",
     "loading": "Завантаження…",
-    "nothingFound": "Нічого не знайдено"
+    "nothingFound": "Нічого не знайдено",
+    "summaryFolders_one": "{{count}} папка",
+    "summaryFolders_other": "{{count}} папки",
+    "summaryFiles_one": "{{count}} файл",
+    "summaryFiles_other": "{{count}} файлу",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Вибрано: {{selected}} з {{total}}",
+    "summarySelectedWithSize": "Вибрано: {{selected}} з {{total}} · {{size}}",
+    "summaryFiltered": "Показано: {{shown}} з {{total}}",
+    "summaryFolders_few": "{{count}} папки",
+    "summaryFolders_many": "{{count}} папок",
+    "summaryFiles_few": "{{count}} файли",
+    "summaryFiles_many": "{{count}} файлів"
   },
   "update": {
     "readyToInstall": "Доступне оновлення v{{version}} — натисніть «Перезапустити та встановити», щоб застосувати його.",
@@ -1079,11 +1092,6 @@
     "transfers": "Передавання: {{count}}",
     "quitPending": "Вихід після завершення передавань",
     "cancelQuit": "Скасувати",
-    "leftCount": "Ліворуч: {{count}}",
-    "rightCount": "Праворуч: {{count}}",
-    "topCount": "Вгорі: {{count}}",
-    "bottomCount": "Внизу: {{count}}",
-    "selectedSuffix": " (вибрано: {{count}})",
     "status": {
       "transferring": "Передавання файлу",
       "paused": "Призупинено",

@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "Sortera efter kolumnen ”{{column}}”",
     "rowProbeSample": "Exempel",
     "loading": "Laddar…",
-    "nothingFound": "Inget hittades"
+    "nothingFound": "Inget hittades",
+    "summaryFolders_one": "{{count}} mapp",
+    "summaryFolders_other": "{{count}} mappar",
+    "summaryFiles_one": "{{count}} fil",
+    "summaryFiles_other": "{{count}} filer",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Markerade: {{selected}} av {{total}}",
+    "summarySelectedWithSize": "Markerade: {{selected}} av {{total}} · {{size}}",
+    "summaryFiltered": "Visas: {{shown}} av {{total}}"
   },
   "update": {
     "readyToInstall": "Uppdatering v{{version}} finns nu tillgänglig – klicka på ”Starta om och installera” för att installera den.",
@@ -1067,11 +1076,6 @@
     "transfers": "Överföringar: {{count}}",
     "quitPending": "Avslutar när överföringarna är klara",
     "cancelQuit": "Avbryt",
-    "leftCount": "Vänster: {{count}}",
-    "rightCount": "Höger: {{count}}",
-    "topCount": "Överst: {{count}}",
-    "bottomCount": "Nederst: {{count}}",
-    "selectedSuffix": " (markerade: {{count}})",
     "status": {
       "transferring": "Överför fil",
       "paused": "Pausad",

@@ -576,11 +576,8 @@ export default function Application() {
       showTimestamps: logging.logShowTimestamps,
       formatTime: formatLogTime,
     },
-    panes,
-    showHiddenFiles: layout.showHiddenFiles,
     status: {
       status: browser.aggregateStatus,
-      paneOrientation: effectivePaneOrientation,
       syncBrowsing: browser.syncBrowsing,
       extendedLogging: logging.extendedLogging,
       onOpenLoggingSettings: handleOpenLoggingSettings,
@@ -589,7 +586,6 @@ export default function Application() {
         hasActiveTransfers,
         hasPausedTransfers,
       ),
-      hasActiveTransfers,
       activeTransfersCount,
       hasPausedTransfers,
     },
@@ -719,7 +715,6 @@ export default function Application() {
           ),
           quitPending: quitWhenIdle.pending ? { onCancel: quitWhenIdle.cancel } : undefined,
           notice: statusNotice,
-          narrow: windowNarrow,
         }}
       />
 

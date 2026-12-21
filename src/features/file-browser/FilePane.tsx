@@ -14,6 +14,7 @@ import ContextMenu from '../../components/ContextMenu.tsx';
 import Icon from '../../components/Icon.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
+import TruncatedText from '../../components/TruncatedText.tsx';
 
 import FileColumnHeader from './components/FileColumnHeader.tsx';
 import FileList from './components/FileList.tsx';
@@ -30,7 +31,11 @@ import useFileContextMenu from './components/useFileContextMenu.ts';
 import useFileDragDrop from './components/useFileDragDrop.ts';
 import type { DroppedFile } from './components/useFileDragDrop.ts';
 import useVirtualizedFileList from './components/useVirtualizedFileList.ts';
-import { shouldVirtualize } from './components/fileListModel.ts';
+import {
+  formatPaneSummary,
+  shouldVirtualize,
+  summarizeFolderEntries,
+} from './components/fileListModel.ts';
 import type { ColumnKey } from './components/fileListModel.ts';
 import useFilePaneKeyboard from './components/useFilePaneKeyboard.ts';
 import useFilePaneSorting from './components/useFilePaneSorting.ts';
@@ -588,6 +593,20 @@ function FilePane({
     activeIndexRef.current != null ? `file-row-${side}-${activeIndexRef.current}` : undefined;
   const hasAnyError = Boolean((errorMessages && errorMessages.length > 0) || errorMessage);
   const hasLoadError = loadFailed ?? hasAnyError;
+  const folderSummary = useMemo(() => summarizeFolderEntries(entries), [entries]);
+  const paneSummary = useMemo(
+    () =>
+      disconnected
+        ? null
+        : formatPaneSummary({
+            folderSummary,
+            visibleEntries: sorted,
+            selectedNames,
+            filterText,
+            t,
+          }),
+    [disconnected, folderSummary, sorted, selectedNames, filterText, t],
+  );
 
   return (
     <div
@@ -762,6 +781,14 @@ function FilePane({
                 gridTemplateColumns={rowGridTemplateColumns}
                 t={t}
               />
+
+              {paneSummary && (
+                <div className="pane-summary">
+                  <TruncatedText className="pane-summary-text" tooltip={paneSummary}>
+                    {paneSummary}
+                  </TruncatedText>
+                </div>
+              )}
 
               {/* Named over the blurred list while a drag hovers a pane that cannot
             take it — a Server pane with no session. Always mounted and shown

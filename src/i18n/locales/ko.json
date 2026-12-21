@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "“{{column}}” 열 기준으로 정렬",
     "rowProbeSample": "예시",
     "loading": "로딩 중…",
-    "nothingFound": "결과 없음"
+    "nothingFound": "결과 없음",
+    "summaryFolders_one": "폴더 {{count}}개",
+    "summaryFolders_other": "폴더 {{count}}개",
+    "summaryFiles_one": "파일 {{count}}개",
+    "summaryFiles_other": "파일 {{count}}개",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "선택됨: {{selected}} / {{total}}",
+    "summarySelectedWithSize": "선택됨: {{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "표시됨: {{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "v{{version}} 업데이트를 사용할 수 있습니다. 적용하려면 “재시작 및 설치”를 클릭하세요.",
@@ -1067,11 +1076,6 @@
     "transfers": "전송: {{count}}",
     "quitPending": "전송이 완료되면 종료합니다",
     "cancelQuit": "취소",
-    "leftCount": "왼쪽: {{count}}",
-    "rightCount": "오른쪽: {{count}}",
-    "topCount": "위쪽: {{count}}",
-    "bottomCount": "아래쪽: {{count}}",
-    "selectedSuffix": " ({{count}}개 선택됨)",
     "status": {
       "transferring": "파일 전송 중",
       "paused": "일시 중지됨",

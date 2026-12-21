@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "\"{{column}}\" कॉलम के अनुसार क्रमबद्ध करें",
     "rowProbeSample": "नमूना",
     "loading": "लोड हो रहा है…",
-    "nothingFound": "कुछ नहीं मिला"
+    "nothingFound": "कुछ नहीं मिला",
+    "summaryFolders_one": "{{count}} फ़ोल्डर",
+    "summaryFolders_other": "{{count}} फ़ोल्डर",
+    "summaryFiles_one": "{{count}} फ़ाइल",
+    "summaryFiles_other": "{{count}} फ़ाइलें",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "चयनित: {{total}} में से {{selected}}",
+    "summarySelectedWithSize": "चयनित: {{total}} में से {{selected}} · {{size}}",
+    "summaryFiltered": "प्रदर्शित: {{total}} में से {{shown}}"
   },
   "update": {
     "readyToInstall": "अपडेट v{{version}} उपलब्ध है — इसे लागू करने के लिए \"पुनरारंभ करें और इंस्टॉल करें\" पर क्लिक करें।",
@@ -1067,11 +1076,6 @@
     "transfers": "स्थानांतरण: {{count}}",
     "quitPending": "स्थानांतरण समाप्त होने के बाद बाहर निकलेगा",
     "cancelQuit": "रद्द करें",
-    "leftCount": "बायाँ: {{count}}",
-    "rightCount": "दायाँ: {{count}}",
-    "topCount": "ऊपर: {{count}}",
-    "bottomCount": "नीचे: {{count}}",
-    "selectedSuffix": " ({{count}} चयनित)",
     "status": {
       "transferring": "फ़ाइल स्थानांतरित हो रही है",
       "paused": "रोका गया",

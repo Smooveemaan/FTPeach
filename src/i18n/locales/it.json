@@ -174,7 +174,18 @@
     "sortByColumnTooltip": "Ordina in base alla colonna \"{{column}}\"",
     "rowProbeSample": "Esempio",
     "loading": "Caricamento in corso…",
-    "nothingFound": "Nessun risultato trovato"
+    "nothingFound": "Nessun risultato trovato",
+    "summaryFolders_one": "{{count}} cartella",
+    "summaryFolders_other": "{{count}} cartelle",
+    "summaryFiles_one": "{{count}} file",
+    "summaryFiles_other": "{{count}} file",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Selezionati: {{selected}} di {{total}}",
+    "summarySelectedWithSize": "Selezionati: {{selected}} di {{total}} · {{size}}",
+    "summaryFiltered": "Visualizzati: {{shown}} di {{total}}",
+    "summaryFolders_many": "{{count}} cartelle",
+    "summaryFiles_many": "{{count}} file"
   },
   "update": {
     "readyToInstall": "È disponibile l'aggiornamento v{{version}}: fai clic su \"Riavvia e installa\" per applicarlo.",
@@ -1073,11 +1084,6 @@
     "transfers": "Trasferimenti: {{count}}",
     "quitPending": "Uscita al termine dei trasferimenti",
     "cancelQuit": "Annulla",
-    "leftCount": "A sinistra: {{count}}",
-    "rightCount": "A destra: {{count}}",
-    "topCount": "In alto: {{count}}",
-    "bottomCount": "In basso: {{count}}",
-    "selectedSuffix": " (selezionati: {{count}})",
     "status": {
       "transferring": "Trasferimento file in corso",
       "paused": "In pausa",

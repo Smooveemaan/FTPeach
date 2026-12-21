@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "依「{{column}}」欄位排序",
     "rowProbeSample": "範例",
     "loading": "正在載入…",
-    "nothingFound": "找不到結果"
+    "nothingFound": "找不到結果",
+    "summaryFolders_one": "{{count}} 個資料夾",
+    "summaryFolders_other": "{{count}} 個資料夾",
+    "summaryFiles_one": "{{count}} 個檔案",
+    "summaryFiles_other": "{{count}} 個檔案",
+    "summaryFoldersAndFiles": "{{folders}}、{{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "已選取：{{selected}} / {{total}}",
+    "summarySelectedWithSize": "已選取：{{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "已顯示：{{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "有可用的更新 v{{version}}——按一下「重新啟動並安裝」即可套用。",
@@ -1067,11 +1076,6 @@
     "transfers": "傳輸：{{count}}",
     "quitPending": "傳輸完成後將結束",
     "cancelQuit": "取消",
-    "leftCount": "左側：{{count}}",
-    "rightCount": "右側：{{count}}",
-    "topCount": "上方：{{count}}",
-    "bottomCount": "下方：{{count}}",
-    "selectedSuffix": "（已選取 {{count}} 個）",
     "status": {
       "transferring": "正在傳輸檔案",
       "paused": "已暫停",

@@ -438,6 +438,7 @@ const SCREENS: Record<
   },
   search: {
     run: async ({ page, t, snap }) => {
+      const paneA = page.locator('.pane[data-side="a"]');
       await page
         .locator(
           `button[data-tooltip="${t('filePane.searchTooltip').replace('{{shortcut}}', 'Ctrl+F')}"]`,
@@ -445,6 +446,13 @@ const SCREENS: Record<
         .first()
         .click();
       await snap('search');
+      await paneA.locator('.pane-filter input').fill('a');
+      await snap('pane-summary/filtered');
+      await page.keyboard.press('Escape');
+      await paneA.locator('.row.is-dir').first().click();
+      await snap('pane-summary/selected-folder');
+      await paneA.locator('.row:not(.is-dir)').first().click();
+      await snap('pane-summary/selected-file');
     },
   },
   'settings-transfer': {

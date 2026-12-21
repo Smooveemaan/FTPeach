@@ -176,7 +176,20 @@
     "sortByColumnTooltip": "Сортировать по столбцу «{{column}}»",
     "rowProbeSample": "Пример",
     "loading": "Загрузка…",
-    "nothingFound": "Ничего не найдено"
+    "nothingFound": "Ничего не найдено",
+    "summaryFolders_one": "{{count}} папка",
+    "summaryFolders_other": "{{count}} папки",
+    "summaryFiles_one": "{{count}} файл",
+    "summaryFiles_other": "{{count}} файла",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Выбрано: {{selected}} из {{total}}",
+    "summarySelectedWithSize": "Выбрано: {{selected}} из {{total}} · {{size}}",
+    "summaryFiltered": "Показано: {{shown}} из {{total}}",
+    "summaryFolders_few": "{{count}} папки",
+    "summaryFolders_many": "{{count}} папок",
+    "summaryFiles_few": "{{count}} файла",
+    "summaryFiles_many": "{{count}} файлов"
   },
   "update": {
     "readyToInstall": "Доступно обновление v{{version}} — нажмите «Перезапустить и установить», чтобы применить его.",
@@ -1079,11 +1092,6 @@
     "transfers": "Передачи: {{count}}",
     "quitPending": "Выход после завершения передач",
     "cancelQuit": "Отменить",
-    "leftCount": "Слева: {{count}}",
-    "rightCount": "Справа: {{count}}",
-    "topCount": "Вверху: {{count}}",
-    "bottomCount": "Внизу: {{count}}",
-    "selectedSuffix": " (выбрано: {{count}})",
     "status": {
       "transferring": "Передача файла",
       "paused": "Пауза",

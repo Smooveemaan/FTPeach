@@ -1,4 +1,5 @@
 import i18n, { intlLocale } from '../../../i18n/index.ts';
+import { isolate } from '../../../shared/bidi.ts';
 import { formatBytes } from '../../../shared/format.ts';
 import type { DateFormatter } from '../../settings/index.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
@@ -164,4 +165,92 @@ export function filterAndSortEntries(
     return compareSortValues(a.value, b.value, collator) * direction;
   });
   return decorated.map(({ entry }) => entry);
+}
+
+export interface FolderEntriesSummary {
+  folders: number;
+  files: number;
+  totalBytes: number;
+  hasFileSize: boolean;
+}
+
+export function summarizeFolderEntries(entries: readonly FileEntry[]): FolderEntriesSummary {
+  let folders = 0;
+  let files = 0;
+  let totalBytes = 0;
+  let hasFileSize = false;
+  for (const entry of entries) {
+    if (entry.isDirectory) {
+      folders += 1;
+    } else {
+      files += 1;
+      if (entry.size != null && Number.isFinite(entry.size)) {
+        totalBytes += entry.size;
+        hasFileSize = true;
+      }
+    }
+  }
+  return { folders, files, totalBytes, hasFileSize };
+}
+
+export function formatPaneSummary({
+  folderSummary,
+  visibleEntries,
+  selectedNames,
+  filterText,
+  t,
+}: {
+  folderSummary: FolderEntriesSummary;
+  visibleEntries: readonly FileEntry[];
+  selectedNames: ReadonlySet<string>;
+  filterText: string;
+  t: Translate;
+}): string | null {
+  const totalCount = folderSummary.folders + folderSummary.files;
+  if (totalCount === 0) return null;
+  const isFiltered = filterText.length > 0;
+  if (selectedNames.size > 0) {
+    let selectedCount = 0;
+    let selectedFiles = 0;
+    let selectedBytes = 0;
+    let hasSelectedSize = false;
+    for (const entry of visibleEntries) {
+      if (!selectedNames.has(entry.name)) continue;
+      selectedCount += 1;
+      if (!entry.isDirectory) {
+        selectedFiles += 1;
+        if (entry.size != null && Number.isFinite(entry.size)) {
+          selectedBytes += entry.size;
+          hasSelectedSize = true;
+        }
+      }
+    }
+    if (selectedCount > 0) {
+      const total = isFiltered ? visibleEntries.length : totalCount;
+      return selectedFiles > 0 && hasSelectedSize
+        ? t('filePane.summarySelectedWithSize', {
+            selected: selectedCount,
+            total,
+            size: isolate(formatBytes(selectedBytes)),
+          })
+        : t('filePane.summarySelected', { selected: selectedCount, total });
+    }
+  }
+  if (isFiltered) {
+    return t('filePane.summaryFiltered', { shown: visibleEntries.length, total: totalCount });
+  }
+  const foldersPart =
+    folderSummary.folders > 0 ? t('filePane.summaryFolders', { count: folderSummary.folders }) : '';
+  const filesPart =
+    folderSummary.files > 0 ? t('filePane.summaryFiles', { count: folderSummary.files }) : '';
+  const countsPart =
+    foldersPart && filesPart
+      ? t('filePane.summaryFoldersAndFiles', { folders: foldersPart, files: filesPart })
+      : foldersPart || filesPart;
+  return folderSummary.files > 0 && folderSummary.hasFileSize
+    ? t('filePane.summaryWithSize', {
+        items: countsPart,
+        size: isolate(formatBytes(folderSummary.totalBytes)),
+      })
+    : countsPart;
 }

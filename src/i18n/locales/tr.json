@@ -172,7 +172,16 @@
     "sortByColumnTooltip": "\"{{column}}\" sütununa göre sırala",
     "rowProbeSample": "Örnek",
     "loading": "Yükleniyor…",
-    "nothingFound": "Hiçbir şey bulunamadı"
+    "nothingFound": "Hiçbir şey bulunamadı",
+    "summaryFolders_one": "{{count}} klasör",
+    "summaryFolders_other": "{{count}} klasör",
+    "summaryFiles_one": "{{count}} dosya",
+    "summaryFiles_other": "{{count}} dosya",
+    "summaryFoldersAndFiles": "{{folders}}, {{files}}",
+    "summaryWithSize": "{{items}} · {{size}}",
+    "summarySelected": "Seçili: {{selected}} / {{total}}",
+    "summarySelectedWithSize": "Seçili: {{selected}} / {{total}} · {{size}}",
+    "summaryFiltered": "Gösterilen: {{shown}} / {{total}}"
   },
   "update": {
     "readyToInstall": "v{{version}} güncellemesi hazır — uygulamak için \"Yeniden Başlat ve Yükle\"ye tıklayın.",
@@ -1067,11 +1076,6 @@
     "transfers": "Aktarımlar: {{count}}",
     "quitPending": "Aktarımlar bitince çıkılacak",
     "cancelQuit": "İptal et",
-    "leftCount": "Sol: {{count}}",
-    "rightCount": "Sağ: {{count}}",
-    "topCount": "Üst: {{count}}",
-    "bottomCount": "Alt: {{count}}",
-    "selectedSuffix": " ({{count}} seçildi)",
     "status": {
       "transferring": "Dosya aktarılıyor",
       "paused": "Duraklatıldı",

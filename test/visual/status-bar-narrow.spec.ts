@@ -37,7 +37,13 @@ for (const language of languages) {
   });
 }
 
-test('a wide window keeps the pane counts during a transfer', async ({ page }) => {
+test('pane summary stays visible in both wide and narrow windows during a transfer', async ({
+  page,
+}) => {
   await open(page, 'en', 'update=available');
-  await expect(page.locator('.status-right > span')).toHaveCount(2);
+  await expect(page.locator('.status-right > span')).toHaveCount(0);
+  await expect(page.locator('.pane[data-side="a"] .pane-summary')).toBeVisible();
+
+  await page.setViewportSize({ width: 480, height: 520 });
+  await expect(page.locator('.pane[data-side="a"] .pane-summary')).toBeVisible();
 });

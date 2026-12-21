@@ -671,3 +671,67 @@ test('confirming closeTab does not close the last remaining tab when other tabs 
   expect(options.stopTransfersForConnection).not.toHaveBeenCalled();
   expect(client.session.disconnect).not.toHaveBeenCalled();
 });
+
+test('handleRemoteListingFailed drops green status when no transfers run and flags browseUnavailable when transfers continue', async () => {
+  const { result } = await open();
+  await act(async () => result.current.connectPane('b', { ...initialForm, host: 'server' })());
+  const connectionId = result.current.panes.b.connectionId!;
+  expect(result.current.panes.b.status).toBe('connected');
+
+  // Non-connection-loss error leaves pane connected.
+  act(() => {
+    result.current.handleRemoteListingFailed(connectionId, {
+      ok: false,
+      errorCode: 'permissionDenied',
+      error: 'Denied',
+    });
+  });
+  expect(result.current.panes.b.status).toBe('connected');
+  expect(result.current.panes.b.browseUnavailable).toBeFalsy();
+
+  // Unrelated connectionId is ignored.
+  act(() => {
+    result.current.handleRemoteListingFailed('other-conn', {
+      ok: false,
+      errorCode: 'connectionLost',
+      error: 'Closed',
+    });
+  });
+  expect(result.current.panes.b.status).toBe('connected');
+
+  // While another transfer runs on connectionId, pane stays connected with browseUnavailable.
+  setTransfersStore({
+    active1: {
+      id: 'active1',
+      name: 'a.bin',
+      status: 'progress',
+      bytes: 10,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId,
+      localFile: 'C:\\a.bin',
+      remoteTarget: '/a.bin',
+    },
+  });
+  act(() => {
+    result.current.handleRemoteListingFailed(connectionId, {
+      ok: false,
+      errorCode: 'connectionLost',
+      error: 'Closed',
+    });
+  });
+  expect(result.current.panes.b.status).toBe('connected');
+  expect(result.current.panes.b.browseUnavailable).toBe(true);
+
+  // When no other active transfers exist (excluding the failing row), green status drops honestly.
+  act(() => {
+    result.current.handleRemoteListingFailed(
+      connectionId,
+      { ok: false, errorCode: 'connectionRefused', error: 'Refused' },
+      'active1',
+    );
+  });
+  expect(result.current.panes.b.status).toBe('error');
+  expect(result.current.panes.b.browseUnavailable).toBe(false);
+});

@@ -821,5 +821,14 @@ describe('FilePane interactions', () => {
 
     const disconnected = renderPane({ kind: 'remote', disconnected: true });
     expect(disconnected.container.querySelector('.pane-summary')).toBeNull();
+    disconnected.unmount();
+
+    const withError = renderPane({
+      kind: 'local',
+      errorMessage: 'Permission denied',
+      onDismissError: vi.fn(),
+    });
+    expect(withError.container.querySelector('.pane-error-bar')).not.toBeNull();
+    expect(withError.container.querySelector('.pane-summary')).toBeNull();
   });
 });

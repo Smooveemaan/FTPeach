@@ -517,8 +517,14 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  /* content-box + 28px matches .status-strip-error (28px body + 1px border)
+     and .terminal-resizer (1px) + collapsed .terminal-panel-header (28px)
+     across fractional Windows DPI scaling (125%/150%), where 1px borders snap
+     to 1 device pixel rather than 1 CSS pixel. */
+  box-sizing: content-box;
+  height: 28px;
   min-width: 0;
-  padding: 4px var(--chrome-inset);
+  padding: 0 var(--chrome-inset);
   border-top: 1px solid var(--border-soft);
   background: var(--bg-panel);
   color: var(--text-faint);

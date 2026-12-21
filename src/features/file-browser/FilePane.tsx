@@ -782,7 +782,7 @@ function FilePane({
                 t={t}
               />
 
-              {paneSummary && (
+              {paneSummary && !(hasAnyError && onDismissError) && (
                 <div className="pane-summary">
                   <TruncatedText className="pane-summary-text" tooltip={paneSummary}>
                     {paneSummary}

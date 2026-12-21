@@ -1187,11 +1187,11 @@
     "copySshFingerprint": "نسخ بصمة SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "لا توجد اتصالات حديثة",
+    "noSavedConnectionsTitle": "لا توجد إشارات مرجعية محفوظة",
     "noSavedConnectionsBody": "أدخل عنوان الخادم أعلاه، أو أضف إشارة مرجعية للاتصال بنقرة واحدة.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "إدارة الإشارات المرجعية",
-    "quicklistLabel": "الاتصالات الأخيرة"
+    "quicklistLabel": "الإشارات المرجعية"
   },
   "errorBoundary": {
     "consoleLogPrefix": "خطأ غير معالج في واجهة FTPeach:",

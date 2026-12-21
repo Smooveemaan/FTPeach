@@ -1160,11 +1160,11 @@
     "copySshFingerprint": "Copiază amprenta SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Nu există conexiuni recente",
+    "noSavedConnectionsTitle": "Nu există marcaje salvate",
     "noSavedConnectionsBody": "Introduceți mai sus adresa serverului sau adăugați un marcaj pentru conectare cu un singur clic.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Gestionează marcajele",
-    "quicklistLabel": "Conexiuni recente"
+    "quicklistLabel": "Marcaje"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Eroare neprelucrată a interfeței FTPeach:",

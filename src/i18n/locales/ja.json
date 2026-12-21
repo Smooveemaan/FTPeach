@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH フィンガープリントをコピー"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "最近の接続はありません",
+    "noSavedConnectionsTitle": "保存されたブックマークはありません",
     "noSavedConnectionsBody": "上にサーバーのアドレスを入力するか、ブックマークを追加してワンクリックで接続できるようにしてください。",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "ブックマークの管理",
-    "quicklistLabel": "最近の接続"
+    "quicklistLabel": "ブックマーク"
   },
   "errorBoundary": {
     "consoleLogPrefix": "FTPeach インターフェースで未処理のエラー:",

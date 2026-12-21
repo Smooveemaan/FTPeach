@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - File panes and the Bookmark Manager sort numbered names in natural numeric order (for example,
   `file2` before `file10`), and file panes tie-break equal dates, sizes, or types deterministically
   by name ascending.
+- Disconnected server panes show "No saved bookmarks" when empty and "Bookmarks" above the
+  saved-bookmark list instead of referring to recent connections.
 
 ### Fixed
 

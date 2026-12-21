@@ -1169,11 +1169,11 @@
     "copySshFingerprint": "Kopírovat otisk SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Žádná nedávná připojení",
+    "noSavedConnectionsTitle": "Žádné uložené záložky",
     "noSavedConnectionsBody": "Zadejte výše adresu serveru nebo přidejte záložku pro připojení jedním kliknutím.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Správa záložek",
-    "quicklistLabel": "Nedávná připojení"
+    "quicklistLabel": "Záložky"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Nezpracovaná chyba rozhraní FTPeach:",

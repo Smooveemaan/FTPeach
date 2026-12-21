@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Salin sidik jari SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Tidak ada koneksi terbaru",
+    "noSavedConnectionsTitle": "Tidak ada bookmark tersimpan",
     "noSavedConnectionsBody": "Isi alamat server di atas, atau tambahkan bookmark untuk terhubung dengan satu klik.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Kelola Bookmark",
-    "quicklistLabel": "Koneksi terbaru"
+    "quicklistLabel": "Bookmark"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Kesalahan antarmuka FTPeach yang tidak ditangani:",

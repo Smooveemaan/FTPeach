@@ -1160,11 +1160,11 @@
     "copySshFingerprint": "העתק טביעת אצבע SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "אין חיבורים אחרונים",
+    "noSavedConnectionsTitle": "אין סימניות שמורות",
     "noSavedConnectionsBody": "הזן למעלה את כתובת השרת, או הוסף סימנייה כדי להתחבר בלחיצה אחת.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "ניהול סימניות",
-    "quicklistLabel": "חיבורים אחרונים"
+    "quicklistLabel": "סימניות"
   },
   "errorBoundary": {
     "consoleLogPrefix": "שגיאה בלתי מטופלת בממשק FTPeach:",

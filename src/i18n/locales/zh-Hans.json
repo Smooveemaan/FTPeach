@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "复制 SSH 指纹"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "没有最近的连接",
+    "noSavedConnectionsTitle": "没有已保存的书签",
     "noSavedConnectionsBody": "请在上方填写服务器地址，或添加书签以便一键连接。",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "管理书签",
-    "quicklistLabel": "最近的连接"
+    "quicklistLabel": "书签"
   },
   "errorBoundary": {
     "consoleLogPrefix": "未处理的 FTPeach 界面错误：",

@@ -1160,11 +1160,11 @@
     "copySshFingerprint": "Copiar huella SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "No hay conexiones recientes",
+    "noSavedConnectionsTitle": "No hay marcadores guardados",
     "noSavedConnectionsBody": "Introduce arriba la dirección del servidor o añade un marcador para acceder con un solo clic.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Gestionar marcadores",
-    "quicklistLabel": "Conexiones recientes"
+    "quicklistLabel": "Marcadores"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Error no gestionado de la interfaz FTPeach:",

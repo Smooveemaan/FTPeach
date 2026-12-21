@@ -1160,11 +1160,11 @@
     "copySshFingerprint": "Copier l'empreinte SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Aucune connexion récente",
+    "noSavedConnectionsTitle": "Aucun signet enregistré",
     "noSavedConnectionsBody": "Saisissez l'adresse du serveur ci-dessus ou ajoutez un signet pour y accéder en un clic.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Gérer les signets",
-    "quicklistLabel": "Connexions récentes"
+    "quicklistLabel": "Signets"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Erreur non gérée de l'interface FTPeach :",

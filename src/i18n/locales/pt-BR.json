@@ -1160,11 +1160,11 @@
     "copySshFingerprint": "Copiar impressão digital SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Nenhuma conexão recente",
+    "noSavedConnectionsTitle": "Nenhum favorito salvo",
     "noSavedConnectionsBody": "Preencha o endereço do servidor acima ou adicione um favorito para acesso com um clique.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Gerenciar favoritos",
-    "quicklistLabel": "Conexões recentes"
+    "quicklistLabel": "Favoritos"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Erro não tratado na interface do FTPeach:",

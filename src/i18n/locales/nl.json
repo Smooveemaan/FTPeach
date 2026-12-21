@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH-vingerafdruk kopiëren"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Geen recente verbindingen",
+    "noSavedConnectionsTitle": "Geen opgeslagen bladwijzers",
     "noSavedConnectionsBody": "Vul hierboven het serveradres in of voeg een bladwijzer toe om met één klik verbinding te maken.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Bladwijzers beheren",
-    "quicklistLabel": "Recente verbindingen"
+    "quicklistLabel": "Bladwijzers"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Onbehandelde FTPeach-interfacefout:",

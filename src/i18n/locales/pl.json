@@ -1169,11 +1169,11 @@
     "copySshFingerprint": "Kopiuj odcisk klucza SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Brak ostatnich połączeń",
+    "noSavedConnectionsTitle": "Brak zapisanych zakładek",
     "noSavedConnectionsBody": "Wpisz powyżej adres serwera lub dodaj zakładkę, aby łączyć się jednym kliknięciem.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Zarządzaj zakładkami",
-    "quicklistLabel": "Ostatnie połączenia"
+    "quicklistLabel": "Zakładki"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Nieobsługiwany błąd interfejsu FTPeach:",

@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Copy SSH fingerprint"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "No recent connections",
+    "noSavedConnectionsTitle": "No saved bookmarks",
     "noSavedConnectionsBody": "Fill in the server address above, or add a bookmark for one-click access.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Manage Bookmarks",
-    "quicklistLabel": "Recent connections"
+    "quicklistLabel": "Bookmarks"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Unhandled FTPeach interface error:",

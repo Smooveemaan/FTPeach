@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Sao chép dấu vân tay SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Không có kết nối gần đây",
+    "noSavedConnectionsTitle": "Không có dấu trang nào được lưu",
     "noSavedConnectionsBody": "Nhập địa chỉ máy chủ ở trên hoặc thêm dấu trang để kết nối chỉ với một cú nhấp.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Quản lý dấu trang",
-    "quicklistLabel": "Các kết nối gần đây"
+    "quicklistLabel": "Dấu trang"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Lỗi giao diện FTPeach không được xử lý:",

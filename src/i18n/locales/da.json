@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Kopiér SSH-fingeraftryk"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Ingen seneste forbindelser",
+    "noSavedConnectionsTitle": "Ingen gemte bogmærker",
     "noSavedConnectionsBody": "Indtast serveradressen ovenfor, eller tilføj et bogmærke for at oprette forbindelse med et enkelt klik.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Administrer bogmærker",
-    "quicklistLabel": "Seneste forbindelser"
+    "quicklistLabel": "Bogmærker"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Ubehandlet FTPeach-grænsefladefejl:",

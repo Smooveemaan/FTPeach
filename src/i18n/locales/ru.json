@@ -1169,11 +1169,11 @@
     "copySshFingerprint": "Копировать отпечаток SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Нет недавних подключений",
+    "noSavedConnectionsTitle": "Нет сохранённых закладок",
     "noSavedConnectionsBody": "Введите адрес сервера выше или добавьте закладку для доступа в один клик.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Управление закладками",
-    "quicklistLabel": "Недавние подключения"
+    "quicklistLabel": "Закладки"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Необработанная ошибка интерфейса FTPeach:",

@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Αντιγραφή αποτυπώματος SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Δεν υπάρχουν πρόσφατες συνδέσεις",
+    "noSavedConnectionsTitle": "Δεν υπάρχουν αποθηκευμένοι σελιδοδείκτες",
     "noSavedConnectionsBody": "Συμπληρώστε παραπάνω τη διεύθυνση του διακομιστή ή προσθέστε έναν σελιδοδείκτη για σύνδεση με ένα κλικ.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Διαχείριση σελιδοδεικτών",
-    "quicklistLabel": "Πρόσφατες συνδέσεις"
+    "quicklistLabel": "Σελιδοδείκτες"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Μη χειρισμένο σφάλμα διεπαφής FTPeach:",

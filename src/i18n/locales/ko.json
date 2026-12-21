@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH 지문 복사"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "최근 연결 없음",
+    "noSavedConnectionsTitle": "저장된 북마크 없음",
     "noSavedConnectionsBody": "위에 서버 주소를 입력하거나, 북마크를 추가해 한 번의 클릭으로 연결하세요.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "북마크 관리",
-    "quicklistLabel": "최근 연결"
+    "quicklistLabel": "북마크"
   },
   "errorBoundary": {
     "consoleLogPrefix": "처리되지 않은 FTPeach 인터페이스 오류:",

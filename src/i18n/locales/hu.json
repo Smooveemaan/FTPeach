@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH-ujjlenyomat másolása"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Nincsenek legutóbbi kapcsolatok",
+    "noSavedConnectionsTitle": "Nincsenek mentett könyvjelzők",
     "noSavedConnectionsBody": "Írja be fent a szerver címét, vagy adjon hozzá egy könyvjelzőt az egykattintásos csatlakozáshoz.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Könyvjelzők kezelése",
-    "quicklistLabel": "Legutóbbi kapcsolatok"
+    "quicklistLabel": "Könyvjelzők"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Kezeletlen FTPeach-felülethiba:",

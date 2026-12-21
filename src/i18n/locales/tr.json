@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH parmak izini kopyala"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Son bağlantı yok",
+    "noSavedConnectionsTitle": "Kayıtlı yer imi yok",
     "noSavedConnectionsBody": "Yukarıya sunucu adresini girin veya tek tıklamayla bağlanmak için bir yer imi ekleyin.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Yer İmlerini Yönet",
-    "quicklistLabel": "Son bağlantılar"
+    "quicklistLabel": "Yer imleri"
   },
   "errorBoundary": {
     "consoleLogPrefix": "İşlenmemiş FTPeach arayüz hatası:",

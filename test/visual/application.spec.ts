@@ -718,7 +718,7 @@ test('sort field fits the longest translated option', async ({ page }) => {
    window the app opens at, with the transfer queue and the log both taking
    their share of it. Its Manage Bookmarks button used to fall past the bottom
    edge there, and the scrollbar that appeared re-centred the whole card. */
-test('three recent connections fit a disconnected pane in the default layout', async ({ page }) => {
+test('three bookmarks fit a disconnected pane in the default layout', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 740 });
   await openHarness(page);
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();

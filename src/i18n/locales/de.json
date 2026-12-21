@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH-Fingerabdruck kopieren"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Keine letzten Verbindungen",
+    "noSavedConnectionsTitle": "Keine gespeicherten Lesezeichen",
     "noSavedConnectionsBody": "Geben Sie oben die Serveradresse ein oder fügen Sie ein Lesezeichen für den Zugriff mit einem Klick hinzu.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Lesezeichen verwalten",
-    "quicklistLabel": "Letzte Verbindungen"
+    "quicklistLabel": "Lesezeichen"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Unbehandelter Fehler in der FTPeach-Oberfläche:",

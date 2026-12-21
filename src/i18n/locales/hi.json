@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "SSH फ़िंगरप्रिंट कॉपी करें"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "कोई हालिया कनेक्शन नहीं",
+    "noSavedConnectionsTitle": "कोई सहेजा गया बुकमार्क नहीं",
     "noSavedConnectionsBody": "ऊपर सर्वर का पता भरें, या एक क्लिक में कनेक्ट करने के लिए बुकमार्क जोड़ें।",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "बुकमार्क प्रबंधित करें",
-    "quicklistLabel": "हाल के कनेक्शन"
+    "quicklistLabel": "बुकमार्क"
   },
   "errorBoundary": {
     "consoleLogPrefix": "हैंडल न की गई FTPeach इंटरफ़ेस त्रुटि:",

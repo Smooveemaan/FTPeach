@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "คัดลอกลายนิ้วมือ SSH"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "ไม่มีการเชื่อมต่อล่าสุด",
+    "noSavedConnectionsTitle": "ไม่มีบุ๊กมาร์กที่บันทึกไว้",
     "noSavedConnectionsBody": "กรอกที่อยู่เซิร์ฟเวอร์ด้านบน หรือเพิ่มบุ๊กมาร์กเพื่อเชื่อมต่อด้วยคลิกเดียว",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "จัดการบุ๊กมาร์ก",
-    "quicklistLabel": "การเชื่อมต่อล่าสุด"
+    "quicklistLabel": "บุ๊กมาร์ก"
   },
   "errorBoundary": {
     "consoleLogPrefix": "ข้อผิดพลาดของอินเทอร์เฟซ FTPeach ที่ไม่ได้รับการจัดการ:",

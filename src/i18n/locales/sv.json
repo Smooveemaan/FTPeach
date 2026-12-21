@@ -1151,11 +1151,11 @@
     "copySshFingerprint": "Kopiera SSH-fingeravtryck"
   },
   "paneConnectEmptyState": {
-    "noSavedConnectionsTitle": "Inga senaste anslutningar",
+    "noSavedConnectionsTitle": "Inga sparade bokmärken",
     "noSavedConnectionsBody": "Ange serveradressen ovan eller lägg till ett bokmärke för att ansluta med ett klick.",
     "manageBookmarksCta": "{{label}}",
     "manageBookmarksLink": "Hantera bokmärken",
-    "quicklistLabel": "Senaste anslutningar"
+    "quicklistLabel": "Bokmärken"
   },
   "errorBoundary": {
     "consoleLogPrefix": "Ett obehandlat FTPeach-gränssnittsfel:",

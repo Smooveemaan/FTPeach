@@ -1,6 +1,6 @@
-import i18n, { intlLocale } from '../../../i18n/index.ts';
 import { isolate } from '../../../shared/bidi.ts';
 import { formatBytes } from '../../../shared/format.ts';
+import { compareNaturalNames, naturalCollator } from '../../../shared/naturalSort.ts';
 import type { DateFormatter } from '../../settings/index.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { Translate } from '../../../shared/translate.ts';
@@ -111,22 +111,13 @@ export function isColumnKey(value: unknown): value is ColumnKey {
   return typeof value === 'string' && Object.hasOwn(COLUMN_DEFS, value);
 }
 
-let cachedCollator: { locale: string; collator: Intl.Collator } | null = null;
-function nameCollator(): Intl.Collator {
-  const locale = intlLocale(i18n.language);
-  if (cachedCollator?.locale !== locale) {
-    cachedCollator = { locale, collator: new Intl.Collator(locale) };
-  }
-  return cachedCollator.collator;
-}
-
 function compareSortValues(
   aValue: string | number,
   bValue: string | number,
   collator: Intl.Collator,
 ): number {
   if (typeof aValue === 'string' || typeof bValue === 'string') {
-    return collator.compare(String(aValue), String(bValue));
+    return compareNaturalNames(String(aValue), String(bValue), collator);
   }
   return aValue - bValue;
 }
@@ -147,10 +138,10 @@ export function filterAndSortEntries(
   const direction = sortDir === 'desc' ? -1 : 1;
 
   if (sortKey === 'name') {
-    const collator = nameCollator();
+    const collator = naturalCollator();
     return [...filtered].sort((a, b) => {
       if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-      return collator.compare(a.name, b.name) * direction;
+      return compareNaturalNames(a.name, b.name, collator) * direction;
     });
   }
 
@@ -158,7 +149,7 @@ export function filterAndSortEntries(
   // instead of recomputing it for every comparison performed by Array.sort.
   const { sortValue } = COLUMN_DEFS[sortKey];
   const decorated = filtered.map((entry) => ({ entry, value: sortValue(entry, t) }));
-  const collator = nameCollator();
+  const collator = naturalCollator();
 
   decorated.sort((a, b) => {
     if (a.entry.isDirectory !== b.entry.isDirectory) return a.entry.isDirectory ? -1 : 1;

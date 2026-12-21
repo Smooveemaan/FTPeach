@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import i18n from '../../../src/i18n/index.ts';
 import {
   DEFAULT_FILE_SORT,
   filterAndSortEntries,
@@ -30,6 +31,82 @@ test('file pane model sorts numeric and name columns in both directions', () => 
   assert.deepEqual(sorted('size', 'desc'), ['folder', 'b-large', 'a-small']);
   assert.deepEqual(sorted('name', 'asc'), ['folder', 'a-small', 'b-large']);
   assert.deepEqual(sorted('name', 'desc'), ['folder', 'b-large', 'a-small']);
+});
+
+test('file pane model sorts numbers in names naturally, including leading zeros and Cyrillic', async () => {
+  const previousLanguage = i18n.language;
+  try {
+    await i18n.changeLanguage('en');
+    const numericEntries = [
+      'file10.txt',
+      'file2.txt',
+      'file1.txt',
+      'file01.txt',
+      'file001.txt',
+      'file02.txt',
+      'IMG_100.jpg',
+      'IMG_10.jpg',
+      'IMG_9.jpg',
+    ].map((name) => ({ name, isDirectory: false }));
+
+    assert.deepEqual(
+      filterAndSortEntries(numericEntries, { sortKey: 'name', sortDir: 'asc', t: (k) => k }).map(
+        (e) => e.name,
+      ),
+      [
+        'file001.txt',
+        'file01.txt',
+        'file1.txt',
+        'file02.txt',
+        'file2.txt',
+        'file10.txt',
+        'IMG_9.jpg',
+        'IMG_10.jpg',
+        'IMG_100.jpg',
+      ],
+    );
+    assert.deepEqual(
+      filterAndSortEntries(numericEntries, { sortKey: 'name', sortDir: 'desc', t: (k) => k }).map(
+        (e) => e.name,
+      ),
+      [
+        'IMG_100.jpg',
+        'IMG_10.jpg',
+        'IMG_9.jpg',
+        'file10.txt',
+        'file2.txt',
+        'file02.txt',
+        'file1.txt',
+        'file01.txt',
+        'file001.txt',
+      ],
+    );
+
+    // Cyrillic names with multi-digit numbers ("Glava 2", "Glava 10", "Foto_09", "Foto_10")
+    // plus a Latin name to verify collator cache invalidation when switching to Russian locale.
+    await i18n.changeLanguage('ru');
+    const cyrillic = [
+      'Alpha 1.txt',
+      '\u0413\u043b\u0430\u0432\u0430 10.txt',
+      '\u0413\u043b\u0430\u0432\u0430 2.txt',
+      '\u0424\u043e\u0442\u043e_10.jpg',
+      '\u0424\u043e\u0442\u043e_09.jpg',
+    ].map((name) => ({ name, isDirectory: false }));
+    assert.deepEqual(
+      filterAndSortEntries(cyrillic, { sortKey: 'name', sortDir: 'asc', t: (k) => k }).map(
+        (e) => e.name,
+      ),
+      [
+        '\u0413\u043b\u0430\u0432\u0430 2.txt',
+        '\u0413\u043b\u0430\u0432\u0430 10.txt',
+        '\u0424\u043e\u0442\u043e_09.jpg',
+        '\u0424\u043e\u0442\u043e_10.jpg',
+        'Alpha 1.txt',
+      ],
+    );
+  } finally {
+    await i18n.changeLanguage(previousLanguage);
+  }
 });
 
 test('file pane model filters case-insensitively and keeps folders first while sorting', () => {

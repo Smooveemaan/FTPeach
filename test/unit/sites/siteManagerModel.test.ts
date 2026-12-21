@@ -140,3 +140,23 @@ test('automatic sorting handles a folder larger than the argument limit', () => 
   }));
   assert.deepEqual(sortManagedEntries([folder, ...children], 'name'), [folder, ...children]);
 });
+
+test('bookmark manager sorts numbered folders and sites in natural numeric order', () => {
+  const numbered: ManagedSite[] = [
+    { id: 'f10', kind: 'folder', name: 'Cluster 10' },
+    { id: 'f2', kind: 'folder', name: 'Cluster 2' },
+    { id: 's10', name: 'Node 10', protocol: 'sftp', parentId: 'f2' },
+    { id: 's2', name: 'Node 2', protocol: 'sftp', parentId: 'f2' },
+    { id: 's01', name: 'Node 01', protocol: 'sftp', parentId: 'f2' },
+    { id: 'r10', name: 'Server 10', protocol: 'ftp' },
+    { id: 'r2', name: 'Server 2', protocol: 'ftp' },
+  ];
+  assert.deepEqual(
+    sortManagedEntries(numbered, 'name').map(({ id }) => id),
+    ['f2', 'f10', 's01', 's2', 's10', 'r2', 'r10'],
+  );
+  assert.deepEqual(
+    sortManagedEntries(numbered, 'protocol').map(({ id }) => id),
+    ['f2', 'f10', 's01', 's2', 's10', 'r2', 'r10'],
+  );
+});

@@ -1,4 +1,5 @@
 import { DEFAULT_PORTS } from '../../shared/siteContracts.ts';
+import { compareNaturalNames, naturalCollator } from '../../shared/naturalSort.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 
 export type SiteSortMode = 'manual' | 'name' | 'protocol';
@@ -80,13 +81,16 @@ export function sortManagedEntries(
     if (siblings) siblings.push(entry);
     else itemsByParent.set(parent, [entry]);
   }
+  const collator = naturalCollator();
+  const compareName = (left: ManagedSite, right: ManagedSite) =>
+    compareNaturalNames(left.name, right.name, collator);
   const compare =
     mode === 'protocol'
       ? (left: ManagedSite, right: ManagedSite) =>
           String(left.kind === 'local' ? 'local' : left.protocol).localeCompare(
             String(right.kind === 'local' ? 'local' : right.protocol),
-          ) || left.name.localeCompare(right.name)
-      : (left: ManagedSite, right: ManagedSite) => left.name.localeCompare(right.name);
+          ) || compareName(left, right)
+      : compareName;
   const sorted = folders.sort(compare);
   // Walk the growing output to preserve grouping even for restored parent chains.
   // Each bucket is consumed once, so malformed cycles cannot grow the result forever.

@@ -46,13 +46,14 @@ condition before retrying:
 
 | Problem | Next action |
 | --- | --- |
-| Connection lost | Reconnect the pane to the same server and account, then use Retry. |
+| Connection lost | Use **Retry** on the failed transfer; if the pane disconnected, reconnect to the same server and account first. |
 | Permission denied | Confirm the destination folder and ask the administrator whether this account may write or replace files there. |
 | Not enough free space | Check free space or quota at the destination. A server administrator may need to check a remote quota. |
 | Source changed during upload | Finish saving the source file, then upload it again. |
 | File open in another program | Close the program holding the file and try again. |
 
-<!-- verified-by: pr test/component/file-browser/transferConnectionLoss.test.tsx::Retry of a transfer on a lost connection waits until the pane connects again -->
+<!-- verified-by: pr test/component/file-browser/transferConnectionLoss.test.tsx::a single transfer failure does not mark a connected pane lost or disable Retry -->
+<!-- verified-by: pr test/unit/transfers/transferStore.test.ts::a new connection to the same account takes over the finished rows a closed one left -->
 <!-- verified-by: pr test/unit/platform/errorMessages.test.ts::friendlyError localizes every structured command error code -->
 <!-- verified-by: pr src-tauri/src/application/transfer_service_tests.rs::a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so -->
 

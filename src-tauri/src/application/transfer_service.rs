@@ -132,8 +132,40 @@ fn lost_connection(code: ErrorCode) -> bool {
     matches!(code, ErrorCode::ConnectionLost | ErrorCode::TimedOut)
 }
 
+/// Returns `Some(true)` if `target` holds `size` bytes and `partial` is gone,
+/// `Some(false)` if a live connection saw otherwise, or `None` if the
+/// connection was lost before the check finished.
+async fn check_published(
+    backend: &mut (dyn crate::protocol::ProtocolBackend + Send),
+    partial: &str,
+    target: &str,
+    size: u64,
+) -> Option<bool> {
+    if !backend.is_connected() {
+        return None;
+    }
+    let target_ok = backend.known_size(target).await == Some(size);
+    if !backend.is_connected() {
+        return None;
+    }
+    if !target_ok {
+        return Some(false);
+    }
+    let partial_gone = backend.known_size(partial).await.is_none();
+    if !backend.is_connected() {
+        return None;
+    }
+    if partial_gone {
+        crate::protocol::remove_set_aside(backend, partial).await;
+        Some(true)
+    } else {
+        Some(false)
+    }
+}
+
 /// After the connection broke while the whole staging file was being put in
-/// place: whether the server did it anyway, as the pane's connection sees it.
+/// place: whether the server did it anyway. Tries the pane's connection first,
+/// falling back to the transfer pool if the browse connection is busy or lost.
 /// The name holds a file of the uploaded size and the staging file is gone.
 async fn published_anyway(
     sessions: &Sessions,
@@ -146,35 +178,85 @@ async fn published_anyway(
     if shutdown.is_cancelled() {
         return false;
     }
-    let slot = sessions.lookup_slot(connection_id);
-    let mut guard = tokio::select! {
-        biased;
-        _ = shutdown.cancelled() => return false,
-        locked = tokio::time::timeout(std::time::Duration::from_secs(5), slot.lock()) => {
-            let Ok(guard) = locked else {
-                return false;
-            };
-            guard
+    let browse_result: Option<bool> = async {
+        let slot = sessions.lookup_slot(connection_id);
+        let mut guard = tokio::select! {
+            biased;
+            _ = shutdown.cancelled() => return Some(false),
+            locked = tokio::time::timeout(std::time::Duration::from_secs(5), slot.lock()) => {
+                let Ok(guard) = locked else {
+                    return None;
+                };
+                guard
+            }
+        };
+        let Some(session) = guard.as_mut() else {
+            return Some(false);
+        };
+        let browse = session.browse_client.as_mut();
+        tokio::select! {
+            biased;
+            _ = shutdown.cancelled() => Some(false),
+            res = tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                check_published(browse, partial, target, size),
+            ) => res.ok().flatten(),
         }
-    };
-    let Some(session) = guard.as_mut() else {
+    }
+    .await;
+    if let Some(landed) = browse_result {
+        return landed;
+    }
+    if shutdown.is_cancelled() {
+        return false;
+    }
+    let Some(pool) = sessions.pool_for(connection_id).await else {
         return false;
     };
-    let browse = session.browse_client.as_mut();
-    let checked = async {
-        browse.known_size(target).await == Some(size) && browse.known_size(partial).await.is_none()
-    };
-    let landed = tokio::select! {
+    let landed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let landed_for_task = landed.clone();
+    let partial = partial.to_owned();
+    let target = target.to_owned();
+    let task: TaskFn = Box::new(move |backend| {
+        Box::pin(async move {
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                check_published(backend.as_mut(), &partial, &target, size),
+            )
+            .await
+            {
+                Ok(Some(true)) => {
+                    landed_for_task.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(())
+                }
+                Ok(Some(false)) => Ok(()),
+                Ok(None) => Err(crate::protocol::fail(
+                    ErrorCode::ConnectionLost,
+                    "Connection lost while verifying published file",
+                )),
+                Err(elapsed) => {
+                    let _ = backend.disconnect().await;
+                    Err(elapsed.into())
+                }
+            }
+        })
+    });
+    let task_id = uuid::Uuid::new_v4().to_string();
+    let outcome = tokio::select! {
         biased;
-        _ = shutdown.cancelled() => false,
-        res = tokio::time::timeout(std::time::Duration::from_secs(10), checked) => {
-            matches!(res, Ok(true))
+        _ = shutdown.cancelled() => {
+            pool.cancel(&task_id);
+            return false;
         }
+        res = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            pool.run_unmetered(task_id.clone(), task),
+        ) => res,
     };
-    if landed {
-        crate::protocol::remove_set_aside(browse, partial).await;
+    if outcome.is_err() {
+        pool.cancel(&task_id);
     }
-    landed
+    landed.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 async fn relay_staged(

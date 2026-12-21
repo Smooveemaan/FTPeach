@@ -7,8 +7,8 @@
 //! `application::upload_resume`'s job; this is only the record of what exists.
 
 use crate::protocol::ProtocolBackend;
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex as StdMutex, OnceLock};
 use std::time::SystemTime;
 
@@ -75,6 +75,168 @@ struct State {
     /// Staging files of attempts still running, so a disconnect that overtakes
     /// one can delete its file while the connection still reaches it.
     active: HashMap<String, Active>,
+    /// Staging `.part` files whose removal failed or was interrupted, keyed by
+    /// `(server, staging_path)`, so the next connection to `server` removes them.
+    stranded: HashSet<(String, String)>,
+}
+
+/// How many stranded staging paths a file kept between runs may name.
+const MAX_STRANDED_STAGING: usize = 1024;
+
+/// Where stranded `.part` staging files are kept while FTPeach is closed.
+static STRANDED_STAGING_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StrandedStaging {
+    server: String,
+    staging: String,
+}
+
+fn is_own_staging(path: &str) -> bool {
+    if !crate::security::connection_guard::is_safe_remote_path_argument(path) {
+        return false;
+    }
+    let Some((_, base)) = path.rsplit_once('/') else {
+        return false;
+    };
+    base.strip_prefix(".ftpeach-")
+        .and_then(|rest| rest.strip_suffix(".part"))
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+}
+
+/// Keeps stranded `.part` staging files in `data_dir` across restarts and loads
+/// any left by an earlier run.
+pub fn keep_stranded_in(data_dir: &Path) {
+    let path = data_dir.join("stranded-staging.json");
+    load_stranded_staging(&path);
+    let _ = STRANDED_STAGING_FILE.set(path);
+}
+
+fn load_stranded_staging(path: &Path) {
+    let records: Vec<StrandedStaging> = match std::fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(records) => records,
+            Err(error) => {
+                log::warn!("Ignored {}: {error}", path.display());
+                return;
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            log::warn!("Could not read {}: {error}", path.display());
+            return;
+        }
+    };
+    let mut state = state().lock().unwrap();
+    for record in records.into_iter().take(MAX_STRANDED_STAGING) {
+        if record.server.is_empty() || !is_own_staging(&record.staging) {
+            log::warn!(
+                "Ignored a stranded staging record that names a file FTPeach did not make: {}",
+                record.staging
+            );
+            continue;
+        }
+        if state.stranded.len() >= MAX_STRANDED_STAGING {
+            break;
+        }
+        state.stranded.insert((record.server, record.staging));
+    }
+}
+
+fn write_stranded_staging(path: &Path) -> std::io::Result<()> {
+    let records: Vec<StrandedStaging> = state()
+        .lock()
+        .unwrap()
+        .stranded
+        .iter()
+        .filter(|(server, staging)| !server.is_empty() && is_own_staging(staging))
+        .take(MAX_STRANDED_STAGING)
+        .map(|(server, staging)| StrandedStaging {
+            server: server.clone(),
+            staging: staging.clone(),
+        })
+        .collect();
+    if records.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    }
+    let tmp = path.with_extension("json.tmp");
+    if let Err(error) = std::fs::write(&tmp, serde_json::to_vec(&records)?) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn save_stranded_staging() {
+    static SAVING: StdMutex<()> = StdMutex::new(());
+    if let Some(path) = STRANDED_STAGING_FILE.get() {
+        let _saving = SAVING.lock().unwrap();
+        if let Err(error) = write_stranded_staging(path) {
+            log::warn!(
+                "Could not keep stranded staging files in {}: {error}",
+                path.display()
+            );
+        }
+    }
+}
+
+/// Remembers a `.part` staging file on `server` that could not be removed so
+/// the next connection to `server` deletes it.
+pub(crate) fn strand(server: &str, staging_path: &str) {
+    if server.is_empty() || staging_path.is_empty() {
+        return;
+    }
+    let changed = {
+        let mut state = state().lock().unwrap();
+        state.stranded.len() < MAX_STRANDED_STAGING
+            && state
+                .stranded
+                .insert((server.to_owned(), staging_path.to_owned()))
+    };
+    if changed {
+        save_stranded_staging();
+    }
+}
+
+/// Forgets a previously stranded `.part` staging file once it is gone or settled.
+pub(crate) fn unstrand(server: &str, staging_path: &str) {
+    let changed = state()
+        .lock()
+        .unwrap()
+        .stranded
+        .remove(&(server.to_owned(), staging_path.to_owned()));
+    if changed {
+        save_stranded_staging();
+    }
+}
+
+/// Stranded `.part` staging files waiting on `server`.
+pub(crate) fn stranded_for(server: &str) -> Vec<String> {
+    state()
+        .lock()
+        .unwrap()
+        .stranded
+        .iter()
+        .filter(|(entry_server, _)| entry_server == server)
+        .map(|(_, staging)| staging.clone())
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) fn write_stranded_staging_for_test(path: &Path) -> std::io::Result<()> {
+    write_stranded_staging(path)
+}
+
+#[cfg(test)]
+pub(crate) fn load_stranded_staging_for_test(path: &Path) {
+    load_stranded_staging(path);
 }
 
 /// How often, and how far apart, a refused staging removal is tried again:
@@ -268,6 +430,18 @@ const SHUTDOWN_REMOVE_TIMEOUT: std::time::Duration = std::time::Duration::from_m
 /// shutdown so many paused uploads cannot stretch exit past the budget.
 const SHUTDOWN_PLAIN_REMOVE_BUDGET: std::time::Duration = std::time::Duration::from_millis(800);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RemoveOutcome {
+    /// File is deleted or already absent (`NotFound`).
+    Removed,
+    /// `put_back_set_aside` settled on `AlreadyExists`/`NotFound` and kept `.part` on purpose.
+    Kept,
+    /// Server answered with a refusal after all attempts.
+    Refused,
+    /// Connection died, timed out, or putting back a set-aside replacement failed transiently.
+    Unresponsive,
+}
+
 /// Removes a staging file, trying a refused removal again up to `attempts`
 /// times: a server on Windows refuses while the session that wrote the file
 /// still holds it, and that session takes a moment to close.
@@ -275,36 +449,45 @@ pub(crate) async fn remove_staging_on(
     browse: &mut (dyn ProtocolBackend + Send),
     staging_path: &str,
     attempts: u32,
-) {
-    let _ = remove_staging_with_budget(
-        browse,
-        staging_path,
-        attempts,
-        std::time::Duration::from_secs(10),
-        std::time::Duration::from_secs(5),
+) -> bool {
+    matches!(
+        remove_staging_with_budget(
+            browse,
+            staging_path,
+            attempts,
+            std::time::Duration::from_secs(10),
+            std::time::Duration::from_secs(5),
+        )
+        .await,
+        RemoveOutcome::Removed | RemoveOutcome::Kept
     )
-    .await;
 }
 
-/// Returns `false` when the server did not respond in time (or putting back a
-/// set-aside replacement failed), signaling callers to stop probing a dead socket.
 async fn remove_staging_with_budget(
     browse: &mut (dyn ProtocolBackend + Send),
     staging_path: &str,
     attempts: u32,
     put_back_timeout: std::time::Duration,
     remove_timeout: std::time::Duration,
-) -> bool {
+) -> RemoveOutcome {
+    if !browse.is_connected() {
+        crate::protocol::strand_set_aside(staging_path, browse.server());
+        return RemoveOutcome::Unresponsive;
+    }
     if !crate::protocol::put_back_set_aside_with_timeout(browse, staging_path, put_back_timeout)
         .await
     {
-        return false;
+        return if crate::protocol::has_set_aside(browse.server(), staging_path) {
+            RemoveOutcome::Unresponsive
+        } else {
+            RemoveOutcome::Kept
+        };
     }
     for attempt in 1..=attempts {
         match tokio::time::timeout(remove_timeout, browse.remove(staging_path, false)).await {
             Ok(Ok(())) => {
                 log::debug!("Removed staging file {staging_path}");
-                return true;
+                return RemoveOutcome::Removed;
             }
             // One the pause came before is not there to remove.
             Ok(Err(error))
@@ -312,22 +495,31 @@ async fn remove_staging_with_budget(
                     == crate::ipc::ErrorCode::NotFound =>
             {
                 log::debug!("No staging file to remove at {staging_path}");
-                return true;
+                return RemoveOutcome::Removed;
+            }
+            Ok(Err(error))
+                if matches!(
+                    crate::ipc::CommandError::from_anyhow(&error).code,
+                    crate::ipc::ErrorCode::ConnectionLost | crate::ipc::ErrorCode::TimedOut
+                ) =>
+            {
+                log::warn!("Connection lost while removing staging file {staging_path}: {error}");
+                return RemoveOutcome::Unresponsive;
             }
             Ok(Err(_)) if attempt < attempts => tokio::time::sleep(REMOVE_PAUSE).await,
             Ok(Err(error)) => {
                 log::warn!("Could not remove staging file {staging_path}: {error}");
                 log_staging_left(browse, staging_path, &format!("{error:#}"));
-                return true;
+                return RemoveOutcome::Refused;
             }
             Err(_) => {
                 log::warn!("Staging cleanup timed out; retained {staging_path}");
                 log_staging_left(browse, staging_path, "timed out");
-                return false;
+                return RemoveOutcome::Unresponsive;
             }
         }
     }
-    true
+    RemoveOutcome::Removed
 }
 
 /// Tells the connection's log that `staging_path` stays on the server.
@@ -348,23 +540,78 @@ pub(crate) fn log_staging_left(
 /// any staging files that belonged to uploads (never user source files from a
 /// direct rename).
 pub async fn put_back_stranded(browse: &mut (dyn ProtocolBackend + Send), server: &str) {
+    let mut handled = HashSet::new();
     for entry in crate::protocol::stranded_on(server) {
+        handled.insert(entry.key.clone());
         if entry.delete_staging {
-            remove_staging_on(browse, &entry.key, 1).await;
+            if remove_staging_on(browse, &entry.key, 1).await {
+                unstrand(server, &entry.key);
+            }
         } else {
             let _ = crate::protocol::put_back_set_aside(browse, &entry.key).await;
         }
     }
+    for staging_path in stranded_for(server) {
+        // Never touch a staging file already handled by set-aside recovery or
+        // whose replaced original is still set aside.
+        if handled.contains(&staging_path) || crate::protocol::has_set_aside(server, &staging_path)
+        {
+            continue;
+        }
+        if !browse.is_connected() {
+            break;
+        }
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            browse.remove(&staging_path, false),
+        )
+        .await
+        {
+            Ok(Ok(())) => {
+                log::debug!("Removed stranded staging file {staging_path}");
+                unstrand(server, &staging_path);
+            }
+            Ok(Err(error))
+                if crate::ipc::CommandError::from_anyhow(&error).code
+                    == crate::ipc::ErrorCode::NotFound =>
+            {
+                log::debug!("Stranded staging file already gone: {staging_path}");
+                unstrand(server, &staging_path);
+            }
+            Ok(Err(error))
+                if matches!(
+                    crate::ipc::CommandError::from_anyhow(&error).code,
+                    crate::ipc::ErrorCode::ConnectionLost | crate::ipc::ErrorCode::TimedOut
+                ) =>
+            {
+                log::warn!(
+                    "Connection lost while cleaning stranded staging file {staging_path}: {error}"
+                );
+                break;
+            }
+            Ok(Err(error)) => {
+                log::warn!("Could not remove stranded staging file {staging_path}: {error}");
+                log_staging_left(browse, &staging_path, &format!("{error:#}"));
+                unstrand(server, &staging_path);
+            }
+            Err(_) => {
+                log::warn!("Timed out cleaning stranded staging file {staging_path}");
+                break;
+            }
+        }
+    }
 }
 
-/// Strands any unfinished set-aside replacements if teardown is cancelled
-/// mid-loop (e.g. when `TEARDOWN_DEADLINE` expires).
+/// Strands any unfinished set-aside replacements and staging files if teardown
+/// is cancelled mid-loop (e.g. when `TEARDOWN_DEADLINE` expires).
 struct StrandRemaining(Vec<(String, String)>);
 
 impl Drop for StrandRemaining {
     fn drop(&mut self) {
         for (staging_path, server) in self.0.drain(..) {
-            crate::protocol::strand_set_aside(&staging_path, &server);
+            if !crate::protocol::strand_set_aside(&staging_path, &server) {
+                strand(&server, &staging_path);
+            }
         }
     }
 }
@@ -410,8 +657,32 @@ pub async fn discard_for_connection(
         log::warn!("Disconnect cleanup pending for {connection_id}: {staging_path}");
     }
     let mut guard = StrandRemaining(abandoned);
-    while let Some((staging_path, _)) = guard.0.last().cloned() {
-        remove_staging_on(browse, &staging_path, REMOVE_ATTEMPTS).await;
+    let mut socket_unresponsive = false;
+    while let Some((staging_path, server)) = guard.0.last().cloned() {
+        if socket_unresponsive {
+            if !crate::protocol::strand_set_aside(&staging_path, &server) {
+                strand(&server, &staging_path);
+            }
+        } else {
+            match remove_staging_with_budget(
+                browse,
+                &staging_path,
+                REMOVE_ATTEMPTS,
+                std::time::Duration::from_secs(10),
+                std::time::Duration::from_secs(5),
+            )
+            .await
+            {
+                RemoveOutcome::Removed | RemoveOutcome::Kept => unstrand(&server, &staging_path),
+                RemoveOutcome::Refused => strand(&server, &staging_path),
+                RemoveOutcome::Unresponsive => {
+                    socket_unresponsive = true;
+                    if !crate::protocol::strand_set_aside(&staging_path, &server) {
+                        strand(&server, &staging_path);
+                    }
+                }
+            }
+        }
         guard.0.pop();
     }
 }
@@ -445,24 +716,39 @@ pub async fn discard_for_connection_for_shutdown(
             let remaining =
                 set_aside_deadline.saturating_duration_since(tokio::time::Instant::now());
             if socket_unresponsive || remaining.is_zero() {
-                crate::protocol::strand_set_aside(&staging_path, &server);
-            } else if !remove_staging_with_budget(
-                browse,
-                &staging_path,
-                1,
-                remaining,
-                SHUTDOWN_REMOVE_TIMEOUT,
-            )
-            .await
-            {
-                socket_unresponsive = true;
+                if !crate::protocol::strand_set_aside(&staging_path, &server) {
+                    strand(&server, &staging_path);
+                }
+            } else {
+                match remove_staging_with_budget(
+                    browse,
+                    &staging_path,
+                    1,
+                    remaining,
+                    SHUTDOWN_REMOVE_TIMEOUT,
+                )
+                .await
+                {
+                    RemoveOutcome::Removed | RemoveOutcome::Kept => {
+                        unstrand(&server, &staging_path)
+                    }
+                    RemoveOutcome::Refused => strand(&server, &staging_path),
+                    RemoveOutcome::Unresponsive => {
+                        socket_unresponsive = true;
+                        if !crate::protocol::strand_set_aside(&staging_path, &server) {
+                            strand(&server, &staging_path);
+                        }
+                    }
+                }
             }
         } else if !socket_unresponsive {
             let deadline = *plain_deadline
                 .get_or_insert_with(|| tokio::time::Instant::now() + SHUTDOWN_PLAIN_REMOVE_BUDGET);
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if !remaining.is_zero()
-                && !remove_staging_with_budget(
+            if remaining.is_zero() {
+                strand(&server, &staging_path);
+            } else {
+                match remove_staging_with_budget(
                     browse,
                     &staging_path,
                     1,
@@ -470,9 +756,19 @@ pub async fn discard_for_connection_for_shutdown(
                     remaining.min(SHUTDOWN_REMOVE_TIMEOUT),
                 )
                 .await
-            {
-                socket_unresponsive = true;
+                {
+                    RemoveOutcome::Removed | RemoveOutcome::Kept => {
+                        unstrand(&server, &staging_path)
+                    }
+                    RemoveOutcome::Refused => strand(&server, &staging_path),
+                    RemoveOutcome::Unresponsive => {
+                        socket_unresponsive = true;
+                        strand(&server, &staging_path);
+                    }
+                }
             }
+        } else {
+            strand(&server, &staging_path);
         }
         guard.0.pop();
     }
@@ -545,6 +841,8 @@ pub fn retain_for_connection(connection_id: &str) {
         retained
     };
     for (staging_path, server) in retained {
-        crate::protocol::strand_set_aside(&staging_path, &server);
+        if !crate::protocol::strand_set_aside(&staging_path, &server) {
+            strand(&server, &staging_path);
+        }
     }
 }

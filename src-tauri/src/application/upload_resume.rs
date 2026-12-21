@@ -171,18 +171,13 @@ pub async fn resolve(
         "transfer",
         &format!("upload restarted: reason={}", restart.log_key()),
     );
-    if let Some(session) = sessions
-        .lookup_slot(&key.connection_id)
-        .lock()
-        .await
-        .as_ref()
-    {
-        session.browse_client.log_event(
-            restart.log_key(),
-            restart.params(&key.remote_path),
-            LogKind::Status,
-        );
-    }
+    log_event(
+        sessions,
+        &key.connection_id,
+        restart.log_key(),
+        restart.params(&key.remote_path),
+    )
+    .await;
     remove_staging(
         sessions,
         &key.connection_id,
@@ -200,12 +195,65 @@ async fn log_event(
     params: serde_json::Value,
 ) {
     let slot = sessions.lookup_slot(connection_id);
-    let guard = slot.lock().await;
-    if let Some(session) = guard.as_ref() {
+    if let Ok(guard) = tokio::time::timeout(std::time::Duration::from_secs(1), slot.lock()).await
+        && let Some(session) = guard.as_ref()
+    {
         session
             .browse_client
             .log_event(key, params, LogKind::Status);
     }
+}
+
+enum RemoteTail {
+    Empty,
+    TooLong,
+    Sample {
+        offset: u64,
+        at: u64,
+        bytes: Vec<u8>,
+    },
+}
+
+async fn read_remote_tail(
+    backend: &mut (dyn crate::protocol::ProtocolBackend + Send),
+    staging_path: &str,
+    local_size: u64,
+) -> anyhow::Result<RemoteTail> {
+    if !backend.is_connected() {
+        return Err(crate::protocol::fail(
+            crate::ipc::ErrorCode::ConnectionLost,
+            "No active connection to the server",
+        ));
+    }
+    // Nothing reached the server before the pause: nothing to resume, and
+    // nothing that disagrees with the source either.
+    let offset = backend.known_size(staging_path).await;
+    if !backend.is_connected() {
+        return Err(crate::protocol::fail(
+            crate::ipc::ErrorCode::ConnectionLost,
+            "No active connection to the server",
+        ));
+    }
+    let offset = offset.unwrap_or(0);
+    if offset == 0 {
+        return Ok(RemoteTail::Empty);
+    }
+    // A staging file longer than its own source cannot be a prefix of it.
+    if offset > local_size {
+        return Ok(RemoteTail::TooLong);
+    }
+    // `at + window == offset`, which is the staging file's length, so the range
+    // always ends at end of file — the shape every backend can read safely.
+    // A non-zero `at` is the normal case at this window size, so verification
+    // leans on the same positioned read a resumed download already needs: a
+    // server that cannot do one cannot resume anything, and answers here with a
+    // refusal, which costs a full re-upload rather than a wrong one.
+    let window = offset.min(VERIFY_WINDOW);
+    let at = offset - window;
+    let bytes = backend
+        .read_range(staging_path, at, window as usize)
+        .await?;
+    Ok(RemoteTail::Sample { offset, at, bytes })
 }
 
 /// Proves the staging tail still matches the local source, yielding the offset
@@ -225,55 +273,100 @@ async fn verify_overlap(
     tokio::select! {
         biased;
         _ = pool.closed() => Err(anyhow::anyhow!("Connection closed during resume verification")),
-        result = verify_overlap_inner(sessions, key, entry, local_path, local_size) => result,
+        result = verify_overlap_inner(sessions, &pool, key, entry, local_path, local_size) => result,
     }
 }
 
 async fn verify_overlap_inner(
     sessions: &Sessions,
+    pool: &crate::transfer::transfer_pool::TransferPool,
     key: &Key,
     entry: &Paused,
     local_path: &Path,
     local_size: u64,
 ) -> anyhow::Result<Option<u64>> {
-    let slot = sessions.lookup_slot(&key.connection_id);
-    let mut guard = slot.lock().await;
-    let session = guard
-        .as_mut()
-        .ok_or_else(|| anyhow::anyhow!("the connection is gone"))?;
-    // Nothing reached the server before the pause: nothing to resume, and
-    // nothing that disagrees with the source either.
-    let offset = session
-        .browse_client
-        .known_size(&entry.staging_path)
-        .await
-        .unwrap_or(0);
-    if offset == 0 {
-        return Ok(Some(0));
-    }
-    // A staging file longer than its own source cannot be a prefix of it.
-    if offset > local_size {
-        return Ok(None);
-    }
-    // `at + window == offset`, which is the staging file's length, so the range
-    // always ends at end of file — the shape every backend can read safely.
-    // A non-zero `at` is the normal case at this window size, so verification
-    // leans on the same positioned read a resumed download already needs: a
-    // server that cannot do one cannot resume anything, and answers here with a
-    // refusal, which costs a full re-upload rather than a wrong one.
+    let browse_tail: Option<anyhow::Result<RemoteTail>> = {
+        let slot = sessions.lookup_slot(&key.connection_id);
+        match tokio::time::timeout(std::time::Duration::from_secs(5), slot.lock()).await {
+            Ok(mut guard) => {
+                let session = guard
+                    .as_mut()
+                    .ok_or_else(|| anyhow::anyhow!("the connection is gone"))?;
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(10),
+                    read_remote_tail(
+                        session.browse_client.as_mut(),
+                        &entry.staging_path,
+                        local_size,
+                    ),
+                )
+                .await
+                {
+                    Ok(Ok(tail)) => Some(Ok(tail)),
+                    Ok(Err(error))
+                        if matches!(
+                            crate::ipc::CommandError::from_anyhow(&error).code,
+                            crate::ipc::ErrorCode::ConnectionLost | crate::ipc::ErrorCode::TimedOut
+                        ) =>
+                    {
+                        None
+                    }
+                    Ok(Err(error)) => Some(Err(error)),
+                    Err(_) => None,
+                }
+            }
+            Err(_) => None,
+        }
+    };
+    let tail = match browse_tail {
+        Some(result) => result?,
+        None => {
+            // Browse connection is busy, lost, or timed out; verify on a transfer pool connection.
+            let captured = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let captured_for_task = captured.clone();
+            let staging_path = entry.staging_path.clone();
+            let task_id = uuid::Uuid::new_v4().to_string();
+            let task: crate::transfer::transfer_pool::TaskFn = Box::new(move |backend| {
+                Box::pin(async move {
+                    let tail =
+                        read_remote_tail(backend.as_mut(), &staging_path, local_size).await?;
+                    *captured_for_task.lock().unwrap() = Some(tail);
+                    Ok(())
+                })
+            });
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(20),
+                pool.run_unmetered(task_id.clone(), task),
+            )
+            .await
+            {
+                Ok(result) => result?,
+                Err(elapsed) => {
+                    pool.cancel(&task_id);
+                    return Err(elapsed.into());
+                }
+            }
+            captured
+                .lock()
+                .unwrap()
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("Resume verification did not return a result"))?
+        }
+    };
+    let RemoteTail::Sample { offset, at, bytes } = tail else {
+        return Ok(match tail {
+            RemoteTail::Empty => Some(0),
+            RemoteTail::TooLong => None,
+            RemoteTail::Sample { .. } => unreachable!(),
+        });
+    };
     let window = offset.min(VERIFY_WINDOW);
-    let at = offset - window;
-    let remote = session
-        .browse_client
-        .read_range(&entry.staging_path, at, window as usize)
-        .await?;
-    if remote.len() as u64 != window {
+    if bytes.len() as u64 != window {
         return Ok(None);
     }
-    drop(guard);
 
     let local = read_local_window(local_path, at, window as usize).await?;
-    Ok((local == remote).then_some(offset))
+    Ok((local == bytes).then_some(offset))
 }
 
 async fn read_local_window(local_path: &Path, at: u64, len: usize) -> anyhow::Result<Vec<u8>> {

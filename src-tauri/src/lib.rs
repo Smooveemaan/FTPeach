@@ -134,6 +134,7 @@ pub fn run() {
     let store = open_store();
     let bounds_persister = runtime::window_bounds::BoundsPersister::new(store.clone());
     protocol::keep_stranded_in(store.data_dir());
+    transfer::upload_staging::keep_stranded_in(store.data_dir());
     let vault = vault::Vault::new(store.data_dir().to_path_buf());
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())

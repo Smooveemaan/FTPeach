@@ -93,6 +93,12 @@ async fn cleanup_remote_partial_with(
     }
 }
 
+fn strand_failed(partial: &str, server: &str) {
+    if !crate::protocol::strand_set_aside(partial, server) {
+        crate::transfer::upload_staging::strand(server, partial);
+    }
+}
+
 async fn clean_staging_with(
     sessions: &Sessions,
     connection_id: &str,
@@ -102,13 +108,13 @@ async fn clean_staging_with(
 ) -> Cleanup {
     let shutdown = sessions.shutdown_token();
     if shutdown.is_cancelled() {
-        crate::protocol::strand_set_aside(partial, server);
+        strand_failed(partial, server);
         return Cleanup::NoSession;
     }
     // Only the wait for the browsing connection is kept short. A removal cut
     // off mid-reply would cost FTP that connection, and the pane its listing
     // with it, so once started it gets as long as a server that still answers
-    // could need. Err: the browsing connection is busy or not answering.
+    // could need. Err: the browsing connection is busy, lost, or not answering.
     let cleaned: Result<Cleanup, ()> = async {
         for attempt in 1..=STAGING_REMOVE_ATTEMPTS {
             {
@@ -116,7 +122,7 @@ async fn clean_staging_with(
                 let mut guard = tokio::select! {
                     biased;
                     _ = shutdown.cancelled() => {
-                        crate::protocol::strand_set_aside(partial, server);
+                        strand_failed(partial, server);
                         return Ok(Cleanup::NoSession);
                     }
                     locked = tokio::time::timeout(timing.browse_lock, slot.lock()) => {
@@ -128,14 +134,17 @@ async fn clean_staging_with(
                 };
                 let Some(session) = guard.as_mut() else {
                     log::warn!("No session to clean transfer staging file {partial}");
-                    crate::protocol::strand_set_aside(partial, server);
+                    strand_failed(partial, server);
                     return Ok(Cleanup::NoSession);
                 };
+                if !session.browse_client.is_connected() {
+                    return Err(());
+                }
                 if attempt == 1 {
                     let put_back = tokio::select! {
                         biased;
                         _ = shutdown.cancelled() => {
-                            crate::protocol::strand_set_aside(partial, server);
+                            strand_failed(partial, server);
                             return Ok(Cleanup::NoSession);
                         }
                         ok = crate::protocol::put_back_set_aside(
@@ -144,13 +153,17 @@ async fn clean_staging_with(
                         ) => ok,
                     };
                     if !put_back {
+                        if crate::protocol::has_set_aside(server, partial) {
+                            return Err(());
+                        }
+                        crate::transfer::upload_staging::unstrand(server, partial);
                         return Ok(Cleanup::Done);
                     }
                 }
                 let remove_outcome = tokio::select! {
                     biased;
                     _ = shutdown.cancelled() => {
-                        crate::protocol::strand_set_aside(partial, server);
+                        strand_failed(partial, server);
                         return Ok(Cleanup::NoSession);
                     }
                     outcome = tokio::time::timeout(
@@ -161,6 +174,7 @@ async fn clean_staging_with(
                 let refused = match remove_outcome {
                     Ok(Ok(())) => {
                         log::debug!("staging_cleanup: removed remote .part on attempt {attempt}");
+                        crate::transfer::upload_staging::unstrand(server, partial);
                         return Ok(Cleanup::Done);
                     }
                     Ok(Err(error)) => error,
@@ -168,7 +182,11 @@ async fn clean_staging_with(
                 };
                 let code = CommandError::from_anyhow(&refused).code;
                 if code == ErrorCode::NotFound {
+                    crate::transfer::upload_staging::unstrand(server, partial);
                     return Ok(Cleanup::Done);
+                }
+                if matches!(code, ErrorCode::ConnectionLost | ErrorCode::TimedOut) {
+                    return Err(());
                 }
                 log::debug!(
                     "staging_cleanup: attempt {attempt}/{STAGING_REMOVE_ATTEMPTS} failed; code={code:?}"
@@ -184,6 +202,7 @@ async fn clean_staging_with(
                         partial,
                         &format!("{refused:#}"),
                     );
+                    strand_failed(partial, server);
                     return Ok(Cleanup::Left);
                 }
             }
@@ -194,7 +213,7 @@ async fn clean_staging_with(
             tokio::select! {
                 biased;
                 _ = shutdown.cancelled() => {
-                    crate::protocol::strand_set_aside(partial, server);
+                    strand_failed(partial, server);
                     return Ok(Cleanup::NoSession);
                 }
                 _ = tokio::time::sleep(timing.remove_pause) => {}
@@ -207,57 +226,72 @@ async fn clean_staging_with(
         return ended;
     }
     if shutdown.is_cancelled() {
-        crate::protocol::strand_set_aside(partial, server);
+        strand_failed(partial, server);
         return Cleanup::NoSession;
     }
-    // The browsing connection is busy or no longer answering. A transfer
+    // The browsing connection is busy, lost, or no longer answering. A transfer
     // connection is free to try, now that this upload has let go of its own.
     log::warn!(
-        "Timed out cleaning transfer staging file {partial}; retrying on a transfer connection"
+        "Browse connection unavailable for cleaning transfer staging file {partial}; retrying on a transfer connection"
     );
     app_log::record_event(
         "transfer",
         "remote .part cleanup: retrying on transfer connection",
     );
-    let retry = async {
-        let pool = sessions.pool_for(connection_id).await?;
-        let path = partial.to_owned();
-        let fallback_remove = timing.fallback_remove;
-        let task: crate::transfer::transfer_pool::TaskFn = Box::new(move |backend| {
-            Box::pin(async move {
-                if !crate::protocol::put_back_set_aside(backend.as_mut(), &path).await {
+    let Some(pool) = sessions.pool_for(connection_id).await else {
+        strand_failed(partial, server);
+        log::warn!("No session to clean transfer staging file {partial}");
+        return Cleanup::NoSession;
+    };
+    let task_id = uuid::Uuid::new_v4().to_string();
+    let path = partial.to_owned();
+    let fallback_server = server.to_owned();
+    let fallback_remove = timing.fallback_remove;
+    let task: crate::transfer::transfer_pool::TaskFn = Box::new(move |backend| {
+        Box::pin(async move {
+            if !crate::protocol::put_back_set_aside(backend.as_mut(), &path).await {
+                if crate::protocol::has_set_aside(&fallback_server, &path) {
+                    return Err(crate::protocol::fail(
+                        ErrorCode::ConnectionLost,
+                        "Could not restore replaced file on transfer connection",
+                    ));
+                }
+                return Ok(());
+            }
+            let removed =
+                match tokio::time::timeout(fallback_remove, backend.remove(&path, false)).await {
+                    Ok(result) => result,
+                    Err(elapsed) => {
+                        log_staging_left(backend.as_ref(), &path, "timed out");
+                        // Cut off mid-reply, the connection must not serve again.
+                        let _ = backend.disconnect().await;
+                        return Err(elapsed.into());
+                    }
+                };
+            if let Err(error) = &removed {
+                if CommandError::from_anyhow(error).code == ErrorCode::NotFound {
                     return Ok(());
                 }
-                let removed =
-                    match tokio::time::timeout(fallback_remove, backend.remove(&path, false)).await
-                    {
-                        Ok(result) => result,
-                        Err(elapsed) => {
-                            log_staging_left(backend.as_ref(), &path, "timed out");
-                            // Cut off mid-reply, the connection must not serve again.
-                            let _ = backend.disconnect().await;
-                            return Err(elapsed.into());
-                        }
-                    };
-                if let Err(error) = &removed {
-                    log_staging_left(backend.as_ref(), &path, &format!("{error:#}"));
-                }
-                removed
-            })
-        });
-        Some(pool.run(uuid::Uuid::new_v4().to_string(), task).await)
-    };
+                log_staging_left(backend.as_ref(), &path, &format!("{error:#}"));
+            }
+            removed
+        })
+    });
     let fallback_outcome = tokio::select! {
         biased;
         _ = shutdown.cancelled() => {
-            crate::protocol::strand_set_aside(partial, server);
+            pool.cancel(&task_id);
+            strand_failed(partial, server);
             return Cleanup::NoSession;
         }
-        outcome = tokio::time::timeout(timing.fallback_outer, retry) => outcome,
+        outcome = tokio::time::timeout(
+            timing.fallback_outer,
+            pool.run_unmetered(task_id.clone(), task),
+        ) => outcome,
     };
     match fallback_outcome {
-        Ok(Some(Err(error))) => {
-            crate::protocol::strand_set_aside(partial, server);
+        Ok(Err(error)) => {
+            strand_failed(partial, server);
             log::warn!("Could not clean transfer staging file {partial}: {error}");
             app_log::record_event(
                 "transfer",
@@ -269,18 +303,15 @@ async fn clean_staging_with(
             Cleanup::Left
         }
         Err(_) => {
-            crate::protocol::strand_set_aside(partial, server);
+            pool.cancel(&task_id);
+            strand_failed(partial, server);
             log::warn!("Timed out cleaning transfer staging file {partial}");
             app_log::record_event("transfer", "remote .part cleanup fallback timed out");
             Cleanup::Left
         }
-        Ok(None) => {
-            crate::protocol::strand_set_aside(partial, server);
-            log::warn!("No session to clean transfer staging file {partial}");
-            Cleanup::NoSession
-        }
-        Ok(Some(Ok(()))) => {
+        Ok(Ok(())) => {
             log::debug!("staging_cleanup: removed remote .part via transfer connection");
+            crate::transfer::upload_staging::unstrand(server, partial);
             Cleanup::Done
         }
     }
@@ -481,5 +512,172 @@ mod tests {
             elapsed < FAST_TIMING.fallback_outer + Duration::from_secs(2),
             "waited past settle budget: {elapsed:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn clean_staging_immediately_falls_back_when_browse_is_disconnected_or_lost() {
+        // Case 1: browse already disconnected (e.g. silent NOOP drop) -> 0 browse remove calls,
+        // transfer pool deletes the file immediately.
+        let dead_browse = Arc::new(Remote {
+            disconnected: std::sync::atomic::AtomicBool::new(true),
+            ..Remote::default()
+        });
+        let healthy_transfer = Arc::new(Remote::default());
+        let part_a = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        healthy_transfer
+            .files
+            .lock()
+            .unwrap()
+            .insert(part_a.clone(), b"partial".to_vec());
+        let (sessions, id) = sessions_with_pair(&dead_browse, &healthy_transfer).await;
+
+        let outcome = clean_staging_with(&sessions, &id, "srv-dead", &part_a, FAST_TIMING).await;
+        assert_eq!(outcome, Cleanup::Done);
+        assert_eq!(dead_browse.remove_attempts.load(SeqCst), 0);
+        assert_eq!(healthy_transfer.remove_attempts.load(SeqCst), 1);
+        assert!(!healthy_transfer.files.lock().unwrap().contains_key(&part_a));
+
+        // Case 2: browse dies mid-remove with ConnectionLost -> does NOT retry 10 times,
+        // immediately falls back to transfer pool after 1 attempt.
+        let failing_browse = Arc::new(Remote {
+            fail_remove_connection_lost: std::sync::atomic::AtomicBool::new(true),
+            ..Remote::default()
+        });
+        let part_b = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        healthy_transfer
+            .files
+            .lock()
+            .unwrap()
+            .insert(part_b.clone(), b"partial".to_vec());
+        let (sessions2, id2) = sessions_with_pair(&failing_browse, &healthy_transfer).await;
+
+        let outcome = clean_staging_with(&sessions2, &id2, "srv-lost", &part_b, FAST_TIMING).await;
+        assert_eq!(outcome, Cleanup::Done);
+        assert_eq!(failing_browse.remove_attempts.load(SeqCst), 1);
+        assert!(!healthy_transfer.files.lock().unwrap().contains_key(&part_b));
+
+        // Case 3: fallback transfer connection sees NotFound -> Cleanup::Done without stagingLeft.
+        let missing_transfer = Arc::new(Remote {
+            error_on_missing_remove: true,
+            ..Remote::default()
+        });
+        let (sessions3, id3) = sessions_with_pair(&dead_browse, &missing_transfer).await;
+        let outcome = clean_staging_with(
+            &sessions3,
+            &id3,
+            "srv-missing",
+            "/dir/.already-gone.part",
+            FAST_TIMING,
+        )
+        .await;
+        assert_eq!(outcome, Cleanup::Done);
+        assert!(missing_transfer.logged.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_staging_cleanup_is_stranded_and_removed_on_next_connect() {
+        use crate::application::memory_backend::MemoryBackend;
+        let server = format!("srv-strand-{}", uuid::Uuid::new_v4());
+        let part = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        let remote = Arc::new(Remote::default());
+        remote
+            .held_removals
+            .store(STAGING_REMOVE_ATTEMPTS as usize, SeqCst);
+        remote
+            .files
+            .lock()
+            .unwrap()
+            .insert(part.clone(), b"partial".to_vec());
+        let (sessions, id) = sessions_with_pair(&remote, &remote).await;
+
+        let outcome = clean_staging_with(&sessions, &id, &server, &part, FAST_TIMING).await;
+        assert_eq!(outcome, Cleanup::Left);
+        assert!(remote.files.lock().unwrap().contains_key(&part));
+        assert_eq!(
+            crate::transfer::upload_staging::stranded_for(&server),
+            vec![part.clone()]
+        );
+
+        // If the next connect also loses connection mid-cleanup, the record stays stranded.
+        let dead_reconnect = Arc::new(Remote {
+            fail_remove_connection_lost: std::sync::atomic::AtomicBool::new(true),
+            ..Remote::default()
+        });
+        let mut dead_backend = MemoryBackend::over_server(dead_reconnect, &server);
+        crate::transfer::upload_staging::put_back_stranded(&mut dead_backend, &server).await;
+        assert_eq!(
+            crate::transfer::upload_staging::stranded_for(&server),
+            vec![part.clone()]
+        );
+
+        // Once a healthy connection to the same server connects, the stranded .part is deleted.
+        let mut healthy_backend = MemoryBackend::over_server(remote.clone(), &server);
+        crate::transfer::upload_staging::put_back_stranded(&mut healthy_backend, &server).await;
+        assert!(!remote.files.lock().unwrap().contains_key(&part));
+        assert!(crate::transfer::upload_staging::stranded_for(&server).is_empty());
+    }
+
+    #[test]
+    fn stranded_staging_survives_restart_and_ignores_foreign_paths() {
+        let dir =
+            std::env::temp_dir().join(format!("ftpeach-stranded-part-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("stranded-staging.json");
+        let server = format!("srv-persist-{}", uuid::Uuid::new_v4());
+        let own_part = format!("/in/.ftpeach-{}.part", uuid::Uuid::new_v4());
+
+        crate::transfer::upload_staging::strand(&server, &own_part);
+        crate::transfer::upload_staging::write_stranded_staging_for_test(&path).unwrap();
+        crate::transfer::upload_staging::unstrand(&server, &own_part);
+        assert!(crate::transfer::upload_staging::stranded_for(&server).is_empty());
+
+        // Inject a foreign user path alongside the legitimate record on disk.
+        let mut records: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        records.push(serde_json::json!({
+            "server": server,
+            "staging": "/in/important-user-file.pdf"
+        }));
+        std::fs::write(&path, serde_json::to_vec(&records).unwrap()).unwrap();
+
+        crate::transfer::upload_staging::load_stranded_staging_for_test(&path);
+        assert_eq!(
+            crate::transfer::upload_staging::stranded_for(&server),
+            vec![own_part.clone()]
+        );
+        crate::transfer::upload_staging::unstrand(&server, &own_part);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn put_back_stranded_keeps_part_when_set_aside_settles_already_exists() {
+        use crate::application::memory_backend::MemoryBackend;
+        let server = format!("srv-set-aside-keep-{}", uuid::Uuid::new_v4());
+        let part = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        let aside = format!("/dir/.ftpeach-{}.old", uuid::Uuid::new_v4());
+        let remote = Arc::new(Remote::default());
+        {
+            let mut files = remote.files.lock().unwrap();
+            files.insert("/dir/target".into(), b"newer".to_vec());
+            files.insert(aside.clone(), b"old".to_vec());
+            files.insert(part.clone(), b"staged".to_vec());
+        }
+        crate::protocol::record_set_aside_for_test(&server, &part, &aside, "/dir/target");
+        // Stranding via strand_failed must leave ownership with SET_ASIDE.
+        strand_failed(&part, &server);
+        assert!(crate::transfer::upload_staging::stranded_for(&server).is_empty());
+
+        // Even if the path were also in upload_staging::stranded, reconnect must keep it
+        // when put_back_set_aside settles on AlreadyExists.
+        crate::transfer::upload_staging::strand(&server, &part);
+        let mut reconnected = MemoryBackend::over_server(remote.clone(), &server);
+        crate::transfer::upload_staging::put_back_stranded(&mut reconnected, &server).await;
+
+        assert!(
+            remote.files.lock().unwrap().contains_key(&part),
+            "staging file must be kept when restoring .old fails with AlreadyExists"
+        );
+        assert!(crate::transfer::upload_staging::stranded_for(&server).is_empty());
+        assert!(crate::protocol::stranded_on(&server).is_empty());
     }
 }

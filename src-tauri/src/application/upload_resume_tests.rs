@@ -387,3 +387,54 @@ fn unconsumed_pause_marks_cannot_grow_without_bound() {
     assert!(!take_pause_mark(&ids[0]));
     assert!(take_pause_mark(ids.last().unwrap()));
 }
+
+#[tokio::test]
+async fn resume_verification_falls_back_to_transfer_pool_when_browse_is_dead() {
+    use crate::application::memory_backend::sessions_with_pair;
+    for mid_read_drop in [false, true] {
+        let browse_remote = Arc::new(Remote::default());
+        let transfer_remote = Arc::new(Remote::default());
+        let staging = format!("/dir/.ftpeach-{}.part", uuid::Uuid::new_v4());
+        transfer_remote
+            .files
+            .lock()
+            .unwrap()
+            .insert(staging.clone(), b"hello".to_vec());
+        if mid_read_drop {
+            browse_remote
+                .files
+                .lock()
+                .unwrap()
+                .insert(staging.clone(), b"hello".to_vec());
+            browse_remote
+                .fail_read_connection_lost
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        } else {
+            browse_remote
+                .disconnected
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        let (sessions, connection_id) = sessions_with_pair(&browse_remote, &transfer_remote).await;
+        let root = std::env::temp_dir().join(format!("ftpeach-resume-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&root).await.unwrap();
+        let local = root.join("source.bin");
+        tokio::fs::write(&local, b"hello world").await.unwrap();
+        let key = Key {
+            connection_id,
+            remote_path: "/dir/target".into(),
+        };
+        let source_pin = pin(&local).await.unwrap();
+        remember(
+            key.clone(),
+            staging.clone(),
+            local.to_string_lossy().into_owned(),
+            source_pin,
+            5,
+        );
+
+        let resolved = resolve(&sessions, &key, &local, source_pin).await;
+        assert_eq!(resolved, Some((staging.clone(), 5)));
+        assert!(transfer_remote.files.lock().unwrap().contains_key(&staging));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

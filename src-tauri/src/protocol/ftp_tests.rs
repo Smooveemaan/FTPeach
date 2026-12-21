@@ -2543,3 +2543,120 @@ async fn ftp_control_command_times_out_when_server_stops_answering() {
 
     server.abort();
 }
+
+#[tokio::test]
+async fn ftp_staging_cleanup_falls_back_to_transfer_connection_after_real_tcp_drop() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let deleted = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let deleted_for_server = deleted.clone();
+
+    let server = tokio::spawn(async move {
+        let mut conn_num = 0usize;
+        while let Ok((socket, _)) = listener.accept().await {
+            conn_num += 1;
+            let drop_on_dele = conn_num == 1;
+            let deleted = deleted_for_server.clone();
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(socket);
+                let _ = reader.get_mut().write_all(b"220 ready\r\n").await;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let trimmed = line.trim();
+                    let upper = trimmed.to_ascii_uppercase();
+                    if upper.starts_with("USER ") {
+                        let _ = reader.get_mut().write_all(b"331 ok\r\n").await;
+                    } else if upper.starts_with("PASS ") {
+                        let _ = reader.get_mut().write_all(b"230 in\r\n").await;
+                    } else if upper == "SYST" {
+                        let _ = reader.get_mut().write_all(b"215 UNIX\r\n").await;
+                    } else if upper == "FEAT" {
+                        let _ = reader.get_mut().write_all(b"211 end\r\n").await;
+                    } else if upper.starts_with("OPTS ") || upper.starts_with("TYPE ") {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    } else if let Some(path) = trimmed.strip_prefix("DELE ") {
+                        if drop_on_dele {
+                            // Real TCP drop on the browse connection.
+                            return;
+                        }
+                        deleted.lock().unwrap().push(path.to_owned());
+                        let _ = reader.get_mut().write_all(b"250 deleted\r\n").await;
+                    } else if upper == "QUIT" {
+                        let _ = reader.get_mut().write_all(b"221 bye\r\n").await;
+                        return;
+                    } else {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    }
+                }
+            });
+        }
+    });
+
+    let map = serde_json::json!({
+        "protocol": "ftp",
+        "host": "127.0.0.1",
+        "port": port,
+        "user": "u",
+        "password": "p",
+        "timeout": 2000
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+    let mut browse = FtpBackend::new();
+    browse.connect(&config).await.unwrap();
+
+    let factory_config = config.clone();
+    let pool = crate::transfer::transfer_pool::TransferPool::new(
+        Arc::new(move || {
+            let config = factory_config.clone();
+            Box::pin(async move {
+                let mut backend = FtpBackend::new();
+                backend.connect(&config).await?;
+                Ok(Box::new(backend) as crate::transfer::transfer_pool::BoxBackend)
+            })
+        }),
+        crate::transfer::transfer_pool::PoolSize::Fixed(1),
+    );
+    let sessions = crate::session::Sessions::default();
+    let connection_id = uuid::Uuid::new_v4().to_string();
+    let slot = sessions.slot_for(&connection_id);
+    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
+    *slot.lock().await = Some(crate::session::Session {
+        browse_client: Box::new(browse),
+        server: config.server(),
+        origin_base: String::new(),
+        transfer_pool: pool.clone(),
+        browse_timeout_ms: 2000,
+    });
+
+    let partial = format!("/in/.ftpeach-{}.part", uuid::Uuid::new_v4());
+    let outcome = crate::application::staging_cleanup::cleanup_remote_partial(
+        &sessions,
+        &connection_id,
+        &config.server(),
+        &partial,
+    )
+    .await;
+    assert_eq!(outcome, crate::application::staging_cleanup::Cleanup::Done);
+    assert_eq!(deleted.lock().unwrap().as_slice(), [partial.as_str()]);
+    assert!(
+        !slot
+            .lock()
+            .await
+            .as_ref()
+            .unwrap()
+            .browse_client
+            .is_connected()
+    );
+
+    pool.destroy().await;
+    server.abort();
+}

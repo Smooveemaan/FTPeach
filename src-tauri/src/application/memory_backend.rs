@@ -46,6 +46,16 @@ pub(crate) struct Remote {
     /// Removals refused before the server lets go, as a Windows server does
     /// while a stopped upload still holds the file open.
     pub(crate) held_removals: AtomicUsize,
+    /// Simulates a connection that was silently dropped (e.g. keepalive NOOP).
+    pub(crate) disconnected: AtomicBool,
+    /// Simulates a connection dropping on `remove` (`ErrorCode::ConnectionLost`).
+    pub(crate) fail_remove_connection_lost: AtomicBool,
+    /// Simulates a connection dropping on `read_range` (`ErrorCode::ConnectionLost`).
+    pub(crate) fail_read_connection_lost: AtomicBool,
+    /// Simulates a remote full disk during `upload` after creating `.part`.
+    pub(crate) fail_upload_storage_full: AtomicBool,
+    /// Counts how many times `remove` was called on this backend.
+    pub(crate) remove_attempts: AtomicUsize,
     /// Translation keys this connection put in front of the user.
     pub(crate) logged: Mutex<Vec<String>>,
     /// Every byte range asked of the server, as `(offset, len)`. What a resume
@@ -86,7 +96,7 @@ impl ProtocolBackend for MemoryBackend {
         Ok(())
     }
     fn is_connected(&self) -> bool {
-        self.connected
+        self.connected && !self.remote.disconnected.load(SeqCst)
     }
     fn server(&self) -> &str {
         &self.server
@@ -109,8 +119,16 @@ impl ProtocolBackend for MemoryBackend {
         unreachable!()
     }
     async fn remove(&mut self, path: &str, _: bool) -> BackendResult<()> {
+        self.remote.remove_attempts.fetch_add(1, SeqCst);
         if self.remote.stall_cleanup {
             std::future::pending::<()>().await;
+        }
+        if !self.is_connected() || self.remote.fail_remove_connection_lost.load(SeqCst) {
+            self.connected = false;
+            return Err(crate::protocol::fail(
+                ErrorCode::ConnectionLost,
+                "No active connection to the server",
+            ));
         }
         let held = &self.remote.held_removals;
         if held
@@ -169,19 +187,27 @@ impl ProtocolBackend for MemoryBackend {
         Ok(())
     }
     async fn known_size(&mut self, path: &str) -> Option<u64> {
-        Some(
-            self.remote
-                .files
-                .lock()
-                .unwrap()
-                .get(path)
-                .map_or(0, |bytes| bytes.len() as u64),
-        )
+        if !self.is_connected() {
+            return None;
+        }
+        self.remote
+            .files
+            .lock()
+            .unwrap()
+            .get(path)
+            .map(|bytes| bytes.len() as u64)
     }
     async fn read_range(&mut self, path: &str, offset: u64, len: usize) -> BackendResult<Vec<u8>> {
         self.remote.ranges.lock().unwrap().push((offset, len));
         if self.remote.stall_read.load(SeqCst) {
             std::future::pending::<()>().await;
+        }
+        if !self.is_connected() || self.remote.fail_read_connection_lost.load(SeqCst) {
+            self.connected = false;
+            return Err(crate::protocol::fail(
+                ErrorCode::ConnectionLost,
+                "No active connection to the server",
+            ));
         }
         if self.remote.refuse_ranged_read {
             return Err(crate::protocol::fail(
@@ -220,6 +246,12 @@ impl ProtocolBackend for MemoryBackend {
             return Err(crate::protocol::fail(
                 ErrorCode::IntegrityMismatch,
                 "Expected 3 bytes, received 6",
+            ));
+        }
+        if self.remote.fail_upload_storage_full.load(SeqCst) {
+            return Err(crate::protocol::fail(
+                ErrorCode::StorageFull,
+                "552 Exceeded storage allocation",
             ));
         }
         if self.remote.stall {

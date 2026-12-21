@@ -570,3 +570,133 @@ fn remote_directory_move_requires_a_shared_session_and_non_nested_target() {
         .is_ok()
     );
 }
+
+#[tokio::test]
+async fn published_anyway_falls_back_to_transfer_pool_when_browse_is_dead() {
+    let dead_browse = Arc::new(Remote {
+        disconnected: std::sync::atomic::AtomicBool::new(true),
+        ..Remote::default()
+    });
+    let healthy_transfer = Arc::new(Remote::default());
+    let partial = remote_partial_path("/target");
+    healthy_transfer
+        .files
+        .lock()
+        .unwrap()
+        .insert("/target".into(), b"hello".to_vec());
+    let (sessions, id) =
+        crate::application::memory_backend::sessions_with_pair(&dead_browse, &healthy_transfer)
+            .await;
+
+    assert!(published_anyway(&sessions, &id, &partial, "/target", 5).await);
+
+    // If the staging file is still present on the server, the rename did not finish.
+    healthy_transfer
+        .files
+        .lock()
+        .unwrap()
+        .insert(partial.clone(), b"hello".to_vec());
+    assert!(!published_anyway(&sessions, &id, &partial, "/target", 5).await);
+}
+
+#[tokio::test]
+async fn storage_full_upload_failure_cleans_staging_even_when_browse_is_dead() {
+    let dead_browse = Arc::new(Remote {
+        disconnected: std::sync::atomic::AtomicBool::new(true),
+        ..Remote::default()
+    });
+    let transfer_remote = Arc::new(Remote::default());
+    transfer_remote.fail_upload_storage_full.store(true, SeqCst);
+    let (sessions, id) =
+        crate::application::memory_backend::sessions_with_pair(&dead_browse, &transfer_remote)
+            .await;
+    let source = Source::new();
+    let progress = ProgressEmitter::for_tests(|_| {});
+
+    let err = transfer_upload(
+        &sessions,
+        &progress,
+        id,
+        format!("xfer-{}", uuid::Uuid::new_v4()),
+        source.0.to_string_lossy().into_owned(),
+        "/target".into(),
+        false,
+        Some(true),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::StorageFull);
+    // The partial file created before StorageFull must be cleaned up via the transfer pool.
+    assert!(transfer_remote.files.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn stopped_upload_when_both_connections_fail_strands_staging_for_next_connect() {
+    let server = format!("stop-strand-{}", uuid::Uuid::new_v4());
+    let connection_id = format!("conn-{}", uuid::Uuid::new_v4());
+    let transfer_id = format!("xfer-{}", uuid::Uuid::new_v4());
+    let remote = fixture(true, false);
+    let pool = one_connection_pool_on(&remote, &server);
+    let sessions = Sessions::default();
+    let slot = sessions.slot_for(&connection_id);
+    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
+    *slot.lock().await = Some(crate::session::Session {
+        browse_client: backend_on(&remote, &server),
+        server: server.clone(),
+        origin_base: String::new(),
+        transfer_pool: pool.clone(),
+        browse_timeout_ms: 1000,
+    });
+    let source = Source::new();
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let upload_sessions = sessions.clone();
+    let upload_conn = connection_id.clone();
+    let upload_xfer = transfer_id.clone();
+    let upload_local = source.0.to_string_lossy().into_owned();
+    let upload = tokio::spawn(async move {
+        transfer_upload(
+            &upload_sessions,
+            &progress,
+            upload_conn,
+            upload_xfer,
+            upload_local,
+            "/target".into(),
+            false,
+            Some(true),
+        )
+        .await
+    });
+
+    tokio::time::timeout(std::time::Duration::from_secs(2), remote.writing.notified())
+        .await
+        .unwrap();
+    // Simulate link loss right before stopping so neither browse nor transfer pool can delete .part.
+    remote.disconnected.store(true, SeqCst);
+    transfer_cancel(
+        &sessions,
+        connection_id.clone(),
+        transfer_id.clone(),
+        CancelIntent::Stop,
+    )
+    .await
+    .unwrap();
+    let err = tokio::time::timeout(std::time::Duration::from_secs(5), upload)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::StagingLeft);
+    // Staging file is still on the server and recorded as stranded.
+    let stranded = crate::transfer::upload_staging::stranded_for(&server);
+    assert_eq!(stranded.len(), 1);
+    assert!(remote.files.lock().unwrap().contains_key(&stranded[0]));
+
+    // Next connection to the same server removes the stranded .part file, keeping /target intact.
+    remote.disconnected.store(false, SeqCst);
+    let mut reconnected = Backend::over_server(remote.clone(), &server);
+    crate::transfer::upload_staging::put_back_stranded(&mut reconnected, &server).await;
+    assert!(crate::transfer::upload_staging::stranded_for(&server).is_empty());
+    assert_eq!(remote.files.lock().unwrap().len(), 1);
+    assert_old(&remote);
+    pool.destroy().await;
+}

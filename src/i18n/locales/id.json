@@ -333,6 +333,7 @@
       "title": "Transfer",
       "copySelectedRight": "Salin yang Dipilih →",
       "copySelectedLeft": "← Salin yang Dipilih",
+      "retryAll": "Coba Lagi Semua",
       "clearCompleted": "Bersihkan yang Selesai"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Lanjutkan",
     "pause": "Jeda",
     "retry": "Coba lagi",
+    "retryAll": "Coba lagi semua ({{count}})",
     "stop": "Hentikan",
+    "remove": "Hapus dari daftar",
     "pauseUnsupportedCopy": "Jeda tidak didukung saat menyalin antarserver",
     "pauseUnsupportedServerCopy": "Jeda tidak didukung saat menyalin di server",
     "pauseUnsupportedWebdav": "WebDAV tidak mendukung jeda",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Jeda transfer yang sedang berlangsung",
     "resumeAllPaused": "Lanjutkan semua transfer yang dijeda",
     "stopActive": "Hentikan transfer aktif",
-    "retryAllStopped": "Coba lagi semua transfer yang dihentikan",
+    "retryAllStopped": "Coba lagi semua transfer yang gagal dan dihentikan",
     "refreshPanesTooltip": "Segarkan kedua panel ({{shortcut}})",
     "lockVault": "Kunci brankas",
     "unlockVault": "Buka kunci brankas"

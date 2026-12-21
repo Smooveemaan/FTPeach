@@ -336,6 +336,7 @@
       "title": "Transferência",
       "copySelectedRight": "Copiar seleção →",
       "copySelectedLeft": "← Copiar seleção",
+      "retryAll": "Tentar novamente todas",
       "clearCompleted": "Limpar concluídas"
     },
     "bookmarks": {
@@ -779,7 +780,9 @@
     "resume": "Retomar",
     "pause": "Pausar",
     "retry": "Tentar novamente",
+    "retryAll": "Tentar novamente todas ({{count}})",
     "stop": "Parar",
+    "remove": "Remover da lista",
     "pauseUnsupportedCopy": "Não é possível pausar ao copiar entre servidores",
     "pauseUnsupportedServerCopy": "Não é possível pausar ao copiar no servidor",
     "pauseUnsupportedWebdav": "O WebDAV não permite pausar",
@@ -1111,7 +1114,7 @@
     "pauseActive": "Pausar as transferências ativas",
     "resumeAllPaused": "Retomar todas as transferências pausadas",
     "stopActive": "Parar as transferências ativas",
-    "retryAllStopped": "Tentar novamente todas as transferências paradas",
+    "retryAllStopped": "Tentar novamente todas as transferências com falha e paradas",
     "refreshPanesTooltip": "Atualizar os dois painéis ({{shortcut}})",
     "lockVault": "Bloquear o cofre",
     "unlockVault": "Desbloquear o cofre"

@@ -339,6 +339,7 @@
       "title": "Передавання",
       "copySelectedRight": "Копіювати виділене →",
       "copySelectedLeft": "← Копіювати виділене",
+      "retryAll": "Повторити всі",
       "clearCompleted": "Очистити завершені"
     },
     "bookmarks": {
@@ -783,7 +784,9 @@
     "resume": "Відновити",
     "pause": "Призупинити",
     "retry": "Повторити",
+    "retryAll": "Повторити всі ({{count}})",
     "stop": "Зупинити",
+    "remove": "Прибрати зі списку",
     "pauseUnsupportedCopy": "Пауза недоступна під час копіювання між серверами",
     "pauseUnsupportedServerCopy": "Пауза недоступна під час копіювання на сервері",
     "pauseUnsupportedWebdav": "WebDAV не підтримує паузу",
@@ -1117,7 +1120,7 @@
     "pauseActive": "Призупинити активні передавання",
     "resumeAllPaused": "Відновити всі призупинені передавання",
     "stopActive": "Зупинити активні передавання",
-    "retryAllStopped": "Повторити всі зупинені передавання",
+    "retryAllStopped": "Повторити всі невдалі та зупинені передавання",
     "refreshPanesTooltip": "Оновити обидві панелі ({{shortcut}})",
     "lockVault": "Заблокувати сховище",
     "unlockVault": "Розблокувати сховище"

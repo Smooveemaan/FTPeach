@@ -345,6 +345,7 @@
       "title": "النقل",
       "copySelectedRight": "نسخ المحدد →",
       "copySelectedLeft": "← نسخ المحدد",
+      "retryAll": "إعادة محاولة الكل",
       "clearCompleted": "مسح المكتملة"
     },
     "bookmarks": {
@@ -791,7 +792,9 @@
     "resume": "استئناف",
     "pause": "إيقاف مؤقت",
     "retry": "إعادة المحاولة",
+    "retryAll": "إعادة محاولة الكل ({{count}})",
     "stop": "إيقاف",
+    "remove": "إزالة من القائمة",
     "pauseUnsupportedCopy": "لا يتم دعم ميزة «الإيقاف المؤقت» عند النسخ بين الخوادم",
     "pauseUnsupportedServerCopy": "الإيقاف المؤقت غير مدعوم عند النسخ على الخادم",
     "pauseUnsupportedWebdav": "لا يدعم WebDAV ميزة «الإيقاف المؤقت»",
@@ -1129,7 +1132,7 @@
     "pauseActive": "إيقاف عمليات النقل الجارية مؤقتًا",
     "resumeAllPaused": "استئناف جميع عمليات النقل الموقوفة مؤقتًا",
     "stopActive": "إيقاف عمليات النقل الجارية",
-    "retryAllStopped": "إعادة محاولة جميع عمليات النقل المتوقفة",
+    "retryAllStopped": "إعادة محاولة جميع عمليات النقل الفاشلة والمتوقفة",
     "refreshPanesTooltip": "تحديث كلا الجزأين ({{shortcut}})",
     "lockVault": "قفل الخزنة",
     "unlockVault": "إلغاء قفل الخزنة"

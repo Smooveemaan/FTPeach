@@ -140,6 +140,7 @@ export interface TransferSummary {
   hasPausedTransfers: boolean;
   canResumeAllTransfers: boolean;
   hasRetryableTransfers: boolean;
+  retryableTransfersCount: number;
 }
 let summary: TransferSummary = makeSummary();
 const activeConnectionCounts = new Map<string, number>();
@@ -173,6 +174,7 @@ function makeSummary(): TransferSummary {
     // row and leave it to land paused on its own afterwards.
     canResumeAllTransfers: counts.paused > 0 && counts.pausable === 0 && counts.cancelling === 0,
     hasRetryableTransfers: counts.retryable > 0,
+    retryableTransfersCount: counts.retryable,
   };
 }
 const isFinished = (row: TransferRow | undefined): boolean =>

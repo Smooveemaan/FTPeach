@@ -333,6 +333,7 @@
       "title": "Übertragung",
       "copySelectedRight": "Auswahl kopieren →",
       "copySelectedLeft": "← Auswahl kopieren",
+      "retryAll": "Alle wiederholen",
       "clearCompleted": "Abgeschlossene entfernen"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Fortsetzen",
     "pause": "Pausieren",
     "retry": "Wiederholen",
+    "retryAll": "Alle wiederholen ({{count}})",
     "stop": "Stoppen",
+    "remove": "Aus der Liste entfernen",
     "pauseUnsupportedCopy": "Beim Kopieren zwischen Servern ist Pausieren nicht möglich",
     "pauseUnsupportedServerCopy": "Beim Kopieren auf dem Server ist Pausieren nicht möglich",
     "pauseUnsupportedWebdav": "WebDAV unterstützt kein Pausieren",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Aktive Übertragungen pausieren",
     "resumeAllPaused": "Alle pausierten Übertragungen fortsetzen",
     "stopActive": "Aktive Übertragungen stoppen",
-    "retryAllStopped": "Alle gestoppten Übertragungen wiederholen",
+    "retryAllStopped": "Alle fehlgeschlagenen und gestoppten Übertragungen wiederholen",
     "refreshPanesTooltip": "Beide Bereiche aktualisieren ({{shortcut}})",
     "lockVault": "Tresor sperren",
     "unlockVault": "Tresor entsperren"

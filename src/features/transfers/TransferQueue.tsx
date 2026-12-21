@@ -65,8 +65,10 @@ const OVERALL_PROGRESS_DETAIL_LABEL_KEY: Record<TransferOverallProgressDetail, s
 
 interface TransferQueueProps {
   onRetry: (id: string) => void;
+  onRetryAll?: (() => void) | undefined;
   onPause: (id: string) => void;
   onStop: (id: string) => void;
+  onRemove?: ((id: string) => void) | undefined;
   onClearCompleted: () => void;
   /** Open connections' names. Closed ones come from `rememberConnectionLabels`. */
   connectionLabels?: ReadonlyMap<string, string> | undefined;
@@ -256,8 +258,10 @@ function HeaderCell({
 
 function TransferQueue({
   onRetry,
+  onRetryAll,
   onPause,
   onStop,
+  onRemove,
   onClearCompleted,
   connectionLabels,
   height,
@@ -300,7 +304,9 @@ function TransferQueue({
     null,
   );
   const hasProgress = getProgressTransferIds().size > 0;
-  const hasCompleted = getTransferSummarySnapshot().hasCompletedTransfers;
+  const summary = getTransferSummarySnapshot();
+  const hasCompleted = summary.hasCompletedTransfers;
+  const retryableCount = summary.retryableTransfersCount;
   const [speedTracker] = useState(createSpeedTracker);
   const sortKeyRef = useRef(sort.key);
   useLayoutEffect(() => {
@@ -786,6 +792,20 @@ function TransferQueue({
           />
         )}
         <span className="transfer-queue-header-right">
+          {retryableCount > 0 && onRetryAll && (
+            <button
+              type="button"
+              className="btn transfer-retry-all-btn"
+              data-action="retry-all"
+              data-tooltip={t('viewToolbar.retryAllStopped')}
+              onClick={onRetryAll}
+            >
+              <Icon name="retry" size={11} />
+              <span className="transfer-retry-all-label">
+                {t('transferQueue.retryAll', { count: retryableCount })}
+              </span>
+            </button>
+          )}
           {/* Matches the log panel's own icon-only treatment (see
               LogPanel.tsx) in both narrow and full layouts now, rather than
               switching to a text label once there's room to spare. */}
@@ -907,6 +927,7 @@ function TransferQueue({
                 onRetry={onRetry}
                 onPause={onPause}
                 onStop={onStop}
+                onRemove={onRemove}
               />
             ))}
         {!isCollapsed && virtual && (

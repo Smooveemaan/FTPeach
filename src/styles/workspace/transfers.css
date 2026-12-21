@@ -565,7 +565,8 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 }
 .transfer-queue.narrow .retry-btn,
 .transfer-queue.narrow .pause-btn,
-.transfer-queue.narrow .stop-btn {
+.transfer-queue.narrow .stop-btn,
+.transfer-queue.narrow .remove-btn {
   width: 17px;
   height: 17px;
 }

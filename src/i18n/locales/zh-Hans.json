@@ -333,6 +333,7 @@
       "title": "传输",
       "copySelectedRight": "复制所选内容 →",
       "copySelectedLeft": "← 复制所选内容",
+      "retryAll": "全部重试",
       "clearCompleted": "清除已完成"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "继续",
     "pause": "暂停",
     "retry": "重试",
+    "retryAll": "全部重试（{{count}}）",
     "stop": "停止",
+    "remove": "从列表中移除",
     "pauseUnsupportedCopy": "在服务器之间复制时无法暂停",
     "pauseUnsupportedServerCopy": "在服务器上复制时无法暂停",
     "pauseUnsupportedWebdav": "WebDAV 不支持暂停",
@@ -1105,7 +1108,7 @@
     "pauseActive": "暂停正在进行的传输",
     "resumeAllPaused": "继续所有已暂停的传输",
     "stopActive": "停止正在进行的传输",
-    "retryAllStopped": "重试所有已停止的传输",
+    "retryAllStopped": "重试所有失败和已停止的传输",
     "refreshPanesTooltip": "刷新两个窗格（{{shortcut}}）",
     "lockVault": "锁定密码库",
     "unlockVault": "解锁密码库"

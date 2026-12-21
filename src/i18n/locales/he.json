@@ -336,6 +336,7 @@
       "title": "העברה",
       "copySelectedRight": "העתק את הנבחר →",
       "copySelectedLeft": "← העתק את הנבחר",
+      "retryAll": "נסה שוב הכול",
       "clearCompleted": "נקה העברות שהושלמו"
     },
     "bookmarks": {
@@ -779,7 +780,9 @@
     "resume": "המשך",
     "pause": "השהה",
     "retry": "נסה שוב",
+    "retryAll": "נסה שוב הכול ({{count}})",
     "stop": "עצור",
+    "remove": "הסר מהרשימה",
     "pauseUnsupportedCopy": "השהיה אינה נתמכת בעת העתקה בין שרתים",
     "pauseUnsupportedServerCopy": "השהיה אינה נתמכת בהעתקה בשרת",
     "pauseUnsupportedWebdav": "WebDAV אינו תומך בהשהיה",
@@ -1111,7 +1114,7 @@
     "pauseActive": "השהה העברות פעילות",
     "resumeAllPaused": "המשך את כל ההעברות המושהות",
     "stopActive": "עצור את ההעברות הפעילות",
-    "retryAllStopped": "נסה שוב את כל ההעברות שנעצרו",
+    "retryAllStopped": "נסה שוב את כל ההעברות שנכשלו ונעצרו",
     "refreshPanesTooltip": "רענן את שתי החלוניות ({{shortcut}})",
     "lockVault": "נעל את הכספת",
     "unlockVault": "ביטול נעילת הכספת"

@@ -333,6 +333,7 @@
       "title": "Överföring",
       "copySelectedRight": "Kopiera det markerade →",
       "copySelectedLeft": "← Kopiera det markerade",
+      "retryAll": "Försök igen med alla",
       "clearCompleted": "Rensa avslutade"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Återuppta",
     "pause": "Pausa",
     "retry": "Försök igen",
+    "retryAll": "Försök igen med alla ({{count}})",
     "stop": "Stoppa",
+    "remove": "Ta bort från listan",
     "pauseUnsupportedCopy": "Paus stöds inte vid kopiering mellan servrar",
     "pauseUnsupportedServerCopy": "Paus stöds inte vid kopiering på servern",
     "pauseUnsupportedWebdav": "Paus stöds inte av WebDAV",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Pausa aktiva överföringar",
     "resumeAllPaused": "Återuppta alla pausade överföringar",
     "stopActive": "Stoppa aktiva överföringar",
-    "retryAllStopped": "Försök igen med alla stoppade överföringar",
+    "retryAllStopped": "Försök igen med alla misslyckade och stoppade överföringar",
     "refreshPanesTooltip": "Uppdatera båda panelerna ({{shortcut}})",
     "lockVault": "Lås valvet",
     "unlockVault": "Lås upp valvet"

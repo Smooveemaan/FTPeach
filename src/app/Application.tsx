@@ -234,6 +234,7 @@ export default function Application() {
     stopAllTransfers,
     resumeAllTransfers,
     retryAllTransfers,
+    removeTransfer,
     clearCompletedTransfers,
     hasActiveTransfers,
     hasPausableTransfers,
@@ -489,6 +490,10 @@ export default function Application() {
     (id: string) => retryTransfer(id, browser.refreshBothPanes),
     [retryTransfer, browser.refreshBothPanes],
   );
+  const handleRetryAllTransfers = useCallback(
+    () => reportRejection(retryAllTransfers(browser.refreshBothPanes)),
+    [retryAllTransfers, browser.refreshBothPanes],
+  );
   const handlePauseTransfer = useCallback(
     (id: string) => handler(pauseTransfer)(id),
     [pauseTransfer],
@@ -547,8 +552,10 @@ export default function Application() {
     transfer: {
       empty: transfersEmpty,
       onRetry: handleRetryTransfer,
+      onRetryAll: handleRetryAllTransfers,
       onPause: handlePauseTransfer,
       onStop: handleStopTransfer,
+      onRemove: removeTransfer,
       onClearCompleted: clearCompletedTransfers,
       connectionLabels: routeConnectionLabels,
       columnWidths: layout.transferColumnWidths,

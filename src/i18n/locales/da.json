@@ -333,6 +333,7 @@
       "title": "Overførsel",
       "copySelectedRight": "Kopiér markering →",
       "copySelectedLeft": "← Kopiér markering",
+      "retryAll": "Prøv alle igen",
       "clearCompleted": "Ryd fuldførte"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Genoptag",
     "pause": "Sæt på pause",
     "retry": "Prøv igen",
+    "retryAll": "Prøv alle igen ({{count}})",
     "stop": "Stop",
+    "remove": "Fjern fra listen",
     "pauseUnsupportedCopy": "Pause understøttes ikke ved kopiering mellem servere",
     "pauseUnsupportedServerCopy": "Pause understøttes ikke ved kopiering på serveren",
     "pauseUnsupportedWebdav": "Pause understøttes ikke af WebDAV",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Sæt aktive overførsler på pause",
     "resumeAllPaused": "Genoptag alle overførsler på pause",
     "stopActive": "Stop aktive overførsler",
-    "retryAllStopped": "Prøv igen med alle stoppede overførsler",
+    "retryAllStopped": "Prøv igen med alle mislykkede og stoppede overførsler",
     "refreshPanesTooltip": "Opdater begge ruder ({{shortcut}})",
     "lockVault": "Lås boksen",
     "unlockVault": "Lås boksen op"

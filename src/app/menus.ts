@@ -98,7 +98,13 @@ export interface ApplicationCommandContext {
     | 'setShowImportSettings'
     | 'requestConfirm'
   >;
-  transfers: Pick<TransfersModel, 'hasCompletedTransfers' | 'clearCompletedTransfers'>;
+  transfers: Pick<
+    TransfersModel,
+    | 'hasCompletedTransfers'
+    | 'clearCompletedTransfers'
+    | 'hasRetryableTransfers'
+    | 'retryAllTransfers'
+  >;
   applicationSettings: Pick<
     ApplicationSettingsResult,
     'changeTheme' | 'setFileListScale' | 'setTerminalFontSize'
@@ -501,6 +507,12 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
             ),
         },
         { separator: true },
+        {
+          id: 'retry-all',
+          label: t('menu.transfer.retryAll'),
+          disabled: !transfers.hasRetryableTransfers,
+          onClick: handler(() => transfers.retryAllTransfers(browser.refreshBothPanes)),
+        },
         {
           id: 'clear-completed',
           label: t('menu.transfer.clearCompleted'),

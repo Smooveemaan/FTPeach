@@ -336,6 +336,7 @@
       "title": "Transfer",
       "copySelectedRight": "Copiază selecția →",
       "copySelectedLeft": "← Copiază selecția",
+      "retryAll": "Reîncearcă tot",
       "clearCompleted": "Elimină transferurile finalizate"
     },
     "bookmarks": {
@@ -779,7 +780,9 @@
     "resume": "Reia",
     "pause": "Pune pe pauză",
     "retry": "Reîncearcă",
+    "retryAll": "Reîncearcă tot ({{count}})",
     "stop": "Oprește",
+    "remove": "Elimină din listă",
     "pauseUnsupportedCopy": "Pauza nu este disponibilă la copierea între servere",
     "pauseUnsupportedServerCopy": "Pauza nu este disponibilă la copierea pe server",
     "pauseUnsupportedWebdav": "WebDAV nu acceptă pauza",
@@ -1111,7 +1114,7 @@
     "pauseActive": "Pune pe pauză transferurile active",
     "resumeAllPaused": "Reia toate transferurile puse pe pauză",
     "stopActive": "Oprește transferurile active",
-    "retryAllStopped": "Reîncearcă toate transferurile oprite",
+    "retryAllStopped": "Reîncearcă toate transferurile eșuate și oprite",
     "refreshPanesTooltip": "Reîmprospătează ambele panouri ({{shortcut}})",
     "lockVault": "Blochează seiful",
     "unlockVault": "Deblochează seiful"

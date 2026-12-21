@@ -323,7 +323,6 @@
     "update.restartAndInstall",
     "viewToolbar.orientationToRow",
     "viewToolbar.pauseUnsupportedWebdav",
-    "viewToolbar.resumeAllPaused",
-    "viewToolbar.retryAllStopped"
+    "viewToolbar.resumeAllPaused"
   ]
 }

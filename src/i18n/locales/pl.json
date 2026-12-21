@@ -339,6 +339,7 @@
       "title": "Transfer",
       "copySelectedRight": "Kopiuj zaznaczone →",
       "copySelectedLeft": "← Kopiuj zaznaczone",
+      "retryAll": "Ponów wszystkie",
       "clearCompleted": "Wyczyść zakończone"
     },
     "bookmarks": {
@@ -783,7 +784,9 @@
     "resume": "Wznów",
     "pause": "Wstrzymaj",
     "retry": "Spróbuj ponownie",
+    "retryAll": "Ponów wszystkie ({{count}})",
     "stop": "Zatrzymaj",
+    "remove": "Usuń z listy",
     "pauseUnsupportedCopy": "Podczas kopiowania między serwerami nie można wstrzymać transferu",
     "pauseUnsupportedServerCopy": "Podczas kopiowania na serwerze nie można wstrzymać transferu",
     "pauseUnsupportedWebdav": "WebDAV nie obsługuje wstrzymywania",
@@ -1117,7 +1120,7 @@
     "pauseActive": "Wstrzymaj aktywne transfery",
     "resumeAllPaused": "Wznów wszystkie wstrzymane transfery",
     "stopActive": "Zatrzymaj aktywne transfery",
-    "retryAllStopped": "Ponów wszystkie zatrzymane transfery",
+    "retryAllStopped": "Ponów wszystkie nieudane i zatrzymane transfery",
     "refreshPanesTooltip": "Odśwież oba panele ({{shortcut}})",
     "lockVault": "Zablokuj sejf",
     "unlockVault": "Odblokuj sejf"

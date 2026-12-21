@@ -333,6 +333,7 @@
       "title": "転送",
       "copySelectedRight": "選択項目をコピー →",
       "copySelectedLeft": "← 選択項目をコピー",
+      "retryAll": "すべて再試行",
       "clearCompleted": "完了した転送をクリア"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "再開",
     "pause": "一時停止",
     "retry": "再試行",
+    "retryAll": "すべて再試行（{{count}}）",
     "stop": "停止",
+    "remove": "リストから削除",
     "pauseUnsupportedCopy": "サーバー間のコピーは一時停止できません",
     "pauseUnsupportedServerCopy": "サーバー上でのコピーは一時停止できません",
     "pauseUnsupportedWebdav": "WebDAV は一時停止に対応していません",
@@ -1105,7 +1108,7 @@
     "pauseActive": "実行中の転送を一時停止",
     "resumeAllPaused": "一時停止中の転送をすべて再開",
     "stopActive": "実行中の転送を停止",
-    "retryAllStopped": "停止した転送をすべて再試行",
+    "retryAllStopped": "失敗および停止した転送をすべて再試行",
     "refreshPanesTooltip": "両方のペインを更新（{{shortcut}}）",
     "lockVault": "保管庫をロック",
     "unlockVault": "保管庫のロックを解除"

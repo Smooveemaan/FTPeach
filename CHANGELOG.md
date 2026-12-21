@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All", and
+  finished, failed, or cancelled transfer rows can be removed individually from the list.
+
 ### Fixed
 
 - On Windows, the title bar keeps dragging the window after a double click maximizes or restores

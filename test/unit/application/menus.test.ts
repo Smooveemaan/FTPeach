@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applicationShortcuts, buildMenus } from '../../../src/app/menus.ts';
 import type { ApplicationCommandContext } from '../../../src/app/menus.ts';
+import {
+  buildNativeAppMenuModel,
+  dispatchNativeAppMenuAction,
+} from '../../../src/app/useNativeAppMenu.ts';
 import { makeTab } from '../../../src/features/file-browser/panes/paneModel.ts';
 import i18n from '../../../src/i18n/index.ts';
 
@@ -72,7 +76,15 @@ function harness() {
       setShowImportSettings: record('import'),
       requestConfirm: record('confirm'),
     },
-    transfers: { hasCompletedTransfers: false, clearCompletedTransfers: record('clear') },
+    transfers: {
+      hasCompletedTransfers: false,
+      clearCompletedTransfers: record('clear'),
+      hasRetryableTransfers: false,
+      retryAllTransfers: async (refresh) => {
+        record('retryAll')();
+        refresh?.();
+      },
+    },
     applicationSettings: {
       changeTheme: record('theme'),
       setFileListScale: record('fileListScale'),
@@ -332,4 +344,29 @@ test('New Connection on a connected pane asks to replace with confirm focused', 
     danger: true,
     defaultFocus: 'confirm',
   });
+});
+
+test('Transfer menu exposes Retry All in both MenuBar and native macOS menu model', () => {
+  const h = harness();
+  assert.equal(h.item('menu.transfer.retryAll').disabled, true);
+
+  h.ctx.transfers.hasRetryableTransfers = true;
+  const retryItem = h.item('menu.transfer.retryAll');
+  assert.equal(retryItem.disabled, false);
+  retryItem.onClick!();
+  assert.deepEqual(h.calls, [['retryAll'], ['refreshBoth']]);
+
+  // Verify the same item propagates into the native macOS NSMenu model and callback table.
+  h.calls.length = 0;
+  const native = buildNativeAppMenuModel(buildMenus(h.ctx), false);
+  const transferMenu = native.model.menus.find((entry) => entry.id === 'transfer');
+  const nativeRetry = transferMenu?.items.find((entry) => entry.id === 'app-menu:retry-all');
+  assert.ok(nativeRetry);
+  assert.equal(nativeRetry.label, i18n.t('menu.transfer.retryAll'));
+  assert.equal(nativeRetry.disabled, undefined);
+  dispatchNativeAppMenuAction('retry-all', {
+    modalOpen: false,
+    callbacks: native.callbacks,
+  });
+  assert.deepEqual(h.calls, [['retryAll'], ['refreshBoth']]);
 });

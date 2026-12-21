@@ -627,3 +627,57 @@ test('drag-out action buttons reflect whether the local destination is known', (
   expect(winStopped.container.querySelector('.retry-btn')).toBeNull();
   winStopped.unmount();
 });
+
+test('settled rows offer Remove from list while active and paused rows do not', () => {
+  const base: TransferRow = {
+    id: 'row-1',
+    name: 'video.mp4',
+    direction: 'up',
+    protocol: 'sftp',
+    connectionId: 'c1',
+    localFile: 'C:\\video.mp4',
+    remoteTarget: '/upload/video.mp4',
+    status: 'stopped',
+    bytes: 50,
+    total: 100,
+    startedAt: 1,
+  };
+
+  for (const status of ['done', 'error', 'stopped'] as const) {
+    const onRemove = vi.fn();
+    const { container, unmount } = render(
+      <TransferItemRow
+        item={{ ...base, status }}
+        connectionLabel={() => 'SFTP'}
+        columnOrder={['file', 'status']}
+        gridTemplateColumns="1fr 100px"
+        onRetry={() => {}}
+        onPause={() => {}}
+        onStop={() => {}}
+        onRemove={onRemove}
+      />,
+    );
+    const removeBtn = container.querySelector<HTMLButtonElement>('[data-action="transfer-remove"]');
+    expect(removeBtn).not.toBeNull();
+    fireEvent.click(removeBtn!);
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith('row-1');
+    unmount();
+  }
+
+  for (const status of ['progress', 'queued', 'paused', 'cancelling'] as const) {
+    const { container, unmount } = render(
+      <TransferItemRow
+        item={{ ...base, status }}
+        connectionLabel={() => 'SFTP'}
+        columnOrder={['file', 'status']}
+        gridTemplateColumns="1fr 100px"
+        onRetry={() => {}}
+        onPause={() => {}}
+        onStop={() => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(container.querySelector('[data-action="transfer-remove"]')).toBeNull();
+    unmount();
+  }
+});

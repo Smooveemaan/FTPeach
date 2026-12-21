@@ -339,6 +339,7 @@
       "title": "Přenos",
       "copySelectedRight": "Kopírovat výběr →",
       "copySelectedLeft": "← Kopírovat výběr",
+      "retryAll": "Zopakovat vše",
       "clearCompleted": "Vymazat dokončené"
     },
     "bookmarks": {
@@ -783,7 +784,9 @@
     "resume": "Pokračovat",
     "pause": "Pozastavit",
     "retry": "Zkusit znovu",
+    "retryAll": "Zopakovat vše ({{count}})",
     "stop": "Zastavit",
+    "remove": "Odebrat ze seznamu",
     "pauseUnsupportedCopy": "Při kopírování mezi servery nelze přenos pozastavit",
     "pauseUnsupportedServerCopy": "Při kopírování na serveru nelze přenos pozastavit",
     "pauseUnsupportedWebdav": "WebDAV nepodporuje pozastavení",
@@ -1117,7 +1120,7 @@
     "pauseActive": "Pozastavit aktivní přenosy",
     "resumeAllPaused": "Pokračovat ve všech pozastavených přenosech",
     "stopActive": "Zastavit aktivní přenosy",
-    "retryAllStopped": "Zopakovat všechny zastavené přenosy",
+    "retryAllStopped": "Zopakovat všechny neúspěšné a zastavené přenosy",
     "refreshPanesTooltip": "Obnovit oba panely ({{shortcut}})",
     "lockVault": "Zamknout trezor",
     "unlockVault": "Odemknout trezor"

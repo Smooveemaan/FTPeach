@@ -333,6 +333,7 @@
       "title": "Truyền tải",
       "copySelectedRight": "Sao chép phần đã chọn →",
       "copySelectedLeft": "← Sao chép phần đã chọn",
+      "retryAll": "Thử lại tất cả",
       "clearCompleted": "Xóa các mục đã hoàn tất"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Tiếp tục",
     "pause": "Tạm dừng",
     "retry": "Thử lại",
+    "retryAll": "Thử lại tất cả ({{count}})",
     "stop": "Dừng",
+    "remove": "Gỡ khỏi danh sách",
     "pauseUnsupportedCopy": "Không hỗ trợ tạm dừng khi sao chép giữa các máy chủ",
     "pauseUnsupportedServerCopy": "Không hỗ trợ tạm dừng khi sao chép trên máy chủ",
     "pauseUnsupportedWebdav": "WebDAV không hỗ trợ tạm dừng",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Tạm dừng các lượt truyền đang chạy",
     "resumeAllPaused": "Tiếp tục tất cả các lượt truyền đang tạm dừng",
     "stopActive": "Dừng các lượt truyền đang chạy",
-    "retryAllStopped": "Thử lại tất cả các lượt truyền đã dừng",
+    "retryAllStopped": "Thử lại tất cả các lượt truyền thất bại và đã dừng",
     "refreshPanesTooltip": "Làm mới cả hai khung ({{shortcut}})",
     "lockVault": "Khóa kho bảo mật",
     "unlockVault": "Mở khóa kho bảo mật"

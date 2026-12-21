@@ -333,6 +333,7 @@
       "title": "Aktarım",
       "copySelectedRight": "Seçilenleri Kopyala →",
       "copySelectedLeft": "← Seçilenleri Kopyala",
+      "retryAll": "Tümünü Yeniden Dene",
       "clearCompleted": "Tamamlananları Temizle"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Devam et",
     "pause": "Duraklat",
     "retry": "Tekrar dene",
+    "retryAll": "Tümünü yeniden dene ({{count}})",
     "stop": "Durdur",
+    "remove": "Listeden kaldır",
     "pauseUnsupportedCopy": "Sunucular arası kopyalamada duraklatma desteklenmiyor",
     "pauseUnsupportedServerCopy": "Sunucuda kopyalarken duraklatma desteklenmiyor",
     "pauseUnsupportedWebdav": "WebDAV duraklatmayı desteklemiyor",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Etkin aktarımları duraklat",
     "resumeAllPaused": "Duraklatılmış tüm aktarımları sürdür",
     "stopActive": "Etkin aktarımları durdur",
-    "retryAllStopped": "Durdurulmuş tüm aktarımları yeniden dene",
+    "retryAllStopped": "Başarısız ve durdurulmuş tüm aktarımları yeniden dene",
     "refreshPanesTooltip": "Her iki bölmeyi de yenile ({{shortcut}})",
     "lockVault": "Kasayı kilitle",
     "unlockVault": "Kasanın kilidini aç"

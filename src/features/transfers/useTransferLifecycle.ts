@@ -124,6 +124,7 @@ export interface TransferLifecycleModel {
   stopAllTransfers: () => void;
   resumeAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
   retryAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
+  removeTransfer: (id: string) => void;
   clearCompletedTransfers: () => void;
 }
 
@@ -1033,7 +1034,24 @@ export function useTransferLifecycle(
   const resumeAllTransfers = (refreshTargets?: RefreshCallback) =>
     runRetryBatch(idsWithStatus('paused'), refreshTargets);
   const retryAllTransfers = (refreshTargets?: RefreshCallback) =>
-    runRetryBatch(idsWithStatus('error', 'stopped'), refreshTargets);
+    runRetryBatch(
+      idsWithStatus('error', 'stopped').filter((id) => {
+        const transfer = getTransferRow(id);
+        return transfer !== undefined && canRetryTransfer(transfer);
+      }),
+      refreshTargets,
+    );
+  const removeTransfer = (id: string) => {
+    setTransfersStore((previous) => {
+      const row = previous[id];
+      if (!row || (row.status !== 'done' && row.status !== 'error' && row.status !== 'stopped')) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  };
   const clearCompletedTransfers = () => {
     setTransfersStore((previous) =>
       Object.fromEntries(
@@ -1061,6 +1079,7 @@ export function useTransferLifecycle(
     stopAllTransfers,
     resumeAllTransfers,
     retryAllTransfers,
+    removeTransfer,
     clearCompletedTransfers,
   };
 }

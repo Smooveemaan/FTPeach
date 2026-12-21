@@ -113,6 +113,12 @@ const PATHS = {
       <path d="M8 16H3v5" />
     </>
   ),
+  retry: (
+    <>
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </>
+  ),
   stop: <rect width="18" height="18" x="3" y="3" rx="2" />,
   pause: (
     <>

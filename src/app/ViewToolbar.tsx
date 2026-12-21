@@ -267,7 +267,7 @@ export default function ViewToolbar({
             aria-label={t('viewToolbar.retryAllStopped')}
             onClick={() => retryAllTransfers(refreshBothPanes)}
           >
-            <Icon name="play" />
+            <Icon name="retry" />
           </button>
         ) : (
           <button

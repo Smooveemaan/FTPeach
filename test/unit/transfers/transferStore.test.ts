@@ -510,6 +510,7 @@ test('transfer summary ignores byte-only detail and exposes command capabilities
   assert.equal(summary.hasCompletedTransfers, true);
   assert.equal(summary.canResumeAllTransfers, true);
   assert.equal(summary.hasRetryableTransfers, true);
+  assert.equal(summary.retryableTransfersCount, 1);
   resetTransfersStoreForTests();
 });
 
@@ -547,11 +548,17 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
     hasPausedTransfers: false,
     canResumeAllTransfers: false,
     hasRetryableTransfers: false,
+    retryableTransfersCount: 0,
   });
-  setTransfersStore({ failed: upload('failed', 'sftp', 'stopped') });
+  setTransfersStore({
+    failed: upload('failed', 'sftp', 'error'),
+    stopped: upload('stopped', 'sftp', 'stopped'),
+  });
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, true);
+  assert.equal(getTransferSummarySnapshot().retryableTransfersCount, 2);
   markConnectionDead('c');
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, false);
+  assert.equal(getTransferSummarySnapshot().retryableTransfersCount, 0);
   resetTransfersStoreForTests();
 });
 

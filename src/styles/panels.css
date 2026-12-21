@@ -76,11 +76,35 @@
 /* ---------- Transfer queue header ---------- */
 
 .transfer-queue-header-right {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-inline-start: auto;
+}
+.btn.transfer-retry-all-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding-block: 0;
+  padding-inline: 5px 8px;
+  gap: 4px;
+  border-radius: 3px;
+  border-color: var(--border);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+.btn.transfer-retry-all-btn:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1px;
+}
+.transfer-retry-all-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- Transfer row actions ---------- */
@@ -105,12 +129,14 @@
 .transfer-action-slots > .pause-btn {
   grid-column: 1;
 }
-.transfer-action-slots > .stop-btn {
+.transfer-action-slots > .stop-btn,
+.transfer-action-slots > .remove-btn {
   grid-column: 2;
 }
 .transfer-item .retry-btn,
 .transfer-item .pause-btn,
-.transfer-item .stop-btn {
+.transfer-item .stop-btn,
+.transfer-item .remove-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -127,12 +153,14 @@
 }
 .transfer-item:hover .retry-btn:not(:disabled),
 .transfer-item:hover .pause-btn:not(:disabled),
-.transfer-item:hover .stop-btn {
+.transfer-item:hover .stop-btn,
+.transfer-item:hover .remove-btn {
   color: var(--text-secondary);
 }
 .transfer-item .retry-btn:focus-visible:where(html[data-keyboard-navigation] *),
 .transfer-item .pause-btn:focus-visible:where(html[data-keyboard-navigation] *),
-.transfer-item .stop-btn:focus-visible:where(html[data-keyboard-navigation] *) {
+.transfer-item .stop-btn:focus-visible:where(html[data-keyboard-navigation] *),
+.transfer-item .remove-btn:focus-visible:where(html[data-keyboard-navigation] *) {
   outline: 1.5px solid var(--accent-primary);
   outline-offset: -1.5px;
 }
@@ -161,6 +189,13 @@
 }
 .transfer-item .stop-btn:active {
   background: color-mix(in srgb, var(--status-error) 22%, transparent);
+}
+.transfer-item .remove-btn:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--text-primary);
+}
+.transfer-item .remove-btn:active {
+  background: var(--bg-raised);
 }
 
 /* ---------- Log panel ---------- */
@@ -437,6 +472,10 @@
 }
 .transfer-queue.narrow .transfer-queue-header-right {
   gap: 4px;
+}
+.transfer-queue.narrow .btn.transfer-retry-all-btn {
+  padding-inline: 4px 6px;
+  font-size: 10.5px;
 }
 
 /* Higher specificity than .btn-icon (connection.css) so standalone and grouped

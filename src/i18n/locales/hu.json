@@ -333,6 +333,7 @@
       "title": "Átvitel",
       "copySelectedRight": "Kijelöltek másolása →",
       "copySelectedLeft": "← Kijelöltek másolása",
+      "retryAll": "Összes újrapróbálása",
       "clearCompleted": "Befejezettek törlése"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Folytatás",
     "pause": "Szüneteltetés",
     "retry": "Újrapróbálás",
+    "retryAll": "Összes újrapróbálása ({{count}})",
     "stop": "Leállítás",
+    "remove": "Eltávolítás a listából",
     "pauseUnsupportedCopy": "Szerverek közötti másolásnál nem lehet szüneteltetni",
     "pauseUnsupportedServerCopy": "Szerveren belüli másolásnál nem lehet szüneteltetni",
     "pauseUnsupportedWebdav": "A WebDAV nem támogatja a szüneteltetést",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Aktív átvitelek szüneteltetése",
     "resumeAllPaused": "Az összes szüneteltetett átvitel folytatása",
     "stopActive": "Az aktív átvitelek leállítása",
-    "retryAllStopped": "Az összes leállított átvitel újrapróbálása",
+    "retryAllStopped": "Az összes sikertelen és leállított átvitel újrapróbálása",
     "refreshPanesTooltip": "Mindkét panel frissítése ({{shortcut}})",
     "lockVault": "A széf zárolása",
     "unlockVault": "A széf feloldása"

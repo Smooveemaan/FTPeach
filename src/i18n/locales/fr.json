@@ -336,6 +336,7 @@
       "title": "Transfert",
       "copySelectedRight": "Copier la sélection →",
       "copySelectedLeft": "← Copier la sélection",
+      "retryAll": "Tout réessayer",
       "clearCompleted": "Effacer les transferts terminés"
     },
     "bookmarks": {
@@ -779,7 +780,9 @@
     "resume": "Reprendre",
     "pause": "Mettre en pause",
     "retry": "Réessayer",
+    "retryAll": "Tout réessayer ({{count}})",
     "stop": "Arrêter",
+    "remove": "Retirer de la liste",
     "pauseUnsupportedCopy": "La pause n'est pas prise en charge lors d'une copie entre serveurs",
     "pauseUnsupportedServerCopy": "La pause n'est pas prise en charge lors d'une copie sur le serveur",
     "pauseUnsupportedWebdav": "WebDAV ne prend pas en charge la pause",
@@ -1111,7 +1114,7 @@
     "pauseActive": "Mettre en pause les transferts en cours",
     "resumeAllPaused": "Reprendre tous les transferts en pause",
     "stopActive": "Arrêter les transferts en cours",
-    "retryAllStopped": "Réessayer tous les transferts arrêtés",
+    "retryAllStopped": "Réessayer tous les transferts en échec et arrêtés",
     "refreshPanesTooltip": "Actualiser les deux volets ({{shortcut}})",
     "lockVault": "Verrouiller le coffre-fort",
     "unlockVault": "Déverrouiller le coffre-fort"

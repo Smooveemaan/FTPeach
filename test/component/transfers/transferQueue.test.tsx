@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import TransferQueue from '../../../src/features/transfers/TransferQueue.tsx';
 import { useTransferSummary } from '../../../src/features/transfers/useTransferSummary.ts';
 import {
+  markConnectionDead,
   rememberConnectionLabels,
   resetTransfersStoreForTests,
   setTransfersStore,
@@ -855,6 +856,74 @@ test('header overall progress starts calmly at 0% before bytes arrive and remoun
     expect(determinateFill?.classList.contains('is-indeterminate')).toBe(false);
     expect(determinateFill?.style.width).toBe('20%');
     expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('20%');
+  } finally {
+    unmount();
+    resetTransfersStoreForTests();
+  }
+});
+
+test('header Retry all button shows retryable count during and after an active queue and triggers bulk retry', () => {
+  resetTransfersStoreForTests();
+  const onRetryAll = vi.fn();
+  const { container, unmount } = render(
+    <TransferQueue {...queueProps} onRetryAll={onRetryAll} height={240} />,
+  );
+  const retryButton = () => container.querySelector<HTMLButtonElement>('[data-action="retry-all"]');
+  try {
+    expect(retryButton()).toBeNull();
+
+    // Non-retryable statuses alone (done, progress, paused) keep the button hidden.
+    act(() => {
+      setTransfersStore({
+        running: queueRow('running', 1, 'progress'),
+        done: queueRow('done', 2, 'done'),
+        paused: queueRow('paused', 3, 'paused'),
+      });
+    });
+    expect(retryButton()).toBeNull();
+
+    // Error + stopped rows surface the button even while another transfer is still running.
+    act(() => {
+      setTransfersStore({
+        running: queueRow('running', 1, 'progress'),
+        err1: queueRow('err1', 2, 'error'),
+        stop1: queueRow('stop1', 3, 'stopped'),
+        deadErr: {
+          id: 'deadErr',
+          name: 'dead.txt',
+          direction: 'up',
+          protocol: 'ftp',
+          connectionId: 'dead-conn',
+          localFile: 'C:/dead.txt',
+          remoteTarget: '/dead.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 4,
+        },
+      });
+      markConnectionDead('dead-conn');
+    });
+    expect(retryButton()).not.toBeNull();
+    expect(retryButton()?.textContent).toContain('(2)');
+
+    fireEvent.click(retryButton()!);
+    expect(onRetryAll).toHaveBeenCalledTimes(1);
+
+    // After the active transfer finishes, the button remains visible for remaining failures.
+    act(() => {
+      updateTransferRow('running', (row) => ({ ...row, status: 'done', bytes: 100 }));
+    });
+    expect(retryButton()?.textContent).toContain('(2)');
+
+    fireEvent.click(retryButton()!);
+    expect(onRetryAll).toHaveBeenCalledTimes(2);
+
+    // Once retryable rows are requeued, the button disappears.
+    act(() => {
+      updateTransferRow('err1', (row) => ({ ...row, status: 'queued' }));
+      updateTransferRow('stop1', (row) => ({ ...row, status: 'queued' }));
+    });
+    expect(retryButton()).toBeNull();
   } finally {
     unmount();
     resetTransfersStoreForTests();

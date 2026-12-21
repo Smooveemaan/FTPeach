@@ -44,6 +44,7 @@ interface TransferItemRowProps {
   onRetry: (id: string) => void;
   onPause: (id: string) => void;
   onStop: (id: string) => void;
+  onRemove?: ((id: string) => void) | undefined;
 }
 
 interface LiveTransferItemRowProps extends Omit<
@@ -76,6 +77,7 @@ function TransferItemRow({
   onRetry,
   onPause,
   onStop,
+  onRemove,
 }: TransferItemRowProps) {
   const { t } = useTranslation();
   const isDirectory = item.direction === 'recursive' || (item.dragOut && item.isDirectory);
@@ -281,7 +283,7 @@ function TransferItemRow({
       </div>
       {columnOrder.map((key) => renderCell(key))}
       <div className="transfer-actions">
-        {item.status !== 'done' && !(item.direction === 'local' && item.status === 'progress') && (
+        {!(item.direction === 'local' && item.status === 'progress') && (
           <div className="transfer-action-slots">
             {item.status === 'paused' && (
               <button
@@ -325,7 +327,7 @@ function TransferItemRow({
                   disabled={retryUnsupported}
                   onClick={() => onRetry(item.id)}
                 >
-                  <Icon name="play" size={11} />
+                  <Icon name="retry" size={11} />
                 </button>
               )}
             {(item.status === 'progress' || item.status === 'queued' || item.status === 'paused') &&
@@ -338,6 +340,19 @@ function TransferItemRow({
                   onClick={() => onStop(item.id)}
                 >
                   <Icon name="stop" size={11} />
+                </button>
+              )}
+            {onRemove &&
+              (item.status === 'done' || item.status === 'error' || item.status === 'stopped') && (
+                <button
+                  type="button"
+                  className="remove-btn"
+                  data-action="transfer-remove"
+                  data-tooltip={t('transferQueue.remove')}
+                  aria-label={t('transferQueue.remove')}
+                  onClick={() => onRemove(item.id)}
+                >
+                  <Icon name="x" size={11} />
                 </button>
               )}
           </div>

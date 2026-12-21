@@ -336,6 +336,7 @@
       "title": "Transferencia",
       "copySelectedRight": "Copiar selección →",
       "copySelectedLeft": "← Copiar selección",
+      "retryAll": "Reintentar todas",
       "clearCompleted": "Quitar completadas"
     },
     "bookmarks": {
@@ -779,7 +780,9 @@
     "resume": "Reanudar",
     "pause": "Pausar",
     "retry": "Reintentar",
+    "retryAll": "Reintentar todas ({{count}})",
     "stop": "Detener",
+    "remove": "Quitar de la lista",
     "pauseUnsupportedCopy": "No se puede pausar al copiar entre servidores",
     "pauseUnsupportedServerCopy": "No se puede pausar al copiar en el servidor",
     "pauseUnsupportedWebdav": "WebDAV no admite pausar",
@@ -1111,7 +1114,7 @@
     "pauseActive": "Pausar las transferencias activas",
     "resumeAllPaused": "Reanudar todas las transferencias en pausa",
     "stopActive": "Detener las transferencias activas",
-    "retryAllStopped": "Reintentar todas las transferencias detenidas",
+    "retryAllStopped": "Reintentar todas las transferencias fallidas y detenidas",
     "refreshPanesTooltip": "Actualizar ambos paneles ({{shortcut}})",
     "lockVault": "Bloquear la bóveda",
     "unlockVault": "Desbloquear la bóveda"

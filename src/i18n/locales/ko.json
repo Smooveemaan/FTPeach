@@ -333,6 +333,7 @@
       "title": "전송",
       "copySelectedRight": "선택 항목 복사 →",
       "copySelectedLeft": "← 선택 항목 복사",
+      "retryAll": "모두 다시 시도",
       "clearCompleted": "완료된 항목 지우기"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "재개",
     "pause": "일시 중지",
     "retry": "다시 시도",
+    "retryAll": "모두 다시 시도({{count}})",
     "stop": "중지",
+    "remove": "목록에서 제거",
     "pauseUnsupportedCopy": "서버 간 복사는 일시 중지할 수 없습니다",
     "pauseUnsupportedServerCopy": "서버에서 복사할 때는 일시 중지할 수 없습니다",
     "pauseUnsupportedWebdav": "WebDAV는 일시 중지를 지원하지 않습니다",
@@ -1105,7 +1108,7 @@
     "pauseActive": "활성 전송 일시 중지",
     "resumeAllPaused": "일시 중지된 모든 전송 재개",
     "stopActive": "활성 전송 중지",
-    "retryAllStopped": "중지된 모든 전송 다시 시도",
+    "retryAllStopped": "실패 및 중지된 모든 전송 다시 시도",
     "refreshPanesTooltip": "두 창 모두 새로 고침 ({{shortcut}})",
     "lockVault": "보관소 잠그기",
     "unlockVault": "보관소 잠금 해제"

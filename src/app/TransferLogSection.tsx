@@ -33,8 +33,10 @@ interface TransferLogSectionProps {
   transfersEmpty: boolean;
   transfer: {
     onRetry: (id: string) => unknown;
+    onRetryAll?: TransferQueueProps['onRetryAll'];
     onPause: TransferQueueProps['onPause'];
     onStop: TransferQueueProps['onStop'];
+    onRemove?: TransferQueueProps['onRemove'];
     onClearCompleted: TransferQueueProps['onClearCompleted'];
     connectionLabels: TransferQueueProps['connectionLabels'];
     columnWidths: TransferQueueProps['columnWidths'];

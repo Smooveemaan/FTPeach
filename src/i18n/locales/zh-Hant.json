@@ -333,6 +333,7 @@
       "title": "傳輸",
       "copySelectedRight": "複製所選內容 →",
       "copySelectedLeft": "← 複製所選內容",
+      "retryAll": "全部重試",
       "clearCompleted": "清除已完成的傳輸"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "繼續",
     "pause": "暫停",
     "retry": "重試",
+    "retryAll": "全部重試（{{count}}）",
     "stop": "停止",
+    "remove": "從清單中移除",
     "pauseUnsupportedCopy": "在伺服器之間複製時無法暫停",
     "pauseUnsupportedServerCopy": "在伺服器上複製時無法暫停",
     "pauseUnsupportedWebdav": "WebDAV 不支援暫停",
@@ -1105,7 +1108,7 @@
     "pauseActive": "暫停進行中的傳輸",
     "resumeAllPaused": "繼續所有已暫停的傳輸",
     "stopActive": "停止進行中的傳輸",
-    "retryAllStopped": "重試所有已停止的傳輸",
+    "retryAllStopped": "重試所有失敗和已停止的傳輸",
     "refreshPanesTooltip": "重新整理兩個窗格（{{shortcut}}）",
     "lockVault": "鎖定密碼庫",
     "unlockVault": "解鎖密碼庫"

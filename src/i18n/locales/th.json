@@ -333,6 +333,7 @@
       "title": "การโอน",
       "copySelectedRight": "คัดลอกที่เลือก →",
       "copySelectedLeft": "← คัดลอกที่เลือก",
+      "retryAll": "ลองใหม่ทั้งหมด",
       "clearCompleted": "ล้างรายการที่เสร็จสิ้น"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "ดำเนินการต่อ",
     "pause": "หยุดชั่วคราว",
     "retry": "ลองอีกครั้ง",
+    "retryAll": "ลองใหม่ทั้งหมด ({{count}})",
     "stop": "หยุด",
+    "remove": "นำออกจากรายการ",
     "pauseUnsupportedCopy": "ไม่รองรับการหยุดชั่วคราวเมื่อคัดลอกระหว่างเซิร์ฟเวอร์",
     "pauseUnsupportedServerCopy": "ไม่รองรับการหยุดชั่วคราวเมื่อคัดลอกบนเซิร์ฟเวอร์",
     "pauseUnsupportedWebdav": "WebDAV ไม่รองรับการหยุดชั่วคราว",
@@ -1105,7 +1108,7 @@
     "pauseActive": "หยุดการโอนที่กำลังดำเนินการไว้ชั่วคราว",
     "resumeAllPaused": "ดำเนินการต่อทุกการโอนที่ถูกหยุดชั่วคราว",
     "stopActive": "หยุดการโอนที่กำลังดำเนินการ",
-    "retryAllStopped": "ลองโอนใหม่ทั้งหมดที่ถูกหยุด",
+    "retryAllStopped": "ลองโอนใหม่ทั้งหมดที่ล้มเหลวและถูกหยุด",
     "refreshPanesTooltip": "รีเฟรชทั้งสองแผง ({{shortcut}})",
     "lockVault": "ล็อกคลังนิรภัย",
     "unlockVault": "ปลดล็อกคลังนิรภัย"

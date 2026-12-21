@@ -124,7 +124,12 @@ function mount(h: Harness) {
       requestConfirm: h.dialogs.requestConfirm,
       setShowImportSettings: menuOnly,
     },
-    transfers: { hasCompletedTransfers: false, clearCompletedTransfers: menuOnly },
+    transfers: {
+      hasCompletedTransfers: false,
+      clearCompletedTransfers: menuOnly,
+      hasRetryableTransfers: false,
+      retryAllTransfers: async () => {},
+    },
     applicationSettings: {
       changeTheme: menuOnly,
       setFileListScale: h.setFileListScale,

@@ -14,6 +14,8 @@ import {
   beginTransferBatch,
   COMPLETED_RETENTION,
   flushTransferUpdates,
+  getTransferRow,
+  markConnectionDead,
   PENDING_TRANSFER_LIMIT,
   resetTransfersStoreForTests,
   setTransfersStore,
@@ -4485,6 +4487,152 @@ test('batch retry reuses a single remote folder listing across all retried files
       });
       assert.equal(listCalls, 1);
       assert.equal(uploaded.length, 3);
+    },
+    { overwriteAction: 'ask' },
+  );
+});
+
+test('retryAllTransfers retries retryable failed and stopped rows while another transfer stays active and skips dead connections', async () => {
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const uploaded: string[] = [];
+      mockApi.session.list = async () => ({ ok: true, entries: [] });
+      mockApi.transfer.upload = async (_conn, _id, _local, remotePath) => {
+        uploaded.push(remotePath);
+        return { ok: true };
+      };
+      setTransfersStore(() => ({
+        active: {
+          id: 'active',
+          direction: 'up',
+          name: 'still-running.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\still-running.txt',
+          remoteTarget: '/IN/still-running.txt',
+          status: 'progress',
+          bytes: 50,
+          total: 100,
+          startedAt: 0,
+        },
+        err1: {
+          id: 'err1',
+          direction: 'up',
+          name: 'err1.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\err1.txt',
+          remoteTarget: '/IN/err1.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 1,
+        },
+        stop1: {
+          id: 'stop1',
+          direction: 'up',
+          name: 'stop1.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\stop1.txt',
+          remoteTarget: '/IN/stop1.txt',
+          status: 'stopped',
+          bytes: 0,
+          startedAt: 2,
+        },
+        dead: {
+          id: 'dead',
+          direction: 'up',
+          name: 'dead.txt',
+          connectionId: 'c-dead',
+          protocol: 'ftp',
+          localFile: 'C:\\dead.txt',
+          remoteTarget: '/IN/dead.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 3,
+        },
+      }));
+      markConnectionDead('c-dead');
+
+      await act(async () => {
+        await getApi().retryAllTransfers();
+      });
+
+      assert.deepEqual(uploaded.sort(), ['/IN/err1.txt', '/IN/stop1.txt']);
+      assert.equal(getTransferRow('active')?.status, 'progress');
+      assert.equal(getTransferRow('err1')?.status, 'done');
+      assert.equal(getTransferRow('stop1')?.status, 'done');
+      assert.equal(getTransferRow('dead')?.status, 'error');
+    },
+    { overwriteAction: 'ask' },
+  );
+});
+
+test('removeTransfer dismisses a single settled row without removing active rows or sibling failures', async () => {
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const uploaded: string[] = [];
+      mockApi.session.list = async () => ({ ok: true, entries: [] });
+      mockApi.transfer.upload = async (_conn, _id, _local, remotePath) => {
+        uploaded.push(remotePath);
+        return { ok: true };
+      };
+      setTransfersStore(() => ({
+        running: {
+          id: 'running',
+          direction: 'up',
+          name: 'live.bin',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          localFile: 'C:\\live.bin',
+          remoteTarget: '/live.bin',
+          status: 'progress',
+          bytes: 10,
+          total: 100,
+          startedAt: 0,
+        },
+        keep: {
+          id: 'keep',
+          direction: 'up',
+          name: 'keep.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          localFile: 'C:\\keep.txt',
+          remoteTarget: '/keep.txt',
+          status: 'stopped',
+          bytes: 0,
+          startedAt: 1,
+        },
+        dismiss: {
+          id: 'dismiss',
+          direction: 'up',
+          name: 'dismiss.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          localFile: 'C:\\dismiss.txt',
+          remoteTarget: '/dismiss.txt',
+          status: 'stopped',
+          bytes: 0,
+          startedAt: 2,
+        },
+      }));
+
+      act(() => {
+        getApi().removeTransfer('running');
+        getApi().removeTransfer('dismiss');
+      });
+
+      assert.equal(getTransferRow('running')?.status, 'progress');
+      assert.equal(getTransferRow('dismiss'), undefined);
+      assert.equal(getTransferRow('keep')?.status, 'stopped');
+      assert.equal(getApi().retryableTransfersCount, 1);
+
+      await act(async () => {
+        await getApi().retryAllTransfers();
+      });
+
+      assert.deepEqual(uploaded, ['/keep.txt']);
+      assert.equal(getTransferRow('keep')?.status, 'done');
     },
     { overwriteAction: 'ask' },
   );

@@ -333,6 +333,7 @@
       "title": "Transfer",
       "copySelectedRight": "Copy Selected →",
       "copySelectedLeft": "← Copy Selected",
+      "retryAll": "Retry All",
       "clearCompleted": "Clear Completed"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "Resume",
     "pause": "Pause",
     "retry": "Retry",
+    "retryAll": "Retry all ({{count}})",
     "stop": "Stop",
+    "remove": "Remove from list",
     "pauseUnsupportedCopy": "Pause is not supported when copying between servers",
     "pauseUnsupportedServerCopy": "Pause is not supported when copying on the server",
     "pauseUnsupportedWebdav": "Pause is not supported by WebDAV",
@@ -1105,7 +1108,7 @@
     "pauseActive": "Pause active transfers",
     "resumeAllPaused": "Resume all paused transfers",
     "stopActive": "Stop active transfers",
-    "retryAllStopped": "Retry all stopped transfers",
+    "retryAllStopped": "Retry all failed and stopped transfers",
     "refreshPanesTooltip": "Refresh both panes ({{shortcut}})",
     "lockVault": "Lock vault",
     "unlockVault": "Unlock vault"

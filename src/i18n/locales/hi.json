@@ -333,6 +333,7 @@
       "title": "स्थानांतरण",
       "copySelectedRight": "चयनित कॉपी करें →",
       "copySelectedLeft": "← चयनित कॉपी करें",
+      "retryAll": "सभी फिर से आज़माएँ",
       "clearCompleted": "पूर्ण हो चुके स्थानांतरण हटाएँ"
     },
     "bookmarks": {
@@ -775,7 +776,9 @@
     "resume": "फिर से शुरू करें",
     "pause": "रोकें",
     "retry": "पुनः प्रयास करें",
+    "retryAll": "सभी फिर से आज़माएँ ({{count}})",
     "stop": "बंद करें",
+    "remove": "सूची से हटाएँ",
     "pauseUnsupportedCopy": "सर्वरों के बीच कॉपी करते समय रोकना समर्थित नहीं है",
     "pauseUnsupportedServerCopy": "सर्वर पर कॉपी करते समय रोकना समर्थित नहीं है",
     "pauseUnsupportedWebdav": "WebDAV रोकने का समर्थन नहीं करता",
@@ -1105,7 +1108,7 @@
     "pauseActive": "सक्रिय स्थानांतरण रोकें",
     "resumeAllPaused": "सभी रुके हुए स्थानांतरण फिर से शुरू करें",
     "stopActive": "सक्रिय स्थानांतरण बंद करें",
-    "retryAllStopped": "सभी बंद किए गए स्थानांतरण फिर से आज़माएँ",
+    "retryAllStopped": "सभी विफल और बंद किए गए स्थानांतरण फिर से आज़माएँ",
     "refreshPanesTooltip": "दोनों फलकों को ताज़ा करें ({{shortcut}})",
     "lockVault": "वॉल्ट लॉक करें",
     "unlockVault": "वॉल्ट अनलॉक करें"

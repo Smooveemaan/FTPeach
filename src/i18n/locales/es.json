@@ -640,6 +640,8 @@
     "chooseDefaultLocalPath": "Elegir carpeta predeterminada",
     "showHiddenFiles": "Mostrar archivos y carpetas ocultos",
     "showHiddenFilesHint": "Se aplica tanto a los paneles locales como a los del servidor.",
+    "foldersFirst": "Carpetas siempre arriba",
+    "foldersFirstHint": "Mantiene las carpetas encima de los archivos al ordenar. Si está desactivado, las carpetas y los archivos se ordenan juntos según la columna seleccionada.",
     "coloredTabs": "Pestañas de colores",
     "coloredTabsHint": "Colorea el nombre y el icono de la pestaña con el color del marcador guardado.",
     "autoCheckUpdates": "Actualizar automáticamente",

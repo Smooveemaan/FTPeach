@@ -640,6 +640,8 @@
     "chooseDefaultLocalPath": "Scegli la cartella predefinita",
     "showHiddenFiles": "Mostra file e cartelle nascosti",
     "showHiddenFilesHint": "Vale sia per i riquadri locali sia per quelli del server.",
+    "foldersFirst": "Cartelle sempre in cima",
+    "foldersFirstHint": "Mantiene le cartelle sopra i file durante l'ordinamento. Se disattivato, cartelle e file vengono ordinati insieme in base alla colonna selezionata.",
     "coloredTabs": "Schede colorate",
     "coloredTabsHint": "Colora il nome e l'icona della scheda utilizzando il colore del segnalibro salvato.",
     "autoCheckUpdates": "Aggiorna automaticamente",

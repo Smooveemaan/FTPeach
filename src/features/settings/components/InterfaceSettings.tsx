@@ -42,6 +42,8 @@ interface InterfaceSettingsProps {
   setDefaultLocalPathValue: (value: string) => void;
   showHiddenFilesValue: boolean;
   setShowHiddenFilesValue: (value: boolean) => void;
+  foldersFirstValue: boolean;
+  setFoldersFirstValue: (value: boolean) => void;
   coloredTabsValue: boolean;
   setColoredTabsValue: (value: boolean) => void;
   minimizeToTrayValue: boolean;
@@ -73,6 +75,8 @@ export default function InterfaceSettings({
   setDefaultLocalPathValue,
   showHiddenFilesValue,
   setShowHiddenFilesValue,
+  foldersFirstValue,
+  setFoldersFirstValue,
   coloredTabsValue,
   setColoredTabsValue,
   minimizeToTrayValue,
@@ -243,6 +247,17 @@ export default function InterfaceSettings({
           {t('settings.showHiddenFiles')}
         </label>
         <p className="settings-hint">{t('settings.showHiddenFilesHint')}</p>
+      </div>
+      <div className="settings-option-group">
+        <label className="secure-toggle settings-toggle">
+          <input
+            type="checkbox"
+            checked={foldersFirstValue}
+            onChange={(e) => setFoldersFirstValue(e.target.checked)}
+          />
+          {t('settings.foldersFirst')}
+        </label>
+        <p className="settings-hint">{t('settings.foldersFirstHint')}</p>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

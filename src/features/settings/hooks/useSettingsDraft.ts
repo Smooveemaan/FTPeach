@@ -45,6 +45,7 @@ export type SettingsDraftValues = Pick<
   | 'dateFormat'
   | 'defaultLocalPath'
   | 'showHiddenFiles'
+  | 'foldersFirst'
   | 'coloredTabs'
   | 'minimizeToTray'
   | 'closeToTray'
@@ -147,6 +148,7 @@ interface SettingsDraft {
   dateFormatValue: SettingsValues['dateFormat'];
   defaultLocalPathValue: string;
   showHiddenFilesValue: boolean;
+  foldersFirstValue: boolean;
   coloredTabsValue: boolean;
   minimizeToTrayValue: boolean;
   closeToTrayValue: boolean;
@@ -289,6 +291,7 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     dateFormatValue: settings.dateFormat || 'locale',
     defaultLocalPathValue: settings.defaultLocalPath || '',
     showHiddenFilesValue: !!settings.showHiddenFiles,
+    foldersFirstValue: settings.foldersFirst !== false,
     coloredTabsValue: settings.coloredTabs !== false,
     minimizeToTrayValue: !!settings.minimizeToTray,
     closeToTrayValue: !!settings.closeToTray,
@@ -369,6 +372,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     dateFormat: draft.dateFormatValue,
     defaultLocalPath: draft.defaultLocalPathValue.trim(),
     showHiddenFiles: draft.showHiddenFilesValue,
+    foldersFirst: draft.foldersFirstValue,
     coloredTabs: draft.coloredTabsValue,
     minimizeToTray: draft.minimizeToTrayValue,
     closeToTray: draft.closeToTrayValue,
@@ -732,6 +736,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setDateFormatValue: setter('dateFormatValue'),
     setDefaultLocalPathValue: setter('defaultLocalPathValue'),
     setShowHiddenFilesValue: setter('showHiddenFilesValue'),
+    setFoldersFirstValue: setter('foldersFirstValue'),
     setColoredTabsValue: setter('coloredTabsValue'),
     setMinimizeToTrayValue: setter('minimizeToTrayValue'),
     setCloseToTrayValue: setter('closeToTrayValue'),

@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Pilih folder default",
     "showHiddenFiles": "Tampilkan file dan folder yang tersembunyi",
     "showHiddenFilesHint": "Berlaku untuk panel lokal maupun panel server.",
+    "foldersFirst": "Folder selalu di atas",
+    "foldersFirstHint": "Pertahankan folder di atas file saat mengurutkan. Jika nonaktif, folder dan file diurutkan bersama berdasarkan kolom yang dipilih.",
     "coloredTabs": "Tab berwarna",
     "coloredTabsHint": "Mewarnai nama tab dan ikonnya menggunakan warna bookmark yang telah disimpan.",
     "autoCheckUpdates": "Perbarui secara otomatis",

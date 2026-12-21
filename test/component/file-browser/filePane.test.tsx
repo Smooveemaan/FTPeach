@@ -831,4 +831,37 @@ describe('FilePane interactions', () => {
     expect(withError.container.querySelector('.pane-error-bar')).not.toBeNull();
     expect(withError.container.querySelector('.pane-summary')).toBeNull();
   });
+
+  test('column header context menu toggles Folders always on top and updates row order live', () => {
+    const entries = [
+      { name: 'z-folder', isDirectory: true },
+      { name: 'a-file.txt', isDirectory: false, size: 10 },
+    ];
+    const onFoldersFirstChange = vi.fn();
+    const view = renderPane({ entries, foldersFirst: true, onFoldersFirstChange });
+    const rowNames = () =>
+      Array.from(view.container.querySelectorAll('.pane-list .row .name')).map(
+        (el) => el.textContent,
+      );
+    expect(rowNames()).toEqual(['z-folder', 'a-file.txt']);
+
+    const header = view.container.querySelector('.col-header');
+    expect(header).not.toBeNull();
+    fireEvent.contextMenu(header!);
+    const toggle = () => screen.getByRole('menuitemcheckbox', { name: 'settings.foldersFirst' });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(toggle());
+    expect(onFoldersFirstChange).toHaveBeenCalledWith(false);
+    // keepOpen keeps the column header context menu open for multiple toggles.
+    expect(toggle()).toBeTruthy();
+
+    // Updating the prop without unmounting re-sorts live and reflects the new checked state.
+    view.rerender(<FilePane {...view.props} foldersFirst={false} />);
+    expect(rowNames()).toEqual(['a-file.txt', 'z-folder']);
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(toggle());
+    expect(onFoldersFirstChange).toHaveBeenLastCalledWith(true);
+  });
 });

@@ -63,3 +63,35 @@ test('StrictMode column changes coalesce and newer revisions wait for the older 
     vi.useRealTimers();
   }
 });
+
+test('changeFoldersFirst updates interface settings and persists the choice', async () => {
+  vi.useFakeTimers();
+  const set = vi.mocked(api.settings.set);
+  set.mockClear();
+  set.mockResolvedValue({});
+  const { result, unmount } = renderHook(() => {
+    const settings = useSettings();
+    const actions = useApplicationSettings({
+      interface: settings.settings.interface,
+      layout: settings.settings.layout,
+      update: settings.update,
+      applySettings: settings.applySettings,
+      hydrateLayout: () => {},
+    });
+    return { settings: settings.settings, actions };
+  });
+  try {
+    expect(result.current.settings.interface.foldersFirst).toBe(true);
+    act(() => {
+      result.current.actions.changeFoldersFirst(false);
+    });
+    expect(result.current.settings.interface.foldersFirst).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(80);
+    });
+    expect(set).toHaveBeenCalledWith({ foldersFirst: false });
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});

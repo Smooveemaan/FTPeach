@@ -7,6 +7,7 @@ import { DEFAULT_FILE_SORT, filterAndSortEntries, nextFileSortState } from './fi
 interface UseFilePaneSortingOptions {
   entries: readonly FileEntry[];
   filterText: string;
+  foldersFirst?: boolean;
   t: Translate;
 }
 
@@ -22,6 +23,7 @@ export interface FilePaneSortingModel {
 export default function useFilePaneSorting({
   entries,
   filterText,
+  foldersFirst = true,
   t,
 }: UseFilePaneSortingOptions): FilePaneSortingModel {
   const [sort, selectSortKey] = useReducer(nextFileSortState, DEFAULT_FILE_SORT);
@@ -31,9 +33,10 @@ export default function useFilePaneSorting({
         filterText: '',
         sortKey: sort.key,
         sortDir: sort.direction,
+        foldersFirst,
         t,
       }),
-    [entries, sort, t],
+    [entries, foldersFirst, sort, t],
   );
   const sortedEntries = useMemo(() => {
     const filter = filterText.toLowerCase();

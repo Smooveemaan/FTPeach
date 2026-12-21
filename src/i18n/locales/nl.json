@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Standaardmap kiezen",
     "showHiddenFiles": "Verborgen bestanden en mappen weergeven",
     "showHiddenFilesHint": "Geldt voor lokale panelen en serverpanelen.",
+    "foldersFirst": "Mappen altijd bovenaan",
+    "foldersFirstHint": "Mappen bij het sorteren boven bestanden houden. Als dit uit staat, worden mappen en bestanden samen gesorteerd op de gekozen kolom.",
     "coloredTabs": "Gekleurde tabbladen",
     "coloredTabsHint": "Geeft de tabbladnaam en het pictogram de kleur van de opgeslagen bladwijzer.",
     "autoCheckUpdates": "Automatisch bijwerken",

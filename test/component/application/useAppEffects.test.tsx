@@ -64,6 +64,7 @@ const BASE_INTERFACE: SettingsState['interface'] = {
   terminalFontSize: 12,
   dateFormat: 'iso',
   defaultLocalPath: '',
+  foldersFirst: true,
   coloredTabs: true,
   minimizeToTray: false,
   closeToTray: false,

@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Vælg standardmappe",
     "showHiddenFiles": "Vis skjulte filer og mapper",
     "showHiddenFilesHint": "Gælder både lokale ruder og serverruder.",
+    "foldersFirst": "Mapper altid øverst",
+    "foldersFirstHint": "Hold mapper over filer ved sortering. Når indstillingen er slået fra, sorteres mapper og filer sammen efter den valgte kolonne.",
     "coloredTabs": "Farvede faner",
     "coloredTabsHint": "Farvelægger fanens navn og ikon med den farve, der er gemt for bogmærket.",
     "autoCheckUpdates": "Opdater automatisk",

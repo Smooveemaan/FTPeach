@@ -640,6 +640,8 @@
     "chooseDefaultLocalPath": "Choisir le dossier par défaut",
     "showHiddenFiles": "Afficher les fichiers et dossiers cachés",
     "showHiddenFilesHint": "S'applique aux volets locaux comme aux volets du serveur.",
+    "foldersFirst": "Dossiers toujours en haut",
+    "foldersFirstHint": "Afficher les dossiers au-dessus des fichiers lors du tri. Si l'option est désactivée, les dossiers et les fichiers sont triés ensemble selon la colonne sélectionnée.",
     "coloredTabs": "Onglets colorés",
     "coloredTabsHint": "Colore le nom et l'icône de l'onglet avec la couleur du signet enregistré.",
     "autoCheckUpdates": "Mettre à jour automatiquement",

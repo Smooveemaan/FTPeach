@@ -197,6 +197,105 @@ test('equal dates, sizes, and types tie-break by natural name ascending in both 
   ]);
 });
 
+test('foldersFirst=false mixes folders and files across name, date, size, and type sorting', () => {
+  const entries = [
+    { name: 'z-folder', isDirectory: true, modifiedAt: '2026-10-01T10:00:00Z' },
+    { name: 'a-file.txt', isDirectory: false, modifiedAt: '2026-10-02T10:00:00Z', size: 100 },
+    { name: 'm-folder', isDirectory: true, modifiedAt: '2026-10-03T10:00:00Z' },
+    { name: 'b-file.txt', isDirectory: false, modifiedAt: '2026-10-03T10:00:00Z', size: 50 },
+    { name: 'plain', isDirectory: false, modifiedAt: '2026-10-01T09:00:00Z', size: 0 },
+  ];
+  const typeT = (key: string, params?: Record<string, unknown>) => {
+    if (key === 'filePane.fileTypeFolder') return 'File folder';
+    if (key === 'filePane.fileTypeGeneric') return 'File';
+    if (key === 'filePane.fileTypeWithExt') return `${String(params?.ext)} File`;
+    return key;
+  };
+  const sort = (
+    sortKey: 'name' | 'modifiedAt' | 'size' | 'type',
+    sortDir: 'asc' | 'desc',
+    foldersFirst: boolean,
+  ) =>
+    filterAndSortEntries(entries, { sortKey, sortDir, foldersFirst, t: typeT }).map((e) => e.name);
+
+  // Default (foldersFirst=true) keeps folders above files.
+  assert.deepEqual(sort('name', 'asc', true), [
+    'm-folder',
+    'z-folder',
+    'a-file.txt',
+    'b-file.txt',
+    'plain',
+  ]);
+  assert.deepEqual(sort('modifiedAt', 'desc', true), [
+    'm-folder',
+    'z-folder',
+    'b-file.txt',
+    'a-file.txt',
+    'plain',
+  ]);
+
+  // Mixed (foldersFirst=false) orders folders and files together by the active column.
+  assert.deepEqual(sort('name', 'asc', false), [
+    'a-file.txt',
+    'b-file.txt',
+    'm-folder',
+    'plain',
+    'z-folder',
+  ]);
+  assert.deepEqual(sort('name', 'desc', false), [
+    'z-folder',
+    'plain',
+    'm-folder',
+    'b-file.txt',
+    'a-file.txt',
+  ]);
+  // Equal modifiedAt between b-file.txt and m-folder tie-breaks by name ascending.
+  assert.deepEqual(sort('modifiedAt', 'desc', false), [
+    'b-file.txt',
+    'm-folder',
+    'a-file.txt',
+    'z-folder',
+    'plain',
+  ]);
+  assert.deepEqual(sort('modifiedAt', 'asc', false), [
+    'plain',
+    'z-folder',
+    'a-file.txt',
+    'b-file.txt',
+    'm-folder',
+  ]);
+  // Size sorts folders (-1) before 0 B files in asc and at the bottom in desc when not pinned.
+  assert.deepEqual(sort('size', 'asc', false), [
+    'm-folder',
+    'z-folder',
+    'plain',
+    'b-file.txt',
+    'a-file.txt',
+  ]);
+  assert.deepEqual(sort('size', 'desc', false), [
+    'a-file.txt',
+    'b-file.txt',
+    'plain',
+    'm-folder',
+    'z-folder',
+  ]);
+  // String column ("File" < "File folder" < "TXT File") mixes folders and files in both directions.
+  assert.deepEqual(sort('type', 'asc', false), [
+    'plain',
+    'm-folder',
+    'z-folder',
+    'a-file.txt',
+    'b-file.txt',
+  ]);
+  assert.deepEqual(sort('type', 'desc', false), [
+    'a-file.txt',
+    'b-file.txt',
+    'm-folder',
+    'z-folder',
+    'plain',
+  ]);
+});
+
 test('file pane model filters case-insensitively and keeps folders first while sorting', () => {
   const entries = [
     { name: 'beta.txt', isDirectory: false },

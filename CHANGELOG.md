@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   finished, failed, or cancelled transfer rows can be removed individually from the list.
 - Error strips in the main window, file panes, and dialogs display the time each error occurred, and
   finished, failed, or cancelled transfer rows show their completion time in tooltips.
+- Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
+  and Settings > Interface so folders and files can be sorted together when turned off.
 
 ### Changed
 

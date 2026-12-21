@@ -45,6 +45,7 @@ export interface PaneColumnChanges {
   changeRemoteColumns: (id: PaneId) => (columns: string[]) => unknown;
   changeLocalColumnWidths: (id: PaneId) => (widths: Record<string, number>) => unknown;
   changeRemoteColumnWidths: (id: PaneId) => (widths: Record<string, number>) => unknown;
+  changeFoldersFirst?: ((foldersFirst: boolean) => unknown) | undefined;
 }
 
 export interface FileBrowserPaneProps {
@@ -59,7 +60,8 @@ export interface FileBrowserPaneProps {
     localPaths: readonly ManagedSite[];
   };
   settings: {
-    interface?: Pick<SettingsState['interface'], 'fileListScale'> | undefined;
+    interface?:
+      Partial<Pick<SettingsState['interface'], 'fileListScale' | 'foldersFirst'>> | undefined;
     layout: Pick<
       SettingsState['layout'],
       | 'showHiddenFiles'
@@ -108,6 +110,7 @@ function FileBrowserPane({
   const { layout } = settings;
   const { keyboardShortcuts } = settings.shortcuts;
   const fileListScale = settings.interface?.fileListScale ?? FILE_LIST_SCALE_DEFAULT;
+  const foldersFirst = settings.interface?.foldersFirst ?? true;
   const isFlatpak = useIsFlatpak();
   const actions = usePaneActions({
     t,
@@ -307,6 +310,8 @@ function FileBrowserPane({
       onColumnWidthsChange={(pane.kind === 'local'
         ? columns.changeLocalColumnWidths
         : columns.changeRemoteColumnWidths)(id)}
+      foldersFirst={foldersFirst}
+      onFoldersFirstChange={columns.changeFoldersFirst}
       dockedTerminalSlot={
         dockedFromOther ? (
           <TerminalPanel

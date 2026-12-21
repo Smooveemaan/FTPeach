@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Chọn thư mục mặc định",
     "showHiddenFiles": "Hiển thị các tệp và thư mục ẩn",
     "showHiddenFilesHint": "Áp dụng cho cả khung cục bộ và khung máy chủ.",
+    "foldersFirst": "Luôn đặt thư mục lên trên",
+    "foldersFirstHint": "Giữ thư mục phía trên tệp khi sắp xếp. Khi tắt, thư mục và tệp được sắp xếp cùng nhau theo cột đã chọn.",
     "coloredTabs": "Tab có màu",
     "coloredTabsHint": "Tô màu tên và biểu tượng của tab bằng màu đã lưu trong dấu trang.",
     "autoCheckUpdates": "Tự động cập nhật",

@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "選擇預設資料夾",
     "showHiddenFiles": "顯示隱藏的檔案和資料夾",
     "showHiddenFilesHint": "適用於本機窗格和伺服器窗格。",
+    "foldersFirst": "資料夾一律置頂",
+    "foldersFirstHint": "排序時將資料夾保持在檔案上方。關閉後，資料夾與檔案會依所選欄位一起排序。",
     "coloredTabs": "彩色分頁",
     "coloredTabsHint": "使用已儲存書籤的顏色為分頁名稱和圖示上色。",
     "autoCheckUpdates": "自動更新",

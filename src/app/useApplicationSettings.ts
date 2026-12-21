@@ -28,6 +28,7 @@ export interface ApplicationSettingsResult {
   changeRemoteColumns: (side: PaneId) => (columns: string[]) => void;
   changeLocalColumnWidths: (side: PaneId) => (widths: ColumnWidths) => void;
   changeRemoteColumnWidths: (side: PaneId) => (widths: ColumnWidths) => void;
+  changeFoldersFirst: (foldersFirst: boolean) => void;
   changeTransferColumnWidths: (widths: ColumnWidths) => void;
   changeTransferHiddenColumns: (columns: string[]) => void;
   changeTransferColumnOrder: (order: string[]) => void;
@@ -129,6 +130,14 @@ export function useApplicationSettings(
       persistSetting({ [kind]: next });
     };
 
+  const changeFoldersFirst = useCallback(
+    (foldersFirst: boolean) => {
+      update.interface({ foldersFirst });
+      persistSetting({ foldersFirst });
+    },
+    [update],
+  );
+
   const changeTransferColumnWidths = (widths: ColumnWidths) => {
     update.layout({ transferColumnWidths: widths });
     persistSetting({ transferColumnWidths: widths });
@@ -160,6 +169,7 @@ export function useApplicationSettings(
     changeRemoteColumns: (side: PaneId) => changeColumns('remoteColumns', side),
     changeLocalColumnWidths: (side: PaneId) => changeColumnWidths('localColumnWidths', side),
     changeRemoteColumnWidths: (side: PaneId) => changeColumnWidths('remoteColumnWidths', side),
+    changeFoldersFirst,
     changeTransferColumnWidths,
     changeTransferColumnOrder,
     changeTransferHiddenColumns: (columns) => {

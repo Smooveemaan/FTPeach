@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Alapértelmezett mappa kiválasztása",
     "showHiddenFiles": "Rejtett fájlok és mappák megjelenítése",
     "showHiddenFilesHint": "A helyi és a szerverpanelekre egyaránt vonatkozik.",
+    "foldersFirst": "Mappák mindig felül",
+    "foldersFirstHint": "Rendezéskor a mappák a fájlok felett jelennek meg. Kikapcsolva a mappák és fájlok együtt rendeződnek a kiválasztott oszlop szerint.",
     "coloredTabs": "Színes lapok",
     "coloredTabsHint": "A lap nevét és ikonját a mentett könyvjelző színére színezi.",
     "autoCheckUpdates": "Automatikus frissítés",

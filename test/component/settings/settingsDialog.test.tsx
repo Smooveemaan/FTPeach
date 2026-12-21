@@ -45,6 +45,7 @@ function renderDialog(overrides: Partial<SettingsDialogProps> = {}) {
     dateFormat: 'locale',
     defaultLocalPath: '',
     showHiddenFiles: false,
+    foldersFirst: true,
     coloredTabs: true,
     minimizeToTray: false,
     closeToTray: false,
@@ -1625,6 +1626,29 @@ describe('SettingsDialog unsaved-changes gate', () => {
 
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith({ openWithUploadAction: 'upload' });
+    unmount();
+  });
+
+  test('toggles Folders always on top in Interface settings with live preview, cancel revert, and save', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props, unmount } = renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'settings.categories.interface' }));
+    const toggle = screen.getByLabelText<HTMLInputElement>('settings.foldersFirst');
+    expect(toggle.checked).toBe(true);
+
+    await user.click(toggle);
+    expect(toggle.checked).toBe(false);
+    expect(props.onPreview).toHaveBeenLastCalledWith({ foldersFirst: false });
+
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(toggle.checked).toBe(true);
+    expect(props.onPreview).toHaveBeenLastCalledWith({ foldersFirst: true });
+    expect(props.onSave).not.toHaveBeenCalled();
+
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ foldersFirst: false });
     unmount();
   });
 });

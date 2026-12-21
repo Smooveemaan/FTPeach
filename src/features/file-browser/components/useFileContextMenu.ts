@@ -29,6 +29,8 @@ interface FileContextMenuOptions {
   columnLabels: Record<ColumnKey, string>;
   toggleColumn: (key: ColumnKey) => void;
   resetColumnWidths: () => void;
+  foldersFirst?: boolean | undefined;
+  onToggleFoldersFirst?: (() => unknown) | undefined;
   t: Translate;
 }
 
@@ -59,6 +61,8 @@ export default function useFileContextMenu({
   columnLabels,
   toggleColumn,
   resetColumnWidths,
+  foldersFirst = true,
+  onToggleFoldersFirst,
   t,
 }: FileContextMenuOptions): FileContextMenuModel {
   const [stored, setStored] = useState<StoredMenu | null>(null);
@@ -139,11 +143,32 @@ export default function useFileContextMenu({
           keepOpen: true,
           onClick: () => toggleColumn(key),
         })),
+        ...(onToggleFoldersFirst
+          ? [
+              { separator: true as const },
+              {
+                label: t('settings.foldersFirst'),
+                checked: foldersFirst,
+                keepOpen: true,
+                onClick: onToggleFoldersFirst,
+              },
+            ]
+          : []),
         { separator: true },
         { label: t('filePane.resetColumnWidths'), onClick: resetColumnWidths },
       ],
     };
-  }, [availableColumns, columnLabels, resetColumnWidths, stored, t, toggleColumn, visibleColumns]);
+  }, [
+    availableColumns,
+    columnLabels,
+    foldersFirst,
+    onToggleFoldersFirst,
+    resetColumnWidths,
+    stored,
+    t,
+    toggleColumn,
+    visibleColumns,
+  ]);
 
   return { menu, close, openFiles, openColumns };
 }

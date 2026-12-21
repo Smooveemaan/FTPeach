@@ -645,6 +645,8 @@
     "chooseDefaultLocalPath": "Vybrat výchozí složku",
     "showHiddenFiles": "Zobrazovat skryté soubory a složky",
     "showHiddenFilesHint": "Platí pro místní panely i panely serveru.",
+    "foldersFirst": "Složky vždy nahoře",
+    "foldersFirstHint": "Při řazení ponechává složky nad soubory. Pokud je vypnuto, složky i soubory se řadí společně podle vybraného sloupce.",
     "coloredTabs": "Barevné karty",
     "coloredTabsHint": "Obarví název a ikonu karty barvou uložené záložky.",
     "autoCheckUpdates": "Aktualizovat automaticky",

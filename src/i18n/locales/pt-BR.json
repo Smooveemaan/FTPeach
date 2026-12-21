@@ -640,6 +640,8 @@
     "chooseDefaultLocalPath": "Escolher pasta padrão",
     "showHiddenFiles": "Mostrar arquivos e pastas ocultos",
     "showHiddenFilesHint": "Vale tanto para os painéis locais quanto para os do servidor.",
+    "foldersFirst": "Pastas sempre no topo",
+    "foldersFirstHint": "Mantém as pastas acima dos arquivos ao ordenar. Quando desativado, pastas e arquivos são ordenados juntos pela coluna selecionada.",
     "coloredTabs": "Abas coloridas",
     "coloredTabsHint": "Colore o nome e o ícone da aba usando a cor do favorito salvo.",
     "autoCheckUpdates": "Atualizar automaticamente",

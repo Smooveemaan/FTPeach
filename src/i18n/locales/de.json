@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Standardordner auswählen",
     "showHiddenFiles": "Versteckte Dateien und Ordner anzeigen",
     "showHiddenFilesHint": "Gilt für lokale Dateibereiche und Serverbereiche.",
+    "foldersFirst": "Ordner immer oben",
+    "foldersFirstHint": "Ordner beim Sortieren über Dateien anzeigen. Ist dies ausgeschaltet, werden Ordner und Dateien gemeinsam nach der gewählten Spalte sortiert.",
     "coloredTabs": "Farbige Tabs",
     "coloredTabsHint": "Färbt Tab-Namen und -Symbol in der Farbe des gespeicherten Lesezeichens.",
     "autoCheckUpdates": "Automatisch aktualisieren",

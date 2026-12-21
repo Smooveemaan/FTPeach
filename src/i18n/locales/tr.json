@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Varsayılan klasörü seç",
     "showHiddenFiles": "Gizli dosya ve klasörleri göster",
     "showHiddenFilesHint": "Hem yerel hem de sunucu bölmeleri için geçerlidir.",
+    "foldersFirst": "Klasörler her zaman üstte",
+    "foldersFirstHint": "Sıralarken klasörleri dosyaların üstünde tutar. Kapalıyken klasörler ve dosyalar seçili sütuna göre birlikte sıralanır.",
     "coloredTabs": "Renkli sekmeler",
     "coloredTabsHint": "Sekme adını ve simgesini, kaydedilmiş yer imi rengini kullanarak renklendirir.",
     "autoCheckUpdates": "Otomatik olarak güncelle",

@@ -640,6 +640,8 @@
     "chooseDefaultLocalPath": "Alege folderul implicit",
     "showHiddenFiles": "Afișează fișierele și folderele ascunse",
     "showHiddenFilesHint": "Se aplică atât panourilor locale, cât și celor de server.",
+    "foldersFirst": "Folderele mereu deasupra",
+    "foldersFirstHint": "Păstrează folderele deasupra fișierelor la sortare. Când este dezactivată, folderele și fișierele sunt sortate împreună după coloana selectată.",
     "coloredTabs": "File colorate",
     "coloredTabsHint": "Colorează numele și pictograma filei cu culoarea marcajului salvat.",
     "autoCheckUpdates": "Actualizează automat",

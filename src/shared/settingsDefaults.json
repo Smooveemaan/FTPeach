@@ -40,6 +40,7 @@
   "showRemotePane": true,
   "showTransferQueue": true,
   "showHiddenFiles": false,
+  "foldersFirst": true,
   "coloredTabs": true,
   "logEnabled": false,
   "logShowTimestamps": true,

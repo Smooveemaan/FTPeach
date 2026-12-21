@@ -134,8 +134,15 @@ export function filterAndSortEntries(
     filterText = '',
     sortKey = 'name',
     sortDir = 'asc',
+    foldersFirst = true,
     t,
-  }: { filterText?: string; sortKey?: SortKey; sortDir?: 'asc' | 'desc'; t: Translate },
+  }: {
+    filterText?: string;
+    sortKey?: SortKey;
+    sortDir?: 'asc' | 'desc';
+    foldersFirst?: boolean;
+    t: Translate;
+  },
 ): FileEntry[] {
   const normalizedFilter = filterText.toLowerCase();
   const filtered = normalizedFilter
@@ -146,7 +153,7 @@ export function filterAndSortEntries(
   if (sortKey === 'name') {
     const collator = naturalCollator();
     return [...filtered].sort((a, b) => {
-      if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+      if (foldersFirst && a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
       return compareNaturalNames(a.name, b.name, collator) * direction;
     });
   }
@@ -158,7 +165,9 @@ export function filterAndSortEntries(
   const collator = naturalCollator();
 
   decorated.sort((a, b) => {
-    if (a.entry.isDirectory !== b.entry.isDirectory) return a.entry.isDirectory ? -1 : 1;
+    if (foldersFirst && a.entry.isDirectory !== b.entry.isDirectory) {
+      return a.entry.isDirectory ? -1 : 1;
+    }
     const primary = compareSortValues(a.value, b.value, collator) * direction;
     return primary !== 0 ? primary : compareNaturalNames(a.entry.name, b.entry.name, collator);
   });

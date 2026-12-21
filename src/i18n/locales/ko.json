@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "기본 폴더 선택",
     "showHiddenFiles": "숨겨진 파일 및 폴더 표시",
     "showHiddenFilesHint": "로컬 창과 서버 창 모두에 적용됩니다.",
+    "foldersFirst": "폴더 항상 맨 위에 표시",
+    "foldersFirstHint": "정렬할 때 폴더를 파일 위에 표시합니다. 끄면 선택한 열 기준으로 폴더와 파일을 함께 정렬합니다.",
     "coloredTabs": "색상 탭",
     "coloredTabsHint": "저장된 북마크 색상으로 탭 이름과 아이콘을 표시합니다.",
     "autoCheckUpdates": "자동으로 업데이트",

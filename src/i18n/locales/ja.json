@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "既定フォルダーを選択",
     "showHiddenFiles": "隠しファイルとフォルダーを表示する",
     "showHiddenFilesHint": "ローカルとサーバーの両方のペインに適用されます。",
+    "foldersFirst": "フォルダーを常に先頭に表示",
+    "foldersFirstHint": "並べ替え時にフォルダーをファイルより上に表示します。オフにすると、選択した列でフォルダーとファイルを一緒に並べ替えます。",
     "coloredTabs": "色付きタブ",
     "coloredTabsHint": "保存したブックマークの色でタブ名とアイコンを色分けします。",
     "autoCheckUpdates": "自動的にアップデートする",

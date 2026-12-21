@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Välj standardmapp",
     "showHiddenFiles": "Visa dolda filer och mappar",
     "showHiddenFilesHint": "Gäller både lokala paneler och serverpaneler.",
+    "foldersFirst": "Mappar alltid överst",
+    "foldersFirstHint": "Behåll mappar ovanför filer vid sortering. När alternativet är av sorteras mappar och filer tillsammans efter den valda kolumnen.",
     "coloredTabs": "Färgade flikar",
     "coloredTabsHint": "Färglägger flikens namn och ikon med den sparade bokmärkesfärgen.",
     "autoCheckUpdates": "Uppdatera automatiskt",

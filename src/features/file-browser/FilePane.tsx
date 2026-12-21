@@ -119,6 +119,8 @@ export interface FilePaneProps {
   onVisibleColumnsChange?: ((columns: string[]) => void) | undefined;
   columnWidths: Record<string, number>;
   onColumnWidthsChange?: ((widths: Record<string, number>) => void) | undefined;
+  foldersFirst?: boolean | undefined;
+  onFoldersFirstChange?: ((foldersFirst: boolean) => unknown) | undefined;
   searchInputRef?: MutableRefObject<FileSearchHandle | null> | null | undefined;
   filterText?: string | undefined;
   onFilterTextChange?: ((filterText: string) => void) | undefined;
@@ -183,6 +185,8 @@ function FilePane({
   onVisibleColumnsChange,
   columnWidths,
   onColumnWidthsChange,
+  foldersFirst = true,
+  onFoldersFirstChange,
   searchInputRef,
   filterText: controlledFilterText,
   onFilterTextChange,
@@ -369,7 +373,7 @@ function FilePane({
     sortedEntries: sorted,
     sortedFolderNames,
     toggleSort,
-  } = useFilePaneSorting({ entries, filterText, t });
+  } = useFilePaneSorting({ entries, filterText, foldersFirst, t });
   const { iconSize, iconTrackWidth } = fileListIconMetrics(fileListScale);
   const {
     activeColumns,
@@ -409,6 +413,10 @@ function FilePane({
   });
   const { dragOver, dragRejected, dragOverRowName, handleRowMouseDown } = dragDrop;
 
+  const handleToggleFoldersFirst = useMemo(
+    () => (onFoldersFirstChange ? () => onFoldersFirstChange(!foldersFirst) : undefined),
+    [foldersFirst, onFoldersFirstChange],
+  );
   const contextMenu = useFileContextMenu({
     getContextMenuItems,
     folderOrder: sortedFolderNames,
@@ -419,6 +427,8 @@ function FilePane({
     columnLabels,
     toggleColumn,
     resetColumnWidths,
+    foldersFirst,
+    onToggleFoldersFirst: handleToggleFoldersFirst,
     t,
   });
   const { openFiles } = contextMenu;

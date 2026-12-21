@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "选择默认文件夹",
     "showHiddenFiles": "显示隐藏的文件和文件夹",
     "showHiddenFilesHint": "适用于本地窗格和服务器窗格。",
+    "foldersFirst": "文件夹始终置顶",
+    "foldersFirstHint": "排序时将文件夹保持在文件上方。关闭后，文件夹和文件将按所选列一起排序。",
     "coloredTabs": "彩色标签页",
     "coloredTabsHint": "使用已保存的书签颜色为标签页名称和图标上色。",
     "autoCheckUpdates": "自动更新",

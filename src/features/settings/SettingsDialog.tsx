@@ -265,6 +265,8 @@ export default function SettingsDialog({
                   setDefaultLocalPathValue={draft.setDefaultLocalPathValue}
                   showHiddenFilesValue={draft.showHiddenFilesValue}
                   setShowHiddenFilesValue={draft.setShowHiddenFilesValue}
+                  foldersFirstValue={draft.foldersFirstValue}
+                  setFoldersFirstValue={draft.setFoldersFirstValue}
                   coloredTabsValue={draft.coloredTabsValue}
                   setColoredTabsValue={draft.setColoredTabsValue}
                   minimizeToTrayValue={draft.minimizeToTrayValue}

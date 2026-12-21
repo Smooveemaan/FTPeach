@@ -645,6 +645,8 @@
     "chooseDefaultLocalPath": "Wybierz domyślny folder",
     "showHiddenFiles": "Pokazuj ukryte pliki i foldery",
     "showHiddenFilesHint": "Dotyczy zarówno paneli lokalnych, jak i paneli serwera.",
+    "foldersFirst": "Foldery zawsze na górze",
+    "foldersFirstHint": "Wyświetlaj foldery nad plikami podczas sortowania. Po wyłączeniu foldery i pliki są sortowane razem według wybranej kolumny.",
     "coloredTabs": "Kolorowe karty",
     "coloredTabsHint": "Barwi nazwę i ikonę karty kolorem zapisanej zakładki.",
     "autoCheckUpdates": "Aktualizuj automatycznie",

@@ -635,6 +635,8 @@
     "chooseDefaultLocalPath": "Choose default folder",
     "showHiddenFiles": "Show hidden files and folders",
     "showHiddenFilesHint": "Applies to both local and remote file panes.",
+    "foldersFirst": "Folders always on top",
+    "foldersFirstHint": "Keep folders above files when sorting. When off, folders and files sort together by the selected column.",
     "coloredTabs": "Colored tabs",
     "coloredTabsHint": "Colors the tab name and icon using the saved bookmark color.",
     "autoCheckUpdates": "Update automatically",

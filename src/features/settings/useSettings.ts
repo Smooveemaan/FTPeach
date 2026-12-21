@@ -70,6 +70,7 @@ export interface SettingsValues {
   showRemotePane: boolean;
   showTransferQueue: boolean;
   showHiddenFiles: boolean;
+  foldersFirst: boolean;
   coloredTabs: boolean;
   minimizeToTray: boolean;
   closeToTray: boolean;
@@ -108,6 +109,7 @@ export const SETTING_GROUPS = {
     'terminalFontSize',
     'dateFormat',
     'defaultLocalPath',
+    'foldersFirst',
     'coloredTabs',
     'minimizeToTray',
     'closeToTray',
@@ -384,6 +386,7 @@ function normalizeValues(settings: AppSettings): SettingsValues {
     strictHostKeyCheck: s.strictHostKeyCheck !== false,
     ...normalizeLayoutSettings(s),
     showHiddenFiles: !!s.showHiddenFiles,
+    foldersFirst: s.foldersFirst !== false,
     coloredTabs: s.coloredTabs !== false,
     minimizeToTray: !!s.minimizeToTray,
     closeToTray: !!s.closeToTray,

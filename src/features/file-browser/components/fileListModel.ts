@@ -76,6 +76,12 @@ interface ColumnDefinition {
   sortValue: (entry: FileEntry, t: Translate) => string | number;
 }
 
+function dateSortValue(value: string | number | null | undefined): number {
+  if (value === null || value === undefined || value === '') return 0;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
 export const COLUMN_DEFS = {
   size: {
     defaultWidth: 84,
@@ -85,12 +91,12 @@ export const COLUMN_DEFS = {
   modifiedAt: {
     defaultWidth: 140,
     render: (e, _t, formatDate) => formatDate(e.modifiedAt),
-    sortValue: (e) => (e.modifiedAt ? new Date(e.modifiedAt).getTime() : 0),
+    sortValue: (e) => dateSortValue(e.modifiedAt),
   },
   createdAt: {
     defaultWidth: 140,
     render: (e, _t, formatDate) => formatDate(e.createdAt),
-    sortValue: (e) => (e.createdAt ? new Date(e.createdAt).getTime() : 0),
+    sortValue: (e) => dateSortValue(e.createdAt),
   },
   type: {
     defaultWidth: 130,
@@ -153,7 +159,8 @@ export function filterAndSortEntries(
 
   decorated.sort((a, b) => {
     if (a.entry.isDirectory !== b.entry.isDirectory) return a.entry.isDirectory ? -1 : 1;
-    return compareSortValues(a.value, b.value, collator) * direction;
+    const primary = compareSortValues(a.value, b.value, collator) * direction;
+    return primary !== 0 ? primary : compareNaturalNames(a.entry.name, b.entry.name, collator);
   });
   return decorated.map(({ entry }) => entry);
 }

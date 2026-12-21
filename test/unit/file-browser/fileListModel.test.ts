@@ -109,6 +109,94 @@ test('file pane model sorts numbers in names naturally, including leading zeros 
   }
 });
 
+test('equal dates, sizes, and types tie-break by natural name ascending in both sort directions', () => {
+  const sameDate = '2026-10-16T14:04:00Z';
+  const newerDate = '2026-10-17T09:00:00Z';
+  const entries = [
+    { name: 'dir10', isDirectory: true, modifiedAt: sameDate, size: 0 },
+    { name: 'dir2', isDirectory: true, modifiedAt: sameDate, size: 0 },
+    { name: 'IMG_10.jpg', isDirectory: false, modifiedAt: sameDate, size: 500 },
+    { name: 'IMG_2.jpg', isDirectory: false, modifiedAt: sameDate, size: 500 },
+    { name: 'IMG_1.jpg', isDirectory: false, modifiedAt: sameDate, size: 500 },
+    { name: 'latest.txt', isDirectory: false, modifiedAt: newerDate, size: 900 },
+    { name: 'bad-date-b.txt', isDirectory: false, modifiedAt: 'not-a-date', size: 500 },
+    { name: 'bad-date-a.txt', isDirectory: false, modifiedAt: 'not-a-date', size: 500 },
+  ];
+  const sort = (sortKey: 'modifiedAt' | 'size' | 'type', sortDir: 'asc' | 'desc') =>
+    filterAndSortEntries(entries, {
+      sortKey,
+      sortDir,
+      t: (k, p?: Record<string, unknown>) => (p?.ext ? String(p.ext) : k),
+    }).map((e) => e.name);
+
+  // Date tie-breaks (including malformed dates normalized to 0) sort by natural name ascending
+  // regardless of primary direction.
+  assert.deepEqual(sort('modifiedAt', 'asc'), [
+    'dir2',
+    'dir10',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+    'latest.txt',
+  ]);
+  assert.deepEqual(sort('modifiedAt', 'desc'), [
+    'dir2',
+    'dir10',
+    'latest.txt',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+  ]);
+
+  // Size tie-breaks (including folders whose sortValue is -1) stay ascending by natural name.
+  assert.deepEqual(sort('size', 'asc'), [
+    'dir2',
+    'dir10',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+    'latest.txt',
+  ]);
+  assert.deepEqual(sort('size', 'desc'), [
+    'dir2',
+    'dir10',
+    'latest.txt',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+  ]);
+
+  // Type tie-breaks keep equal extensions in ascending natural name order in both directions.
+  assert.deepEqual(sort('type', 'asc'), [
+    'dir2',
+    'dir10',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+    'latest.txt',
+  ]);
+  assert.deepEqual(sort('type', 'desc'), [
+    'dir2',
+    'dir10',
+    'bad-date-a.txt',
+    'bad-date-b.txt',
+    'latest.txt',
+    'IMG_1.jpg',
+    'IMG_2.jpg',
+    'IMG_10.jpg',
+  ]);
+});
+
 test('file pane model filters case-insensitively and keeps folders first while sorting', () => {
   const entries = [
     { name: 'beta.txt', isDirectory: false },

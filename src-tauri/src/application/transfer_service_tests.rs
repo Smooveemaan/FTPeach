@@ -326,6 +326,50 @@ async fn staging_cleanup_outlasts_a_server_still_holding_the_stopped_upload() {
     pool.destroy().await;
 }
 
+async fn spawn_target_upload(
+    remote: &Arc<Remote>,
+    server: &str,
+    connection_id: &str,
+    transfer_id: &str,
+    source: &Source,
+) -> (
+    Sessions,
+    TransferPool,
+    tokio::task::JoinHandle<crate::ipc::CommandResult<()>>,
+) {
+    let pool = one_connection_pool_on(remote, server);
+    let sessions = Sessions::default();
+    let slot = sessions.slot_for(connection_id);
+    assert!(sessions.register_pool(connection_id, &slot, pool.clone()));
+    *slot.lock().await = Some(crate::session::Session {
+        browse_client: backend_on(remote, server),
+        server: server.to_owned(),
+        origin_base: String::new(),
+        transfer_pool: pool.clone(),
+        browse_timeout_ms: 1000,
+        browse_config: None,
+    });
+    let progress = ProgressEmitter::for_tests(|_| {});
+    let upload_sessions = sessions.clone();
+    let upload_conn = connection_id.to_owned();
+    let upload_xfer = transfer_id.to_owned();
+    let upload_local = source.0.to_string_lossy().into_owned();
+    let upload = tokio::spawn(async move {
+        transfer_upload(
+            &upload_sessions,
+            &progress,
+            upload_conn,
+            upload_xfer,
+            upload_local,
+            "/target".into(),
+            false,
+            Some(true),
+        )
+        .await
+    });
+    (sessions, pool, upload)
+}
+
 #[tokio::test]
 async fn pause_during_finalize_then_connection_loss_strands_and_recovers_on_reconnect() {
     for via_disconnect in [false, true] {
@@ -334,37 +378,9 @@ async fn pause_during_finalize_then_connection_loss_strands_and_recovers_on_reco
         let transfer_id = format!("xfer-{}", uuid::Uuid::new_v4());
         let remote = fixture(false, false);
         remote.set_aside_stall.store(true, SeqCst);
-        let pool = one_connection_pool_on(&remote, &server);
-        let sessions = Sessions::default();
-        let slot = sessions.slot_for(&connection_id);
-        assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
-        *slot.lock().await = Some(crate::session::Session {
-            browse_client: backend_on(&remote, &server),
-            server: server.clone(),
-            origin_base: String::new(),
-            transfer_pool: pool.clone(),
-            browse_timeout_ms: 1000,
-            browse_config: None,
-        });
         let source = Source::new();
-        let progress = ProgressEmitter::for_tests(|_| {});
-        let upload_sessions = sessions.clone();
-        let upload_conn = connection_id.clone();
-        let upload_xfer = transfer_id.clone();
-        let upload_local = source.0.to_string_lossy().into_owned();
-        let upload = tokio::spawn(async move {
-            transfer_upload(
-                &upload_sessions,
-                &progress,
-                upload_conn,
-                upload_xfer,
-                upload_local,
-                "/target".into(),
-                false,
-                Some(true),
-            )
-            .await
-        });
+        let (sessions, pool, upload) =
+            spawn_target_upload(&remote, &server, &connection_id, &transfer_id, &source).await;
 
         // Wait until the original target is renamed aside and the second rename stalls.
         tokio::time::timeout(
@@ -639,37 +655,9 @@ async fn stopped_upload_when_both_connections_fail_strands_staging_for_next_conn
     let connection_id = format!("conn-{}", uuid::Uuid::new_v4());
     let transfer_id = format!("xfer-{}", uuid::Uuid::new_v4());
     let remote = fixture(true, false);
-    let pool = one_connection_pool_on(&remote, &server);
-    let sessions = Sessions::default();
-    let slot = sessions.slot_for(&connection_id);
-    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
-    *slot.lock().await = Some(crate::session::Session {
-        browse_client: backend_on(&remote, &server),
-        server: server.clone(),
-        origin_base: String::new(),
-        transfer_pool: pool.clone(),
-        browse_timeout_ms: 1000,
-        browse_config: None,
-    });
     let source = Source::new();
-    let progress = ProgressEmitter::for_tests(|_| {});
-    let upload_sessions = sessions.clone();
-    let upload_conn = connection_id.clone();
-    let upload_xfer = transfer_id.clone();
-    let upload_local = source.0.to_string_lossy().into_owned();
-    let upload = tokio::spawn(async move {
-        transfer_upload(
-            &upload_sessions,
-            &progress,
-            upload_conn,
-            upload_xfer,
-            upload_local,
-            "/target".into(),
-            false,
-            Some(true),
-        )
-        .await
-    });
+    let (sessions, pool, upload) =
+        spawn_target_upload(&remote, &server, &connection_id, &transfer_id, &source).await;
 
     tokio::time::timeout(std::time::Duration::from_secs(2), remote.writing.notified())
         .await

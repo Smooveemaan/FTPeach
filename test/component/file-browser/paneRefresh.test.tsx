@@ -701,7 +701,7 @@ test('browse connection loss while transfers are active keeps the pane connected
   expect(tab.panes.b.status).toBe('connected');
   expect(tab.panes.b.browseUnavailable).toBe(true);
   expect(tab.panes.b.entries).toHaveLength(1);
-  expect(tab.panes.b.errorMessage).toMatch(/browsing is unavailable|Просмотр папок недоступен/i);
+  expect(tab.panes.b.errorMessage).toMatch(/browsing is unavailable/i);
 
   // When browsing recovers, the banner clears.
   listOk = true;

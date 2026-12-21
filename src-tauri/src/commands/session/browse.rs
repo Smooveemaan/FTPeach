@@ -54,6 +54,31 @@ async fn disconnect_unresponsive_browse(session: &mut Session, timeout_ms: u64) 
     let _ = tokio::time::timeout(deadline, session.browse_client.disconnect_transport_only()).await;
 }
 
+async fn finish_cancelled_browse(
+    sessions: &Sessions,
+    terminals: &Terminals,
+    guard: &mut Option<Session>,
+    connection_id: &str,
+) -> CommandError {
+    if !sessions.is_shutting_down() {
+        terminals.close_for_connection(connection_id);
+        teardown_session(guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
+    }
+    CommandError::new(ErrorCode::Cancelled, "Operation cancelled")
+}
+
+async fn refresh_ssh_if_reconnected(
+    sessions: &Sessions,
+    slot: &crate::session::SessionSlot,
+    connection_id: &str,
+    session: &mut Session,
+    reconnected: bool,
+) {
+    if reconnected && let Some(handle) = session.browse_client.ssh_handle() {
+        sessions.register_ssh_handle(connection_id, slot, handle);
+    }
+}
+
 pub(crate) async fn list_in_session(
     sessions: &Sessions,
     connecting: &ConnectingClients,
@@ -79,9 +104,7 @@ pub(crate) async fn list_in_session(
     let path = remote_path.unwrap_or("/");
     let outcome = with_browse_timeout(timeout_ms, &token, async {
         let reconnected = session.ensure_browse_connected().await?;
-        if reconnected && let Some(handle) = session.browse_client.ssh_handle() {
-            sessions.register_ssh_handle(connection_id, &slot, handle);
-        }
+        refresh_ssh_if_reconnected(sessions, &slot, connection_id, session, reconnected).await;
         match session.browse_client.list(path).await {
             Ok(entries) => Ok(entries),
             Err(err)
@@ -91,9 +114,7 @@ pub(crate) async fn list_in_session(
                         || CommandError::from_anyhow(&err).code == ErrorCode::ConnectionLost) =>
             {
                 session.reconnect_browse().await?;
-                if let Some(handle) = session.browse_client.ssh_handle() {
-                    sessions.register_ssh_handle(connection_id, &slot, handle);
-                }
+                refresh_ssh_if_reconnected(sessions, &slot, connection_id, session, true).await;
                 session.browse_client.list(path).await
             }
             Err(err) => Err(err),
@@ -114,14 +135,7 @@ pub(crate) async fn list_in_session(
             Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
         }
         BrowseOutcome::Cancelled => {
-            if !sessions.is_shutting_down() {
-                terminals.close_for_connection(connection_id);
-                teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
-            }
-            Err(CommandError::new(
-                ErrorCode::Cancelled,
-                "Operation cancelled",
-            ))
+            Err(finish_cancelled_browse(sessions, terminals, &mut guard, connection_id).await)
         }
     };
     drop(guard);
@@ -157,11 +171,9 @@ macro_rules! run_unit_browse_operation {
         let timeout_ms = session.browse_timeout_ms;
         let token = $connecting.start(&$connection_id);
         let outcome = with_browse_timeout(timeout_ms, &token, async {
-            if session.ensure_browse_connected().await?
-                && let Some(handle) = session.browse_client.ssh_handle()
-            {
-                $sessions.register_ssh_handle(&$connection_id, &slot, handle);
-            }
+            let reconnected = session.ensure_browse_connected().await?;
+            refresh_ssh_if_reconnected(&$sessions, &slot, &$connection_id, session, reconnected)
+                .await;
             session.browse_client.$method($($argument),*).await
         })
         .await;
@@ -174,16 +186,37 @@ macro_rules! run_unit_browse_operation {
                 Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
             }
             BrowseOutcome::Cancelled => {
-                if !$sessions.is_shutting_down() {
-                    $terminals.close_for_connection(&$connection_id);
-                    teardown_session(&mut guard, &$connection_id, Some(TEARDOWN_DEADLINE)).await;
-                }
-                Err(CommandError::new(ErrorCode::Cancelled, "Operation cancelled"))
+                Err(finish_cancelled_browse(&$sessions, &$terminals, &mut guard, &$connection_id).await)
             }
         };
         drop(guard);
         $sessions.remove_if_empty(&$connection_id, &slot);
         result
+    }};
+}
+
+macro_rules! run_write_browse_operation {
+    ($sessions:expr_2021, $connecting:expr_2021, $terminals:expr_2021, $connection_id:expr_2021, $remote_path:expr_2021, $method:ident $(, $argument:expr_2021)* $(,)?) => {{
+        if !is_safe_path(&$remote_path) {
+            return Err(invalid_path());
+        }
+        let _target = Reservation::acquire_remote(
+            &$sessions,
+            &$connection_id,
+            &$remote_path,
+            Access::Write,
+        )
+        .await
+        .map_err(CommandError::from)?;
+        run_unit_browse_operation!(
+            $sessions,
+            $connecting,
+            $terminals,
+            $connection_id,
+            $method,
+            &$remote_path
+            $(, $argument)*
+        )
     }};
 }
 
@@ -199,20 +232,13 @@ pub async fn session_mkdir(
     connection_id: String,
     remote_path: String,
 ) -> CommandResult<()> {
-    if !is_safe_path(&remote_path) {
-        return Err(invalid_path());
-    }
-    let _target =
-        Reservation::acquire_remote(&sessions, &connection_id, &remote_path, Access::Write)
-            .await
-            .map_err(CommandError::from)?;
-    run_unit_browse_operation!(
+    run_write_browse_operation!(
         sessions,
         connecting,
         terminals,
         connection_id,
-        mkdir,
-        &remote_path
+        remote_path,
+        mkdir
     )
 }
 
@@ -224,20 +250,13 @@ pub async fn session_create_file(
     connection_id: String,
     remote_path: String,
 ) -> CommandResult<()> {
-    if !is_safe_path(&remote_path) {
-        return Err(invalid_path());
-    }
-    let _target =
-        Reservation::acquire_remote(&sessions, &connection_id, &remote_path, Access::Write)
-            .await
-            .map_err(CommandError::from)?;
-    run_unit_browse_operation!(
+    run_write_browse_operation!(
         sessions,
         connecting,
         terminals,
         connection_id,
-        create_file,
-        &remote_path
+        remote_path,
+        create_file
     )
 }
 
@@ -250,20 +269,13 @@ pub async fn session_delete(
     remote_path: String,
     is_dir: bool,
 ) -> CommandResult<()> {
-    if !is_safe_path(&remote_path) {
-        return Err(invalid_path());
-    }
-    let _target =
-        Reservation::acquire_remote(&sessions, &connection_id, &remote_path, Access::Write)
-            .await
-            .map_err(CommandError::from)?;
-    run_unit_browse_operation!(
+    run_write_browse_operation!(
         sessions,
         connecting,
         terminals,
         connection_id,
+        remote_path,
         remove,
-        &remote_path,
         is_dir
     )
 }

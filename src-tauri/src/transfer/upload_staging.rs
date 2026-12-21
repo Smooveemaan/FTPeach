@@ -93,7 +93,10 @@ struct StrandedStaging {
 }
 
 fn is_own_staging(path: &str) -> bool {
-    if !crate::security::connection_guard::is_safe_remote_path_argument(path) {
+    if path.is_empty()
+        || path.contains(['\r', '\n', '\0'])
+        || crate::protocol::validate_remote_path(path).is_err()
+    {
         return false;
     }
     let Some((_, base)) = path.rsplit_once('/') else {
@@ -561,43 +564,11 @@ pub async fn put_back_stranded(browse: &mut (dyn ProtocolBackend + Send), server
         if !browse.is_connected() {
             break;
         }
-        match tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            browse.remove(&staging_path, false),
-        )
-        .await
-        {
-            Ok(Ok(())) => {
-                log::debug!("Removed stranded staging file {staging_path}");
-                unstrand(server, &staging_path);
-            }
-            Ok(Err(error))
-                if crate::ipc::CommandError::from_anyhow(&error).code
-                    == crate::ipc::ErrorCode::NotFound =>
-            {
-                log::debug!("Stranded staging file already gone: {staging_path}");
-                unstrand(server, &staging_path);
-            }
-            Ok(Err(error))
-                if matches!(
-                    crate::ipc::CommandError::from_anyhow(&error).code,
-                    crate::ipc::ErrorCode::ConnectionLost | crate::ipc::ErrorCode::TimedOut
-                ) =>
-            {
-                log::warn!(
-                    "Connection lost while cleaning stranded staging file {staging_path}: {error}"
-                );
-                break;
-            }
-            Ok(Err(error)) => {
-                log::warn!("Could not remove stranded staging file {staging_path}: {error}");
-                log_staging_left(browse, &staging_path, &format!("{error:#}"));
-                unstrand(server, &staging_path);
-            }
-            Err(_) => {
-                log::warn!("Timed out cleaning stranded staging file {staging_path}");
-                break;
-            }
+        let timeout = std::time::Duration::from_secs(5);
+        match remove_staging_with_budget(browse, &staging_path, 1, timeout, timeout).await {
+            RemoveOutcome::Removed | RemoveOutcome::Refused => unstrand(server, &staging_path),
+            RemoveOutcome::Kept => {}
+            RemoveOutcome::Unresponsive => break,
         }
     }
 }

@@ -643,3 +643,71 @@ test('pressing refresh on the dead path during startup fallback does not re-list
   });
   expect(result.current.errors.errorMessage).toContain('Z:\\Offline');
 });
+
+test('browse connection loss while transfers are active keeps the pane connected with a clear message', async () => {
+  const { setTransfersStore } = await import('../../../src/features/transfers/transferStore.ts');
+  setTransfersStore({
+    active1: {
+      id: 'active1',
+      name: 'big.bin',
+      status: 'progress',
+      bytes: 100,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId: 'busy-session',
+      localFile: 'C:\\big.bin',
+      remoteTarget: '/IN/big.bin',
+    },
+  });
+  const tab = makeTab('busy-browse');
+  tab.panes.b.kind = 'remote';
+  tab.panes.b.connectionId = 'busy-session';
+  tab.panes.b.status = 'connected';
+  tab.panes.b.entries = [{ name: 'existing.txt', isDirectory: false, size: 12 }];
+
+  let listOk = false;
+  window.api = {
+    session: {
+      list: vi.fn(async () =>
+        listOk
+          ? { ok: true, entries: [{ name: 'existing.txt', isDirectory: false, size: 12 }] }
+          : { ok: false, errorCode: 'connectionLost', error: 'Connection closed', entries: [] },
+      ),
+    },
+  } as unknown as Window['api'];
+
+  const updatePane = vi.fn((_id, patch) => {
+    tab.panes.b = {
+      ...tab.panes.b,
+      ...(typeof patch === 'function' ? patch(tab.panes.b) : patch),
+    };
+  });
+  const { result } = renderHook(() =>
+    usePaneRefresh({
+      panes: tab.panes,
+      activeTabId: tab.id,
+      updatePane,
+      reportError: vi.fn(),
+      defaultLocalPath: '',
+    }),
+  );
+
+  await act(async () => {
+    await result.current.refreshPane('b', '/IN', tab.panes.b, tab.id);
+  });
+
+  // Pane stays connected (no Connect screen, no failed status bar) and shows the browse-unavailable message.
+  expect(tab.panes.b.status).toBe('connected');
+  expect(tab.panes.b.browseUnavailable).toBe(true);
+  expect(tab.panes.b.entries).toHaveLength(1);
+  expect(tab.panes.b.errorMessage).toMatch(/browsing is unavailable|Просмотр папок недоступен/i);
+
+  // When browsing recovers, the banner clears.
+  listOk = true;
+  await act(async () => {
+    await result.current.refreshPane('b', '/IN', tab.panes.b, tab.id);
+  });
+  expect(tab.panes.b.browseUnavailable).toBe(false);
+  expect(tab.panes.b.errorMessage).toBe('');
+});

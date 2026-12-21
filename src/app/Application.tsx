@@ -197,9 +197,20 @@ export default function Application() {
     else reportRejection(api.vault.lock());
   };
 
+  const remoteListingFailedRef = useRef<
+    | ((
+        connectionId: string,
+        result: Parameters<ReturnType<typeof usePanes>['handleRemoteListingFailed']>[1],
+        excludeTransferIds?: string | ReadonlySet<string>,
+      ) => void)
+    | undefined
+  >(undefined);
+
   const transfers = useTransfers({
     setErrorMessage: reportError,
     withdrawErrorMessage: withdrawError,
+    onRemoteListingFailed: (connectionId, result, excludeTransferIds) =>
+      remoteListingFailedRef.current?.(connectionId, result, excludeTransferIds),
     confirmMerge: (path) =>
       new Promise<boolean>((resolve) =>
         requestConfirm(t('confirm.mergeFolder', { name: isolate(path) }), () => resolve(true), {
@@ -262,6 +273,7 @@ export default function Application() {
     stopTransfersForConnection,
   });
   const { tabs, activeTabId, panes } = browser;
+  remoteListingFailedRef.current = browser.handleRemoteListingFailed;
   const logConnectionLabels = useRememberedConnectionLabels(browser.connectionLabels);
   const routeConnectionLabels = useMemo(
     () =>

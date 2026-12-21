@@ -1199,6 +1199,7 @@ async fn install_pool(
         origin_base: String::new(),
         transfer_pool: pool,
         browse_timeout_ms: 1_000,
+        browse_config: None,
     });
 }
 

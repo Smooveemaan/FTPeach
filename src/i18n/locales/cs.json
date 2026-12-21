@@ -415,7 +415,8 @@
     "secretNotProtected": "Heslo se nepodařilo zašifrovat, proto změna nebyla uložena. Chcete-li ukládat hesla, nastavte hlavní heslo v Nastavení > Zabezpečení.",
     "serverRefused": "Server operaci odmítl: {{reply}}",
     "importRefused": "Soubor nelze importovat.",
-    "restoredFolderUnavailable": "Složku {{path}} se nepodařilo otevřít – místo ní byla otevřena domovská složka."
+    "restoredFolderUnavailable": "Složku {{path}} se nepodařilo otevřít – místo ní byla otevřena domovská složka.",
+    "browseUnavailableTransfersContinue": "Procházení složek není dostupné; přenosy pokračují."
   },
   "settings": {
     "openWithAssociations": {

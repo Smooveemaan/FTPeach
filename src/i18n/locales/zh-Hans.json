@@ -409,7 +409,8 @@
     "secretNotProtected": "无法加密密码，因此未保存更改。要保存密码，请在“设置 > 安全”中设置主密码。",
     "serverRefused": "服务器拒绝了此操作：{{reply}}",
     "importRefused": "无法导入该文件。",
-    "restoredFolderUnavailable": "无法打开 {{path}}——已改为打开主文件夹。"
+    "restoredFolderUnavailable": "无法打开 {{path}}——已改为打开主文件夹。",
+    "browseUnavailableTransfersContinue": "无法浏览文件夹，传输仍在继续。"
   },
   "settings": {
     "openWithAssociations": {

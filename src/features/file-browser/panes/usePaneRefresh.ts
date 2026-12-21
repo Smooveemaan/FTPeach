@@ -6,9 +6,13 @@ import { isolate } from '../../../shared/bidi.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
 import { commandResultError, friendlyError } from '../../../shared/errorMessages.ts';
 import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
-import { isConnectionDead, retainConnectionRequest } from '../../transfers/index.ts';
+import {
+  hasActiveTransfersForConnection,
+  isConnectionDead,
+  retainConnectionRequest,
+} from '../../transfers/index.ts';
 import { backendFor } from './paneBackend.ts';
-import { isLostConnection, lostConnectionPane } from './paneModel.ts';
+import { browseUnavailablePane, isLostConnection, lostConnectionPane } from './paneModel.ts';
 import type { PaneId, PaneState, TabState } from './paneModel.ts';
 
 type UpdatePane = (
@@ -195,6 +199,7 @@ export function usePaneRefresh({
             // reported before this refresh.
             (current) => ({
               loading: false,
+              browseUnavailable: false,
               ...(nextPath === undefined ? {} : { path: nextPath }),
               entries: result.entries,
               ...((nextPath ?? current.path) === current.path
@@ -205,6 +210,9 @@ export function usePaneRefresh({
                       showHiddenFilesRef.current,
                       current.filterText,
                     ),
+                    ...(current.browseUnavailable
+                      ? { errorMessage: '', errorOrigin: undefined }
+                      : {}),
                   }
                 : {
                     selected: new Set<string>(),
@@ -222,23 +230,31 @@ export function usePaneRefresh({
           pane.status === 'connected' &&
           isLostConnection(result.errorCode, result.error)
         ) {
-          // The connection is gone: the pane says so and offers to connect
-          // again, instead of staying green and failing the same way each time.
-          updatePane(
-            id,
-            // A refusal of a server that was just answering means it went away,
-            // not that its address is wrong: WebDAV opens a connection per request.
-            lostConnectionPane(
-              friendlyError(
-                commandResultError(
-                  result.errorCode === 'connectionRefused'
-                    ? { ...result, errorCode: 'connectionLost' }
-                    : result,
-                ),
-              ) ?? '',
-            ),
-            tabId,
-          );
+          if (pane.connectionId && hasActiveTransfersForConnection(pane.connectionId)) {
+            updatePane(
+              id,
+              browseUnavailablePane(i18n.t('errors.browseUnavailableTransfersContinue')),
+              tabId,
+            );
+          } else {
+            // The connection is gone: the pane says so and offers to connect
+            // again, instead of staying green and failing the same way each time.
+            updatePane(
+              id,
+              // A refusal of a server that was just answering means it went away,
+              // not that its address is wrong: WebDAV opens a connection per request.
+              lostConnectionPane(
+                friendlyError(
+                  commandResultError(
+                    result.errorCode === 'connectionRefused'
+                      ? { ...result, errorCode: 'connectionLost' }
+                      : result,
+                  ),
+                ) ?? '',
+              ),
+              tabId,
+            );
+          }
         } else {
           if (
             options?.fallbackToHome &&

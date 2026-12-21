@@ -1,9 +1,7 @@
 use crate::ipc::{CommandError, CommandResult, ErrorCode, NO_SESSION};
 use crate::local_fs::target_reservation::{Access, Reservation};
 use crate::protocol::EntryInfo;
-use crate::session::{
-    ConnectingClients, Sessions, TEARDOWN_DEADLINE, teardown_session, teardown_unresponsive,
-};
+use crate::session::{ConnectingClients, Session, Sessions, TEARDOWN_DEADLINE, teardown_session};
 use crate::terminal::Terminals;
 use tauri::State;
 
@@ -48,38 +46,61 @@ async fn with_browse_timeout<T>(
     }
 }
 
-#[tauri::command]
-pub async fn session_list(
-    sessions: State<'_, Sessions>,
-    connecting: State<'_, ConnectingClients>,
-    terminals: State<'_, Terminals>,
-    connection_id: String,
-    remote_path: Option<String>,
+/// Drops only the unresponsive browse connection without tearing down the
+/// session's transfer pool or wiping session-shared secrets, so in-flight
+/// transfers keep running.
+async fn disconnect_unresponsive_browse(session: &mut Session, timeout_ms: u64) {
+    let deadline = TEARDOWN_DEADLINE.min(std::time::Duration::from_millis(timeout_ms));
+    let _ = tokio::time::timeout(deadline, session.browse_client.disconnect_transport_only()).await;
+}
+
+pub(crate) async fn list_in_session(
+    sessions: &Sessions,
+    connecting: &ConnectingClients,
+    terminals: &Terminals,
+    connection_id: &str,
+    remote_path: Option<&str>,
 ) -> CommandResult<Vec<EntryInfo>> {
-    if let Some(path) = remote_path.as_deref()
+    if let Some(path) = remote_path
         && let Err(error) = crate::protocol::validate_remote_path(path)
     {
         return Err(CommandError::from_anyhow(&error));
     }
-    if !remote_path.as_deref().is_none_or(is_safe_path) {
+    if !remote_path.is_none_or(is_safe_path) {
         return Err(invalid_path());
     }
-    let slot = sessions.lookup_slot(&connection_id);
+    let slot = sessions.lookup_slot(connection_id);
     let mut guard = slot.lock().await;
     let Some(session) = guard.as_mut() else {
         return Err(CommandError::new(ErrorCode::ConnectionLost, NO_SESSION));
     };
     let timeout_ms = session.browse_timeout_ms;
-    let token = connecting.start(&connection_id);
-    let outcome = with_browse_timeout(
-        timeout_ms,
-        &token,
-        session
-            .browse_client
-            .list(remote_path.as_deref().unwrap_or("/")),
-    )
+    let token = connecting.start(connection_id);
+    let path = remote_path.unwrap_or("/");
+    let outcome = with_browse_timeout(timeout_ms, &token, async {
+        let reconnected = session.ensure_browse_connected().await?;
+        if reconnected && let Some(handle) = session.browse_client.ssh_handle() {
+            sessions.register_ssh_handle(connection_id, &slot, handle);
+        }
+        match session.browse_client.list(path).await {
+            Ok(entries) => Ok(entries),
+            Err(err)
+                if !reconnected
+                    && session.browse_config.is_some()
+                    && (!session.browse_client.is_connected()
+                        || CommandError::from_anyhow(&err).code == ErrorCode::ConnectionLost) =>
+            {
+                session.reconnect_browse().await?;
+                if let Some(handle) = session.browse_client.ssh_handle() {
+                    sessions.register_ssh_handle(connection_id, &slot, handle);
+                }
+                session.browse_client.list(path).await
+            }
+            Err(err) => Err(err),
+        }
+    })
     .await;
-    connecting.finish(&connection_id);
+    connecting.finish(connection_id);
     let result = match outcome {
         BrowseOutcome::Completed(Ok(entries)) => {
             match crate::protocol::validate_listing(&entries) {
@@ -89,14 +110,13 @@ pub async fn session_list(
         }
         BrowseOutcome::Completed(Err(err)) => Err(CommandError::from_anyhow(&err)),
         BrowseOutcome::TimedOut => {
-            terminals.close_for_connection(&connection_id);
-            teardown_unresponsive(&mut guard, &connection_id, timeout_ms).await;
+            disconnect_unresponsive_browse(session, timeout_ms).await;
             Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
         }
         BrowseOutcome::Cancelled => {
             if !sessions.is_shutting_down() {
-                terminals.close_for_connection(&connection_id);
-                teardown_session(&mut guard, &connection_id, Some(TEARDOWN_DEADLINE)).await;
+                terminals.close_for_connection(connection_id);
+                teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
             }
             Err(CommandError::new(
                 ErrorCode::Cancelled,
@@ -105,8 +125,26 @@ pub async fn session_list(
         }
     };
     drop(guard);
-    sessions.remove_if_empty(&connection_id, &slot);
+    sessions.remove_if_empty(connection_id, &slot);
     result
+}
+
+#[tauri::command]
+pub async fn session_list(
+    sessions: State<'_, Sessions>,
+    connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
+    connection_id: String,
+    remote_path: Option<String>,
+) -> CommandResult<Vec<EntryInfo>> {
+    list_in_session(
+        &sessions,
+        &connecting,
+        &terminals,
+        &connection_id,
+        remote_path.as_deref(),
+    )
+    .await
 }
 
 macro_rules! run_unit_browse_operation {
@@ -118,19 +156,21 @@ macro_rules! run_unit_browse_operation {
         };
         let timeout_ms = session.browse_timeout_ms;
         let token = $connecting.start(&$connection_id);
-        let outcome = with_browse_timeout(
-            timeout_ms,
-            &token,
-            session.browse_client.$method($($argument),*),
-        )
+        let outcome = with_browse_timeout(timeout_ms, &token, async {
+            if session.ensure_browse_connected().await?
+                && let Some(handle) = session.browse_client.ssh_handle()
+            {
+                $sessions.register_ssh_handle(&$connection_id, &slot, handle);
+            }
+            session.browse_client.$method($($argument),*).await
+        })
         .await;
         $connecting.finish(&$connection_id);
         let result = match outcome {
             BrowseOutcome::Completed(Ok(())) => Ok(()),
             BrowseOutcome::Completed(Err(err)) => Err(CommandError::from_anyhow(&err)),
             BrowseOutcome::TimedOut => {
-                $terminals.close_for_connection(&$connection_id);
-                teardown_unresponsive(&mut guard, &$connection_id, timeout_ms).await;
+                disconnect_unresponsive_browse(session, timeout_ms).await;
                 Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
             }
             BrowseOutcome::Cancelled => {
@@ -266,11 +306,14 @@ async fn rename_with_overwrite(
         old_path: old_path.to_owned(),
         active: true,
     };
-    let outcome = with_browse_timeout(
-        timeout_ms,
-        &token,
-        session.browse_client.rename(old_path, new_path),
-    )
+    let outcome = with_browse_timeout(timeout_ms, &token, async {
+        if session.ensure_browse_connected().await?
+            && let Some(handle) = session.browse_client.ssh_handle()
+        {
+            sessions.register_ssh_handle(connection_id, &slot, handle);
+        }
+        session.browse_client.rename(old_path, new_path).await
+    })
     .await;
     connecting.finish(connection_id);
     let result = match outcome {
@@ -290,8 +333,7 @@ async fn rename_with_overwrite(
             }
         }
         BrowseOutcome::TimedOut => {
-            terminals.close_for_connection(connection_id);
-            teardown_unresponsive(&mut guard, connection_id, timeout_ms).await;
+            disconnect_unresponsive_browse(session, timeout_ms).await;
             rename_guard.active = false;
             if crate::protocol::strand_direct_rename(&server, old_path) {
                 Err(CommandError::new(
@@ -576,6 +618,7 @@ mod tests {
             origin_base: String::new(),
             transfer_pool: pool,
             browse_timeout_ms: 5_000,
+            browse_config: None,
         });
 
         let error = rename_with_overwrite(

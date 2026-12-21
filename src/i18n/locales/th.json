@@ -409,7 +409,8 @@
     "secretNotProtected": "ไม่สามารถเข้ารหัสรหัสผ่านได้ จึงไม่ได้บันทึกการเปลี่ยนแปลง หากต้องการบันทึกรหัสผ่าน โปรดตั้งรหัสผ่านหลักใน การตั้งค่า > ความปลอดภัย",
     "serverRefused": "เซิร์ฟเวอร์ปฏิเสธการดำเนินการ: {{reply}}",
     "importRefused": "ไม่สามารถนำเข้าไฟล์นี้ได้",
-    "restoredFolderUnavailable": "เปิด {{path}} ไม่ได้ — เปิดโฟลเดอร์โฮมแทนแล้ว"
+    "restoredFolderUnavailable": "เปิด {{path}} ไม่ได้ — เปิดโฟลเดอร์โฮมแทนแล้ว",
+    "browseUnavailableTransfersContinue": "ไม่สามารถเรียกดูโฟลเดอร์ได้ การโอนยังคงดำเนินต่อไป"
   },
   "settings": {
     "openWithAssociations": {

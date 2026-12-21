@@ -558,6 +558,11 @@ impl ProtocolBackend for SftpBackend {
         Ok(())
     }
 
+    async fn disconnect_transport_only(&mut self) -> BackendResult<()> {
+        self.disconnect_transport().await;
+        Ok(())
+    }
+
     fn is_connected(&self) -> bool {
         self.connected.load(Ordering::SeqCst)
     }

@@ -49,6 +49,7 @@ export function useTransfers({
   overwriteAction = 'ask',
   confirmOverwrite,
   confirmMerge,
+  onRemoteListingFailed,
 }: TransferOverwriteOptions & {
   setErrorMessage: (message?: string) => unknown;
   /** Takes back a message this transfer showed, once it has gone through. */
@@ -59,6 +60,7 @@ export function useTransfers({
       overwriteAction,
       ...(confirmOverwrite ? { confirmOverwrite } : {}),
       ...(confirmMerge ? { confirmMerge } : {}),
+      ...(onRemoteListingFailed ? { onRemoteListingFailed } : {}),
     },
     setErrorMessage,
   );

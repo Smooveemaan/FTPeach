@@ -2,7 +2,11 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useEffect } from 'react';
 import { api } from '../../../platform/api/index.ts';
 import { pruneInvisibleSelection } from '../../../shared/paneContracts.ts';
-import { markConnectionDead, transferForAttempt } from '../../transfers/index.ts';
+import {
+  hasActiveTransfersForConnection,
+  subscribeTransferStructure,
+  transferForAttempt,
+} from '../../transfers/index.ts';
 import type { PaneState, TabState } from './paneModel.ts';
 import { applyPanePatch, isLostConnection, lostConnectionPane } from './paneModel.ts';
 
@@ -14,35 +18,56 @@ type SetTabs = Dispatch<SetStateAction<TabState[]>>;
  */
 const ENDED_BY_USER: ReadonlySet<string> = new Set(['cancelling', 'stopped', 'paused']);
 
+/**
+ * A single transfer connection failing does not mean the server is gone: other
+ * transfer connections or the browse connection may still be alive. Only when
+ * browsing has already failed AND no active transfers remain on this connection
+ * does the pane leave the "transfers continue" state.
+ */
 export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessage: string): void {
-  useEffect(
-    () =>
-      api.transfer.onProgress((payload) => {
-        if (payload.status !== 'error' || !isLostConnection(payload.errorCode, payload.error))
-          return;
-        const transfer = transferForAttempt(payload.id);
-        if (transfer && ENDED_BY_USER.has(transfer.status)) return;
-        // Nothing can be retried over it any more: Retry waits for Connect,
-        // which hands this connection's rows to the new one.
-        markConnectionDead(payload.connectionId);
-        setTabs((previous) =>
-          previous.map((tab) => ({
+  useEffect(() => {
+    const settleBrowseUnavailable = (connectionId?: string, excludeTransferId?: string) => {
+      setTabs((previous) => {
+        const next = previous.map((tab) => {
+          const lose = (pane: PaneState) =>
+            pane.status === 'connected' &&
+            Boolean(pane.browseUnavailable) &&
+            pane.connectionId !== null &&
+            (connectionId === undefined || pane.connectionId === connectionId) &&
+            !hasActiveTransfersForConnection(pane.connectionId, excludeTransferId);
+          const loseA = lose(tab.panes.a);
+          const loseB = lose(tab.panes.b);
+          if (!loseA && !loseB) return tab;
+          return {
             ...tab,
             panes: {
-              a:
-                tab.panes.a.connectionId === payload.connectionId && tab.panes.a.status !== 'idle'
-                  ? applyPanePatch(tab.panes.a, lostConnectionPane(connectionResetMessage))
-                  : tab.panes.a,
-              b:
-                tab.panes.b.connectionId === payload.connectionId && tab.panes.b.status !== 'idle'
-                  ? applyPanePatch(tab.panes.b, lostConnectionPane(connectionResetMessage))
-                  : tab.panes.b,
+              a: loseA
+                ? applyPanePatch(tab.panes.a, lostConnectionPane(connectionResetMessage))
+                : tab.panes.a,
+              b: loseB
+                ? applyPanePatch(tab.panes.b, lostConnectionPane(connectionResetMessage))
+                : tab.panes.b,
             },
-          })),
-        );
-      }),
-    [connectionResetMessage, setTabs],
-  );
+          };
+        });
+        return next.every((tab, index) => tab === previous[index]) ? previous : next;
+      });
+    };
+
+    const unsubProgress = api.transfer.onProgress((payload) => {
+      if (payload.status !== 'error' || !isLostConnection(payload.errorCode, payload.error)) return;
+      const transfer = transferForAttempt(payload.id);
+      if (transfer && ENDED_BY_USER.has(transfer.status)) return;
+      settleBrowseUnavailable(payload.connectionId, transfer?.id);
+    });
+    const unsubStructure = subscribeTransferStructure(() => {
+      settleBrowseUnavailable();
+    });
+    return () => {
+      unsubProgress();
+      unsubStructure();
+    };
+  }, [connectionResetMessage, setTabs]);
 }
 
 export function useClearPaneSelection(activeTabId: string, setTabs: SetTabs): void {

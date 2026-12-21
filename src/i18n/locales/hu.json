@@ -409,7 +409,8 @@
     "secretNotProtected": "A jelszót nem sikerült titkosítani, ezért a módosítás nem lett mentve. A jelszavak mentéséhez állítson be fő jelszót a Beállítások > Biztonság részen.",
     "serverRefused": "A szerver elutasította a műveletet: {{reply}}",
     "importRefused": "A fájl nem importálható.",
-    "restoredFolderUnavailable": "Nem sikerült megnyitni a(z) {{path}} mappát – helyette a saját mappa nyílt meg."
+    "restoredFolderUnavailable": "Nem sikerült megnyitni a(z) {{path}} mappát – helyette a saját mappa nyílt meg.",
+    "browseUnavailableTransfersContinue": "A mappák böngészése nem érhető el; az átvitelek folytatódnak."
   },
   "settings": {
     "openWithAssociations": {

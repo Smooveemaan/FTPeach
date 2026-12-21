@@ -1944,6 +1944,7 @@ mod recursive_stop_tests {
             origin_base: String::new(),
             transfer_pool: TransferPool::new(factory, size),
             browse_timeout_ms: 20_000,
+            browse_config: Some(config),
         });
         (sessions, connection_id)
     }
@@ -2635,6 +2636,7 @@ async fn ftp_staging_cleanup_falls_back_to_transfer_connection_after_real_tcp_dr
         origin_base: String::new(),
         transfer_pool: pool.clone(),
         browse_timeout_ms: 2000,
+        browse_config: Some(config.clone()),
     });
 
     let partial = format!("/in/.ftpeach-{}.part", uuid::Uuid::new_v4());
@@ -2655,6 +2657,315 @@ async fn ftp_staging_cleanup_falls_back_to_transfer_connection_after_real_tcp_dr
             .unwrap()
             .browse_client
             .is_connected()
+    );
+
+    pool.destroy().await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn browse_list_silently_reconnects_after_idle_drop_and_reports_when_server_is_gone() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let connections_for_server = connections.clone();
+
+    let server = tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let num = connections_for_server.fetch_add(1, Ordering::SeqCst) + 1;
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(socket);
+                let _ = reader.get_mut().write_all(b"220 ready\r\n").await;
+                let mut line = String::new();
+                let mut data_listener: Option<tokio::net::TcpListener> = None;
+                let mut list_count = 0usize;
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let upper = line.trim().to_ascii_uppercase();
+                    if upper.starts_with("USER ") {
+                        let _ = reader.get_mut().write_all(b"331 ok\r\n").await;
+                    } else if upper.starts_with("PASS ") {
+                        let _ = reader.get_mut().write_all(b"230 in\r\n").await;
+                    } else if upper == "SYST" {
+                        let _ = reader.get_mut().write_all(b"215 UNIX\r\n").await;
+                    } else if upper == "FEAT" {
+                        let _ = reader.get_mut().write_all(b"211 end\r\n").await;
+                    } else if upper.starts_with("OPTS ") || upper.starts_with("TYPE ") {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    } else if upper == "EPSV" || upper == "PASV" {
+                        list_count += 1;
+                        if num == 2 && list_count == 2 {
+                            // Drop connection #2 on its second listing to exercise the live-socket retry path.
+                            return;
+                        }
+                        let dl = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                        let dp = dl.local_addr().unwrap().port();
+                        data_listener = Some(dl);
+                        if upper == "EPSV" {
+                            let _ = reader
+                                .get_mut()
+                                .write_all(
+                                    format!("229 Entering Extended Passive Mode (|||{dp}|)\r\n")
+                                        .as_bytes(),
+                                )
+                                .await;
+                        } else {
+                            let _ = reader
+                                .get_mut()
+                                .write_all(
+                                    format!(
+                                        "227 Entering Passive Mode (127,0,0,1,{},{})\r\n",
+                                        dp >> 8,
+                                        dp & 0xff
+                                    )
+                                    .as_bytes(),
+                                )
+                                .await;
+                        }
+                    } else if upper.starts_with("LIST") {
+                        let _ = reader.get_mut().write_all(b"150 opening\r\n").await;
+                        if let Some(dl) = data_listener.take()
+                            && let Ok((mut data, _)) = dl.accept().await
+                        {
+                            let _ = data
+                                .write_all(b"-rw-r--r-- 1 u g 42 Jan 01 00:00 hello.txt\r\n")
+                                .await;
+                            let _ = data.shutdown().await;
+                        }
+                        let _ = reader.get_mut().write_all(b"226 done\r\n").await;
+                    } else if upper == "QUIT" {
+                        let _ = reader.get_mut().write_all(b"221 bye\r\n").await;
+                        return;
+                    } else {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    }
+                }
+            });
+        }
+    });
+
+    let map = serde_json::json!({
+        "protocol": "ftp",
+        "host": "127.0.0.1",
+        "port": port,
+        "user": "u",
+        "password": "p",
+        "timeout": 2000
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+    let mut browse = FtpBackend::new();
+    browse.connect(&config).await.unwrap();
+
+    // Simulate silent NOOP drop: disconnect clears stream & connected flag without tearing down Session.
+    browse.disconnect().await.unwrap();
+    assert!(!browse.is_connected());
+
+    let sessions = crate::session::Sessions::default();
+    let connecting = crate::session::ConnectingClients::default();
+    let terminals = crate::terminal::Terminals::default();
+    let connection_id = uuid::Uuid::new_v4().to_string();
+    let pool = crate::transfer::transfer_pool::TransferPool::new(
+        Arc::new(|| Box::pin(async { Err(anyhow::anyhow!("unused")) })),
+        crate::transfer::transfer_pool::PoolSize::Fixed(1),
+    );
+    *sessions.slot_for(&connection_id).lock().await = Some(crate::session::Session {
+        browse_client: Box::new(browse),
+        server: config.server(),
+        origin_base: String::new(),
+        transfer_pool: pool.clone(),
+        browse_timeout_ms: 2000,
+        browse_config: Some(config.clone()),
+    });
+
+    // 1) After silent disconnect (!is_connected), list_in_session reconnects (#2) and succeeds.
+    let entries = crate::commands::session::browse::list_in_session(
+        &sessions,
+        &connecting,
+        &terminals,
+        &connection_id,
+        Some("/"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hello.txt");
+    assert_eq!(connections.load(Ordering::SeqCst), 2);
+
+    // 2) While is_connected() is still true, server drops #2 mid-LIST; fallback reconnects (#3) and succeeds.
+    let entries = crate::commands::session::browse::list_in_session(
+        &sessions,
+        &connecting,
+        &terminals,
+        &connection_id,
+        Some("/"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hello.txt");
+    assert_eq!(connections.load(Ordering::SeqCst), 3);
+
+    // Now stop the server and drop the browse connection: list_in_session fails honestly.
+    server.abort();
+    {
+        let slot = sessions.lookup_slot(&connection_id);
+        let mut guard = slot.lock().await;
+        guard
+            .as_mut()
+            .unwrap()
+            .browse_client
+            .disconnect()
+            .await
+            .unwrap();
+    }
+    let err = crate::commands::session::browse::list_in_session(
+        &sessions,
+        &connecting,
+        &terminals,
+        &connection_id,
+        Some("/"),
+    )
+    .await
+    .err()
+    .expect("expected browse error when server is gone");
+    assert!(
+        matches!(
+            err.code,
+            crate::ipc::ErrorCode::ConnectionLost
+                | crate::ipc::ErrorCode::ConnectionRefused
+                | crate::ipc::ErrorCode::TimedOut
+        ),
+        "expected connection-loss error, got {:?}",
+        err.code
+    );
+
+    pool.destroy().await;
+}
+
+#[tokio::test]
+async fn browse_timeout_does_not_destroy_transfer_pool() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let conn_counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let conn_counter_server = conn_counter.clone();
+
+    let server = tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let num = conn_counter_server.fetch_add(1, Ordering::SeqCst) + 1;
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(socket);
+                let _ = reader.get_mut().write_all(b"220 ready\r\n").await;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let upper = line.trim().to_ascii_uppercase();
+                    if upper.starts_with("USER ") {
+                        let _ = reader.get_mut().write_all(b"331 ok\r\n").await;
+                    } else if upper.starts_with("PASS ") {
+                        let _ = reader.get_mut().write_all(b"230 in\r\n").await;
+                    } else if upper == "SYST" {
+                        let _ = reader.get_mut().write_all(b"215 UNIX\r\n").await;
+                    } else if upper == "FEAT" {
+                        let _ = reader.get_mut().write_all(b"211 end\r\n").await;
+                    } else if upper.starts_with("OPTS ") || upper.starts_with("TYPE ") {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    } else if (upper == "EPSV" || upper == "PASV") && num == 1 {
+                        // Stall the browse connection forever so browse_timeout triggers.
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                        return;
+                    } else if upper == "QUIT" {
+                        let _ = reader.get_mut().write_all(b"221 bye\r\n").await;
+                        return;
+                    } else {
+                        let _ = reader.get_mut().write_all(b"200 ok\r\n").await;
+                    }
+                }
+            });
+        }
+    });
+
+    let map = serde_json::json!({
+        "protocol": "ftp",
+        "host": "127.0.0.1",
+        "port": port,
+        "user": "u",
+        "password": "p",
+        "timeout": 2000
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+    let mut browse = FtpBackend::new();
+    browse.connect(&config).await.unwrap();
+
+    let factory_config = config.clone();
+    let pool = crate::transfer::transfer_pool::TransferPool::new(
+        Arc::new(move || {
+            let config = factory_config.clone();
+            Box::pin(async move {
+                let mut backend = FtpBackend::new();
+                backend.connect(&config).await?;
+                Ok(Box::new(backend) as crate::transfer::transfer_pool::BoxBackend)
+            })
+        }),
+        crate::transfer::transfer_pool::PoolSize::Fixed(1),
+    );
+    let sessions = crate::session::Sessions::default();
+    let connecting = crate::session::ConnectingClients::default();
+    let terminals = crate::terminal::Terminals::default();
+    let connection_id = uuid::Uuid::new_v4().to_string();
+    let slot = sessions.slot_for(&connection_id);
+    assert!(sessions.register_pool(&connection_id, &slot, pool.clone()));
+    *slot.lock().await = Some(crate::session::Session {
+        browse_client: Box::new(browse),
+        server: config.server(),
+        origin_base: String::new(),
+        transfer_pool: pool.clone(),
+        browse_timeout_ms: 250,
+        browse_config: Some(config.clone()),
+    });
+
+    let err = crate::commands::session::browse::list_in_session(
+        &sessions,
+        &connecting,
+        &terminals,
+        &connection_id,
+        Some("/"),
+    )
+    .await
+    .err()
+    .expect("expected browse error when server is gone");
+    assert_eq!(err.code, crate::ipc::ErrorCode::TimedOut);
+
+    // Transfer pool must still be alive and able to run a task after browse timed out.
+    let pool_ok = pool
+        .run(
+            "after-browse-timeout".into(),
+            Box::new(|backend| {
+                Box::pin(async move {
+                    assert!(backend.is_connected());
+                    Ok(())
+                })
+            }),
+        )
+        .await;
+    assert!(
+        pool_ok.is_ok(),
+        "transfer pool was destroyed by browse timeout: {pool_ok:?}"
     );
 
     pool.destroy().await;

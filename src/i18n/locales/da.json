@@ -409,7 +409,8 @@
     "secretNotProtected": "Adgangskoden kunne ikke krypteres, så ændringen blev ikke gemt. Opret en hovedadgangskode under Indstillinger > Sikkerhed for at gemme adgangskoder.",
     "serverRefused": "Serveren afviste handlingen: {{reply}}",
     "importRefused": "Filen kan ikke importeres.",
-    "restoredFolderUnavailable": "Kunne ikke åbne {{path}} – åbnede hjemmemappen i stedet."
+    "restoredFolderUnavailable": "Kunne ikke åbne {{path}} – åbnede hjemmemappen i stedet.",
+    "browseUnavailableTransfersContinue": "Mappevisning er ikke tilgængelig; overførsler fortsætter."
   },
   "settings": {
     "openWithAssociations": {

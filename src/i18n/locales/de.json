@@ -409,7 +409,8 @@
     "secretNotProtected": "Das Passwort konnte nicht verschlüsselt werden, daher wurde die Änderung nicht gespeichert. Um Passwörter zu speichern, richten Sie unter Einstellungen > Sicherheit ein Master-Passwort ein.",
     "serverRefused": "Der Server hat den Vorgang abgelehnt: {{reply}}",
     "importRefused": "Die Datei kann nicht importiert werden.",
-    "restoredFolderUnavailable": "{{path}} konnte nicht geöffnet werden – stattdessen wurde der Home-Ordner geöffnet."
+    "restoredFolderUnavailable": "{{path}} konnte nicht geöffnet werden – stattdessen wurde der Home-Ordner geöffnet.",
+    "browseUnavailableTransfersContinue": "Ordneransicht ist nicht verfügbar; Übertragungen laufen weiter."
   },
   "settings": {
     "openWithAssociations": {

@@ -15,6 +15,35 @@ pub struct Session {
     pub origin_base: String,
     pub transfer_pool: TransferPool,
     pub browse_timeout_ms: u64,
+    /// Configuration kept so `browse_client` can silently reconnect on the next
+    /// browse action if the server dropped the idle control connection.
+    pub browse_config: Option<crate::protocol::config::ConnectionConfig>,
+}
+
+impl Session {
+    /// Reconnects `browse_client` when it was dropped (for example by keepalive
+    /// NOOP or a broken control socket) while the session itself is still alive.
+    /// Returns `Ok(true)` if a reconnect was performed.
+    pub async fn ensure_browse_connected(&mut self) -> crate::protocol::BackendResult<bool> {
+        if self.browse_client.is_connected() {
+            return Ok(false);
+        }
+        self.reconnect_browse().await
+    }
+
+    /// Reconnects `browse_client` unconditionally using the stored config.
+    pub async fn reconnect_browse(&mut self) -> crate::protocol::BackendResult<bool> {
+        let Some(config) = self.browse_config.as_ref() else {
+            return Ok(false);
+        };
+        self.browse_client.connect(config).await?;
+        crate::transfer::upload_staging::put_back_stranded(
+            self.browse_client.as_mut(),
+            &self.server,
+        )
+        .await;
+        Ok(true)
+    }
 }
 
 impl Drop for Session {
@@ -514,6 +543,7 @@ pub async fn teardown_session_for_shutdown(slot: &mut Option<Session>, connectio
 /// Closes a session that has just left a request unanswered for `timeout_ms`.
 /// It gets no longer to close than it was given to answer, so a short timeout
 /// is not followed by the whole teardown deadline before the user hears of it.
+#[cfg(test)]
 pub async fn teardown_unresponsive(
     slot: &mut Option<Session>,
     connection_id: &str,

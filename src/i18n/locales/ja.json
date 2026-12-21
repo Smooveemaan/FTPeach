@@ -409,7 +409,8 @@
     "secretNotProtected": "パスワードを暗号化できなかったため、変更は保存されませんでした。パスワードを保存するには、「設定 > セキュリティ」でマスターパスワードを設定してください。",
     "serverRefused": "サーバーが操作を拒否しました: {{reply}}",
     "importRefused": "このファイルはインポートできません。",
-    "restoredFolderUnavailable": "{{path}} を開けませんでした。代わりにホームフォルダーを開きました。"
+    "restoredFolderUnavailable": "{{path}} を開けませんでした。代わりにホームフォルダーを開きました。",
+    "browseUnavailableTransfersContinue": "フォルダーの参照は利用できませんが、転送は継続しています。"
   },
   "settings": {
     "openWithAssociations": {

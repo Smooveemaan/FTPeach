@@ -409,7 +409,8 @@
     "secretNotProtected": "Không thể mã hóa mật khẩu nên thay đổi chưa được lưu. Để lưu mật khẩu, hãy đặt mật khẩu chính trong Cài đặt > Bảo mật.",
     "serverRefused": "Máy chủ đã từ chối thao tác: {{reply}}",
     "importRefused": "Không thể nhập tệp này.",
-    "restoredFolderUnavailable": "Không thể mở {{path}} — đã mở thư mục chính thay thế."
+    "restoredFolderUnavailable": "Không thể mở {{path}} — đã mở thư mục chính thay thế.",
+    "browseUnavailableTransfersContinue": "Không thể duyệt thư mục; các lượt truyền vẫn tiếp tục."
   },
   "settings": {
     "openWithAssociations": {

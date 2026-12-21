@@ -958,6 +958,7 @@ mod tests {
             origin_base: String::new(),
             transfer_pool: pool,
             browse_timeout_ms: 30_000,
+            browse_config: None,
         });
     }
 

@@ -468,6 +468,12 @@ pub trait SshSessionHandle: Send + Sync {
 pub trait ProtocolBackend: Send {
     async fn connect(&mut self, config: &config::ConnectionConfig) -> BackendResult<()>;
     async fn disconnect(&mut self) -> BackendResult<()>;
+    /// Drops only the transport without clearing session-shared secrets (such
+    /// as a cached SSH key shared with the transfer pool). Used when only the
+    /// browse connection timed out while transfers continue.
+    async fn disconnect_transport_only(&mut self) -> BackendResult<()> {
+        self.disconnect().await
+    }
     fn is_connected(&self) -> bool;
     /// The server this connection talks to, matching
     /// [`config::ConnectionConfig::server`]. Used to scope set-aside

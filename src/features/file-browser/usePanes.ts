@@ -1,14 +1,20 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../platform/api/index.ts';
 import type { CommandResult } from '../../platform/ipcContracts.ts';
 import { reportRejection } from '../../shared/asyncFailure.ts';
 import type { FriendlyErrorInput } from '../../shared/errorMessages.ts';
-import { friendlyError } from '../../shared/errorMessages.ts';
+import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
-import { getTransfersSnapshot, transferTouchesConnection } from '../transfers/index.ts';
+import {
+  getActiveTransferConnectionIds,
+  getTransfersSnapshot,
+  hasActiveTransfersForConnection,
+  subscribeTransferStructure,
+  transferTouchesConnection,
+} from '../transfers/index.ts';
 import { terminalStore } from '../terminal/index.ts';
 import type { PathCrumb } from './components/PathBar.tsx';
 import type { ClosedTab } from './panes/closedTabs.ts';
@@ -33,7 +39,14 @@ import type {
   PaneStatus,
   TabState,
 } from './panes/paneModel.ts';
-import { PANE_IDS, makeTab } from './panes/paneModel.ts';
+import {
+  PANE_IDS,
+  applyPanePatch,
+  browseUnavailablePane,
+  isLostConnection,
+  lostConnectionPane,
+  makeTab,
+} from './panes/paneModel.ts';
 import { usePaneRefresh } from './panes/usePaneRefresh.ts';
 import {
   useClearPaneSelection,
@@ -148,6 +161,12 @@ export interface PanesModel {
   chooseLocalDir: (id: PaneId) => () => Promise<void>;
   goPaneHome: (id: PaneId) => () => Promise<void>;
   canCopyBetween: (source: PaneState, target: PaneState) => boolean;
+  /** Updates pane connection status when a transfer-time remote listing loses the server. */
+  handleRemoteListingFailed: (
+    connectionId: string,
+    result: CommandResult,
+    excludeTransferIds?: string | ReadonlySet<string>,
+  ) => void;
   aggregateStatus: PaneStatus;
   connectedRemotePanes: PaneState[];
   freeConnectTargetPaneId: PaneId | null;
@@ -440,6 +459,54 @@ export function usePanes({
     return true;
   };
 
+  const activeTransferConnectionIds = useSyncExternalStore(
+    subscribeTransferStructure,
+    getActiveTransferConnectionIds,
+  );
+
+  const handleRemoteListingFailed = useCallback(
+    (
+      connectionId: string,
+      result: CommandResult,
+      excludeTransferIds?: string | ReadonlySet<string>,
+    ) => {
+      if (!isLostConnection(result.errorCode, result.error)) return;
+      const patch = hasActiveTransfersForConnection(connectionId, excludeTransferIds)
+        ? browseUnavailablePane(t('errors.browseUnavailableTransfersContinue'))
+        : lostConnectionPane(
+            friendlyError(
+              commandResultError(
+                result.errorCode === 'connectionRefused'
+                  ? { ...result, errorCode: 'connectionLost' }
+                  : result,
+              ),
+            ) ?? '',
+          );
+      setTabs((previous) => {
+        const next = previous.map((tab) => {
+          const hitA =
+            tab.panes.a.kind === 'remote' &&
+            tab.panes.a.connectionId === connectionId &&
+            tab.panes.a.status === 'connected';
+          const hitB =
+            tab.panes.b.kind === 'remote' &&
+            tab.panes.b.connectionId === connectionId &&
+            tab.panes.b.status === 'connected';
+          if (!hitA && !hitB) return tab;
+          return {
+            ...tab,
+            panes: {
+              a: hitA ? applyPanePatch(tab.panes.a, patch) : tab.panes.a,
+              b: hitB ? applyPanePatch(tab.panes.b, patch) : tab.panes.b,
+            },
+          };
+        });
+        return next.every((tab, index) => tab === previous[index]) ? previous : next;
+      });
+    },
+    [setTabs, t],
+  );
+
   const {
     aggregateStatus,
     connectedRemotePanes,
@@ -453,8 +520,9 @@ export function usePanes({
         panes,
         paneOrientation,
         translate: t,
+        activeTransferConnectionIds,
       }),
-    [tabs, panes, paneOrientation, t],
+    [tabs, panes, paneOrientation, t, activeTransferConnectionIds],
   );
 
   const connectSavedSite = (site: ManagedSite, paneId?: PaneId) => {
@@ -549,6 +617,7 @@ export function usePanes({
     chooseLocalDir,
     goPaneHome,
     canCopyBetween,
+    handleRemoteListingFailed,
     aggregateStatus,
     connectedRemotePanes,
     freeConnectTargetPaneId,

@@ -415,7 +415,8 @@
     "secretNotProtected": "Nie udało się zaszyfrować hasła, więc zmiana nie została zapisana. Aby zapisywać hasła, ustaw hasło główne w Ustawienia > Bezpieczeństwo.",
     "serverRefused": "Serwer odrzucił operację: {{reply}}",
     "importRefused": "Nie można zaimportować pliku.",
-    "restoredFolderUnavailable": "Nie udało się otworzyć {{path}} — zamiast tego otwarto folder domowy."
+    "restoredFolderUnavailable": "Nie udało się otworzyć {{path}} — zamiast tego otwarto folder domowy.",
+    "browseUnavailableTransfersContinue": "Przeglądanie folderów jest niedostępne; transfery są kontynuowane."
   },
   "settings": {
     "openWithAssociations": {

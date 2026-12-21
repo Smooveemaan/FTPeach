@@ -8,10 +8,16 @@ import { reportRejection } from '../../../shared/asyncFailure.ts';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { CommandResult } from '../../../platform/ipcContracts.ts';
 import type { ConnectRequest } from '../../../platform/api/session.ts';
+import { DEFAULT_PORTS } from '../../../shared/siteContracts.ts';
 import type { ConnectionForm, ManagedSite } from '../../../shared/siteContracts.ts';
 import type { PaneId, PaneState, TabState } from './paneModel.ts';
 import { api } from '../../../platform/api/index.ts';
-import { adoptClosedConnections } from '../../transfers/index.ts';
+import {
+  adoptClosedConnections,
+  drainConnectionWhenIdle,
+  hasLiveTransfersForConnection,
+  markConnectionDead,
+} from '../../transfers/index.ts';
 import { terminalStore } from '../../terminal/index.ts';
 
 type PanePatch = Partial<PaneState> | ((pane: PaneState) => Partial<PaneState>);
@@ -201,14 +207,25 @@ export function createPaneSessionLifecycle({
       if (previousConnectionId) {
         if (pane.status === 'connecting') {
           reportRejection(client.session.cancelConnect(previousConnectionId));
+          reportRejection(closeConnection(previousConnectionId));
+        } else if (hasLiveTransfersForConnection(previousConnectionId)) {
+          // Manual Connect must not stop an active queue on the old session:
+          // let its transfers finish in the background, then tear it down.
+          terminalStore.close(previousConnectionId);
+          drainConnectionWhenIdle(previousConnectionId, () => {
+            markConnectionDead(previousConnectionId);
+            reportRejection(client.session.disconnect(previousConnectionId));
+          });
+        } else {
+          reportRejection(closeConnection(previousConnectionId));
         }
-        reportRejection(closeConnection(previousConnectionId));
       }
       updatePane(
         id,
         {
           kind: 'remote',
           status: 'connecting',
+          browseUnavailable: false,
           sshFingerprint: undefined,
           errorMessage: '',
           errorOrigin: undefined,
@@ -238,10 +255,11 @@ export function createPaneSessionLifecycle({
       }
       if (res.ok) {
         // Rows a closed connection to the same server and account left can
-        // be retried over this one.
+        // be retried over this one; normalize default ports so "" and "21" match.
+        const normalizedPort = f.port.trim() || DEFAULT_PORTS[f.protocol] || '';
         adoptClosedConnections(
           connectionId,
-          JSON.stringify([f.protocol, f.host.toLowerCase(), f.port, f.webdavUrl, f.user]),
+          JSON.stringify([f.protocol, f.host.toLowerCase(), normalizedPort, f.webdavUrl, f.user]),
         );
         const nextPane: PaneState = {
           ...pane,
@@ -349,6 +367,7 @@ export function createPaneSessionLifecycle({
       id,
       {
         status: 'idle',
+        browseUnavailable: false,
         entries: [],
         selected: new Set(),
         filterText: '',

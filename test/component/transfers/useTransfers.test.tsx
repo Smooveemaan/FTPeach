@@ -4428,3 +4428,104 @@ test('retryAllTransfers passes batch remaining count for applyToAll, respects ad
     { overwriteAction: 'ask', confirmOverwrite: confirm },
   );
 });
+
+test('batch retry reuses a single remote folder listing across all retried files in that folder', async () => {
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      let listCalls = 0;
+      const uploaded: string[] = [];
+      mockApi.session.list = async () => {
+        listCalls += 1;
+        return { ok: true, entries: [] };
+      };
+      mockApi.transfer.upload = async (_conn, _id, _local, remotePath) => {
+        uploaded.push(remotePath);
+        return { ok: true };
+      };
+      setTransfersStore(() => ({
+        f1: {
+          id: 'f1',
+          direction: 'up',
+          name: 'one.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\one.txt',
+          remoteTarget: '/IN/one.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 0,
+        },
+        f2: {
+          id: 'f2',
+          direction: 'up',
+          name: 'two.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\two.txt',
+          remoteTarget: '/IN/two.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 0,
+        },
+        f3: {
+          id: 'f3',
+          direction: 'up',
+          name: 'three.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\three.txt',
+          remoteTarget: '/IN/three.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 0,
+        },
+      }));
+      await act(async () => {
+        await getApi().retryAllTransfers();
+      });
+      assert.equal(listCalls, 1);
+      assert.equal(uploaded.length, 3);
+    },
+    { overwriteAction: 'ask' },
+  );
+});
+
+test('retry notifies onRemoteListingFailed when pre-retry remote listing loses the connection', async () => {
+  const lostCalls: Array<{ connectionId: string; errorCode?: string | undefined }> = [];
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      mockApi.session.list = async () => ({
+        ok: false,
+        errorCode: 'connectionLost',
+        error: 'No active connection to the server',
+        entries: [],
+      });
+      setTransfersStore(() => ({
+        f1: {
+          id: 'f1',
+          direction: 'up',
+          name: 'one.txt',
+          connectionId: 'c1',
+          protocol: 'ftp',
+          localFile: 'C:\\one.txt',
+          remoteTarget: '/IN/one.txt',
+          status: 'error',
+          bytes: 0,
+          startedAt: 0,
+        },
+      }));
+      await act(async () => {
+        await getApi().retryTransfer('f1');
+      });
+      assert.equal(lostCalls.length, 1);
+      assert.equal(lostCalls[0]!.connectionId, 'c1');
+      assert.equal(lostCalls[0]!.errorCode, 'connectionLost');
+    },
+    {
+      overwriteAction: 'ask',
+      onRemoteListingFailed: (connectionId, result) => {
+        lostCalls.push({ connectionId, errorCode: result.errorCode });
+      },
+    },
+  );
+});

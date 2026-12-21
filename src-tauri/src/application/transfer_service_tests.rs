@@ -49,6 +49,7 @@ async fn sessions_with(remote: &Arc<Remote>, pool: &TransferPool) -> Sessions {
         origin_base: String::new(),
         transfer_pool: pool.clone(),
         browse_timeout_ms: 1000,
+        browse_config: None,
     });
     sessions
 }
@@ -343,6 +344,7 @@ async fn pause_during_finalize_then_connection_loss_strands_and_recovers_on_reco
             origin_base: String::new(),
             transfer_pool: pool.clone(),
             browse_timeout_ms: 1000,
+            browse_config: None,
         });
         let source = Source::new();
         let progress = ProgressEmitter::for_tests(|_| {});
@@ -480,6 +482,7 @@ async fn a_file_copied_between_servers_keeps_writers_off_its_source() {
         origin_base: String::new(),
         transfer_pool: target_pool.clone(),
         browse_timeout_ms: 1000,
+        browse_config: None,
     });
     let progress = ProgressEmitter::for_tests(|_| {});
     let copy = transfer_remote_copy(
@@ -646,6 +649,7 @@ async fn stopped_upload_when_both_connections_fail_strands_staging_for_next_conn
         origin_base: String::new(),
         transfer_pool: pool.clone(),
         browse_timeout_ms: 1000,
+        browse_config: None,
     });
     let source = Source::new();
     let progress = ProgressEmitter::for_tests(|_| {});

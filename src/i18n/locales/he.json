@@ -412,7 +412,8 @@
     "secretNotProtected": "לא ניתן היה להצפין את הסיסמה, ולכן השינוי לא נשמר. כדי לשמור סיסמאות, הגדר סיסמת מאסטר בהגדרות > אבטחה.",
     "serverRefused": "השרת דחה את הפעולה: {{reply}}",
     "importRefused": "לא ניתן לייבא את הקובץ.",
-    "restoredFolderUnavailable": "לא ניתן היה לפתוח את {{path}} — תיקיית הבית נפתחה במקום זאת."
+    "restoredFolderUnavailable": "לא ניתן היה לפתוח את {{path}} — תיקיית הבית נפתחה במקום זאת.",
+    "browseUnavailableTransfersContinue": "עיון בתיקיות אינו זמין; ההעברות נמשכות."
   },
   "settings": {
     "openWithAssociations": {

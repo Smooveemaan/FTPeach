@@ -415,7 +415,8 @@
     "secretNotProtected": "Не удалось зашифровать пароль, изменение не сохранено. Чтобы сохранять пароли, задайте мастер-пароль в настройках, в разделе «Безопасность».",
     "serverRefused": "Сервер отказал: {{reply}}",
     "importRefused": "Этот файл нельзя импортировать.",
-    "restoredFolderUnavailable": "Не удалось открыть {{path}} — вместо этого открыта домашняя папка."
+    "restoredFolderUnavailable": "Не удалось открыть {{path}} — вместо этого открыта домашняя папка.",
+    "browseUnavailableTransfersContinue": "Просмотр папок недоступен, передачи продолжаются."
   },
   "settings": {
     "openWithAssociations": {

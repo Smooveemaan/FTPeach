@@ -415,7 +415,8 @@
     "secretNotProtected": "Не вдалося зашифрувати пароль, зміну не збережено. Щоб зберігати паролі, задайте головний пароль у налаштуваннях, у розділі «Безпека».",
     "serverRefused": "Сервер відмовив: {{reply}}",
     "importRefused": "Цей файл не можна імпортувати.",
-    "restoredFolderUnavailable": "Не вдалося відкрити {{path}} — натомість відкрито домашню папку."
+    "restoredFolderUnavailable": "Не вдалося відкрити {{path}} — натомість відкрито домашню папку.",
+    "browseUnavailableTransfersContinue": "Перегляд папок недоступний, передавання тривають."
   },
   "settings": {
     "openWithAssociations": {

@@ -459,7 +459,7 @@ export function useTransferLifecycle(
       report = await scheduleRecursive(async () => {
         if (existingId && resumeFrom === undefined) {
           // Stop leaves completed uploads in place; a fresh attempt needs merge consent.
-          const approval = await approveTarget({ ...intent.target, merge: true });
+          const approval = await approveTarget({ ...intent.target, merge: true, transferId: id });
           waiting.signal.throwIfAborted();
           if (getTransferRow(id)?.attemptId !== attemptId) {
             throw new Error('Folder transfer superseded');
@@ -714,6 +714,7 @@ export function useTransferLifecycle(
                         ? transfer.connectionId
                         : transfer.targetConnectionId,
                     path: transfer.remoteTarget,
+                    transferId: id,
                   },
               batch,
             );
@@ -1012,6 +1013,8 @@ export function useTransferLifecycle(
     const overwriteSession: BatchOverwriteSession = {
       remaining: ids.length,
       occupiedByParent: new Map(),
+      listingsByParent: new Map(),
+      transferIds: new Set(ids),
     };
     try {
       await mapWithConcurrency(ids, TRANSFER_ADMISSION_LIMIT, async (id) => {

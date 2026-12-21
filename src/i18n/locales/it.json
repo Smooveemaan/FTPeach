@@ -412,7 +412,8 @@
     "secretNotProtected": "Impossibile cifrare la password, quindi la modifica non è stata salvata. Per salvare le password, imposta una password principale in Impostazioni > Sicurezza.",
     "serverRefused": "Il server ha rifiutato l'operazione: {{reply}}",
     "importRefused": "Il file non può essere importato.",
-    "restoredFolderUnavailable": "Impossibile aprire {{path}} — è stata aperta la cartella home."
+    "restoredFolderUnavailable": "Impossibile aprire {{path}} — è stata aperta la cartella home.",
+    "browseUnavailableTransfersContinue": "L'esplorazione delle cartelle non è disponibile; i trasferimenti continuano."
   },
   "settings": {
     "openWithAssociations": {

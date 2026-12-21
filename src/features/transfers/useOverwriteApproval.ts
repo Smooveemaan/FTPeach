@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { isolate } from '../../shared/bidi.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { dropDestinationPath, joinLocalPath, joinRemotePath } from '../../shared/paths.ts';
+import type { CommandResult } from '../../platform/ipcContracts.ts';
 import type {
   FileEntry,
   NameConflictAction,
@@ -23,11 +24,20 @@ export interface TransferTarget {
   path: string;
   connectionId?: string | null;
   merge?: boolean;
+  transferId?: string | undefined;
 }
 export interface TransferOverwriteOptions {
   overwriteAction?: 'ask' | 'skip' | 'overwrite';
   confirmOverwrite?: (path: string, remaining: number) => Promise<NameConflictDecision>;
   confirmMerge?: (path: string) => Promise<boolean>;
+  /** Called when a remote directory listing before a transfer/retry fails. */
+  onRemoteListingFailed?:
+    | ((
+        connectionId: string,
+        result: CommandResult,
+        excludeTransferIds?: string | ReadonlySet<string>,
+      ) => void)
+    | undefined;
 }
 export interface TargetApproval {
   path: string;
@@ -37,6 +47,10 @@ export interface BatchOverwriteSession {
   remaining: number;
   applyToAll?: NameConflictAction;
   occupiedByParent: Map<string, Set<string>>;
+  /** Directory listings reused across all items in the same retry batch. */
+  listingsByParent?: Map<string, Promise<Awaited<ReturnType<typeof api.session.list>>>>;
+  /** Transfer rows belonging to this batch, excluded when checking other active transfers. */
+  transferIds?: ReadonlySet<string>;
 }
 export type OverwriteApproval = (
   target: TransferTarget,
@@ -63,17 +77,19 @@ interface OverwriteApprovalModel {
 
 /** Serializes overwrite prompts while each operation retains its own decision. */
 export function useOverwriteApproval(
-  { overwriteAction = 'ask', confirmOverwrite, confirmMerge }: TransferOverwriteOptions,
+  {
+    overwriteAction = 'ask',
+    confirmOverwrite,
+    confirmMerge,
+    onRemoteListingFailed,
+  }: TransferOverwriteOptions,
   reportError: (message: string) => unknown,
 ): OverwriteApprovalModel {
   const { t } = useTranslation();
   const confirmations = useRef<Promise<unknown>>(Promise.resolve());
   type Listing = Awaited<ReturnType<typeof api.session.list>>;
   const pendingListings = useRef(new Map<string, Promise<Listing>>());
-  const list = (target: TransferTarget) => {
-    if (target.kind === 'remote' && !target.connectionId)
-      throw new Error('Remote pane has no active connection');
-    const key = JSON.stringify([target.kind, target.connectionId ?? null, target.path]);
+  const listUncached = (target: TransferTarget, key: string) => {
     let pending = pendingListings.current.get(key);
     if (!pending) {
       // Share only an in-flight lookup. A later operation must see fresh
@@ -86,6 +102,21 @@ export function useOverwriteApproval(
       pendingListings.current.set(key, pending);
     }
     return pending;
+  };
+  const list = (target: TransferTarget, batch?: BatchOverwriteSession) => {
+    if (target.kind === 'remote' && !target.connectionId)
+      throw new Error('Remote pane has no active connection');
+    const key = JSON.stringify([target.kind, target.connectionId ?? null, target.path]);
+    if (batch) {
+      batch.listingsByParent ??= new Map();
+      let cached = batch.listingsByParent.get(key);
+      if (!cached) {
+        cached = listUncached(target, key);
+        batch.listingsByParent.set(key, cached);
+      }
+      return cached;
+    }
+    return listUncached(target, key);
   };
   const confirm = <T>(ask: () => Promise<T>) => {
     const decision = confirmations.current.then(ask);
@@ -104,9 +135,17 @@ export function useOverwriteApproval(
     const name = parts.pop()!;
     let parent = parts.join(separator) || '/';
     if (separator === '\\' && /^[a-z]:$/i.test(parent)) parent += separator;
-    const listing = await list({ ...target, path: parent });
-    if (!listing.ok)
+    const listing = await list({ ...target, path: parent }, batch);
+    if (!listing.ok) {
+      if (target.kind === 'remote' && target.connectionId) {
+        onRemoteListingFailed?.(
+          target.connectionId,
+          listing,
+          batch?.transferIds ?? target.transferId,
+        );
+      }
       throw new Error(friendlyError(commandResultError(listing)) || 'Cannot check destination');
+    }
     const exists = listing.entries.find((entry) => matches(target.kind, entry.name, name));
     if (target.merge && exists && !exists.isDirectory)
       throw new Error(t('errors.typeConflict', { name: isolate(name) }));
@@ -174,8 +213,12 @@ export function useOverwriteApproval(
         ...target,
         path: dropDestinationPath(target.kind, target.path, targetFolder),
       });
-      if (!listing.ok)
+      if (!listing.ok) {
+        if (target.kind === 'remote' && target.connectionId) {
+          onRemoteListingFailed?.(target.connectionId, listing);
+        }
         throw new Error(friendlyError(commandResultError(listing)) || 'Cannot list destination');
+      }
       entries = listing.entries;
     }
     const sourcesByKey = new Map<string, BatchSource>();

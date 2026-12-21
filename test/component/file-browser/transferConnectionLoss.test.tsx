@@ -23,7 +23,10 @@ afterEach(() => {
 });
 
 /** Lets a transfer in `status` report its connection lost, and returns the tabs it left. */
-function loseConnection(status: TransferStatus): TabState[] {
+function loseConnection(
+  status: TransferStatus,
+  options: { browseUnavailable?: boolean; otherActive?: boolean } = {},
+): TabState[] {
   let progress: ((_payload: TransferProgress) => void) | undefined;
   vi.spyOn(api.transfer, 'onProgress').mockImplementation((callback) => {
     progress = callback;
@@ -39,14 +42,31 @@ function loseConnection(status: TransferStatus): TabState[] {
       direction: 'up',
       protocol: 'ftp',
       connectionId: 'session',
-      localFile: 'C:\text.txt',
+      localFile: 'C:\\text.txt',
       remoteTarget: '/text.txt',
     },
+    ...(options.otherActive
+      ? {
+          other: {
+            id: 'other',
+            name: 'other.txt',
+            status: 'progress',
+            bytes: 10,
+            startedAt: 0,
+            direction: 'up',
+            protocol: 'ftp',
+            connectionId: 'session',
+            localFile: 'C:\\other.txt',
+            remoteTarget: '/other.txt',
+          },
+        }
+      : {}),
   });
   const tab = makeTab('tab');
   tab.panes.b.kind = 'remote';
   tab.panes.b.connectionId = 'session';
   tab.panes.b.status = 'connected';
+  tab.panes.b.browseUnavailable = options.browseUnavailable;
   let tabs: TabState[] = [tab];
   const setTabs = (update: SetStateAction<TabState[]>) => {
     tabs = typeof update === 'function' ? update(tabs) : update;
@@ -54,7 +74,7 @@ function loseConnection(status: TransferStatus): TabState[] {
   renderHook(() => useTransferConnectionLoss(setTabs, 'The connection was lost.'));
 
   expect(progress).toBeDefined();
-  // What a stopped FTP transfer reports as its pool lets the connection go.
+  // What an FTP transfer reports as its pool lets the connection go.
   progress?.({
     id: 'upload',
     connectionId: 'session',
@@ -65,21 +85,66 @@ function loseConnection(status: TransferStatus): TabState[] {
   return tabs;
 }
 
+test('a single transfer failure does not mark a connected pane lost or disable Retry', () => {
+  const tabs = loseConnection('progress');
+  expect(tabs[0]?.panes.b.status).toBe('connected');
+  expect(canRetryTransfer(getTransferRow('upload')!)).toBe(true);
+});
+
 test.each([
   ['progress', true],
   ['cancelling', false],
   ['stopped', false],
   ['paused', false],
 ] as const satisfies ReadonlyArray<readonly [TransferStatus, boolean]>)(
-  'a connection a %s transfer reports lost marks the pane: %s',
+  'when browsing is already unavailable and no other transfers run, a %s transfer loss marks the pane: %s',
   (status, marked) => {
-    expect(loseConnection(status)[0]?.panes.b.status).toBe(marked ? 'error' : 'connected');
+    expect(loseConnection(status, { browseUnavailable: true })[0]?.panes.b.status).toBe(
+      marked ? 'error' : 'connected',
+    );
   },
 );
 
-test('Retry of a transfer on a lost connection waits until the pane connects again', () => {
-  loseConnection('progress');
-  expect(canRetryTransfer(getTransferRow('upload')!)).toBe(false);
+test('when browsing is unavailable but another transfer is still running, the pane stays connected', () => {
+  const tabs = loseConnection('progress', { browseUnavailable: true, otherActive: true });
+  expect(tabs[0]?.panes.b.status).toBe('connected');
+  expect(tabs[0]?.panes.b.browseUnavailable).toBe(true);
+});
+
+test('when browsing is unavailable and the last active transfer finishes normally, the pane leaves the transfers-continue state', () => {
+  vi.spyOn(api.transfer, 'onProgress').mockImplementation(() => readyUnsubscribe(() => {}));
+  setTransfersStore({
+    upload: {
+      id: 'upload',
+      name: 'text.txt',
+      status: 'progress',
+      bytes: 50,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId: 'session',
+      localFile: 'C:\\text.txt',
+      remoteTarget: '/text.txt',
+    },
+  });
+  const tab = makeTab('tab');
+  tab.panes.b.kind = 'remote';
+  tab.panes.b.connectionId = 'session';
+  tab.panes.b.status = 'connected';
+  tab.panes.b.browseUnavailable = true;
+  let tabs: TabState[] = [tab];
+  const setTabs = (update: SetStateAction<TabState[]>) => {
+    tabs = typeof update === 'function' ? update(tabs) : update;
+  };
+  renderHook(() => useTransferConnectionLoss(setTabs, 'The connection was lost.'));
+
+  setTransfersStore((prev) => ({
+    ...prev,
+    upload: { ...prev.upload!, status: 'done', bytes: 100 },
+  }));
+
+  expect(tabs[0]?.panes.b.status).toBe('error');
+  expect(tabs[0]?.panes.b.browseUnavailable).toBe(false);
 });
 
 test('a server reply about the data channel does not read as a lost connection', async () => {

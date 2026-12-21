@@ -412,7 +412,8 @@
     "secretNotProtected": "Le mot de passe n'a pas pu être chiffré, la modification n'a donc pas été enregistrée. Pour enregistrer les mots de passe, définissez un mot de passe principal dans Paramètres > Sécurité.",
     "serverRefused": "Le serveur a refusé l'opération : {{reply}}",
     "importRefused": "Le fichier ne peut pas être importé.",
-    "restoredFolderUnavailable": "Impossible d'ouvrir {{path}} — le dossier personnel a été ouvert à la place."
+    "restoredFolderUnavailable": "Impossible d'ouvrir {{path}} — le dossier personnel a été ouvert à la place.",
+    "browseUnavailableTransfersContinue": "La navigation dans les dossiers est indisponible ; les transferts se poursuivent."
   },
   "settings": {
     "openWithAssociations": {

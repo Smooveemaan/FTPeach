@@ -19,6 +19,8 @@ export interface PaneState {
   siteId: string | null;
   form: ConnectionForm;
   status: PaneStatus;
+  /** Browse control connection failed while transfers on this session still run. */
+  browseUnavailable?: boolean | undefined;
   errorMessage: string;
   errorMessages: ErrorStackItem[];
   errorOrigin?: PaneErrorOrigin | undefined;
@@ -97,6 +99,7 @@ export const isLostConnection = (errorCode: string | undefined, error = ''): boo
 /** A pane whose connection is gone, offering to connect again: the files it listed are no longer there to see. */
 export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => ({
   status: 'error',
+  browseUnavailable: false,
   loading: false,
   errorMessage,
   errorOrigin: 'connection',
@@ -104,6 +107,17 @@ export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => 
   selected: new Set(),
   filterText: '',
   refreshedAt: null,
+});
+
+/**
+ * Browse connection is down while transfers on the same session continue:
+ * keep the pane connected (no Connect screen, no failed status bar) and say so.
+ */
+export const browseUnavailablePane = (message: string): Partial<PaneState> => ({
+  loading: false,
+  browseUnavailable: true,
+  errorMessage: message,
+  errorOrigin: 'listing',
 });
 
 /** Applies a pane patch while keeping `errorMessages` stacked in sync with `errorMessage`. */

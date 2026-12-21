@@ -414,3 +414,73 @@ test('superseded trustHostKey resolution does not reconnect or overwrite pane er
   assert.equal(connectCount, 1);
   assert.equal(h.tab.panes.b.status, 'idle');
 });
+
+test('manual Connect does not stop an active queue on the previous connection and adopts rows after drain', async () => {
+  const { canRetryTransfer, getTransferRow, resetTransfersStoreForTests, setTransfersStore } =
+    await import('../../../src/features/transfers/transferStore.ts');
+  resetTransfersStoreForTests();
+  try {
+    const h = harness();
+    h.tab.panes.b.form = {
+      ...h.tab.panes.b.form,
+      protocol: 'ftp',
+      host: 'ftp.example.test',
+      port: '',
+      user: 'alice',
+    };
+    // First connect with empty port (normalizes to "21").
+    await h.lifecycle.connectPane('b')();
+    const firstId = h.tab.panes.b.connectionId!;
+    assert.ok(firstId);
+
+    // An upload is actively running on firstId.
+    setTransfersStore({
+      u1: {
+        id: 'u1',
+        name: 'file.bin',
+        status: 'progress',
+        bytes: 50,
+        startedAt: 0,
+        direction: 'up',
+        protocol: 'ftp',
+        connectionId: firstId,
+        localFile: 'C:\\file.bin',
+        remoteTarget: '/file.bin',
+      },
+    });
+
+    // User clicks Connect again with explicit default port "21".
+    h.tab.panes.b.form = { ...h.tab.panes.b.form, port: '21' };
+    await h.lifecycle.connectPane('b')();
+    const secondId = h.tab.panes.b.connectionId!;
+    assert.notEqual(secondId, firstId);
+
+    // The active queue on firstId was NOT stopped or disconnected.
+    assert.deepEqual(h.events, []);
+    assert.equal(
+      h.calls.some(
+        (call) => call.command === 'session_disconnect' && call.args?.connectionId === firstId,
+      ),
+      false,
+    );
+
+    // Once the transfer on firstId settles (even as error), firstId drains and its row moves to secondId.
+    setTransfersStore((prev) => ({
+      ...prev,
+      u1: { ...prev.u1!, status: 'error', errorMessage: 'timed out' },
+    }));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(
+      h.calls.some(
+        (call) => call.command === 'session_disconnect' && call.args?.connectionId === firstId,
+      ),
+      true,
+    );
+    const row = getTransferRow('u1')!;
+    assert.equal(row.direction === 'up' ? row.connectionId : '', secondId);
+    assert.equal(canRetryTransfer(row), true);
+  } finally {
+    resetTransfersStoreForTests();
+  }
+});

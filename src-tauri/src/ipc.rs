@@ -410,6 +410,17 @@ impl CommandError {
     fn code_for_message_on(details: &str, is_windows: bool) -> ErrorCode {
         let lower = details.to_ascii_lowercase();
         let win_os = |code: &str| is_windows && lower.contains(code);
+        let is_transport_drop = win_os("(os error 10052)")
+            || win_os("(os error 10053)")
+            || win_os("(os error 10054)")
+            || lower.contains("connection closed")
+            || lower.contains("connection reset")
+            || lower.contains("connection aborted")
+            || lower.contains("forcibly closed")
+            || lower.contains("broken pipe")
+            || lower.contains("unexpected eof")
+            || lower.contains("early eof")
+            || lower.contains("ssh handshake failed: disconnect");
         if lower.contains("host_key_mismatch") || lower.contains("host key mismatch") {
             ErrorCode::HostKeyMismatch
         } else if lower.contains("530 ")
@@ -431,14 +442,16 @@ impl CommandError {
             ErrorCode::TimedOut
         } else if lower.contains("certificate") || lower.contains("cert_") {
             ErrorCode::InvalidCertificate
-        } else if lower.contains("tls handshake failed")
-            || lower.contains("tls negotiation")
-            || lower.contains("protocol version") && lower.contains("tls")
+        } else if !is_transport_drop
+            && (lower.contains("tls handshake failed")
+                || lower.contains("tls negotiation")
+                || lower.contains("protocol version") && lower.contains("tls"))
         {
             ErrorCode::TlsNegotiationFailed
-        } else if lower.contains("ssh handshake failed")
-            || lower.contains("ssh negotiation")
-            || lower.contains("no common") && lower.contains("algorithm")
+        } else if !is_transport_drop
+            && (lower.contains("ssh handshake failed")
+                || lower.contains("ssh negotiation")
+                || lower.contains("no common") && lower.contains("algorithm"))
         {
             ErrorCode::SshNegotiationFailed
         } else if lower.contains("proxy handshake failed")
@@ -473,15 +486,7 @@ impl CommandError {
             || win_os("(os error 10065)")
         {
             ErrorCode::NetworkUnreachable
-        } else if win_os("(os error 10052)")
-            || win_os("(os error 10053)")
-            || win_os("(os error 10054)")
-            || lower.contains("connection closed")
-            || lower.contains("connection reset")
-            || lower.contains("broken pipe")
-            || lower.contains("unexpected eof")
-            || lower.contains("socket")
-        {
+        } else if is_transport_drop || lower.contains("socket") {
             ErrorCode::ConnectionLost
         } else if Self::names_full_storage(&lower) {
             ErrorCode::StorageFull
@@ -859,6 +864,18 @@ mod tests {
             (
                 "SSH handshake failed: no common key exchange algorithm",
                 ErrorCode::SshNegotiationFailed,
+            ),
+            (
+                "SSH handshake failed: An existing connection was forcibly closed by the remote host. (os error 10054)",
+                ErrorCode::ConnectionLost,
+            ),
+            (
+                "SSH handshake failed: Disconnect",
+                ErrorCode::ConnectionLost,
+            ),
+            (
+                "TLS handshake failed: unexpected eof",
+                ErrorCode::ConnectionLost,
             ),
             (
                 "SOCKS5 proxy handshake failed: proxy rejected connection",

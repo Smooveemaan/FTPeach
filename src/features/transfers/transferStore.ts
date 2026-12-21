@@ -142,6 +142,25 @@ export interface TransferSummary {
   hasRetryableTransfers: boolean;
 }
 let summary: TransferSummary = makeSummary();
+let activeConnectionIdsSnapshot: ReadonlySet<string> = new Set();
+
+function refreshActiveConnectionIds(): void {
+  const next = new Set<string>();
+  for (const row of Object.values(state)) {
+    if (!isActive(row)) continue;
+    for (const id of transferConnectionIds(row)) next.add(id);
+  }
+  if (
+    next.size === activeConnectionIdsSnapshot.size &&
+    [...next].every((id) => activeConnectionIdsSnapshot.has(id))
+  ) {
+    return;
+  }
+  activeConnectionIdsSnapshot = next;
+}
+
+export const getActiveTransferConnectionIds = (): ReadonlySet<string> =>
+  activeConnectionIdsSnapshot;
 
 function makeSummary(): TransferSummary {
   return {
@@ -181,6 +200,7 @@ function countRow(row: TransferRow, delta: number): void {
   if (['error', 'stopped'].includes(row.status) && canRetryTransfer(row)) counts.retryable += delta;
 }
 function refreshSummary(): void {
+  refreshActiveConnectionIds();
   const next = makeSummary();
   if (
     Object.keys(next).some(
@@ -347,6 +367,62 @@ export function transferTouchesConnection(row: TransferRow, connectionId: string
 }
 
 /**
+ * Whether `connectionId` still has at least one queued or running transfer
+ * (optionally excluding transfer id(s) currently being checked/settled).
+ */
+export function hasActiveTransfersForConnection(
+  connectionId: string,
+  exclude?: string | ReadonlySet<string>,
+): boolean {
+  for (const row of Object.values(state)) {
+    if (row.status !== 'queued' && row.status !== 'progress') continue;
+    if (exclude !== undefined) {
+      if (typeof exclude === 'string' ? row.id === exclude : exclude.has(row.id)) continue;
+    }
+    if (transferTouchesConnection(row, connectionId)) return true;
+  }
+  return false;
+}
+
+/** Whether `connectionId` still has any active, cancelling or paused transfer. */
+export function hasLiveTransfersForConnection(connectionId: string): boolean {
+  for (const row of Object.values(state)) {
+    if (
+      row.status !== 'queued' &&
+      row.status !== 'progress' &&
+      row.status !== 'cancelling' &&
+      row.status !== 'paused'
+    )
+      continue;
+    if (transferTouchesConnection(row, connectionId)) return true;
+  }
+  return false;
+}
+
+const drainingConnections = new Set<string>();
+
+/**
+ * Waits until every active or paused transfer touching `connectionId` settles,
+ * then invokes `onIdle` once.
+ */
+export function drainConnectionWhenIdle(connectionId: string, onIdle: () => void): void {
+  if (!hasLiveTransfersForConnection(connectionId)) {
+    onIdle();
+    return;
+  }
+  if (drainingConnections.has(connectionId)) return;
+  drainingConnections.add(connectionId);
+  const unsubscribe = subscribeTransferStructure(() => {
+    if (hasLiveTransfersForConnection(connectionId)) return;
+    drainingConnections.delete(connectionId);
+    unsubscribe();
+    // Defer so onIdle (which marks the connection dead and publishes) never
+    // re-enters flushTransferUpdates while it is notifying listeners.
+    queueMicrotask(onIdle);
+  });
+}
+
+/**
  * Connection ids are minted fresh by every connect (`createPaneSessionLifecycle`
  * never reissues one), so once a connection is torn down nothing bound to it
  * can ever come back to life. Recorded here so a row stuck pointing at a dead
@@ -359,20 +435,35 @@ export function markConnectionDead(connectionId: string): void {
   if (deadConnectionIds.has(connectionId)) return;
   for (const row of Object.values(state)) countRow(row, -1);
   deadConnectionIds.add(connectionId);
+  const account = connectionAccounts.get(connectionId);
+  let replacement: string | undefined;
+  if (account) {
+    for (const [id, candidate] of connectionAccounts.entries()) {
+      if (id !== connectionId && candidate === account && !deadConnectionIds.has(id)) {
+        replacement = id;
+      }
+    }
+  }
+  const swap = replacement ? (id: string) => (id === connectionId ? replacement : id) : undefined;
   // Rows read this set through canRetryTransfer while rendering, so growing it
   // has to reach subscribers the way a row change would. A row already sitting
   // at error/stopped is not touched by the teardown that got us here, and would
   // otherwise keep offering a Retry until some unrelated transfer redrew it.
+  // If a newer connection to the same account is already open (e.g., manual
+  // reconnect while the old queue drained), finished rows move to it at once.
   for (const row of Object.values(state)) {
-    countRow(row, 1);
     if (transferTouchesConnection(row, connectionId)) {
+      const updated = swap && isFinished(row) ? withConnection(row, swap) : { ...row };
+      countRow(updated, 1);
       if (exposed) {
         state = { ...state };
         exposed = false;
       }
       const id = attempts.get(row.attemptId || row.id)!;
-      state[id] = { ...row };
+      state[id] = updated;
       pendingRows.add(id);
+    } else {
+      countRow(row, 1);
     }
   }
   refreshSummary();
@@ -711,6 +802,8 @@ export function resetTransfersStoreForTests(): void {
   finishOrder.clear();
   targets.clear();
   deadConnectionIds.clear();
+  drainingConnections.clear();
+  activeConnectionIdsSnapshot = new Set();
   connectionLabelMemory.clear();
   connectionRequests.clear();
   connectionAccounts.clear();

@@ -94,3 +94,23 @@ test('a quick WebDAV connection is named by its URL', () => {
   };
   assert.equal(connectionLabel(webdav as typeof pane), 'https://dav.test');
 });
+
+test('connections with active transfers stay in openConnectionIds even after the pane switches', () => {
+  const tab = makeTab('first');
+  tab.panes.b = {
+    ...tab.panes.b,
+    status: 'connected',
+    connectionId: 'new-conn',
+  };
+
+  const model = buildPaneConnectionModel({
+    tabs: [tab],
+    panes: tab.panes,
+    paneOrientation: 'horizontal',
+    translate,
+    activeTransferConnectionIds: new Set(['draining-conn']),
+  });
+
+  assert.equal(model.openConnectionIds.has('new-conn'), true);
+  assert.equal(model.openConnectionIds.has('draining-conn'), true);
+});

@@ -297,6 +297,7 @@ pub(crate) async fn connect(
         origin_base,
         transfer_pool,
         browse_timeout_ms,
+        browse_config: Some(typed_config),
     });
     Ok(fingerprint)
 }

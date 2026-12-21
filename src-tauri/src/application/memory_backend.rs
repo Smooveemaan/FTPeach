@@ -349,6 +349,7 @@ pub(crate) async fn sessions_with_pair(
         origin_base: String::new(),
         transfer_pool: pool,
         browse_timeout_ms: 1_000,
+        browse_config: None,
     });
     (sessions, connection_id)
 }

@@ -13,6 +13,8 @@ interface PaneConnectionModelOptions {
   panes: Record<PaneId, PaneState>;
   paneOrientation: PaneOrientation;
   translate: Translate;
+  /** Connections that still have active transfers (kept open in the log panel). */
+  activeTransferConnectionIds?: ReadonlySet<string> | undefined;
 }
 
 export interface PaneConnectionModel {
@@ -30,6 +32,7 @@ export function buildPaneConnectionModel({
   panes,
   paneOrientation,
   translate,
+  activeTransferConnectionIds,
 }: PaneConnectionModelOptions): PaneConnectionModel {
   const remotePanes = PANE_IDS.map((id) => panes[id]).filter((pane) => pane.kind === 'remote');
   const aggregateStatus: PaneStatus = remotePanes.some((pane) => pane.status === 'connecting')
@@ -56,6 +59,9 @@ export function buildPaneConnectionModel({
     }),
   );
   const openConnectionIds = new Set(openPaneEntries.map(({ connectionId }) => connectionId));
+  if (activeTransferConnectionIds) {
+    for (const connectionId of activeTransferConnectionIds) openConnectionIds.add(connectionId);
+  }
   const baseLabelCounts = new Map<string, number>();
   for (const { pane } of openPaneEntries) {
     const base = baseConnectionLabel(pane);

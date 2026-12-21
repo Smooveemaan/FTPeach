@@ -286,4 +286,35 @@ describe('installScrollActivity', () => {
       dispose();
     }
   });
+
+  test('does not hover-reveal overlay scrollbars while dragging files, while scroll events still show them', () => {
+    vi.useFakeTimers();
+    const dispose = installScrollActivity();
+    const { container, child } = makeScrollable('ltr');
+    try {
+      child.dispatchEvent(pointerEvent('pointerover', 180, 100));
+      // Even if edge hover was active right before a drag, moving during the drag clears it.
+      container.dispatchEvent(pointerEvent('pointermove', 295, 100));
+      const vertical = document.querySelector<HTMLElement>('.app-scrollbar.is-vertical')!;
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+
+      document.body.classList.add('drag-move-active');
+      container.dispatchEvent(pointerEvent('pointermove', 295, 100));
+      expect(vertical.classList.contains('is-visible')).toBe(false);
+
+      // Actual scrolling (e.g. drag auto-scroll) still displays the scrollbar indicator.
+      container.dispatchEvent(new Event('scroll'));
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+      vi.advanceTimersByTime(700);
+      expect(vertical.classList.contains('is-visible')).toBe(false);
+
+      // Once the drag ends, edge hover reveals the scrollbar again.
+      document.body.classList.remove('drag-move-active');
+      container.dispatchEvent(pointerEvent('pointermove', 295, 100));
+      expect(vertical.classList.contains('is-visible')).toBe(true);
+    } finally {
+      document.body.classList.remove('drag-move-active');
+      dispose();
+    }
+  });
 });

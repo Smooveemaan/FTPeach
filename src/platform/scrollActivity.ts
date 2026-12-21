@@ -362,6 +362,18 @@ export function installScrollActivity() {
 
   const syncHoverAt = (clientX: number, clientY: number) => {
     if (drag) return;
+    if (
+      document.body.classList.contains('drag-move-active') ||
+      document.body.classList.contains('native-drag-active') ||
+      document.body.classList.contains('resize-active')
+    ) {
+      if (hoverY || hoverX) {
+        hoverY = false;
+        hoverX = false;
+        render();
+      }
+      return;
+    }
     if (!trackedEl || !trackedEl.isConnected) {
       trackedEl = null;
       trackedMetrics = null;

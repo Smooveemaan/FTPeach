@@ -325,3 +325,113 @@ test('auto-scroll at list edge updates folder target under a stationary pointer'
     else Reflect.deleteProperty(document, 'elementFromPoint');
   }
 });
+
+test('dragging a folder over its own row stays active without forbidden state, while other folders remain valid targets', () => {
+  const paneA = {
+    ...makePane('a', 'local'),
+    path: 'C:\\work',
+    entries: [
+      { name: 'folder', isDirectory: true, size: 0 },
+      { name: 'other', isDirectory: true, size: 0 },
+    ],
+  };
+  const paneB = {
+    ...makePane('b', 'local'),
+    path: 'C:\\other',
+    entries: [{ name: 'folder', isDirectory: true, size: 0 }],
+  };
+  document.body.innerHTML =
+    '<div class="pane" data-side="a"><div class="pane-list" data-side="a">' +
+    '<div class="row is-dir" data-name="folder"></div>' +
+    '<div class="row is-dir" data-name="other"></div>' +
+    '</div></div>' +
+    '<div class="pane" data-side="b"><div class="pane-list" data-side="b">' +
+    '<div class="row is-dir" data-name="folder"></div>' +
+    '</div></div>';
+
+  const rowAFolder = document.querySelector<HTMLElement>('[data-side="a"] [data-name="folder"]')!;
+  const rowAOther = document.querySelector<HTMLElement>('[data-side="a"] [data-name="other"]')!;
+  const rowBFolder = document.querySelector<HTMLElement>('[data-side="b"] [data-name="folder"]')!;
+  for (const row of [rowAFolder, rowAOther, rowBFolder]) {
+    row.style.setProperty('--name-cell-width', '200');
+    row.getBoundingClientRect = () => ({
+      top: 0,
+      bottom: 24,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 24,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+  }
+
+  const drop = vi.fn();
+  const { result } = renderHook(() =>
+    useDragMove(drop, {
+      resolveAction: (fromSide, toSide, folder, names, modifiers) =>
+        resolveDropAction(
+          fromSide === 'a' ? paneA : paneB,
+          toSide === 'a' ? paneA : paneB,
+          folder,
+          names,
+          modifiers,
+        ),
+    }),
+  );
+
+  // Start dragging 'folder' and move past the drag threshold while still inside its own name cell.
+  act(() =>
+    result.current.startDrag('a', ['folder'], { name: 'folder', isDirectory: true }, {
+      button: 0,
+      clientX: 20,
+      clientY: 12,
+    } as ReactMouseEvent),
+  );
+  fireEvent.mouseMove(rowAFolder, { clientX: 30, clientY: 12 });
+  expect(result.current.dragInfo).toMatchObject({
+    name: 'folder',
+    isDir: true,
+    isValidTarget: true,
+    action: null,
+  });
+  expect(document.body.classList.contains('drag-drop-forbidden')).toBe(false);
+  expect(rowAFolder.classList.contains('drag-target')).toBe(false);
+
+  // Moving to another folder in the same pane targets it normally.
+  fireEvent.mouseMove(rowAOther, { clientX: 30, clientY: 12 });
+  expect(result.current.dragInfo?.action).toBe('move');
+  expect(rowAOther.classList.contains('drag-target')).toBe(true);
+
+  // A same-named folder in the other pane is a distinct destination and stays valid.
+  fireEvent.mouseMove(rowBFolder, { clientX: 30, clientY: 12 });
+  expect(result.current.dragInfo?.action).toBe('move');
+  expect(rowBFolder.classList.contains('drag-target')).toBe(true);
+
+  // Returning to its own row clears target glow and releasing there does not drop.
+  fireEvent.mouseMove(rowAFolder, { clientX: 30, clientY: 12 });
+  expect(result.current.dragInfo?.action).toBeNull();
+  expect(rowBFolder.classList.contains('drag-target')).toBe(false);
+  fireEvent.mouseUp(rowAFolder, { button: 0, clientX: 30, clientY: 12 });
+  expect(drop).not.toHaveBeenCalled();
+
+  // Multi-selection: hovering any dragged folder in the source pane stays neutral too.
+  act(() =>
+    result.current.startDrag('a', ['folder', 'other'], { name: 'folder', isDirectory: true }, {
+      button: 2,
+      clientX: 20,
+      clientY: 12,
+    } as ReactMouseEvent),
+  );
+  fireEvent.mouseMove(rowAOther, { clientX: 30, clientY: 12 });
+  expect(result.current.dragInfo).toMatchObject({
+    count: 2,
+    isValidTarget: true,
+    action: null,
+  });
+  expect(document.body.classList.contains('drag-drop-forbidden')).toBe(false);
+  fireEvent.mouseUp(rowAOther, { button: 2, clientX: 30, clientY: 12 });
+  expect(result.current.dropMenu).toBeNull();
+  expect(drop).not.toHaveBeenCalled();
+});

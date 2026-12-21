@@ -247,6 +247,11 @@ input[type='number']::-webkit-inner-spin-button {
   pointer-events: auto;
   transition: opacity 0.14s ease-out;
 }
+body.drag-move-active .app-scrollbar,
+body.native-drag-active .app-scrollbar,
+body.resize-active .app-scrollbar {
+  pointer-events: none;
+}
 .app-scrollbar-thumb {
   position: absolute;
   border-radius: 999px;

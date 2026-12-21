@@ -218,7 +218,7 @@ export function useDragMove(
       return e.clientX >= start && e.clientX <= start + width;
     };
 
-    const resolveTarget = (e: MouseEvent): DropTarget | null => {
+    const resolveTarget = (e: MouseEvent, drag: ActiveDrag): DropTarget | null => {
       if (outsideWindow(e.clientX, e.clientY)) return null;
       const crumb = closestElement(e.target, '[data-drop-path]');
       if (crumb)
@@ -232,7 +232,12 @@ export function useDragMove(
         !!overRowEl && overRowEl.classList.contains('is-dir') && overNameCell(e, overRowEl);
       const overListEl = overRowEl?.closest<HTMLElement>('.pane-list[data-side]') ?? null;
       const overSide = overListEl?.dataset.side as PaneId | undefined;
-      if (overRowEl && overIsDir) {
+      // Treat a dragged folder's own row as source background so starting a drag does not mark it invalid and hide the ghost.
+      const isSelfTarget =
+        overSide === drag.side &&
+        typeof overRowEl?.dataset.name === 'string' &&
+        drag.names.includes(overRowEl.dataset.name);
+      if (overRowEl && overIsDir && !isSelfTarget) {
         return { row: overRowEl, side: overSide, folder: overRowEl.dataset.name ?? null };
       }
       const list = nearestPaneList(e);
@@ -268,7 +273,7 @@ export function useDragMove(
     const updateTarget = (e: MouseEvent, keys: DropKeys) => {
       const drag = dragRef.current;
       if (!drag?.active) return;
-      const target = resolveTarget(e);
+      const target = resolveTarget(e, drag);
       const action = actionFor(drag, target, keys);
       clearWash();
       document.body.classList.toggle('drag-drop-forbidden', action === 'invalid');
@@ -370,7 +375,7 @@ export function useDragMove(
       }
       if (!commit || !e) return;
 
-      const target = resolveTarget(e);
+      const target = resolveTarget(e, drag);
       if (!target || !target.side) return;
       if (drag.button === 2) {
         const { side: targetSide, folder: targetFolder } = target;

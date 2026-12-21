@@ -712,7 +712,8 @@ body.drag-move-active .pane[data-disconnected="true"] .pane-list * {
   /* useDragMove translates from the physical viewport X coordinate. Using
      inline-start here moved the origin to the right edge in RTL. */
   left: 0;
-  z-index: 500;
+  /* Above overlay scrollbars (2500) so the drag badge stays in front of pane scrollbars. */
+  z-index: 3000;
   pointer-events: none;
   display: flex;
   align-items: center;

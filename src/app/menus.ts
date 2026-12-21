@@ -10,6 +10,7 @@ import type {
   PanesModel,
 } from '../features/file-browser/index.ts';
 import { connectionLabel } from '../shared/siteContracts.ts';
+import { SUPPORT_URL } from '../shared/links.ts';
 import type { SettingsState } from '../features/settings/index.ts';
 import type { TransfersModel } from '../features/transfers/index.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
@@ -567,7 +568,7 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
         {
           id: 'support-project',
           label: t('menu.help.supportProject'),
-          onClick: handler(() => api.app.openExternal('https://ftpeach.com/#support')),
+          onClick: handler(() => api.app.openExternal(SUPPORT_URL)),
         },
         { separator: true },
         ...(ctx.checkForUpdates

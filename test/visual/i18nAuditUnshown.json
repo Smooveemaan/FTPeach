@@ -258,7 +258,6 @@
     "statusBar.quitPending",
     "statusBar.quitPendingShort",
     "statusBar.status.connectFailed",
-    "statusBar.status.connected",
     "statusBar.status.connecting",
     "statusBar.transferPasswords",
     "statusBar.upToDate",

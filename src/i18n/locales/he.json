@@ -874,6 +874,7 @@
     "legalInformation": "מידע משפטי",
     "sourceCode": "קוד מקור",
     "reportIssue": "דיווח על בעיה",
+    "waysToHelp": "דרכים לעזור",
     "checkForUpdates": "בדוק אם יש עדכונים",
     "updateDownloaded": "העדכון v{{version}} הורד — ניתן להתקין אותו עכשיו."
   },
@@ -1125,7 +1126,8 @@
     "upToDate": "מעודכן",
     "cancelQuitLong": "בטל את היציאה",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "יומן אבחון מורחב פעיל (לחץ לפתיחת הגדרות הרישום)"
+    "debugLoggingTooltip": "יומן אבחון מורחב פעיל (לחץ לפתיחת הגדרות הרישום)",
+    "supportPromptText": "שמחים ש-FTPeach מועיל."
   },
   "viewToolbar": {
     "toggleLeftPane": "הצג/הסתר את החלונית השמאלית",

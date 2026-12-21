@@ -874,6 +874,7 @@
     "legalInformation": "Informații juridice",
     "sourceCode": "Cod sursă",
     "reportIssue": "Raportează o problemă",
+    "waysToHelp": "Modalități de sprijin",
     "checkForUpdates": "Caută actualizări",
     "updateDownloaded": "S-a descărcat actualizarea v{{version}} — o puteți instala acum."
   },
@@ -1125,7 +1126,8 @@
     "upToDate": "La zi",
     "cancelQuitLong": "Anulează ieșirea",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Jurnalul de diagnostic extins este activ (faceți clic pentru a deschide setările de Jurnalizare)"
+    "debugLoggingTooltip": "Jurnalul de diagnostic extins este activ (faceți clic pentru a deschide setările de Jurnalizare)",
+    "supportPromptText": "Ne bucurăm că FTPeach vă este util."
   },
   "viewToolbar": {
     "toggleLeftPane": "Afișează/ascunde panoul din stânga",

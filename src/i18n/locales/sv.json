@@ -865,6 +865,7 @@
     "legalInformation": "Juridisk information",
     "sourceCode": "Källkod",
     "reportIssue": "Rapportera ett problem",
+    "waysToHelp": "Sätt att hjälpa",
     "checkForUpdates": "Sök efter uppdateringar",
     "updateDownloaded": "Uppdateringen v{{version}} har laddats ner – du kan installera den nu."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Uppdaterad",
     "cancelQuitLong": "Avbryt avslutning",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Utökad diagnostiklogg är aktiv (klicka för att öppna inställningarna för Loggning)"
+    "debugLoggingTooltip": "Utökad diagnostiklogg är aktiv (klicka för att öppna inställningarna för Loggning)",
+    "supportPromptText": "Kul att FTPeach är till nytta."
   },
   "viewToolbar": {
     "toggleLeftPane": "Visa/dölj vänster panel",

@@ -67,6 +67,15 @@ fn strip_settings_secrets(mut settings: JsonMap) -> JsonMap {
     settings
 }
 
+/// Drops proxy secrets and machine-local prompt state before writing a portable export file.
+fn strip_settings_for_export(settings: JsonMap) -> JsonMap {
+    let mut settings = strip_settings_secrets(settings);
+    for key in ["supportPromptDays", "supportPromptDismissed"] {
+        settings.remove(key);
+    }
+    settings
+}
+
 pub(crate) fn strip_site_secrets(mut site: JsonMap) -> JsonMap {
     for key in SITE_INPUT.into_iter().chain(SITE_SAVED) {
         site.remove(key);
@@ -228,7 +237,7 @@ where
     if options.include_settings {
         payload.insert(
             "settings".into(),
-            serde_json::Value::Object(strip_settings_secrets(store.get_settings().await)),
+            serde_json::Value::Object(strip_settings_for_export(store.get_settings().await)),
         );
     }
     let mut sealed = 0;

@@ -865,6 +865,7 @@
     "legalInformation": "Jogi információk",
     "sourceCode": "Forráskód",
     "reportIssue": "Hiba bejelentése",
+    "waysToHelp": "Támogatási lehetőségek",
     "checkForUpdates": "Frissítések keresése",
     "updateDownloaded": "A v{{version}} frissítés letöltődött – most már telepítheti."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Naprakész",
     "cancelQuitLong": "Kilépés megszakítása",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "A részletes diagnosztikai napló aktív (kattintson a Naplózás beállításainak megnyitásához)"
+    "debugLoggingTooltip": "A részletes diagnosztikai napló aktív (kattintson a Naplózás beállításainak megnyitásához)",
+    "supportPromptText": "Örülünk, hogy az FTPeach hasznos."
   },
   "viewToolbar": {
     "toggleLeftPane": "Bal oldali panel megjelenítése/elrejtése",

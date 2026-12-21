@@ -31,6 +31,21 @@ describe('dialog async failures', () => {
     expect(await screen.findByText('v0.5.0')).toBeTruthy();
   });
 
+  test('About offers a permanent Ways to help link', () => {
+    const openExternal = vi.fn().mockResolvedValue({ ok: true });
+    render(
+      <AboutDialog
+        onClose={vi.fn()}
+        appApi={{
+          version: vi.fn().mockResolvedValue('0.5.0'),
+          openExternal,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'aboutDialog.waysToHelp' }));
+    expect(openExternal).toHaveBeenCalledWith('https://ftpeach.com/#support');
+  });
+
   test('reports a failed version lookup while keeping About open', async () => {
     const failure = new Error('version unavailable');
     const sink = vi.fn();

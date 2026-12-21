@@ -865,6 +865,7 @@
     "legalInformation": "Yasal bilgiler",
     "sourceCode": "Kaynak kodu",
     "reportIssue": "Sorun bildir",
+    "waysToHelp": "Destek yolları",
     "checkForUpdates": "Güncellemeleri Kontrol Et",
     "updateDownloaded": "v{{version}} güncellemesi indirildi — şimdi yükleyebilirsiniz."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Güncel",
     "cancelQuitLong": "Çıkışı iptal et",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Ayrıntılı tanılama günlüğü etkin (Günlük ayarlarını açmak için tıklayın)"
+    "debugLoggingTooltip": "Ayrıntılı tanılama günlüğü etkin (Günlük ayarlarını açmak için tıklayın)",
+    "supportPromptText": "FTPeach işinize yarıyorsa ne mutlu."
   },
   "viewToolbar": {
     "toggleLeftPane": "Sol bölmeyi göster/gizle",

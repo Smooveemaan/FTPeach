@@ -40,6 +40,7 @@ import { useSites, useSiteSaveWorkflow } from '../features/sites/index.ts';
 import AppDialogs from './AppDialogs.tsx';
 import { useApplicationSettings } from './useApplicationSettings.ts';
 import UpdateStatus from './UpdateStatus.tsx';
+import { useSupportPrompt } from './useSupportPrompt.ts';
 import { useUpdateBanner } from './useUpdateBanner.ts';
 import { createResetLayout } from './resetLayout.ts';
 import { useTrayBridge } from './tray/useTrayBridge.ts';
@@ -167,6 +168,7 @@ export default function Application() {
 
   const {
     settingsLoaded,
+    initialSettings,
     sites,
     getInitialSites,
     refreshSites,
@@ -248,6 +250,7 @@ export default function Application() {
     activeTransfersCount,
     hasPausedTransfers,
     hasRetryableTransfers,
+    succeededTransfersCount,
     transfersEmpty,
   } = transfers;
 
@@ -388,6 +391,17 @@ export default function Application() {
   });
 
   const [statusNotice, showStatusNotice] = useStatusNotice();
+  const supportPrompt = useSupportPrompt({
+    initialSettings,
+    succeededTransfersCount,
+    queueBusy: hasActiveTransfers || hasPausedTransfers,
+    suppressed:
+      Boolean(updateBanner) ||
+      quitWhenIdle.pending ||
+      errorMessages.length > 0 ||
+      secretNotPersistedNotice ||
+      browser.aggregateStatus === 'error',
+  });
   const settingsTransfer = useSettingsTransfer({ applySettings, refreshSites, reportError });
 
   const { handleSaveSite, saveFromPane: handleSaveSiteFromPane } = useSiteSaveWorkflow({
@@ -760,6 +774,7 @@ export default function Application() {
           ),
           quitPending: quitWhenIdle.pending ? { onCancel: quitWhenIdle.cancel } : undefined,
           notice: statusNotice,
+          supportPrompt,
         }}
       />
 

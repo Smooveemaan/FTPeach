@@ -28,6 +28,7 @@ export function pendingSecurityNotices(settings: AppSettings) {
 
 export interface AppBootstrapModel {
   settingsLoaded: boolean;
+  initialSettings: AppSettings | null;
   sites: ManagedSite[];
   getInitialSites: () => Promise<ManagedSite[]>;
   refreshSites: () => Promise<ManagedSite[]>;
@@ -49,6 +50,7 @@ export function useAppBootstrap({
   sitesApi?: SitesApi;
 }): AppBootstrapModel {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [initialSettings, setInitialSettings] = useState<AppSettings | null>(null);
   const [sites, setSites] = useState<ManagedSite[]>([]);
   const [legacyPasswordNotice, setLegacyPasswordNotice] = useState(false);
   const [plaintextSecretNotice, setPlaintextSecretNotice] = useState(false);
@@ -82,6 +84,7 @@ export function useAppBootstrap({
         if (cancelled) return;
         const { settings, detectedLanguage } = resolveBootstrapSettings(storedSettings);
         applySettingsRef.current(settings);
+        setInitialSettings(storedSettings);
         setSettingsLoaded(true);
         if (sitesRequestId === sitesRequestIdRef.current) setSites(storedSites);
         // Awaited rather than fired and forgotten so a failed write joins the
@@ -117,6 +120,7 @@ export function useAppBootstrap({
 
   return {
     settingsLoaded,
+    initialSettings,
     sites,
     getInitialSites,
     refreshSites,

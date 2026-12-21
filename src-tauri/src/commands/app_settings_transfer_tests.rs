@@ -1378,3 +1378,18 @@ async fn import_apply_updates_in_memory_tray_flags_via_settings_apply() {
     let _ = tokio::fs::remove_dir_all(src_dir).await;
     let _ = tokio::fs::remove_dir_all(dst_dir).await;
 }
+
+#[test]
+fn settings_export_strips_local_support_prompt_state() {
+    let mut settings = JsonMap::new();
+    settings.insert("language".into(), serde_json::json!("en"));
+    settings.insert(
+        "supportPromptDays".into(),
+        serde_json::json!(["2026-10-01", "2026-10-02"]),
+    );
+    settings.insert("supportPromptDismissed".into(), serde_json::json!(true));
+    let exported = strip_settings_for_export(settings);
+    assert_eq!(exported.get("language"), Some(&serde_json::json!("en")));
+    assert!(!exported.contains_key("supportPromptDays"));
+    assert!(!exported.contains_key("supportPromptDismissed"));
+}

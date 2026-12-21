@@ -75,6 +75,16 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
     }) {
         return Err("settings.recentSiteIds: invalid site identifiers".into());
     }
+    if patch.get("supportPromptDays").is_some_and(|value| {
+        !value.as_array().is_some_and(|days| {
+            days.len() <= 7
+                && days
+                    .iter()
+                    .all(|day| day.as_str().is_some_and(is_iso_calendar_day))
+        })
+    }) {
+        return Err("settings.supportPromptDays: invalid calendar days".into());
+    }
     let bounded = [
         ("interfaceScale", 50, 300),
         ("fileListScale", 80, 160),
@@ -228,6 +238,29 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
         }
     }
     Ok(())
+}
+
+fn is_iso_calendar_day(day: &str) -> bool {
+    let bytes = day.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let Ok(year) = day[0..4].parse::<i16>() else {
+        return false;
+    };
+    let Ok(month) = day[5..7].parse::<i8>() else {
+        return false;
+    };
+    let Ok(dom) = day[8..10].parse::<i8>() else {
+        return false;
+    };
+    jiff::civil::Date::new(year, month, dom).is_ok()
 }
 
 #[cfg(test)]
@@ -467,6 +500,59 @@ mod tests {
                 serde_json::json!({"extendedLoggingUntil": 1.5}),
                 serde_json::json!({"extendedLoggingUntil": "123"}),
                 serde_json::json!({"extendedLoggingUntil": {}}),
+            ] {
+                assert!(
+                    validate_settings(invalid.as_object().unwrap(), allow_secrets).is_err(),
+                    "{invalid}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn support_prompt_fields_accept_up_to_seven_calendar_days_and_dismissed_flag() {
+        for allow_secrets in [false, true] {
+            for valid in [
+                serde_json::json!({"supportPromptDays": [], "supportPromptDismissed": false}),
+                serde_json::json!({"supportPromptDays": ["2026-10-01", "2028-02-29"]}),
+                serde_json::json!({
+                    "supportPromptDays": [
+                        "2026-10-01",
+                        "2026-10-02",
+                        "2026-10-03",
+                        "2026-10-04",
+                        "2026-10-05",
+                        "2026-10-06",
+                        "2026-10-07"
+                    ],
+                    "supportPromptDismissed": true
+                }),
+            ] {
+                assert!(
+                    validate_settings(valid.as_object().unwrap(), allow_secrets).is_ok(),
+                    "{valid}"
+                );
+            }
+            for invalid in [
+                serde_json::json!({"supportPromptDays": "2026-10-01"}),
+                serde_json::json!({"supportPromptDays": ["2026-02-29"]}),
+                serde_json::json!({"supportPromptDays": ["2026-13-01"]}),
+                serde_json::json!({"supportPromptDays": ["2026-1-01"]}),
+                serde_json::json!({"supportPromptDays": ["2026-10-01T00:00:00Z"]}),
+                serde_json::json!({"supportPromptDays": [123]}),
+                serde_json::json!({
+                    "supportPromptDays": [
+                        "2026-10-01",
+                        "2026-10-02",
+                        "2026-10-03",
+                        "2026-10-04",
+                        "2026-10-05",
+                        "2026-10-06",
+                        "2026-10-07",
+                        "2026-10-08"
+                    ]
+                }),
+                serde_json::json!({"supportPromptDismissed": "yes"}),
             ] {
                 assert!(
                     validate_settings(invalid.as_object().unwrap(), allow_secrets).is_err(),

@@ -865,6 +865,7 @@
     "legalInformation": "ข้อมูลทางกฎหมาย",
     "sourceCode": "ซอร์สโค้ด",
     "reportIssue": "รายงานปัญหา",
+    "waysToHelp": "วิธีสนับสนุน",
     "checkForUpdates": "ตรวจสอบการอัปเดต",
     "updateDownloaded": "ดาวน์โหลดอัปเดต v{{version}} แล้ว — ติดตั้งได้ทันที"
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "เป็นเวอร์ชันล่าสุด",
     "cancelQuitLong": "ยกเลิกการออก",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "เปิดใช้บันทึกการวินิจฉัยแบบละเอียดอยู่ (คลิกเพื่อเปิดการตั้งค่าบันทึกการทำงาน)"
+    "debugLoggingTooltip": "เปิดใช้บันทึกการวินิจฉัยแบบละเอียดอยู่ (คลิกเพื่อเปิดการตั้งค่าบันทึกการทำงาน)",
+    "supportPromptText": "ดีใจที่ FTPeach เป็นประโยชน์"
   },
   "viewToolbar": {
     "toggleLeftPane": "แสดง/ซ่อนแผงซ้าย",

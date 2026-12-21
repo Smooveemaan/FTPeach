@@ -549,6 +549,7 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
     canResumeAllTransfers: false,
     hasRetryableTransfers: false,
     retryableTransfersCount: 0,
+    succeededTransfersCount: 0,
   });
   setTransfersStore({
     failed: upload('failed', 'sftp', 'error'),
@@ -681,5 +682,42 @@ test('finishedAt is stamped when entering terminal states and cleared when retri
 
   updateTransferRow('ts-row', (current) => ({ ...current, status: 'done', finishedAt: 987654 }));
   assert.equal(getTransfersSnapshot()['ts-row']?.finishedAt, 987654);
+  resetTransfersStoreForTests();
+});
+
+test('succeededTransfersCount increments only on live transitions to done and ignores clears or failures', () => {
+  resetTransfersStoreForTests();
+  const baseRow: TransferRow = {
+    id: 'done-seed',
+    name: 'seed.txt',
+    direction: 'up',
+    protocol: 'sftp',
+    connectionId: 'c1',
+    localFile: 'C:/seed.txt',
+    remoteTarget: '/seed.txt',
+    status: 'done',
+    bytes: 10,
+    total: 10,
+    startedAt: 1,
+  };
+  // Seeding an already-done row (e.g. visual fixtures) does not count as a live completion.
+  setTransfersStore({ 'done-seed': baseRow });
+  assert.equal(getTransferSummarySnapshot().succeededTransfersCount, 0);
+
+  // Active row failing or stopping does not increment succeededTransfersCount.
+  const active: TransferRow = { ...baseRow, id: 'live', name: 'live.txt', status: 'progress' };
+  setTransfersStore({ live: active });
+  updateTransferRow('live', (row) => ({ ...row, status: 'error', errorMessage: 'boom' }));
+  updateTransferRow('live', (row) => ({ ...row, status: 'queued' }));
+  updateTransferRow('live', (row) => ({ ...row, status: 'stopped' }));
+  assert.equal(getTransferSummarySnapshot().succeededTransfersCount, 0);
+
+  // Live transition to done increments monotonically and survives clearing finished rows.
+  updateTransferRow('live', (row) => ({ ...row, status: 'queued' }));
+  updateTransferRow('live', (row) => ({ ...row, status: 'done' }));
+  assert.equal(getTransferSummarySnapshot().succeededTransfersCount, 1);
+
+  setTransfersStore({});
+  assert.equal(getTransferSummarySnapshot().succeededTransfersCount, 1);
   resetTransfersStoreForTests();
 });

@@ -1,4 +1,5 @@
 import { reportAsyncFailure } from '../shared/asyncFailure.ts';
+import { SUPPORT_URL } from '../shared/links.ts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal.tsx';
@@ -47,6 +48,15 @@ export default function AboutDialog({ onClose, appApi }: AboutDialogProps) {
           <span aria-hidden="true">·</span>
           <button type="button" className="about-link" onClick={() => openExternal(ISSUES_URL)}>
             {t('aboutDialog.reportIssue')}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="about-link"
+            data-action="about-support"
+            onClick={() => openExternal(SUPPORT_URL)}
+          >
+            {t('aboutDialog.waysToHelp')}
           </button>
         </div>
       </section>

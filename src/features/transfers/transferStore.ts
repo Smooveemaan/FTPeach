@@ -135,6 +135,8 @@ function hasActiveOpenBatch(): boolean {
 }
 /** Bumped by "Stop all": a selection that began before it admits nothing more. */
 let stopGeneration = 0;
+/** Monotonic count of rows that transitioned to `done` during this session. */
+let succeededTransitions = 0;
 export interface TransferSummary {
   transfersEmpty: boolean;
   hasCompletedTransfers: boolean;
@@ -145,6 +147,7 @@ export interface TransferSummary {
   canResumeAllTransfers: boolean;
   hasRetryableTransfers: boolean;
   retryableTransfersCount: number;
+  succeededTransfersCount: number;
 }
 let summary: TransferSummary = makeSummary();
 const activeConnectionCounts = new Map<string, number>();
@@ -179,6 +182,7 @@ function makeSummary(): TransferSummary {
     canResumeAllTransfers: counts.paused > 0 && counts.pausable === 0 && counts.cancelling === 0,
     hasRetryableTransfers: counts.retryable > 0,
     retryableTransfersCount: counts.retryable,
+    succeededTransfersCount: succeededTransitions,
   };
 }
 const isFinished = (row: TransferRow | undefined): boolean =>
@@ -738,6 +742,9 @@ function replaceRow(id: string, input: TransferRow | undefined): boolean {
       countRow(row, 1);
       if (row.status === 'progress') progressIds.add(id);
       attempts.set(row.attemptId || row.id, id);
+      if (row.status === 'done' && previous && previous.status !== 'done') {
+        succeededTransitions++;
+      }
       if (isActive(row)) {
         if (!previous || !isActive(previous)) {
           for (const batch of openBatchStates) batch.active = true;
@@ -817,6 +824,7 @@ export function resetTransfersStoreForTests(): void {
   structureRevision = 0;
   idsCache = undefined;
   openBatchStates.clear();
+  succeededTransitions = 0;
   for (const key of Object.keys(counts)) counts[key as keyof typeof counts] = 0;
   summary = makeSummary();
   state = {};

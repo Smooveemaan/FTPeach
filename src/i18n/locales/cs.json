@@ -883,6 +883,7 @@
     "legalInformation": "Právní informace",
     "sourceCode": "Zdrojový kód",
     "reportIssue": "Nahlásit problém",
+    "waysToHelp": "Jak pomoci",
     "checkForUpdates": "Zkontrolovat dostupnost aktualizací",
     "updateDownloaded": "Byla stažena aktualizace v{{version}}. Nyní ji můžete nainstalovat."
   },
@@ -1134,7 +1135,8 @@
     "upToDate": "Aktuální verze",
     "cancelQuitLong": "Zrušit ukončení",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Rozšířený diagnostický protokol je aktivní (kliknutím otevřete nastavení Protokolování)"
+    "debugLoggingTooltip": "Rozšířený diagnostický protokol je aktivní (kliknutím otevřete nastavení Protokolování)",
+    "supportPromptText": "Jsme rádi, že vám FTPeach pomáhá."
   },
   "viewToolbar": {
     "toggleLeftPane": "Zobrazit/skrýt levý panel",

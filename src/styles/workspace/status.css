@@ -102,15 +102,66 @@
 }
 
 .status-update,
-.status-quit {
+.status-quit,
+.status-support {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .status-update::before,
-.status-quit::before {
+.status-quit::before,
+.status-support::before {
   content: '·';
   opacity: 0.6;
+}
+.status-support-heart {
+  flex: 0 0 auto;
+  color: var(--accent-primary);
+}
+.status-support-text {
+  color: var(--text-faint);
+}
+.status-support-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.status-support-link:hover,
+.status-support-link:focus-visible:where(html[data-keyboard-navigation] *) {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+.status-support-link:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.status-support-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-inline-start: -5px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.status-support-dismiss:hover {
+  color: var(--text-primary);
+}
+.status-support-dismiss:focus-visible:where(html[data-keyboard-navigation] *) {
+  color: var(--text-primary);
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -3px;
 }
 .status-quit-label {
   color: var(--text-secondary);

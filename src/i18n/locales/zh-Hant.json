@@ -865,6 +865,7 @@
     "legalInformation": "法律資訊",
     "sourceCode": "原始碼",
     "reportIssue": "回報問題",
+    "waysToHelp": "支持方式",
     "checkForUpdates": "檢查更新",
     "updateDownloaded": "已下載更新 v{{version}}——現在即可安裝。"
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "已是最新版本",
     "cancelQuitLong": "取消結束",
     "listSeparator": "、",
-    "debugLoggingTooltip": "詳細診斷日誌已啟用（按一下開啟日誌記錄設定）"
+    "debugLoggingTooltip": "詳細診斷日誌已啟用（按一下開啟日誌記錄設定）",
+    "supportPromptText": "很高興 FTPeach 對您有幫助。"
   },
   "viewToolbar": {
     "toggleLeftPane": "顯示/隱藏左窗格",

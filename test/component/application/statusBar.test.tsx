@@ -245,3 +245,55 @@ test('under prefers-reduced-motion, status notices swap immediately without wait
     vi.stubGlobal('matchMedia', originalMatchMedia);
   }
 });
+
+test('quiet support prompt renders inline, invokes open/dismiss, and yields to quitPending and notices', () => {
+  const onOpen = vi.fn();
+  const onDismiss = vi.fn();
+  const view = render(
+    <StatusBar
+      status={{} as never}
+      syncBrowsing={false}
+      connectionVisualState="connected"
+      activeTransfersCount={0}
+      hasPausedTransfers={false}
+      supportPrompt={{ onOpen, onDismiss }}
+    />,
+  );
+
+  expect(view.container.querySelector('.status-support-heart')).not.toBeNull();
+  expect(screen.getByText('statusBar.supportPromptText')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'aboutDialog.waysToHelp' }));
+  expect(onOpen).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: 'common.close' }));
+  expect(onDismiss).toHaveBeenCalledOnce();
+
+  // Yields to quitPending.
+  view.rerender(
+    <StatusBar
+      status={{} as never}
+      syncBrowsing={false}
+      connectionVisualState="connected"
+      activeTransfersCount={0}
+      hasPausedTransfers={false}
+      quitPending={{ onCancel: vi.fn() }}
+      supportPrompt={{ onOpen, onDismiss }}
+    />,
+  );
+  expect(view.container.querySelector('.status-support')).toBeNull();
+
+  // Yields to an active status notice.
+  view.rerender(
+    <StatusBar
+      status={{} as never}
+      syncBrowsing={false}
+      connectionVisualState="connected"
+      activeTransfersCount={0}
+      hasPausedTransfers={false}
+      notice={{ id: 1, text: 'Up to date', short: 'Up to date' }}
+      supportPrompt={{ onOpen, onDismiss }}
+    />,
+  );
+  const statusText = screen.getByText('statusBar.status.connected');
+  fireEvent(statusText, new Event('webkitAnimationEnd', { bubbles: true }));
+  expect(view.container.querySelector('.status-support')).toBeNull();
+});

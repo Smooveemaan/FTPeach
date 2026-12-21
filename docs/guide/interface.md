@@ -224,3 +224,14 @@ using the current version and try again when the network is available.
 <!-- verified-by: pr test/unit/application/menus.test.ts::menu commands bind current tab, pane and theme and both copy refresh callbacks -->
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Transfers saves speed, concurrency and conflict handling and Updates checks on request -->
 <!-- verified-by: pr test/component/application/statusBar.test.tsx::update actions download an available version and install only a downloaded version -->
+
+## Support FTPeach
+
+Use **Help > Support FTPeach** or **Ways to help** in **Help > About** to open the
+project's support page. After you have completed transfers on seven separate days,
+FTPeach also shows a single quiet link in the status bar once the transfer queue is
+idle; opening the link or closing it dismisses it permanently.
+
+<!-- verified-by: pr test/component/shared/dialogFailures.test.tsx::About offers a permanent Ways to help link -->
+<!-- verified-by: pr test/component/application/supportPrompt.test.tsx::waits for 7 distinct local transfer days, hides during transfers and higher-priority states, and persists days once per day -->
+<!-- verified-by: pr test/component/application/supportPrompt.test.tsx::opening Ways to help dismisses the prompt permanently and opens the support page -->

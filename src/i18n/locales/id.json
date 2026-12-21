@@ -865,6 +865,7 @@
     "legalInformation": "Informasi hukum",
     "sourceCode": "Kode sumber",
     "reportIssue": "Laporkan masalah",
+    "waysToHelp": "Cara membantu",
     "checkForUpdates": "Periksa Pembaruan",
     "updateDownloaded": "Pembaruan v{{version}} telah diunduh — Anda dapat menginstalnya sekarang."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Versi terbaru",
     "cancelQuitLong": "Batalkan keluar",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Log diagnostik terperinci sedang aktif (klik untuk membuka pengaturan Pencatatan)"
+    "debugLoggingTooltip": "Log diagnostik terperinci sedang aktif (klik untuk membuka pengaturan Pencatatan)",
+    "supportPromptText": "Senang FTPeach bermanfaat."
   },
   "viewToolbar": {
     "toggleLeftPane": "Tampilkan/sembunyikan panel kiri",

@@ -865,6 +865,7 @@
     "legalInformation": "Juridiske oplysninger",
     "sourceCode": "Kildekode",
     "reportIssue": "Rapportér et problem",
+    "waysToHelp": "Sådan kan du hjælpe",
     "checkForUpdates": "Se efter opdateringer",
     "updateDownloaded": "Opdatering v{{version}} er hentet – du kan installere den nu."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Opdateret",
     "cancelQuitLong": "Annuller afslutning",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Udvidet diagnosticeringslog er aktiv (klik for at åbne indstillinger for Logføring)"
+    "debugLoggingTooltip": "Udvidet diagnosticeringslog er aktiv (klik for at åbne indstillinger for Logføring)",
+    "supportPromptText": "Dejligt, at FTPeach er nyttigt."
   },
   "viewToolbar": {
     "toggleLeftPane": "Vis/skjul venstre rude",

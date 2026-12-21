@@ -857,6 +857,29 @@ const SCREENS: Record<
       await snap('debug-logging/settings');
     },
   },
+  'support-prompt': {
+    search: 'support=1',
+    run: async ({ page, snap }) => {
+      await page.evaluate(() => {
+        const store = (
+          window as unknown as {
+            transferStore: {
+              setTransfersStore: (
+                _updater: (_prev: Record<string, Record<string, unknown>>) => unknown,
+              ) => void;
+            };
+          }
+        ).transferStore;
+        store.setTransfersStore((prev) =>
+          Object.fromEntries(
+            Object.entries(prev).map(([id, row]) => [id, { ...row, status: 'done' }]),
+          ),
+        );
+      });
+      await expect(page.locator('[data-testid="status-support-prompt"]')).toBeVisible();
+      await snap('support-prompt/status-bar');
+    },
+  },
   'quit-requested': {
     search: 'tray=quitRequested',
     run: async ({ page, snap }) => {

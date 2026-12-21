@@ -901,6 +901,7 @@
     "legalInformation": "معلومات قانونية",
     "sourceCode": "الشفرة المصدرية",
     "reportIssue": "الإبلاغ عن مشكلة",
+    "waysToHelp": "طرق المساعدة",
     "checkForUpdates": "التحقق من وجود تحديثات",
     "updateDownloaded": "تم تنزيل التحديث v{{version}} — يمكنك تثبيته الآن."
   },
@@ -1152,7 +1153,8 @@
     "upToDate": "محدَّث",
     "cancelQuitLong": "إلغاء الخروج",
     "listSeparator": "، ",
-    "debugLoggingTooltip": "سجل التشخيص الموسّع نشط (انقر لفتح إعدادات التسجيل)"
+    "debugLoggingTooltip": "سجل التشخيص الموسّع نشط (انقر لفتح إعدادات التسجيل)",
+    "supportPromptText": "يسعدنا أن FTPeach مفيد لك."
   },
   "viewToolbar": {
     "toggleLeftPane": "إظهار/إخفاء الجزء الأيسر",

@@ -209,7 +209,24 @@ const recoveredEdits = (): RecoveredEdit[] =>
 
 export const visualTestApi = {
   settings: {
-    get: () => resolved(settings),
+    get: () =>
+      resolved(
+        new URLSearchParams(window.location.search).get('support') === '1'
+          ? {
+              ...settings,
+              supportPromptDays: [
+                '2026-09-01',
+                '2026-09-02',
+                '2026-09-03',
+                '2026-09-04',
+                '2026-09-05',
+                '2026-09-06',
+                '2026-09-07',
+              ],
+              supportPromptDismissed: false,
+            }
+          : settings,
+      ),
     set: () => resolved(ok),
     confirmSecurityChange: () => resolved(ok),
     releaseSecurityChange: () => {},

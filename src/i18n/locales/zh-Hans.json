@@ -865,6 +865,7 @@
     "legalInformation": "法律信息",
     "sourceCode": "源代码",
     "reportIssue": "报告问题",
+    "waysToHelp": "支持方式",
     "checkForUpdates": "检查更新",
     "updateDownloaded": "已下载更新 v{{version}}——现在即可安装。"
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "已是最新版本",
     "cancelQuitLong": "取消退出",
     "listSeparator": "、",
-    "debugLoggingTooltip": "详细诊断日志已启用（点击打开日志记录设置）"
+    "debugLoggingTooltip": "详细诊断日志已启用（点击打开日志记录设置）",
+    "supportPromptText": "很高兴 FTPeach 对您有帮助。"
   },
   "viewToolbar": {
     "toggleLeftPane": "显示/隐藏左侧窗格",

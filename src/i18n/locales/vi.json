@@ -865,6 +865,7 @@
     "legalInformation": "Thông tin pháp lý",
     "sourceCode": "Mã nguồn",
     "reportIssue": "Báo cáo sự cố",
+    "waysToHelp": "Cách ủng hộ",
     "checkForUpdates": "Kiểm tra các bản cập nhật",
     "updateDownloaded": "Đã tải xuống bản cập nhật v{{version}} — bạn có thể cài đặt ngay."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Phiên bản mới nhất",
     "cancelQuitLong": "Hủy thoát",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Nhật ký chẩn đoán chi tiết đang bật (nhấp để mở cài đặt Ghi nhật ký)"
+    "debugLoggingTooltip": "Nhật ký chẩn đoán chi tiết đang bật (nhấp để mở cài đặt Ghi nhật ký)",
+    "supportPromptText": "Rất vui khi FTPeach hữu ích với bạn."
   },
   "viewToolbar": {
     "toggleLeftPane": "Hiện/ẩn khung bên trái",

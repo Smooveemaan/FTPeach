@@ -883,6 +883,7 @@
     "legalInformation": "Правовая информация",
     "sourceCode": "Исходный код",
     "reportIssue": "Сообщить о проблеме",
+    "waysToHelp": "Как поддержать",
     "checkForUpdates": "Проверить наличие обновлений",
     "updateDownloaded": "Обновление v{{version}} скачано — его можно установить сейчас."
   },
@@ -1134,7 +1135,8 @@
     "upToDate": "Версия актуальна",
     "cancelQuitLong": "Отменить выход",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Расширенный диагностический лог включён (нажмите, чтобы открыть настройки логирования)"
+    "debugLoggingTooltip": "Расширенный диагностический лог включён (нажмите, чтобы открыть настройки логирования)",
+    "supportPromptText": "Рады, что FTPeach помогает."
   },
   "viewToolbar": {
     "toggleLeftPane": "Показать/скрыть левую панель",

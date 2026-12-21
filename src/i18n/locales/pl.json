@@ -883,6 +883,7 @@
     "legalInformation": "Informacje prawne",
     "sourceCode": "Kod źródłowy",
     "reportIssue": "Zgłoś problem",
+    "waysToHelp": "Jak pomóc",
     "checkForUpdates": "Sprawdź dostępność aktualizacji",
     "updateDownloaded": "Pobrano aktualizację w wersji {{version}} — można ją teraz zainstalować."
   },
@@ -1134,7 +1135,8 @@
     "upToDate": "Aktualna wersja",
     "cancelQuitLong": "Anuluj wyjście",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Rozszerzony dziennik diagnostyczny jest aktywny (kliknij, aby otworzyć ustawienia Dziennika)"
+    "debugLoggingTooltip": "Rozszerzony dziennik diagnostyczny jest aktywny (kliknij, aby otworzyć ustawienia Dziennika)",
+    "supportPromptText": "Cieszymy się, że FTPeach pomaga."
   },
   "viewToolbar": {
     "toggleLeftPane": "Pokaż/ukryj lewy panel",

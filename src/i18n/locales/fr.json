@@ -874,6 +874,7 @@
     "legalInformation": "Informations légales",
     "sourceCode": "Code source",
     "reportIssue": "Signaler un problème",
+    "waysToHelp": "Comment aider",
     "checkForUpdates": "Vérifier les mises à jour",
     "updateDownloaded": "La mise à jour v{{version}} a été téléchargée — vous pouvez l'installer dès maintenant."
   },
@@ -1125,7 +1126,8 @@
     "upToDate": "À jour",
     "cancelQuitLong": "Annuler la fermeture",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Le journal de diagnostic détaillé est actif (cliquez pour ouvrir les paramètres de Journalisation)"
+    "debugLoggingTooltip": "Le journal de diagnostic détaillé est actif (cliquez pour ouvrir les paramètres de Journalisation)",
+    "supportPromptText": "Ravi que FTPeach vous soit utile."
   },
   "viewToolbar": {
     "toggleLeftPane": "Afficher/masquer le volet de gauche",

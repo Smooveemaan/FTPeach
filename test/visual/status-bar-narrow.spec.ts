@@ -47,3 +47,48 @@ test('pane summary stays visible in both wide and narrow windows during a transf
   await page.setViewportSize({ width: 480, height: 520 });
   await expect(page.locator('.pane[data-side="a"] .pane-summary')).toBeVisible();
 });
+
+test('quiet support prompt waits until transfers finish, yields when narrow, and dismisses cleanly', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, 'en', 'support=1');
+
+  const prompt = page.locator('[data-testid="status-support-prompt"]');
+  // Never visible while transfers are still active.
+  await expect(prompt).toHaveCount(0);
+
+  // Settle all active transfers to done -> queue becomes idle -> prompt appears.
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        transferStore: {
+          setTransfersStore: (
+            _updater: (_prev: Record<string, Record<string, unknown>>) => unknown,
+          ) => void;
+        };
+      }
+    ).transferStore;
+    store.setTransfersStore((prev) =>
+      Object.fromEntries(Object.entries(prev).map(([id, row]) => [id, { ...row, status: 'done' }])),
+    );
+  });
+  await expect(prompt).toBeVisible();
+
+  const wideCut = await prompt.evaluate((el) => {
+    const bar = el.closest('.status-bar')!.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    return own.right - bar.right;
+  });
+  expect(wideCut).toBeLessThanOrEqual(0);
+
+  // Narrow window yields the support prompt instead of clipping the bar, then restores it when widened.
+  await page.setViewportSize({ width: 480, height: 520 });
+  await expect(prompt).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(prompt).toBeVisible();
+
+  // Clicking dismiss hides it permanently.
+  await prompt.locator('[data-action="support-prompt-dismiss"]').click();
+  await expect(prompt).toHaveCount(0);
+});

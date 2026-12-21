@@ -865,6 +865,7 @@
     "legalInformation": "법적 정보",
     "sourceCode": "소스 코드",
     "reportIssue": "문제 신고",
+    "waysToHelp": "후원 방법",
     "checkForUpdates": "업데이트 확인",
     "updateDownloaded": "v{{version}} 업데이트를 다운로드했습니다. 지금 설치할 수 있습니다."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "최신 상태",
     "cancelQuitLong": "종료 취소",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "상세 진단 로그가 켜져 있습니다 (클릭하여 로그 기록 설정 열기)"
+    "debugLoggingTooltip": "상세 진단 로그가 켜져 있습니다 (클릭하여 로그 기록 설정 열기)",
+    "supportPromptText": "FTPeach가 도움이 되어 기쁩니다."
   },
   "viewToolbar": {
     "toggleLeftPane": "왼쪽 창 표시/숨기기",

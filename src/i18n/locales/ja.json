@@ -865,6 +865,7 @@
     "legalInformation": "法的情報",
     "sourceCode": "ソースコード",
     "reportIssue": "問題を報告",
+    "waysToHelp": "支援の方法",
     "checkForUpdates": "アップデートを確認",
     "updateDownloaded": "アップデート v{{version}} をダウンロードしました。今すぐインストールできます。"
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "最新の状態",
     "cancelQuitLong": "終了をキャンセル",
     "listSeparator": "、",
-    "debugLoggingTooltip": "詳細な診断ログが有効です（クリックしてログ記録の設定を開く）"
+    "debugLoggingTooltip": "詳細な診断ログが有効です（クリックしてログ記録の設定を開く）",
+    "supportPromptText": "FTPeach がお役に立ててうれしいです。"
   },
   "viewToolbar": {
     "toggleLeftPane": "左ペインの表示／非表示",

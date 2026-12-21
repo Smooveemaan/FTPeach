@@ -874,6 +874,7 @@
     "legalInformation": "Información legal",
     "sourceCode": "Código fuente",
     "reportIssue": "Informar de un problema",
+    "waysToHelp": "Cómo ayudar",
     "checkForUpdates": "Comprobar si hay actualizaciones",
     "updateDownloaded": "Se ha descargado la actualización v{{version}}; ya puedes instalarla."
   },
@@ -1125,7 +1126,8 @@
     "upToDate": "Actualizado",
     "cancelQuitLong": "Cancelar la salida",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "El registro de diagnóstico ampliado está activo (haz clic para abrir la configuración de Registro)"
+    "debugLoggingTooltip": "El registro de diagnóstico ampliado está activo (haz clic para abrir la configuración de Registro)",
+    "supportPromptText": "Nos alegra que FTPeach te sea útil."
   },
   "viewToolbar": {
     "toggleLeftPane": "Mostrar/ocultar el panel izquierdo",

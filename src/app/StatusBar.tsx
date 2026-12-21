@@ -8,6 +8,7 @@ import { subscribeLogActivity } from '../features/logs/index.ts';
 import { subscribeTransfers } from '../features/transfers/index.ts';
 import type { PaneStatus } from '../shared/paneContracts.ts';
 import type { connectionVisualState } from './applicationWorkspaceModel.ts';
+import type { SupportPromptActions } from './useSupportPrompt.ts';
 import { useNoticeSwap, type StatusNotice } from '../hooks/useStatusNotice.ts';
 
 type ConnectionVisualState = ReturnType<typeof connectionVisualState>;
@@ -25,6 +26,8 @@ interface StatusBarProps {
   quitPending?: { onCancel: () => void } | undefined;
   /** A short-lived result message, such as what an import brought in. */
   notice?: StatusNotice | undefined;
+  /** One-time quiet support prompt shown when idle and nothing higher priority needs the bar. */
+  supportPrompt?: SupportPromptActions | undefined;
 }
 
 function ActivityPulse({ state }: { state: ConnectionVisualState }) {
@@ -51,6 +54,7 @@ export default function StatusBar({
   update,
   quitPending,
   notice,
+  supportPrompt,
 }: StatusBarProps) {
   const { t } = useTranslation();
 
@@ -67,6 +71,7 @@ export default function StatusBar({
       showingNotice,
       notice?.id,
       !!quitPending,
+      !!supportPrompt,
       extendedLogging,
       syncBrowsing,
     ].join('|'),
@@ -74,6 +79,7 @@ export default function StatusBar({
   const debugTooltip = t('statusBar.debugLoggingTooltip');
   const syncLabel = t('menu.view.syncBrowsing');
   const quitLabel = t('statusBar.quitPending');
+  const showSupport = Boolean(supportPrompt) && !quitPending && fitLevel < FIT.supportHide;
   return (
     <div ref={barRef} className={`status-bar${phaseClass}`}>
       <span className="status-left fit-shrink">
@@ -90,6 +96,39 @@ export default function StatusBar({
               {t('statusBar.transfers', { count: activeTransfersCount })}
             </span>
             {update}
+            {showSupport && supportPrompt && (
+              <span className="status-support notice-replaced" data-testid="status-support-prompt">
+                <svg
+                  className="status-support-heart"
+                  viewBox="0 0 16 16"
+                  width="11"
+                  height="11"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M8 14s-5.5-3.3-5.5-7.2A3 3 0 0 1 8 4.6a3 3 0 0 1 5.5 2.2C13.5 10.7 8 14 8 14Z" />
+                </svg>
+                <span className="status-support-text">{t('statusBar.supportPromptText')}</span>
+                <button
+                  type="button"
+                  className="status-support-link"
+                  data-action="support-prompt-open"
+                  onClick={supportPrompt.onOpen}
+                >
+                  {t('aboutDialog.waysToHelp')}
+                </button>
+                <button
+                  type="button"
+                  className="status-support-dismiss"
+                  data-action="support-prompt-dismiss"
+                  aria-label={t('common.close')}
+                  data-tooltip={t('common.close')}
+                  onClick={supportPrompt.onDismiss}
+                >
+                  <Icon name="x" size={10} />
+                </button>
+              </span>
+            )}
           </>
         )}
         {/* The live region stays mounted so each message is announced; the
@@ -171,7 +210,7 @@ export default function StatusBar({
 }
 
 /** The steps a tight status bar takes, each on top of the ones before. */
-const FIT = { noticeShort: 1, syncIcon: 2, quitShort: 3, quitButton: 4 } as const;
+const FIT = { supportHide: 1, noticeShort: 2, syncIcon: 3, quitShort: 4, quitButton: 5 } as const;
 
 const STATUS_TEXT_KEYS = {
   idle: 'statusBar.status.disconnected',

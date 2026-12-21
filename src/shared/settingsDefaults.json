@@ -84,5 +84,7 @@
   "showMenuBarIcon": true,
   "legacyPasswordNoticeShown": false,
   "plaintextSecretNoticeShown": false,
+  "supportPromptDays": [],
+  "supportPromptDismissed": false,
   "colorScheme": "peach"
 }

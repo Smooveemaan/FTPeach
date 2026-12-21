@@ -865,6 +865,7 @@
     "legalInformation": "Juridische informatie",
     "sourceCode": "Broncode",
     "reportIssue": "Probleem melden",
+    "waysToHelp": "Manieren om te helpen",
     "checkForUpdates": "Controleren op updates",
     "updateDownloaded": "De update v{{version}} is gedownload — je kunt deze nu installeren."
   },
@@ -1116,7 +1117,8 @@
     "upToDate": "Up-to-date",
     "cancelQuitLong": "Afsluiten annuleren",
     "listSeparator": ", ",
-    "debugLoggingTooltip": "Uitgebreid diagnoselogboek is actief (klik om de instellingen voor Logboek te openen)"
+    "debugLoggingTooltip": "Uitgebreid diagnoselogboek is actief (klik om de instellingen voor Logboek te openen)",
+    "supportPromptText": "Fijn dat FTPeach je helpt."
   },
   "viewToolbar": {
     "toggleLeftPane": "Linkerpaneel weergeven/verbergen",

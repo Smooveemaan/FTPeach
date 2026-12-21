@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
   and Settings > Interface so folders and files can be sorted together when turned off.
 - On macOS, Computer panes offer a "Date added" column matching Finder.
+- Added a permanent "Ways to help" link in Help > About and a single quiet support prompt in the
+  status bar after successful transfers across seven separate days.
 
 ### Changed
 

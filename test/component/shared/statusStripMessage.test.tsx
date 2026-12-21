@@ -123,17 +123,50 @@ describe('StatusStripMessage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('deduplicates consecutive identical errors and lifts repeated older errors to top', () => {
-    let stack = pushErrorItem([], 'Alpha');
+  test('deduplicates consecutive identical errors, stamps timestamps, and lifts repeated older errors to top', () => {
+    let stack = pushErrorItem([], 'Alpha', undefined, 1000);
     const alphaId = stack[0]!.id;
-    expect(pushErrorItem(stack, 'Alpha')).toBe(stack);
+    expect(stack[0]!.timestamp).toBe(1000);
+    expect(pushErrorItem(stack, 'Alpha', undefined, 2000)).toBe(stack);
 
-    stack = pushErrorItem(stack, 'Beta');
+    stack = pushErrorItem(stack, 'Beta', undefined, 3000);
     expect(stack.map((item) => item.text)).toEqual(['Beta', 'Alpha']);
+    expect(stack[0]!.timestamp).toBe(3000);
 
-    stack = pushErrorItem(stack, 'Alpha');
+    stack = pushErrorItem(stack, 'Alpha', undefined, 4000);
     expect(stack.map((item) => item.text)).toEqual(['Alpha', 'Beta']);
     expect(stack[0]!.id).not.toBe(alphaId);
+    expect(stack[0]!.timestamp).toBe(4000);
+  });
+
+  test('displays formatted error time beside text and includes it when copied', async () => {
+    const user = userEvent.setup({ delay: null });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    try {
+      const { container } = render(
+        <StatusStripMessage
+          items={[
+            { id: 2, text: 'Second failure', timestamp: 2000 },
+            { id: 1, text: 'First failure', timestamp: 1000 },
+          ]}
+          formatTime={(ts) => (ts === 2000 ? '01:13:10' : '01:12:05')}
+          onDismissItem={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('.status-strip-error-time')?.textContent).toBe('01:13:10');
+      expect(screen.getByRole('alert').textContent).toContain('01:13:10 Second failure');
+
+      await user.click(screen.getByRole('button', { name: 'common.copy' }));
+      expect(writeText).toHaveBeenCalledWith('01:13:10 Second failure');
+
+      await user.click(screen.getByRole('button', { name: 'common.next' }));
+      expect(container.querySelector('.status-strip-error-time')?.textContent).toBe('01:12:05');
+      await user.click(screen.getByRole('button', { name: 'common.copy' }));
+      expect(writeText).toHaveBeenLastCalledWith('01:12:05 First failure');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('remembers expanded height per error item across paging without leaking to other long errors', async () => {

@@ -11,6 +11,7 @@ export interface ApplicationErrorMessage {
   text: string;
   raw: unknown;
   owner?: string | undefined;
+  timestamp?: number | undefined;
 }
 
 export interface ApplicationErrorModel {
@@ -47,7 +48,13 @@ export function useApplicationError(): ApplicationErrorModel {
           return owner === undefined ? current : current.filter((item) => item.owner !== owner);
         const existing =
           owner === undefined ? undefined : current.find((item) => item.owner === owner);
-        const message = { id: existing?.id ?? nextId(), text, raw, owner };
+        const message = {
+          id: existing?.id ?? nextId(),
+          text,
+          raw,
+          owner,
+          timestamp: Date.now(),
+        };
         return [message, ...current.filter((item) => item.id !== message.id)].slice(
           0,
           MAX_ERROR_STACK,
@@ -78,6 +85,7 @@ export function useApplicationError(): ApplicationErrorModel {
           text,
           raw: text,
           owner: MANUAL_ERROR_OWNER,
+          timestamp: existing?.text === text ? existing.timestamp : Date.now(),
         };
         return [message, ...current.filter((item) => item.id !== message.id)].slice(
           0,

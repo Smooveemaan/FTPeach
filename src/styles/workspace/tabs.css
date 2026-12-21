@@ -437,6 +437,12 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   user-select: text;
   cursor: text;
 }
+.status-strip-error-time {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
 .status-strip-error .conn-error {
   font-size: inherit;
   margin-inline-start: 0;

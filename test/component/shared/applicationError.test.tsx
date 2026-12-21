@@ -221,3 +221,39 @@ test('StatusStripMessage waits for its close animation and cancels closing when 
   });
   assert.equal(onDismiss.mock.calls.length, 1);
 });
+
+test('useApplicationError records timestamps on reported errors and AppBanners formats them', () => {
+  const now = vi.spyOn(Date, 'now');
+  now.mockReturnValue(1_700_000_001_000);
+  try {
+    const { result } = renderHook(() => useApplicationError());
+    act(() => result.current.reportError('Server stopped responding', 'pane:b'));
+    assert.equal(result.current.errorMessages[0]?.timestamp, 1_700_000_001_000);
+
+    now.mockReturnValue(1_700_000_005_000);
+    act(() => result.current.setErrorMessage('Manual failure'));
+    assert.equal(result.current.errorMessages[0]?.timestamp, 1_700_000_005_000);
+
+    // Repeating identical manual text preserves its original timestamp.
+    now.mockReturnValue(1_700_000_009_000);
+    act(() => result.current.setErrorMessage('Manual failure'));
+    assert.equal(result.current.errorMessages[0]?.timestamp, 1_700_000_005_000);
+
+    const { container } = render(
+      <AppBanners
+        errorMessages={result.current.errorMessages}
+        formatErrorTime={(ts) => (ts === 1_700_000_005_000 ? '01:13:10' : '01:13:06')}
+        onDismissError={() => undefined}
+        legacyPasswordNotice={false}
+        onDismissLegacyPasswordNotice={() => undefined}
+        plaintextSecretNotice={false}
+        onDismissPlaintextSecretNotice={() => undefined}
+        secretNotPersistedNotice={false}
+        onDismissSecretNotPersistedNotice={() => undefined}
+      />,
+    );
+    assert.equal(container.querySelector('.status-strip-error-time')?.textContent, '01:13:10');
+  } finally {
+    now.mockRestore();
+  }
+});

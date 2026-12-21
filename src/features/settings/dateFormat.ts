@@ -69,6 +69,8 @@ export function createDateFormatter(
  */
 export interface LogTimeFormatter {
   time: (timestamp: number) => string;
+  /** Seconds-precision wall-clock time (e.g. `01:13:10`) for error strips and transfer tooltips. */
+  clock: (timestamp: number) => string;
   dateTime: (timestamp: number) => string;
 }
 
@@ -86,6 +88,12 @@ export function createLogTimeFormatter(
       fractionalSecondDigits: 3,
       ...(hourCycle ? { hourCycle } : {}),
     });
+    const clock = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      ...(hourCycle ? { hourCycle } : {}),
+    });
     const date = new Intl.DateTimeFormat(undefined, {
       day: '2-digit',
       month: '2-digit',
@@ -93,19 +101,23 @@ export function createLogTimeFormatter(
     });
     return {
       time: (timestamp) => time.format(timestamp),
+      clock: (timestamp) => clock.format(timestamp),
       dateTime: (timestamp) => `${date.format(timestamp)} ${time.format(timestamp)}`,
     };
   }
   const twelveHour = resolved.includes('hh');
   const datePattern = resolved === 'iso' ? 'yyyy-MM-dd' : (resolved.split(' ')[0] ?? 'yyyy-MM-dd');
-  const time = (timestamp: number) => {
+  const formatParts = (timestamp: number, withMillis: boolean) => {
     const value = new Date(timestamp);
     const hours = value.getHours();
-    const clock = `${pad(twelveHour ? hours % 12 || 12 : hours)}:${pad(value.getMinutes())}:${pad(
+    const base = `${pad(twelveHour ? hours % 12 || 12 : hours)}:${pad(value.getMinutes())}:${pad(
       value.getSeconds(),
-    )}.${pad(value.getMilliseconds(), 3)}`;
+    )}`;
+    const clock = withMillis ? `${base}.${pad(value.getMilliseconds(), 3)}` : base;
     return twelveHour ? `${clock} ${hours < 12 ? 'AM' : 'PM'}` : clock;
   };
+  const time = (timestamp: number) => formatParts(timestamp, true);
+  const clock = (timestamp: number) => formatParts(timestamp, false);
   const date = (timestamp: number) => {
     const value = new Date(timestamp);
     const parts: Record<string, string> = {
@@ -115,7 +127,7 @@ export function createLogTimeFormatter(
     };
     return datePattern.replace(/yyyy|MM|dd/g, (token) => parts[token] ?? token);
   };
-  return { time, dateTime: (timestamp) => `${date(timestamp)} ${time(timestamp)}` };
+  return { time, clock, dateTime: (timestamp) => `${date(timestamp)} ${time(timestamp)}` };
 }
 
 /**

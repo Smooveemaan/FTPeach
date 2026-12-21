@@ -8,6 +8,7 @@ import type { ApplicationErrorMessage } from './useApplicationError.ts';
 
 interface AppBannersProps {
   errorMessages: ApplicationErrorMessage[];
+  formatErrorTime?: ((timestamp: number) => string) | undefined;
   onDismissError: (id: number) => void;
   onShowFailedTransfers?: (() => void) | undefined;
   onRetryAllTransfers?: (() => void) | undefined;
@@ -21,6 +22,7 @@ interface AppBannersProps {
 
 export default function AppBanners({
   errorMessages,
+  formatErrorTime,
   onDismissError,
   onShowFailedTransfers,
   onRetryAllTransfers,
@@ -64,6 +66,7 @@ export default function AppBanners({
           className="app-error-bar"
           tone="error"
           items={bannerErrors}
+          formatTime={formatErrorTime}
           onDismissItem={onDismissError}
         />
       )}

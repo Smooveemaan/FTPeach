@@ -9,6 +9,7 @@ import { isolate } from '../../shared/bidi.ts';
 import { subscribeDevError } from '../../shared/devError.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { SettingsTransferDialog } from '../settings/ui.ts';
+import { useLogTimeFormatter } from '../settings/index.ts';
 import type { SettingsTransferModel } from '../settings/index.ts';
 import Icon from '../../components/Icon.tsx';
 import {
@@ -85,6 +86,7 @@ export default function SiteManagerDialog({
   onClose,
 }: SiteManagerDialogProps) {
   const { t } = useTranslation();
+  const formatLogTime = useLogTimeFormatter();
   const isLocalPathManager = managerKind === 'localPaths';
   const managedEntries = useMemo(
     () => entriesForManager(entries, managerKind),
@@ -673,6 +675,7 @@ export default function SiteManagerDialog({
               <StatusStripMessage
                 className="site-manager-error"
                 items={errors}
+                formatTime={formatLogTime.clock}
                 onDismissItem={dismissError}
               />
             )}
@@ -749,6 +752,7 @@ export default function SiteManagerDialog({
               <StatusStripMessage
                 className="site-manager-error"
                 items={errors}
+                formatTime={formatLogTime.clock}
                 onDismissItem={dismissError}
               />
             )}

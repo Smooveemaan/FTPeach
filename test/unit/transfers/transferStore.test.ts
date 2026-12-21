@@ -642,3 +642,44 @@ test('drag-out capabilities and target keys follow whether the destination path 
   assert.equal(getTransferSummarySnapshot().hasRetryableTransfers, false);
   resetTransfersStoreForTests();
 });
+
+test('finishedAt is stamped when entering terminal states and cleared when retried', () => {
+  resetTransfersStoreForTests();
+  const row: TransferRow = {
+    id: 'ts-row',
+    attemptId: 'a1',
+    name: 'video.mp4',
+    direction: 'up',
+    protocol: 'ftp',
+    connectionId: 'c',
+    localFile: 'C:/video.mp4',
+    remoteTarget: '/video.mp4',
+    status: 'progress',
+    bytes: 0,
+    startedAt: 100,
+  };
+  setTransfersStore({ 'ts-row': row });
+  assert.equal(getTransfersSnapshot()['ts-row']?.finishedAt, undefined);
+
+  const beforeFail = Date.now();
+  updateTransferRow('ts-row', (current) => ({
+    ...current,
+    status: 'error',
+    errorMessage: 'Timed out',
+  }));
+  const failedAt = getTransfersSnapshot()['ts-row']?.finishedAt;
+  assert.equal(typeof failedAt, 'number');
+  assert.ok(failedAt! >= beforeFail);
+
+  // Subsequent terminal updates preserve finishedAt when omitted.
+  updateTransferRow('ts-row', (current) => ({ ...current, bytes: 50, finishedAt: undefined }));
+  assert.equal(getTransfersSnapshot()['ts-row']?.finishedAt, failedAt);
+
+  // Retrying clears finishedAt until the new attempt settles.
+  updateTransferRow('ts-row', (current) => ({ ...current, attemptId: 'a2', status: 'queued' }));
+  assert.equal(getTransfersSnapshot()['ts-row']?.finishedAt, undefined);
+
+  updateTransferRow('ts-row', (current) => ({ ...current, status: 'done', finishedAt: 987654 }));
+  assert.equal(getTransfersSnapshot()['ts-row']?.finishedAt, 987654);
+  resetTransfersStoreForTests();
+});

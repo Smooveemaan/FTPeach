@@ -124,7 +124,7 @@ function props(narrow = false): WorkspaceProps {
         activeConnectionIds: new Set(),
         connectionLabels: new Map(),
         showTimestamps: false,
-        formatTime: { time: String, dateTime: String },
+        formatTime: { time: String, clock: String, dateTime: String },
       },
     },
   };

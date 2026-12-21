@@ -46,6 +46,7 @@ import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { PaneId, PaneKind } from './panes/paneModel.ts';
 import { getDoubleClickMs } from './doubleClick.ts';
 import { useDragSession } from '../../hooks/resize/useDragSession.ts';
+import { useLogTimeFormatter } from '../settings/index.ts';
 
 /** Matches `.section-resizer` (1px) and `.section-panel-header` (28px) in CSS. */
 const TERMINAL_RESIZER_HEIGHT = 1;
@@ -196,6 +197,7 @@ function FilePane({
   onTerminalSplitReset,
   onTerminalModeChange,
 }: FilePaneProps) {
+  const formatLogTime = useLogTimeFormatter();
   const splitAreaRef = useRef<HTMLDivElement | null>(null);
   const [resizingTerminal, setResizingTerminal] = useState(false);
   const latestTerminalRatioRef = useRef(terminalSplitRatio);
@@ -806,6 +808,7 @@ function FilePane({
                 tone="error"
                 message={errorMessage}
                 items={errorMessages}
+                formatTime={formatLogTime.clock}
                 onDismissItem={(errorId) => {
                   const remaining = (errorMessages?.length ?? 1) - 1;
                   const active = document.activeElement;

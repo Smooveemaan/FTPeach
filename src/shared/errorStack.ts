@@ -9,6 +9,8 @@ export interface ErrorStackAction {
 export interface ErrorStackItem {
   id: number;
   text: string;
+  /** Epoch milliseconds when the error occurred, shown beside the message. */
+  timestamp?: number | undefined;
   actions?: readonly ErrorStackAction[] | undefined;
 }
 
@@ -25,13 +27,14 @@ export function pushErrorItem(
   stack: readonly ErrorStackItem[],
   text: string,
   maxItems = MAX_ERROR_STACK,
+  timestamp = Date.now(),
 ): ErrorStackItem[] {
   if (!text) return [];
   if (stack[0]?.text === text) return stack as ErrorStackItem[];
-  return [{ id: ++nextErrorStackId, text }, ...stack.filter((item) => item.text !== text)].slice(
-    0,
-    maxItems,
-  );
+  return [
+    { id: ++nextErrorStackId, text, timestamp },
+    ...stack.filter((item) => item.text !== text),
+  ].slice(0, maxItems);
 }
 
 /** Removes one item by `id`, or clears the entire stack when `id` is omitted. */

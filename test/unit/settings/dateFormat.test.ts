@@ -84,20 +84,29 @@ test('log timestamps carry milliseconds and follow the 12- or 24-hour preference
 
   const twentyFour = createLogTimeFormatter('dd.MM.yyyy HH:mm', null);
   assert.equal(twentyFour.time(at), '13:07:09.042');
+  assert.equal(twentyFour.clock(at), '13:07:09');
   assert.equal(twentyFour.dateTime(at), '05.03.2026 13:07:09.042');
 
   const twelve = createLogTimeFormatter('MM/dd/yyyy hh:mm a', null);
   assert.equal(twelve.time(at), '01:07:09.042 PM');
+  assert.equal(twelve.clock(at), '01:07:09 PM');
   assert.equal(twelve.dateTime(at), '03/05/2026 01:07:09.042 PM');
 
-  assert.equal(createLogTimeFormatter('iso', null).dateTime(at), '2026-03-05 13:07:09.042');
+  const iso = createLogTimeFormatter('iso', null);
+  assert.equal(iso.clock(at), '13:07:09');
+  assert.equal(iso.dateTime(at), '2026-03-05 13:07:09.042');
 });
 
 test('locale log timestamps keep milliseconds and the system hour cycle', () => {
   const at = Date.parse('2026-03-05T13:07:09.042Z');
-  const time = createLogTimeFormatter('locale', 'h23').time(at);
+  const locale = createLogTimeFormatter('locale', 'h23');
+  const time = locale.time(at);
   assert.match(time, /13.07.09.042/);
   assert.doesNotMatch(time, /AM|PM/i);
+  const clock = locale.clock(at);
+  assert.match(clock, /13.07.09/);
+  assert.doesNotMatch(clock, /042/);
+  assert.doesNotMatch(clock, /AM|PM/i);
 });
 
 // Each formatter above was built from its own arguments: no shared preference

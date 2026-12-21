@@ -730,6 +730,7 @@ export default function Application() {
         banners={
           <AppBanners
             errorMessages={errorMessages}
+            formatErrorTime={formatLogTime.clock}
             onDismissError={handleDismissError}
             onShowFailedTransfers={handleShowFailedTransfers}
             onRetryAllTransfers={hasRetryableTransfers ? handleRetryAllTransfers : undefined}

@@ -13,9 +13,17 @@ export interface StatusStripMessageProps {
   items?: readonly ErrorStackItem[] | undefined;
   tone?: 'error' | 'notice';
   className?: string;
+  formatTime?: ((timestamp: number) => string) | undefined;
   onDismiss?: (() => unknown) | undefined;
   onDismissItem?: ((id: number) => unknown) | undefined;
 }
+
+const DEFAULT_CLOCK_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+const defaultClockTime = (timestamp: number) => DEFAULT_CLOCK_FORMATTER.format(timestamp);
 
 const DEFAULT_VISIBLE_LINES = 4;
 const FALLBACK_LINE_HEIGHT_PX = 16;
@@ -77,6 +85,7 @@ export default function StatusStripMessage({
   items,
   tone = 'error',
   className,
+  formatTime,
   onDismiss,
   onDismissItem,
 }: StatusStripMessageProps) {
@@ -144,6 +153,11 @@ export default function StatusStripMessage({
   const activeItem = resolvedItems[clampedIndex];
   const activeItemId = activeItem?.id ?? 0;
   const activeText = activeItem?.text ?? '';
+  const activeTime =
+    activeItem?.timestamp !== undefined
+      ? (formatTime ?? defaultClockTime)(activeItem.timestamp)
+      : null;
+  const activeCopyText = activeTime ? `${activeTime} ${activeText}` : activeText;
   const activeItemKey = `${activeItemId}:${activeText}`;
   const hasActiveItem = Boolean(activeItem);
   const expandedHeight = expandedHeightsById[activeItemId] ?? null;
@@ -524,6 +538,12 @@ export default function StatusStripMessage({
           <div className="status-strip-error-inner">
             <div className="status-strip-error-text-slot">
               <span className={`status-strip-error-text${isError ? ' conn-error' : ''}`}>
+                {/* A real space, not a margin, so copied/selected text keeps it. */}
+                {activeTime && (
+                  <>
+                    <bdi className="status-strip-error-time">{activeTime}</bdi>{' '}
+                  </>
+                )}
                 {activeText}
               </span>
             </div>
@@ -578,7 +598,7 @@ export default function StatusStripMessage({
                 onClick={(event) => {
                   if (closing) return;
                   const anchor = event.currentTarget;
-                  void clipboard.writeText(activeText).then(
+                  void clipboard.writeText(activeCopyText).then(
                     () => {
                       if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
                     },

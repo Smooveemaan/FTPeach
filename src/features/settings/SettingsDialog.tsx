@@ -7,6 +7,7 @@ import { api } from '../../platform/api/index.ts';
 import { useIsFlatpak } from '../../platform/useIsFlatpak.ts';
 import type { UpdaterStatus } from '../../platform/ipcContracts.ts';
 import type { PaneOrientation, SettingsPatch } from './useSettings.ts';
+import { useLogTimeFormatter } from './dateFormat.ts';
 import { useSettingsDraft } from './hooks/useSettingsDraft.ts';
 import type {
   SaveSettings,
@@ -61,6 +62,7 @@ export default function SettingsDialog({
   ...draftValues
 }: SettingsDialogProps) {
   const { t } = useTranslation();
+  const formatLogTime = useLogTimeFormatter();
   const isFlatpak = useIsFlatpak();
   const hideUpdates = updateStatus?.state === 'store-managed';
   const CATEGORIES = useMemo(
@@ -327,6 +329,7 @@ export default function SettingsDialog({
             {draft.saveErrors.length > 0 && (
               <StatusStripMessage
                 items={draft.saveErrors}
+                formatTime={formatLogTime.clock}
                 onDismiss={() => draft.dismissSaveError()}
                 onDismissItem={draft.dismissSaveError}
               />

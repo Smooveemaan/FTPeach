@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import TransferItemRow from '../../../src/features/transfers/components/TransferItemRow.tsx';
+import { setDateFormatPreference } from '../../../src/features/settings/index.ts';
 import type { TransferRow } from '../../../src/features/transfers/transferStore.ts';
 import type { ReorderableColumnKey } from '../../../src/features/transfers/transferColumns.ts';
 
@@ -729,4 +730,51 @@ test('a dispatched remote transfer waiting for the first byte shows Waiting stat
   expect(container.querySelector('.status-tag.progress')?.textContent).toBe('Upload');
   expect(container.querySelector('.t-sub')).toBeNull();
   expect(container.querySelector('.p-fill.status-progress')).not.toBeNull();
+});
+
+test('finished, failed, and stopped transfer rows show their completion time in tooltips', () => {
+  setDateFormatPreference('dd.MM.yyyy HH:mm');
+  const at = new Date(2026, 11, 20, 1, 13, 10).getTime();
+  try {
+    const failed = renderRow(
+      {
+        ...cancelledRow,
+        status: 'error',
+        errorMessage: 'The server stopped responding.',
+        finishedAt: at,
+      },
+      ['file', 'status'],
+    );
+    expect(failed.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      'Error · \u206801:13:10\u2069',
+    );
+    expect(failed.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
+      '\u206801:13:10\u2069 · The server stopped responding.',
+    );
+    failed.unmount();
+
+    const stopped = renderRow({ ...cancelledRow, finishedAt: at }, ['file', 'status']);
+    expect(stopped.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      'Cancelled · \u206801:13:10\u2069',
+    );
+    expect(stopped.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
+      '\u206801:13:10\u2069 · Cancelled by user',
+    );
+    stopped.unmount();
+
+    const done = renderRow({ ...cancelledRow, status: 'done', finishedAt: at }, ['file', 'status']);
+    expect(done.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      'Done · \u206801:13:10\u2069',
+    );
+    done.unmount();
+
+    const active = renderRow({ ...cancelledRow, status: 'progress', finishedAt: at }, [
+      'file',
+      'status',
+    ]);
+    expect(active.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBeNull();
+    active.unmount();
+  } finally {
+    setDateFormatPreference('locale');
+  }
 });

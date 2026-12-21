@@ -57,7 +57,7 @@ function buildModel() {
         activeConnectionIds: new Set(['remote']),
         connectionLabels: new Map([['remote', 'Server']]),
         showTimestamps: true,
-        formatTime: { time: String, dateTime: String },
+        formatTime: { time: String, clock: String, dateTime: String },
       },
       status: {
         status: 'connected',

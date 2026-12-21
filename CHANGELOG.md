@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All", and
   finished, failed, or cancelled transfer rows can be removed individually from the list.
+- Error strips in the main window, file panes, and dialogs display the time each error occurred, and
+  finished, failed, or cancelled transfer rows show their completion time in tooltips.
 
 ### Changed
 

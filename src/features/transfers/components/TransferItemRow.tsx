@@ -8,6 +8,7 @@ import { friendlyError } from '../../../shared/errorMessages.ts';
 import { fileIconName } from '../../../shared/fileIcons.ts';
 import Icon from '../../../components/Icon.tsx';
 import { useTruncated } from '../../../hooks/useTruncated.ts';
+import { useLogTimeFormatter } from '../../settings/index.ts';
 import type { SpeedSamples } from '../transferSpeed.ts';
 import {
   canPauseTransfer,
@@ -80,6 +81,7 @@ function TransferItemRow({
   onRemove,
 }: TransferItemRowProps) {
   const { t } = useTranslation();
+  const formatLogTime = useLogTimeFormatter();
   const isDirectory = item.direction === 'recursive' || (item.dragOut && item.isDirectory);
   const route = transferRoute(item);
   const moving = item.direction === 'recursive' && item.intent.moving;
@@ -110,6 +112,11 @@ function TransferItemRow({
       ? (total - item.bytes) / speed
       : null;
   const waitingForServer = item.status === 'progress' && Boolean(item.waiting);
+  const finishedTime =
+    (item.status === 'done' || item.status === 'error' || item.status === 'stopped') &&
+    item.finishedAt !== undefined
+      ? formatLogTime.clock(item.finishedAt)
+      : null;
   const subText =
     item.status === 'error' && item.errorMessage
       ? item.errorMessage
@@ -131,6 +138,8 @@ function TransferItemRow({
           : PROGRESS_LABEL_KEY[route]
         : STATUS_LABEL_KEY[item.status],
   );
+  const subTooltip = subText && finishedTime ? `${isolate(finishedTime)} · ${subText}` : subText;
+  const statusTooltip = finishedTime ? `${statusLabel} · ${isolate(finishedTime)}` : undefined;
   const [from, to] = transferRoutePlaces(item, connectionLabel, t);
   const routeText = t('transferQueue.route', { from: isolate(from), to: isolate(to) });
 
@@ -170,7 +179,7 @@ function TransferItemRow({
                 <span
                   ref={subRef}
                   className={`t-sub ${item.status === 'error' ? 'err' : ''}${subTruncated ? ' truncated' : ''}`}
-                  data-tooltip={subText}
+                  data-tooltip={subTooltip ?? undefined}
                 >
                   <bdi>{subText}</bdi>
                 </span>
@@ -259,7 +268,7 @@ function TransferItemRow({
         );
       case 'status':
         return (
-          <div key={key} data-column-cell={key} className="t-status">
+          <div key={key} data-column-cell={key} className="t-status" data-tooltip={statusTooltip}>
             <span className={`status-tag ${waitingForServer ? 'waiting' : item.status}`}>
               {statusLabel}
             </span>

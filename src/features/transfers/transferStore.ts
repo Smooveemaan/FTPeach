@@ -20,6 +20,8 @@ interface TransferBase {
    * counts in place of the row. */
   files?: number | undefined;
   startedAt: number;
+  /** Epoch milliseconds when the row entered a terminal state (`done`, `error`, `stopped`). */
+  finishedAt?: number | undefined;
   /** Dispatched to a worker connection, waiting for the server before the first byte moves. */
   waiting?: boolean | undefined;
   /** The overwrite answer the transfer ran under, reused when a pause resumes. */
@@ -688,8 +690,21 @@ function sameRow(a: TransferRow | undefined, b: TransferRow | undefined): boolea
     (key) => a[key as keyof TransferRow] === b[key as keyof TransferRow],
   );
 }
-function replaceRow(id: string, row: TransferRow | undefined): boolean {
+function normalizeFinishedAt(
+  previous: TransferRow | undefined,
+  row: TransferRow | undefined,
+): TransferRow | undefined {
+  if (!row) return row;
+  if (!isFinished(row)) {
+    return row.finishedAt === undefined ? row : { ...row, finishedAt: undefined };
+  }
+  if (row.finishedAt !== undefined || !previous) return row;
+  const finishedAt = isFinished(previous) ? previous.finishedAt : Date.now();
+  return finishedAt === undefined ? row : { ...row, finishedAt };
+}
+function replaceRow(id: string, input: TransferRow | undefined): boolean {
   const previous = state[id];
+  const row = normalizeFinishedAt(previous, input);
   if (sameRow(previous, row)) return false;
   if (exposed) {
     state = { ...state };

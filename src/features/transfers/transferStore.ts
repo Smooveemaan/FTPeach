@@ -142,21 +142,17 @@ export interface TransferSummary {
   hasRetryableTransfers: boolean;
 }
 let summary: TransferSummary = makeSummary();
+const activeConnectionCounts = new Map<string, number>();
 let activeConnectionIdsSnapshot: ReadonlySet<string> = new Set();
 
 function refreshActiveConnectionIds(): void {
-  const next = new Set<string>();
-  for (const row of Object.values(state)) {
-    if (!isActive(row)) continue;
-    for (const id of transferConnectionIds(row)) next.add(id);
-  }
   if (
-    next.size === activeConnectionIdsSnapshot.size &&
-    [...next].every((id) => activeConnectionIdsSnapshot.has(id))
+    activeConnectionCounts.size === activeConnectionIdsSnapshot.size &&
+    [...activeConnectionCounts.keys()].every((id) => activeConnectionIdsSnapshot.has(id))
   ) {
     return;
   }
-  activeConnectionIdsSnapshot = next;
+  activeConnectionIdsSnapshot = new Set(activeConnectionCounts.keys());
 }
 
 export const getActiveTransferConnectionIds = (): ReadonlySet<string> =>
@@ -189,7 +185,14 @@ function isActive(row: TransferRow): boolean {
 }
 function countRow(row: TransferRow, delta: number): void {
   counts.total += delta;
-  if (isActive(row)) counts.active += delta;
+  if (isActive(row)) {
+    counts.active += delta;
+    for (const id of transferConnectionIds(row)) {
+      const nextCount = (activeConnectionCounts.get(id) ?? 0) + delta;
+      if (nextCount > 0) activeConnectionCounts.set(id, nextCount);
+      else activeConnectionCounts.delete(id);
+    }
+  }
   if (row.status === 'cancelling') counts.cancelling += delta;
   if (row.status === 'paused') counts.paused += delta;
   if (['queued', 'progress'].includes(row.status) && canPauseTransfer(row))
@@ -803,6 +806,7 @@ export function resetTransfersStoreForTests(): void {
   targets.clear();
   deadConnectionIds.clear();
   drainingConnections.clear();
+  activeConnectionCounts.clear();
   activeConnectionIdsSnapshot = new Set();
   connectionLabelMemory.clear();
   connectionRequests.clear();

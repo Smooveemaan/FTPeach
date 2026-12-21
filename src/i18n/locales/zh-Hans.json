@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}} 文件",
     "columnSize": "大小",
     "columnModifiedAt": "修改日期",
+    "columnAddedAt": "添加日期",
     "columnCreatedAt": "创建日期",
     "columnType": "类型",
     "columnPermissions": "权限",

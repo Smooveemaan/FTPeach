@@ -152,6 +152,7 @@
     "fileTypeWithExt": "קובץ {{ext}}",
     "columnSize": "גודל",
     "columnModifiedAt": "תאריך שינוי",
+    "columnAddedAt": "תאריך הוספה",
     "columnCreatedAt": "תאריך יצירה",
     "columnType": "סוג",
     "columnPermissions": "הרשאות",

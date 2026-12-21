@@ -66,6 +66,7 @@ test('a late Open With preload cannot overwrite a newer context menu or reopen a
       columnLabels: {
         size: 'Size',
         modifiedAt: 'Modified',
+        addedAt: 'Date added',
         createdAt: 'Created',
         type: 'Type',
         permissions: 'Permissions',

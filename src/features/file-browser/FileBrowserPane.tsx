@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo } from 'react';
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hostPlatform } from '../../platform/os.ts';
 import { useIsFlatpak } from '../../platform/useIsFlatpak.ts';
 
 import FilePane from './FilePane.tsx';
@@ -30,6 +31,13 @@ import type { TerminalMoveDirection } from '../terminal/ui.ts';
 // Typed as ColumnKey rather than string so a name that COLUMN_DEFS does not
 // define fails to compile here instead of rendering `undefined.render(...)`.
 const LOCAL_COLUMNS: readonly ColumnKey[] = ['size', 'modifiedAt', 'createdAt', 'type'];
+const MACOS_LOCAL_COLUMNS: readonly ColumnKey[] = [
+  'size',
+  'modifiedAt',
+  'addedAt',
+  'createdAt',
+  'type',
+];
 const REMOTE_COLUMNS: readonly ColumnKey[] = [
   'size',
   'modifiedAt',
@@ -135,7 +143,12 @@ function FileBrowserPane({
   const pane = panes[id];
   const otherId = otherPaneId(id);
   const otherPane = panes[otherId];
-  const availableColumns = pane.kind === 'local' ? LOCAL_COLUMNS : REMOTE_COLUMNS;
+  const availableColumns =
+    pane.kind === 'local'
+      ? hostPlatform() === 'macos'
+        ? MACOS_LOCAL_COLUMNS
+        : LOCAL_COLUMNS
+      : REMOTE_COLUMNS;
   // The persisted list is plain strings — settings written by another build can
   // name a column this one does not have — so it is narrowed here, once, rather
   // than trusted all the way down to COLUMN_DEFS.

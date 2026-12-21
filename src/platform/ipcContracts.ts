@@ -400,6 +400,7 @@ export function isFileEntry(value: unknown): value is FileEntry {
     optionalBoolean(value.isHidden) &&
     (value.size === undefined || (optionalNumber(value.size) && (value.size as number) >= 0)) &&
     nullableTime(value.modifiedAt) &&
+    nullableTime(value.addedAt) &&
     nullableTime(value.createdAt) &&
     nullableString(value.permissions) &&
     nullableString(value.owner) &&

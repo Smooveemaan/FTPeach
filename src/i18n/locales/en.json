@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}} File",
     "columnSize": "Size",
     "columnModifiedAt": "Date modified",
+    "columnAddedAt": "Date added",
     "columnCreatedAt": "Date created",
     "columnType": "Type",
     "columnPermissions": "Permissions",

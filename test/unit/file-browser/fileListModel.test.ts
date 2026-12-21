@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import i18n from '../../../src/i18n/index.ts';
 import {
+  COLUMN_DEFS,
   DEFAULT_FILE_SORT,
   filterAndSortEntries,
   fileIconName,
@@ -294,6 +295,89 @@ test('foldersFirst=false mixes folders and files across name, date, size, and ty
     'z-folder',
     'plain',
   ]);
+});
+
+test('addedAt column renders formatted dates and sorts both with and without folders pinned', () => {
+  const entries = [
+    {
+      name: 'old-archive',
+      isDirectory: true,
+      modifiedAt: '2025-10-01T10:00:00Z',
+      addedAt: '2026-12-20T01:00:00Z',
+    },
+    {
+      name: 'recent.txt',
+      isDirectory: false,
+      modifiedAt: '2026-12-19T12:00:00Z',
+      addedAt: '2026-12-19T12:00:00Z',
+    },
+    {
+      name: 'unpacked-today.jpg',
+      isDirectory: false,
+      modifiedAt: '2025-10-01T10:00:00Z',
+      addedAt: '2026-12-20T01:00:00Z',
+    },
+    {
+      name: 'no-added-date.txt',
+      isDirectory: false,
+      modifiedAt: '2026-12-21T00:00:00Z',
+    },
+  ];
+  assert.equal(
+    COLUMN_DEFS.addedAt.render(
+      entries[0]!,
+      (k) => k,
+      (d) => (d ? `fmt:${String(d)}` : '—'),
+    ),
+    'fmt:2026-12-20T01:00:00Z',
+  );
+  assert.equal(
+    COLUMN_DEFS.addedAt.render(
+      entries[3]!,
+      (k) => k,
+      (d) => (d ? `fmt:${String(d)}` : '—'),
+    ),
+    '—',
+  );
+  // Pinned mode keeps folders above files even when their addedAt is newer or older.
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'addedAt',
+      sortDir: 'asc',
+      foldersFirst: true,
+      t: (k) => k,
+    }).map((e) => e.name),
+    ['old-archive', 'no-added-date.txt', 'recent.txt', 'unpacked-today.jpg'],
+  );
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'addedAt',
+      sortDir: 'desc',
+      foldersFirst: true,
+      t: (k) => k,
+    }).map((e) => e.name),
+    ['old-archive', 'unpacked-today.jpg', 'recent.txt', 'no-added-date.txt'],
+  );
+  // Mixed mode puts both freshly-added items first (tie-broken by name ascending) even though
+  // their modifiedAt is from October 2025, and missing addedAt stays at the bottom in desc.
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'addedAt',
+      sortDir: 'desc',
+      foldersFirst: false,
+      t: (k) => k,
+    }).map((e) => e.name),
+    ['old-archive', 'unpacked-today.jpg', 'recent.txt', 'no-added-date.txt'],
+  );
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'addedAt',
+      sortDir: 'asc',
+      foldersFirst: false,
+      t: (k) => k,
+    }).map((e) => e.name),
+    ['no-added-date.txt', 'recent.txt', 'old-archive', 'unpacked-today.jpg'],
+  );
 });
 
 test('file pane model filters case-insensitively and keeps folders first while sorting', () => {

@@ -154,6 +154,7 @@
     "fileTypeWithExt": "Файл {{ext}}",
     "columnSize": "Размер",
     "columnModifiedAt": "Дата изменения",
+    "columnAddedAt": "Дата добавления",
     "columnCreatedAt": "Дата создания",
     "columnType": "Тип",
     "columnPermissions": "Права доступа",

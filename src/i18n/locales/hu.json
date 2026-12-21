@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}}-fájl",
     "columnSize": "Méret",
     "columnModifiedAt": "Módosítás dátuma",
+    "columnAddedAt": "Hozzáadás dátuma",
     "columnCreatedAt": "Létrehozás dátuma",
     "columnType": "Típus",
     "columnPermissions": "Jogosultságok",

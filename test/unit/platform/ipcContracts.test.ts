@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
 import {
   isDragOutTransferStarted,
+  isFileEntry,
   isOpenWithProgress,
   isTransferProgress,
   isUpdaterStatus,
@@ -692,4 +693,14 @@ test('recursive local move passes display locale and preserves authorization err
       globalThis.document = prevDocument;
     }
   }
+});
+
+test('isFileEntry validates optional addedAt timestamps', () => {
+  const base = { name: 'photo.jpg', isDirectory: false, size: 12 };
+  assert.equal(isFileEntry(base), true);
+  assert.equal(isFileEntry({ ...base, addedAt: '2026-12-20T01:00:00Z' }), true);
+  assert.equal(isFileEntry({ ...base, addedAt: 1_766_192_400_000 }), true);
+  assert.equal(isFileEntry({ ...base, addedAt: null }), true);
+  assert.equal(isFileEntry({ ...base, addedAt: true }), false);
+  assert.equal(isFileEntry({ ...base, addedAt: {} }), false);
 });

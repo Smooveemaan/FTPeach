@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}}-fil",
     "columnSize": "Størrelse",
     "columnModifiedAt": "Ændringsdato",
+    "columnAddedAt": "Tilføjelsesdato",
     "columnCreatedAt": "Oprettelsesdato",
     "columnType": "Type",
     "columnPermissions": "Tilladelser",

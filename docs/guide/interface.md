@@ -26,13 +26,17 @@ tab is open. Check running transfers before closing a server connection.
 Read each pane from top to bottom: connection or computer, open folder, then files.
 
 Double-click a folder to open it, or press `Enter` / `⌘↓`. `Backspace` / `⌘↑`
-goes up one folder. Click a column heading to sort the listing. The
-file filter helps narrow the current list; use it after opening the folder you
-want to search.
+goes up one folder. Click a column heading to sort the listing, or right-click
+a heading to choose visible columns and toggle **Folders always on top**; on
+macOS, **Computer** panes also offer a **Date added** column matching Finder.
+The file filter helps narrow the current list; use it after opening the folder
+you want to search.
 
 <!-- verified-by: pr test/component/file-browser/paneWiring.test.tsx::a folder opens in the pane and a server file opens with its program -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::Backspace navigates the pane up one directory level -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::selects, sorts, filters and supports keyboard actions -->
+<!-- verified-by: pr test/component/file-browser/filePane.test.tsx::column header context menu toggles Folders always on top and updates row order live -->
+<!-- verified-by: pr test/component/file-browser/fileBrowserPane.test.tsx::Date added column is offered only for local panes on macOS -->
 
 In a **Computer** pane, right-click a file or folder and choose **Show in File Explorer**
 (Windows), **Show in Finder** (macOS), or **Open containing folder** (Linux),

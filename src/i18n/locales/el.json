@@ -150,6 +150,7 @@
     "fileTypeWithExt": "Αρχείο {{ext}}",
     "columnSize": "Μέγεθος",
     "columnModifiedAt": "Ημερομηνία τροποποίησης",
+    "columnAddedAt": "Ημερομηνία προσθήκης",
     "columnCreatedAt": "Ημερομηνία δημιουργίας",
     "columnType": "Τύπος",
     "columnPermissions": "Δικαιώματα",

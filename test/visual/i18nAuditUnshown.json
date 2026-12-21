@@ -60,6 +60,7 @@
     "exportSettingsDialog.passwordsWarning",
     "exportSettingsDialog.selectAtLeastOne",
     "exportSettingsDialog.unreadable",
+    "filePane.columnAddedAt",
     "filePane.copyToPaneAbove",
     "filePane.emptyFolder",
     "filePane.hiddenFoldersAriaLabel",

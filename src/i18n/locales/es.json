@@ -152,6 +152,7 @@
     "fileTypeWithExt": "Archivo {{ext}}",
     "columnSize": "Tamaño",
     "columnModifiedAt": "Fecha de modificación",
+    "columnAddedAt": "Fecha de adición",
     "columnCreatedAt": "Fecha de creación",
     "columnType": "Tipo",
     "columnPermissions": "Permisos",

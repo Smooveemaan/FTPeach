@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   finished, failed, or cancelled transfer rows show their completion time in tooltips.
 - Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
   and Settings > Interface so folders and files can be sorted together when turned off.
+- On macOS, Computer panes offer a "Date added" column matching Finder.
 
 ### Changed
 

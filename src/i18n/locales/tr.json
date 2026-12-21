@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}} Dosyası",
     "columnSize": "Boyut",
     "columnModifiedAt": "Değiştirilme tarihi",
+    "columnAddedAt": "Eklenme tarihi",
     "columnCreatedAt": "Oluşturulma tarihi",
     "columnType": "Tür",
     "columnPermissions": "İzinler",

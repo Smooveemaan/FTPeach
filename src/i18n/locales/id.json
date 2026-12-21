@@ -150,6 +150,7 @@
     "fileTypeWithExt": "File {{ext}}",
     "columnSize": "Ukuran",
     "columnModifiedAt": "Tanggal diubah",
+    "columnAddedAt": "Tanggal ditambahkan",
     "columnCreatedAt": "Tanggal dibuat",
     "columnType": "Jenis",
     "columnPermissions": "Izin",

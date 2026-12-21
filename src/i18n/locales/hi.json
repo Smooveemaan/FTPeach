@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}} फ़ाइल",
     "columnSize": "आकार",
     "columnModifiedAt": "संशोधन तिथि",
+    "columnAddedAt": "जोड़ने की तिथि",
     "columnCreatedAt": "निर्माण तिथि",
     "columnType": "प्रकार",
     "columnPermissions": "अनुमतियाँ",

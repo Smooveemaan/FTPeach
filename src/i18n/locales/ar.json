@@ -158,6 +158,7 @@
     "fileTypeWithExt": "ملف {{ext}}",
     "columnSize": "الحجم",
     "columnModifiedAt": "تاريخ التعديل",
+    "columnAddedAt": "تاريخ الإضافة",
     "columnCreatedAt": "تاريخ الإنشاء",
     "columnType": "النوع",
     "columnPermissions": "الأذونات",

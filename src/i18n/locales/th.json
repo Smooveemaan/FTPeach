@@ -150,6 +150,7 @@
     "fileTypeWithExt": "ไฟล์ {{ext}}",
     "columnSize": "ขนาด",
     "columnModifiedAt": "วันที่แก้ไข",
+    "columnAddedAt": "วันที่เพิ่ม",
     "columnCreatedAt": "วันที่สร้าง",
     "columnType": "ประเภท",
     "columnPermissions": "สิทธิ์",

@@ -17,6 +17,7 @@ import type { ColumnKey } from '../../../src/features/file-browser/components/fi
 const COLUMN_LABELS: Record<ColumnKey, string> = {
   size: 'Size',
   modifiedAt: 'Modified',
+  addedAt: 'Date added',
   group: 'Group',
   createdAt: 'Created',
   type: 'Type',
@@ -325,14 +326,23 @@ describe('useFileColumns', () => {
       isDirectory: i === 0,
       size: i * 1024,
       modifiedAt: `2026-01-${String((i % 28) + 1).padStart(2, '0')}T00:00:00Z`,
+      addedAt: `2026-02-${String((i % 28) + 1).padStart(2, '0')}T00:00:00Z`,
       permissions: i % 2 === 0 ? 'drwxr-xr-x' : '-rw-r--r--',
       owner: i === 60 ? 'administrator' : 'root',
       group: i === 80 ? 'administrators' : 'staff',
     }));
     const { result } = renderHook(() =>
       useFileColumns({
-        availableColumns: ['size', 'modifiedAt', 'permissions', 'owner', 'group', 'type'],
-        visibleColumns: ['size', 'modifiedAt', 'permissions', 'owner', 'group', 'type'],
+        availableColumns: [
+          'size',
+          'modifiedAt',
+          'addedAt',
+          'permissions',
+          'owner',
+          'group',
+          'type',
+        ],
+        visibleColumns: ['size', 'modifiedAt', 'addedAt', 'permissions', 'owner', 'group', 'type'],
         columnWidths: { name: 200 },
         onColumnWidthsChange,
         sortKey: 'name',
@@ -349,10 +359,34 @@ describe('useFileColumns', () => {
     header.appendChild(handle);
     document.body.appendChild(header);
     const event = makeHeaderEvent(handle);
-    for (const col of ['modifiedAt', 'size', 'permissions', 'owner', 'group', 'type'] as const) {
+    for (const col of [
+      'modifiedAt',
+      'addedAt',
+      'size',
+      'permissions',
+      'owner',
+      'group',
+      'type',
+    ] as const) {
       act(() => result.current.autoFitColumn(col)(event));
     }
-    expect(onColumnWidthsChange).toHaveBeenCalledTimes(6);
+    expect(onColumnWidthsChange).toHaveBeenCalledTimes(7);
+
+    // Imported macOS settings mentioning addedAt are silently omitted where addedAt is unavailable.
+    const { result: nonMac } = renderHook(() =>
+      useFileColumns({
+        availableColumns: ['size', 'modifiedAt', 'createdAt', 'type'],
+        visibleColumns: ['size', 'modifiedAt', 'addedAt'],
+        columnWidths: { name: 200 },
+        sortKey: 'name',
+        sortDir: 'asc',
+        nameAscExplicit: false,
+        rows,
+        columnLabels: COLUMN_LABELS,
+        t,
+      }),
+    );
+    expect(nonMac.current.activeColumns).toEqual(['size', 'modifiedAt']);
   });
 
   test('useClearPaneSelection skips cloning tabs when both panes have empty selection', () => {

@@ -15,6 +15,7 @@ export interface FileEntry {
   isHidden?: boolean;
   size?: number;
   modifiedAt?: string | number | null;
+  addedAt?: string | number | null;
   createdAt?: string | number | null;
   permissions?: string | null;
   owner?: string | null;

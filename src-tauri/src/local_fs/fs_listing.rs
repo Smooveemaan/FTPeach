@@ -81,6 +81,130 @@ fn iso(t: std::io::Result<SystemTime>) -> Option<String> {
     Some(jiff::Timestamp::try_from(t).ok()?.to_string())
 }
 
+#[cfg(any(target_os = "macos", test))]
+mod added_time_abi {
+    pub const ATTR_BIT_MAP_COUNT: u16 = 5;
+    pub const ATTR_CMN_ADDEDTIME: u32 = 0x1000_0000;
+    pub const ATTR_CMN_RETURNED_ATTRS: u32 = 0x8000_0000;
+
+    #[repr(C)]
+    #[allow(dead_code)] // Fields are read by XNU's `getattrlist(2)` across FFI.
+    pub struct AttrList {
+        pub bitmapcount: u16,
+        pub reserved: u16,
+        pub commonattr: u32,
+        pub volattr: u32,
+        pub dirattr: u32,
+        pub fileattr: u32,
+        pub forkattr: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct AttributeSet {
+        pub commonattr: u32,
+        pub _other: [u32; 4],
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct Timespec {
+        pub tv_sec: i64,
+        pub tv_nsec: i64,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct AddedTimeBuf {
+        pub length: u32,
+        pub returned: AttributeSet,
+        pub added: Timespec,
+    }
+
+    const _: () = {
+        assert!(std::mem::size_of::<AttrList>() == 24);
+        assert!(std::mem::size_of::<AttributeSet>() == 20);
+        assert!(std::mem::offset_of!(AddedTimeBuf, returned) == 4);
+        assert!(std::mem::offset_of!(AddedTimeBuf, added) == 24);
+        assert!(std::mem::size_of::<AddedTimeBuf>() == 40);
+    };
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn format_timespec_iso(tv_sec: i64, tv_nsec: i64) -> Option<String> {
+    if tv_sec == 0 && tv_nsec == 0 {
+        return None;
+    }
+    let nanos = i32::try_from(tv_nsec).ok()?;
+    if !(0..1_000_000_000).contains(&nanos) {
+        return None;
+    }
+    Some(jiff::Timestamp::new(tv_sec, nanos).ok()?.to_string())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn extract_added_time(buf: &added_time_abi::AddedTimeBuf) -> Option<String> {
+    if (buf.returned.commonattr & added_time_abi::ATTR_CMN_ADDEDTIME) == 0
+        || (buf.length as usize) < std::mem::size_of::<added_time_abi::AddedTimeBuf>()
+    {
+        return None;
+    }
+    format_timespec_iso(buf.added.tv_sec, buf.added.tv_nsec)
+}
+
+#[cfg(target_os = "macos")]
+fn read_added_time(path: &Path) -> Option<String> {
+    use added_time_abi::{
+        ATTR_BIT_MAP_COUNT, ATTR_CMN_ADDEDTIME, ATTR_CMN_RETURNED_ATTRS, AddedTimeBuf, AttrList,
+        Timespec,
+    };
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    const FSOPT_NOFOLLOW: libc::c_uint = 0x0000_0001;
+    const _: () = {
+        assert!(std::mem::size_of::<Timespec>() == std::mem::size_of::<libc::timespec>());
+        assert!(std::mem::align_of::<Timespec>() == std::mem::align_of::<libc::timespec>());
+    };
+
+    unsafe extern "C" {
+        fn getattrlist(
+            path: *const libc::c_char,
+            attr_list: *mut libc::c_void,
+            attr_buf: *mut libc::c_void,
+            attr_buf_size: libc::size_t,
+            options: libc::c_uint,
+        ) -> libc::c_int;
+    }
+
+    let c_path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut attr_list = AttrList {
+        bitmapcount: ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ADDEDTIME,
+        volattr: 0,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let mut buf = AddedTimeBuf::default();
+    // SAFETY: `c_path` is NUL-terminated, `attr_list` matches Darwin `<sys/attr.h>`,
+    // and `buf` is a 40-byte output buffer whose exact size is passed to the kernel.
+    let rc = unsafe {
+        getattrlist(
+            c_path.as_ptr(),
+            (&raw mut attr_list).cast::<libc::c_void>(),
+            (&raw mut buf).cast::<libc::c_void>(),
+            std::mem::size_of::<AddedTimeBuf>(),
+            FSOPT_NOFOLLOW,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    extract_added_time(&buf)
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FsEntry {
@@ -90,6 +214,8 @@ pub(crate) struct FsEntry {
     pub(crate) size: u64,
     pub(crate) modified_at: Option<String>,
     pub(crate) created_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) added_at: Option<String>,
     /// A link, a junction or another reparse point: approving it to be
     /// opened needs its target resolved.
     #[serde(skip)]
@@ -185,6 +311,10 @@ fn list_with_metadata(
         let size = meta.len();
         let modified_at = iso(meta.modified());
         let created_at = iso(meta.created());
+        #[cfg(target_os = "macos")]
+        let added_at = read_added_time(&next.path());
+        #[cfg(not(target_os = "macos"))]
+        let added_at = None;
         #[cfg(windows)]
         let is_hidden = {
             use std::os::windows::fs::MetadataExt;
@@ -212,6 +342,7 @@ fn list_with_metadata(
             size,
             modified_at,
             created_at,
+            added_at,
             is_reparse_point,
         });
     }
@@ -381,6 +512,92 @@ mod tests {
         let entries = list_bounded(&root, 1, MAX_BYTES, &token).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].size, 4);
+        #[cfg(target_os = "macos")]
+        assert!(entries[0].added_at.is_some());
+        #[cfg(not(target_os = "macos"))]
+        assert!(entries[0].added_at.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn timespec_formatter_handles_valid_zero_and_invalid_added_times() {
+        use added_time_abi::{
+            ATTR_BIT_MAP_COUNT, ATTR_CMN_ADDEDTIME, ATTR_CMN_RETURNED_ATTRS, AddedTimeBuf,
+            AttrList, AttributeSet, Timespec,
+        };
+
+        // Construct AttrList in tests so the ABI request struct is exercised on every OS.
+        let request = AttrList {
+            bitmapcount: ATTR_BIT_MAP_COUNT,
+            reserved: 0,
+            commonattr: ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ADDEDTIME,
+            volattr: 0,
+            dirattr: 0,
+            fileattr: 0,
+            forkattr: 0,
+        };
+        assert_eq!(request.bitmapcount, 5);
+
+        assert_eq!(
+            format_timespec_iso(1_760_623_440, 0).as_deref(),
+            Some("2025-10-16T14:04:00Z")
+        );
+        assert_eq!(
+            format_timespec_iso(1_760_623_440, 500_000_000).as_deref(),
+            Some("2025-10-16T14:04:00.5Z")
+        );
+        assert_eq!(format_timespec_iso(0, 0), None);
+        assert_eq!(format_timespec_iso(1_760_623_440, -1), None);
+        assert_eq!(format_timespec_iso(1_760_623_440, 1_000_000_000), None);
+        assert_eq!(format_timespec_iso(i64::MAX, 0), None);
+
+        let valid = AddedTimeBuf {
+            length: std::mem::size_of::<AddedTimeBuf>() as u32,
+            returned: AttributeSet {
+                commonattr: ATTR_CMN_ADDEDTIME,
+                _other: [0; 4],
+            },
+            added: Timespec {
+                tv_sec: 1_760_623_440,
+                tv_nsec: 0,
+            },
+        };
+        assert_eq!(
+            extract_added_time(&valid).as_deref(),
+            Some("2025-10-16T14:04:00Z")
+        );
+        // Volume does not support ATTR_CMN_ADDEDTIME -> omitted without fabricating a timestamp.
+        let unsupported = AddedTimeBuf {
+            returned: AttributeSet::default(),
+            ..valid
+        };
+        assert_eq!(extract_added_time(&unsupported), None);
+        // Truncated kernel reply buffer -> omitted safely.
+        let truncated = AddedTimeBuf {
+            length: 24,
+            returned: AttributeSet {
+                commonattr: ATTR_CMN_ADDEDTIME,
+                _other: [0; 4],
+            },
+            added: Timespec {
+                tv_sec: 1_760_623_440,
+                tv_nsec: 0,
+            },
+        };
+        assert_eq!(extract_added_time(&truncated), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn broken_symlink_does_not_fail_or_follow_when_reading_added_time() {
+        let root = std::env::temp_dir().join(format!("ftpeach-added-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("dangling");
+        std::os::unix::fs::symlink(root.join("missing-target"), &link).unwrap();
+        let entries =
+            list_bounded(&root, MAX_ENTRIES, MAX_BYTES, &CancellationToken::new()).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].added_at.is_some());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

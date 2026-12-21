@@ -21,6 +21,7 @@ const SUPPORTED_LANGUAGES: &[&str] = &[
 const FILE_COLUMNS: &[&str] = &[
     "size",
     "modifiedAt",
+    "addedAt",
     "createdAt",
     "type",
     "permissions",
@@ -32,6 +33,7 @@ const FILE_WIDTH_COLUMNS: &[&str] = &[
     "name",
     "size",
     "modifiedAt",
+    "addedAt",
     "createdAt",
     "type",
     "permissions",
@@ -710,8 +712,8 @@ mod tests {
             "logPanelHeight": 160,
             "transferLogSplitRatio": 0.4,
             "terminalSplitRatio": 0.35,
-            "localColumns": { "a": ["size", "</script>", "type"], "b": ["modifiedAt"] },
-            "localColumnWidths": { "a": { "name": 280, "evil\"key": 999 }, "b": { "size": 96 } },
+            "localColumns": { "a": ["size", "</script>", "addedAt", "type"], "b": ["modifiedAt"] },
+            "localColumnWidths": { "a": { "name": 280, "addedAt": 160, "evil\"key": 999 }, "b": { "size": 96 } },
             "transferColumnWidths": { "file": 240, "injected": 123 },
             "transferHiddenColumns": ["transferred", "unknown"],
             "transferColumnOrder": ["file", "status", "bad"]
@@ -736,8 +738,12 @@ mod tests {
         assert!(script.contains(r#""fileListScale":115"#));
         assert!(script.contains(r#""saveSessionOnExit":false"#));
         assert!(script.contains(r#""paneOrientation":"vertical""#));
-        assert!(script.contains(r#""localColumns":{"a":["size","type"],"b":["modifiedAt"]}"#));
-        assert!(script.contains(r#""localColumnWidths":{"a":{"name":280.0},"b":{"size":96.0}}"#));
+        assert!(
+            script.contains(r#""localColumns":{"a":["size","addedAt","type"],"b":["modifiedAt"]}"#)
+        );
+        assert!(script.contains(r#""addedAt":160.0"#));
+        assert!(script.contains(r#""name":280.0"#));
+        assert!(script.contains(r#""b":{"size":96.0}"#));
         assert!(script.contains(r#""transferColumnWidths":{"file":240.0}"#));
         assert!(script.contains(r#""transferHiddenColumns":["transferred"]"#));
         assert!(script.contains(r#""transferColumnOrder":["file","status"]"#));

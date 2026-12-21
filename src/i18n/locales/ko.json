@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}} 파일",
     "columnSize": "크기",
     "columnModifiedAt": "수정한 날짜",
+    "columnAddedAt": "추가된 날짜",
     "columnCreatedAt": "만든 날짜",
     "columnType": "유형",
     "columnPermissions": "권한",

@@ -150,6 +150,7 @@
     "fileTypeWithExt": "Tệp {{ext}}",
     "columnSize": "Kích thước",
     "columnModifiedAt": "Ngày sửa đổi",
+    "columnAddedAt": "Ngày thêm",
     "columnCreatedAt": "Ngày tạo",
     "columnType": "Loại",
     "columnPermissions": "Quyền truy cập",

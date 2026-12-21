@@ -154,6 +154,7 @@
     "fileTypeWithExt": "Soubor {{ext}}",
     "columnSize": "Velikost",
     "columnModifiedAt": "Datum úpravy",
+    "columnAddedAt": "Datum přidání",
     "columnCreatedAt": "Datum vytvoření",
     "columnType": "Typ",
     "columnPermissions": "Oprávnění",

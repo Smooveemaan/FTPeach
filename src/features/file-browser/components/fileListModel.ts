@@ -93,6 +93,11 @@ export const COLUMN_DEFS = {
     render: (e, _t, formatDate) => formatDate(e.modifiedAt),
     sortValue: (e) => dateSortValue(e.modifiedAt),
   },
+  addedAt: {
+    defaultWidth: 140,
+    render: (e, _t, formatDate) => formatDate(e.addedAt),
+    sortValue: (e) => dateSortValue(e.addedAt),
+  },
   createdAt: {
     defaultWidth: 140,
     render: (e, _t, formatDate) => formatDate(e.createdAt),

@@ -287,6 +287,7 @@ function FilePane({
     () => ({
       size: t('filePane.columnSize'),
       modifiedAt: t('filePane.columnModifiedAt'),
+      addedAt: t('filePane.columnAddedAt'),
       createdAt: t('filePane.columnCreatedAt'),
       type: t('filePane.columnType'),
       permissions: t('filePane.columnPermissions'),

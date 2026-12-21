@@ -90,7 +90,7 @@ function selectLongestCandidates(
     return out;
   }
 
-  if (key === 'modifiedAt' || key === 'createdAt') {
+  if (key === 'modifiedAt' || key === 'addedAt' || key === 'createdAt') {
     const seen = new Set<string>();
     const stride = Math.max(1, Math.floor(rows.length / AUTO_FIT_CANDIDATE_LIMIT));
     for (let i = 0; i < rows.length && seen.size < AUTO_FIT_CANDIDATE_LIMIT; i += stride) {
@@ -150,9 +150,7 @@ function selectLongestCandidates(
 }
 
 export interface FileColumnsModel {
-  activeColumns: (
-    'size' | 'modifiedAt' | 'group' | 'createdAt' | 'type' | 'permissions' | 'owner'
-  )[];
+  activeColumns: ColumnKey[];
   widthOf: (key: SortKey) => number;
   gridTemplateColumns: string;
   rowGridTemplateColumns: string;

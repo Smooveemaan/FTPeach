@@ -152,6 +152,7 @@
     "fileTypeWithExt": "Fișier {{ext}}",
     "columnSize": "Dimensiune",
     "columnModifiedAt": "Data modificării",
+    "columnAddedAt": "Data adăugării",
     "columnCreatedAt": "Data creării",
     "columnType": "Tip",
     "columnPermissions": "Permisiuni",

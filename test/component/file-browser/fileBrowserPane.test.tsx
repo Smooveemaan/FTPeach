@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
 import FileBrowserPane from '../../../src/features/file-browser/FileBrowserPane.tsx';
+import * as platform from '../../../src/platform/os.ts';
 import type { FileBrowserPaneProps } from '../../../src/features/file-browser/FileBrowserPane.tsx';
 import type { FilePaneProps } from '../../../src/features/file-browser/FilePane.tsx';
 import { makePane as makePaneState } from '../../../src/features/file-browser/panes/paneModel.ts';
@@ -230,5 +231,41 @@ describe('FileBrowserPane listing vs operation empty-state handoff', () => {
     );
     expect(lastFilePaneProps?.loadFailed).toBe(false);
     expect(lastFilePaneProps?.emptyMessage).toBeUndefined();
+  });
+});
+
+describe('FileBrowserPane Date added column availability', () => {
+  test('Date added column is offered only for local panes on macOS', () => {
+    const os = vi.spyOn(platform, 'hostPlatform');
+    try {
+      os.mockReturnValue('macos');
+      render(<FileBrowserPane {...makeProps(makePane({ kind: 'local' }))} />);
+      expect(lastFilePaneProps?.availableColumns).toContain('addedAt');
+
+      // Remote panes never offer Date added, even on macOS.
+      render(
+        <FileBrowserPane
+          {...makeProps(
+            makePane({
+              kind: 'remote',
+              status: 'connected',
+              path: '/',
+              connectionId: 'session',
+              protocol: 'sftp',
+            }),
+          )}
+        />,
+      );
+      expect(lastFilePaneProps?.availableColumns).not.toContain('addedAt');
+
+      // Windows and Linux local panes never offer Date added.
+      for (const nonMac of ['windows', 'linux'] as const) {
+        os.mockReturnValue(nonMac);
+        render(<FileBrowserPane {...makeProps(makePane({ kind: 'local' }))} />);
+        expect(lastFilePaneProps?.availableColumns).not.toContain('addedAt');
+      }
+    } finally {
+      os.mockRestore();
+    }
   });
 });

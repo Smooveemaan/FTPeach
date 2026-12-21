@@ -150,6 +150,7 @@
     "fileTypeWithExt": "{{ext}}-bestand",
     "columnSize": "Grootte",
     "columnModifiedAt": "Wijzigingsdatum",
+    "columnAddedAt": "Datum toegevoegd",
     "columnCreatedAt": "Aanmaakdatum",
     "columnType": "Type",
     "columnPermissions": "Rechten",

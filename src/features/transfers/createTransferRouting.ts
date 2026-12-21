@@ -566,7 +566,14 @@ export function createTransferRouting(
     } finally {
       batch.end();
     }
-    if (result.message !== undefined) setErrorMessage(result.message);
+    // Queued transfers already aggregate their failures in the live transfer-error
+    // banner; report a batch message only for unqueued failures (e.g. policy refusals,
+    // native renames) or moves that left original files in place.
+    const hasUnqueuedFailure =
+      result.items.length === 0 ||
+      result.items.some((item) => item.outcome === 'failed' && item.error !== undefined) ||
+      (moving && result.sourceRetained);
+    if (result.message !== undefined && hasUnqueuedFailure) setErrorMessage(result.message);
     return result;
   };
   const copyEntries = (options: CopyEntriesOptions) =>

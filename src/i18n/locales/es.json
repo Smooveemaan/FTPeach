@@ -366,7 +366,9 @@
   "errors": {
     "connectionRefused": "El servidor ha rechazado la conexión. Comprueba la dirección y el puerto.",
     "serverNotFound": "No se ha encontrado el servidor. Comprueba que la dirección sea correcta.",
-    "timeout": "El servidor no responde. Comprueba la dirección, el puerto y la red.",
+    "connectTimeout": "El servidor no responde. Comprueba la dirección, el puerto y la red.",
+    "timeout": "El servidor dejó de responder.",
+    "transferTimeout": "El servidor dejó de responder al transferir «{{name}}».",
     "connectionReset": "La conexión con el servidor se ha cerrado de forma inesperada.",
     "networkUnreachable": "No se puede acceder al servidor; comprueba tu conexión de red.",
     "loginIncorrect": "El nombre de usuario o la contraseña son incorrectos.",
@@ -750,8 +752,12 @@
     "notifyDeliveryFailed": "No se pudo mostrar la notificación del sistema.",
     "notifySucceeded_many": "{{count}} archivos transferidos",
     "batchFailed": "Elementos no transferidos: {{failed}} de {{total}}.",
+    "failedSummary_one": "{{count}} archivo no se pudo transferir.",
+    "failedSummary_other": "{{count}} archivos no se pudieron transferir.",
+    "showInTransfers": "Mostrar en Transferencias",
     "sourcesKept": "Los originales siguen en su sitio.",
-    "moveSourceNotRemoved": "Se copió todo, pero no se pudo quitar el original «{{name}}». {{reason}} Este y los originales que aún no se han quitado siguen en su sitio."
+    "moveSourceNotRemoved": "Se copió todo, pero no se pudo quitar el original «{{name}}». {{reason}} Este y los originales que aún no se han quitado siguen en su sitio.",
+    "failedSummary_many": "{{count}} archivos no se pudieron transferir."
   },
   "transferQueue": {
     "capacity": "La cola está llena (hasta {{limit}} tareas activas o en espera). Espera a que terminen.",
@@ -771,6 +777,7 @@
     "newTransfers_other": "{{count}} nuevas transferencias",
     "status": {
       "queued": "En cola",
+      "waiting": "Esperando…",
       "done": "Completado",
       "error": "Error",
       "paused": "En pausa",
@@ -786,6 +793,7 @@
     "directionTitleLocal": "Copiar en este equipo",
     "directionTitleServer": "Copiar en el servidor",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Esperando respuesta del servidor",
     "cancelledByUser": "Cancelado por el usuario",
     "stoppedDash": "detenido",
     "resume": "Reanudar",
@@ -819,6 +827,14 @@
     "uploadRestartedMismatch": "Lo que ya está en el servidor no coincide con el archivo local: {{path}} se enviará de nuevo desde el principio.",
     "uploadRestartedUnverified": "No se pudo verificar la subida en pausa de {{path}} ({{error}}): el archivo se enviará de nuevo desde el principio.",
     "stagingLeft": "No se pudo eliminar del servidor el archivo temporal {{path}}: {{error}}",
+    "keepAliveLost": "Error en la comprobación de conexión: {{error}}",
+    "keepAliveTimedOut": "Se agotó el tiempo de comprobación de conexión; conexión cerrada.",
+    "browseReconnecting": "Reconectando la conexión de exploración de carpetas...",
+    "browseReconnected": "Conexión de exploración de carpetas restablecida.",
+    "transferConnectionLost": "Se perdió la conexión de transferencia: {{error}}",
+    "transferReconnecting": "Reconectando la conexión de transferencia...",
+    "transferReconnected": "Conexión de transferencia restablecida.",
+    "transferConnectionFailed": "Error en la conexión de transferencia: {{error}}",
     "receivedEntries_many": "Se han recibido {{count}} entradas",
     "droppedRecords": "Se descartaron algunas líneas del registro de protocolo porque la escritura no daba abasto: {{dropped}}"
   },

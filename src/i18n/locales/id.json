@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Server menolak koneksi tersebut. Periksa alamat dan portnya.",
     "serverNotFound": "Server tidak ditemukan. Pastikan alamatnya sudah benar.",
-    "timeout": "Server tidak merespons. Periksa alamat, port, dan jaringan.",
+    "connectTimeout": "Server tidak merespons. Periksa alamat, port, dan jaringan.",
+    "timeout": "Server berhenti merespons.",
+    "transferTimeout": "Server berhenti merespons saat mentransfer \"{{name}}\".",
     "connectionReset": "Koneksi ke server terputus secara tiba-tiba.",
     "networkUnreachable": "Server tidak dapat diakses — periksa koneksi jaringan Anda.",
     "loginIncorrect": "Nama pengguna atau kata sandi salah.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Notifikasi sistem tidak dapat ditampilkan.",
     "batchFailed": "{{failed}} dari {{total}} item tidak ditransfer.",
+    "failedSummary_one": "{{count}} file tidak ditransfer.",
+    "failedSummary_other": "{{count}} file tidak ditransfer.",
+    "showInTransfers": "Tampilkan di Transfer",
     "sourcesKept": "Item aslinya masih ada di tempatnya.",
     "moveSourceNotRemoved": "Semua telah disalin, tetapi item asli \"{{name}}\" tidak dapat dihapus. {{reason}} Item itu dan item asli yang belum dihapus masih ada di tempatnya."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} transfer baru",
     "status": {
       "queued": "Dalam antrean",
+      "waiting": "Menunggu…",
       "done": "Selesai",
       "error": "Kesalahan",
       "paused": "Dijeda",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Menyalin di komputer ini",
     "directionTitleServer": "Menyalin di server",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Menunggu respons server",
     "cancelledByUser": "Dibatalkan oleh pengguna",
     "stoppedDash": "dihentikan",
     "resume": "Lanjutkan",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Data yang sudah ada di server tidak cocok dengan file lokal — {{path}} akan dikirim ulang dari awal.",
     "uploadRestartedUnverified": "Unggahan {{path}} yang dijeda tidak dapat diverifikasi ({{error}}) — file akan dikirim ulang dari awal.",
     "stagingLeft": "Tidak dapat menghapus file sementara {{path}} dari server: {{error}}",
+    "keepAliveLost": "Pemeriksaan koneksi gagal: {{error}}",
+    "keepAliveTimedOut": "Pemeriksaan koneksi habis waktu; koneksi ditutup.",
+    "browseReconnecting": "Menghubungkan ulang koneksi penjelajahan folder...",
+    "browseReconnected": "Koneksi penjelajahan folder dipulihkan.",
+    "transferConnectionLost": "Koneksi transfer terputus: {{error}}",
+    "transferReconnecting": "Menghubungkan ulang koneksi transfer...",
+    "transferReconnected": "Koneksi transfer dipulihkan.",
+    "transferConnectionFailed": "Koneksi transfer gagal: {{error}}",
     "droppedRecords": "Sebagian catatan log protokol dibuang karena penulisan log tidak dapat mengimbangi: {{dropped}}"
   },
   "storageWarnings": {

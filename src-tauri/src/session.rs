@@ -36,7 +36,17 @@ impl Session {
         let Some(config) = self.browse_config.as_ref() else {
             return Ok(false);
         };
+        self.browse_client.log_event(
+            "browseReconnecting",
+            serde_json::json!({}),
+            crate::protocol::LogKind::Status,
+        );
         self.browse_client.connect(config).await?;
+        self.browse_client.log_event(
+            "browseReconnected",
+            serde_json::json!({}),
+            crate::protocol::LogKind::Status,
+        );
         crate::transfer::upload_staging::put_back_stranded(
             self.browse_client.as_mut(),
             &self.server,
@@ -638,5 +648,49 @@ mod budget_tests {
         assert_eq!(sessions.slot_count(), 1);
         let _other = sessions.slot_for("b");
         assert_eq!(sessions.slot_count(), 2);
+    }
+
+    #[tokio::test]
+    async fn reconnect_browse_emits_reconnecting_and_reconnected_log_events() {
+        use crate::application::memory_backend::{MemoryBackend, Remote};
+        use crate::transfer::transfer_pool::{PoolSize, TransferPool};
+        use std::sync::atomic::Ordering::SeqCst;
+
+        let remote = Arc::new(Remote::default());
+        remote.disconnected.store(true, SeqCst);
+        let map = serde_json::json!({
+            "protocol": "ftp",
+            "host": "127.0.0.1",
+            "port": 21,
+            "user": "u",
+            "password": "p",
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let config = crate::protocol::config::ConnectionConfig::for_test(&map).unwrap();
+        let pool = TransferPool::new(
+            Arc::new(|| Box::pin(async { Err(anyhow::anyhow!("unused")) })),
+            PoolSize::Fixed(1),
+        );
+        let mut session = Session {
+            browse_client: Box::new(MemoryBackend::over_server(
+                remote.clone(),
+                "ftp://u@127.0.0.1:21",
+            )),
+            server: "ftp://u@127.0.0.1:21".into(),
+            origin_base: "ftp://127.0.0.1:21".into(),
+            transfer_pool: pool,
+            browse_timeout_ms: 5_000,
+            browse_config: Some(config),
+        };
+        assert!(session.ensure_browse_connected().await.unwrap());
+        assert_eq!(
+            *remote.logged.lock().unwrap(),
+            vec![
+                "browseReconnecting".to_string(),
+                "browseReconnected".to_string(),
+            ]
+        );
     }
 }

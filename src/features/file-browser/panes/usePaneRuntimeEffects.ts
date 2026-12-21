@@ -24,9 +24,17 @@ const ENDED_BY_USER: ReadonlySet<string> = new Set(['cancelling', 'stopped', 'pa
  * browsing has already failed AND no active transfers remain on this connection
  * does the pane leave the "transfers continue" state.
  */
-export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessage: string): void {
+export function useTransferConnectionLoss(
+  setTabs: SetTabs,
+  connectionResetMessage: string,
+  timeoutMessage = connectionResetMessage,
+): void {
   useEffect(() => {
-    const settleBrowseUnavailable = (connectionId?: string, excludeTransferId?: string) => {
+    const settleBrowseUnavailable = (
+      connectionId?: string,
+      excludeTransferId?: string,
+      overrideMessage?: string,
+    ) => {
       setTabs((previous) => {
         const next = previous.map((tab) => {
           const lose = (pane: PaneState) =>
@@ -42,10 +50,20 @@ export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessa
             ...tab,
             panes: {
               a: loseA
-                ? applyPanePatch(tab.panes.a, lostConnectionPane(connectionResetMessage))
+                ? applyPanePatch(
+                    tab.panes.a,
+                    lostConnectionPane(
+                      overrideMessage || tab.panes.a.browseLostMessage || connectionResetMessage,
+                    ),
+                  )
                 : tab.panes.a,
               b: loseB
-                ? applyPanePatch(tab.panes.b, lostConnectionPane(connectionResetMessage))
+                ? applyPanePatch(
+                    tab.panes.b,
+                    lostConnectionPane(
+                      overrideMessage || tab.panes.b.browseLostMessage || connectionResetMessage,
+                    ),
+                  )
                 : tab.panes.b,
             },
           };
@@ -58,7 +76,11 @@ export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessa
       if (payload.status !== 'error' || !isLostConnection(payload.errorCode, payload.error)) return;
       const transfer = transferForAttempt(payload.id);
       if (transfer && ENDED_BY_USER.has(transfer.status)) return;
-      settleBrowseUnavailable(payload.connectionId, transfer?.id);
+      settleBrowseUnavailable(
+        payload.connectionId,
+        transfer?.id,
+        payload.errorCode === 'timedOut' ? timeoutMessage : undefined,
+      );
     });
     const unsubStructure = subscribeTransferStructure(() => {
       settleBrowseUnavailable();
@@ -67,7 +89,7 @@ export function useTransferConnectionLoss(setTabs: SetTabs, connectionResetMessa
       unsubProgress();
       unsubStructure();
     };
-  }, [connectionResetMessage, setTabs]);
+  }, [connectionResetMessage, setTabs, timeoutMessage]);
 }
 
 export function useClearPaneSelection(activeTabId: string, setTabs: SetTabs): void {

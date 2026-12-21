@@ -84,13 +84,12 @@ describe('useAppDialogs callback lifecycle', () => {
 describe('transferAttempts cancelled settlement', () => {
   test('maps errorCode cancelled without cancelIntent to stopped without an error banner', () => {
     resetTransfersStoreForTests();
-    const setErrorMessage = vi.fn();
+    const syncFailedErrors = vi.fn();
     const attempts = createTransferAttempts({
       t: (key: string) => key,
       cancelIntentRef: { current: {} },
       shownErrors: { current: new Map() },
-      setErrorMessage,
-      withdrawErrorMessage: vi.fn(),
+      syncFailedErrors,
     });
     const id = attempts.startTransfer({
       name: 'folder',
@@ -112,7 +111,7 @@ describe('transferAttempts cancelled settlement', () => {
 
     expect(cancelled).toBe(true);
     expect(getTransferRow(id)?.status).toBe('stopped');
-    expect(setErrorMessage).not.toHaveBeenCalled();
+    expect(syncFailedErrors).not.toHaveBeenCalled();
     resetTransfersStoreForTests();
   });
 });

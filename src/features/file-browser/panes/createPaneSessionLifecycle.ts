@@ -226,6 +226,7 @@ export function createPaneSessionLifecycle({
           kind: 'remote',
           status: 'connecting',
           browseUnavailable: false,
+          browseLostMessage: undefined,
           sshFingerprint: undefined,
           errorMessage: '',
           errorOrigin: undefined,
@@ -368,6 +369,7 @@ export function createPaneSessionLifecycle({
       {
         status: 'idle',
         browseUnavailable: false,
+        browseLostMessage: undefined,
         entries: [],
         selected: new Set(),
         filterText: '',

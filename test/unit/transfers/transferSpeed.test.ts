@@ -65,12 +65,16 @@ test('a stall reads 0 B/s until new bytes arrive, then includes the wait in the 
   assert.equal(updateSpeedSample(samples, 'a', 800, 'progress', 6000), 130);
 });
 
-test('a transfer that sends nothing for two seconds reads 0 B/s until it is measured', () => {
+test('a transfer waiting before its first byte never reads 0 B/s until bytes have actually started moving', () => {
   const samples = {};
   assert.equal(updateSpeedSample(samples, 'a', 0, 'progress', 0), null);
-  assert.equal(updateSpeedSample(samples, 'a', 0, 'progress', 2500), 0);
-  assert.equal(updateSpeedSample(samples, 'a', 100, 'progress', 3000), 0);
-  assert.equal(updateSpeedSample(samples, 'a', 300, 'progress', 4000), 200);
+  assert.equal(updateSpeedSample(samples, 'a', 0, 'progress', 2500), null);
+  assert.equal(updateSpeedSample(samples, 'a', 0, 'progress', 10000), null);
+  // First byte establishes the baseline without reporting a bogus 0 B/s.
+  assert.equal(updateSpeedSample(samples, 'a', 100, 'progress', 10500), null);
+  // A stall after bytes started moving still reports 0 B/s, then includes the wait in the average.
+  assert.equal(updateSpeedSample(samples, 'a', 100, 'progress', 12500), 0);
+  assert.equal(updateSpeedSample(samples, 'a', 400, 'progress', 13500), 100);
 });
 
 test('terminal status removes its speed sample', () => {

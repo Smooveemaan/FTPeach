@@ -1,6 +1,6 @@
 use super::concurrency_limiter::{ConcurrencyLimiter, Permit};
 use crate::ipc::ErrorCode;
-use crate::protocol::{BackendResult, ProtocolBackend, fail};
+use crate::protocol::{BackendLogger, BackendResult, LogKind, LogSink, ProtocolBackend, fail};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -88,6 +88,8 @@ struct PoolState {
     destroyed: bool,
     retry_growth_after: Option<tokio::time::Instant>,
     idle_timer_active: bool,
+    /// A worker connection dropped unexpectedly and a replacement has not connected yet.
+    reconnecting: bool,
 }
 
 /// Keeps a parent task ID registered for `TransferPool::cancel` until dropped.
@@ -141,6 +143,7 @@ pub struct TransferPool {
     growth_changed: Arc<Notify>,
     idle_changed: Arc<Notify>,
     generation: Arc<AtomicU64>,
+    logger: BackendLogger,
 }
 
 impl TransferPool {
@@ -156,11 +159,17 @@ impl TransferPool {
             growth_changed: Arc::new(Notify::new()),
             idle_changed: Arc::new(Notify::new()),
             generation: Arc::new(AtomicU64::new(0)),
+            logger: BackendLogger::default(),
         }
     }
 
     pub(crate) fn with_limiter(mut self, limiter: Arc<ConcurrencyLimiter>) -> Self {
         self.limiter = limiter;
+        self
+    }
+
+    pub(crate) fn with_log_sink(self, sink: LogSink) -> Self {
+        self.logger.set_sink(Some(sink));
         self
     }
 
@@ -179,13 +188,14 @@ impl TransferPool {
         pool_cap.min(limiter_cap).clamp(1, 8)
     }
 
-    fn try_push_worker(&self, backend: BoxBackend) -> Option<BoxBackend> {
+    fn try_push_worker(&self, backend: BoxBackend) -> (Option<BoxBackend>, bool) {
         let mut state = self.state.lock().unwrap();
         if state.destroyed {
-            Some(backend)
+            (Some(backend), false)
         } else {
+            let was_reconnecting = std::mem::take(&mut state.reconnecting);
             state.workers.push(backend);
-            None
+            (None, was_reconnecting)
         }
     }
 
@@ -218,9 +228,10 @@ impl TransferPool {
         let mut connecting = tokio::task::JoinSet::new();
         let mut last_error = None;
         let mut asked_idle_out = false;
+        let mut logged_reconnecting = false;
         loop {
             loop {
-                let need_more = {
+                let (need_more, should_log_reconnecting) = {
                     let state = self.state.lock().unwrap();
                     // Pending logins reserve capacity before any network work begins.
                     let total = state.workers.len() + state.active.len() + connecting.len();
@@ -240,16 +251,28 @@ impl TransferPool {
                     // After a refusal, probe with one login rather than another burst.
                     let probe_available =
                         state.retry_growth_after.is_none() || connecting.is_empty();
-                    !state.destroyed
+                    let need_more = !state.destroyed
                         && !cooling_down
                         && last_error.is_none()
                         && !self.size.satisfied(total, needed)
                         && (transfer_limit == 0
                             || total < transfer_limit.max(spare).max(unmetered_queued))
-                        && probe_available
+                        && probe_available;
+                    (
+                        need_more,
+                        need_more && state.reconnecting && !logged_reconnecting,
+                    )
                 };
                 if !need_more {
                     break;
+                }
+                if should_log_reconnecting {
+                    logged_reconnecting = true;
+                    self.logger.event(
+                        "transferReconnecting",
+                        serde_json::json!({}),
+                        LogKind::Status,
+                    );
                 }
                 connecting.spawn((self.factory)());
             }
@@ -271,9 +294,17 @@ impl TransferPool {
             };
             match result {
                 Ok(backend) => {
-                    if let Some(mut backend) = self.try_push_worker(backend) {
+                    let (rejected, restored) = self.try_push_worker(backend);
+                    if let Some(mut backend) = rejected {
                         let _ = backend.disconnect().await;
                         break;
+                    }
+                    if restored {
+                        self.logger.event(
+                            "transferReconnected",
+                            serde_json::json!({}),
+                            LogKind::Status,
+                        );
                     }
                     // A usable connection must not wait for subsequent logins.
                     // Pair admission reserves both legs separately below.
@@ -304,9 +335,19 @@ impl TransferPool {
                         failure.code,
                         GROWTH_RETRY_DELAY.as_secs()
                     );
-                    let mut state = self.state.lock().unwrap();
-                    state.retry_growth_after =
-                        Some(tokio::time::Instant::now() + GROWTH_RETRY_DELAY);
+                    let destroyed = {
+                        let mut state = self.state.lock().unwrap();
+                        state.retry_growth_after =
+                            Some(tokio::time::Instant::now() + GROWTH_RETRY_DELAY);
+                        state.destroyed
+                    };
+                    if !destroyed {
+                        self.logger.event(
+                            "transferConnectionFailed",
+                            serde_json::json!({ "error": &failure.message }),
+                            LogKind::Error,
+                        );
+                    }
                     last_error = Some(failure);
                 }
             }
@@ -694,6 +735,7 @@ impl TransferPool {
                 } => res,
             };
             let still_connected = !token.is_cancelled() && backend.is_connected();
+            let dropped_unexpectedly = !token.is_cancelled() && !still_connected;
             let (destroyed, became_idle) = {
                 let mut state = pool.state.lock().unwrap();
                 if let Some(entry) = state.active.get(&task_id)
@@ -703,9 +745,21 @@ impl TransferPool {
                 }
                 if still_connected && !state.destroyed {
                     state.workers.push(backend);
+                } else if dropped_unexpectedly && !state.destroyed {
+                    state.reconnecting = true;
                 }
                 (state.destroyed, state.active.is_empty())
             };
+            if dropped_unexpectedly
+                && !destroyed
+                && let Err(ref error) = result
+            {
+                pool.logger.event(
+                    "transferConnectionLost",
+                    serde_json::json!({ "error": format!("{error:#}") }),
+                    LogKind::Error,
+                );
+            }
             if became_idle {
                 pool.idle_changed.notify_waiters();
             }
@@ -775,6 +829,7 @@ impl TransferPool {
                         continue;
                     }
                     state.idle_timer_active = false;
+                    state.reconnecting = false;
                     std::mem::take(&mut state.workers)
                 };
                 for mut backend in idle {

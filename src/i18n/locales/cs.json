@@ -371,7 +371,9 @@
   "errors": {
     "connectionRefused": "Server odmítl připojení. Zkontrolujte adresu a port.",
     "serverNotFound": "Server nebyl nalezen. Zkontrolujte, zda je adresa správná.",
-    "timeout": "Server neodpovídá. Zkontrolujte adresu, port a síť.",
+    "connectTimeout": "Server neodpovídá. Zkontrolujte adresu, port a síť.",
+    "timeout": "Server přestal odpovídat.",
+    "transferTimeout": "Server přestal odpovídat při přenosu „{{name}}“.",
     "connectionReset": "Spojení se serverem bylo neočekávaně přerušeno.",
     "networkUnreachable": "Server je nedostupný – zkontrolujte připojení k síti.",
     "loginIncorrect": "Nesprávné uživatelské jméno nebo heslo.",
@@ -756,8 +758,13 @@
     "notifySucceeded_few": "Přeneseny {{count}} soubory",
     "notifySucceeded_many": "Přeneseno {{count}} souboru",
     "batchFailed": "Nepřeneseno položek: {{failed}} z {{total}}.",
+    "failedSummary_one": "{{count}} soubor nebyl přenesen.",
+    "failedSummary_other": "{{count}} souborů nebylo přeneseno.",
+    "showInTransfers": "Zobrazit v přenosech",
     "sourcesKept": "Originály zůstaly na svém místě.",
-    "moveSourceNotRemoved": "Vše bylo zkopírováno, ale originál „{{name}}“ se nepodařilo odstranit. {{reason}} Ten i dosud neodstraněné originály zůstávají na místě."
+    "moveSourceNotRemoved": "Vše bylo zkopírováno, ale originál „{{name}}“ se nepodařilo odstranit. {{reason}} Ten i dosud neodstraněné originály zůstávají na místě.",
+    "failedSummary_few": "{{count}} soubory nebyly přeneseny.",
+    "failedSummary_many": "{{count}} souboru nebylo přeneseno."
   },
   "transferQueue": {
     "capacity": "Fronta je plná (až {{limit}} aktivních nebo čekajících úloh). Počkejte na dokončení.",
@@ -777,6 +784,7 @@
     "newTransfers_other": "{{count}} nových přenosů",
     "status": {
       "queued": "Ve frontě",
+      "waiting": "Čekání…",
       "done": "Hotovo",
       "error": "Chyba",
       "paused": "Pozastaveno",
@@ -792,6 +800,7 @@
     "directionTitleLocal": "Kopírování v tomto počítači",
     "directionTitleServer": "Kopírování na serveru",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Čeká na odpověď serveru",
     "cancelledByUser": "Zrušeno uživatelem",
     "stoppedDash": "zastaveno",
     "resume": "Pokračovat",
@@ -826,6 +835,14 @@
     "uploadRestartedMismatch": "Data, která už jsou na serveru, neodpovídají místnímu souboru – {{path}} bude odeslán znovu od začátku.",
     "uploadRestartedUnverified": "Pozastavené nahrávání {{path}} se nepodařilo ověřit ({{error}}) – soubor bude odeslán znovu od začátku.",
     "stagingLeft": "Dočasný soubor {{path}} se nepodařilo odstranit ze serveru: {{error}}",
+    "keepAliveLost": "Kontrola spojení selhala: {{error}}",
+    "keepAliveTimedOut": "Vypršel čas kontroly spojení; připojení bylo ukončeno.",
+    "browseReconnecting": "Obnovování připojení pro procházení složek...",
+    "browseReconnected": "Připojení pro procházení složek bylo obnoveno.",
+    "transferConnectionLost": "Připojení přenosu bylo ztraceno: {{error}}",
+    "transferReconnecting": "Obnovování připojení přenosu...",
+    "transferReconnected": "Připojení přenosu bylo obnoveno.",
+    "transferConnectionFailed": "Připojení přenosu selhalo: {{error}}",
     "receivedEntries_few": "Přijaty {{count}} záznamy",
     "receivedEntries_many": "Přijato {{count}} záznamu",
     "droppedRecords": "Některé záznamy protokolu byly zahozeny, protože zápis nestíhal: {{dropped}}"

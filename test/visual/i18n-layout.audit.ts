@@ -265,8 +265,8 @@ const SCREENS: Record<
           bytes: 10,
           total: 100,
         };
-        store.setTransfersStore(
-          Object.fromEntries(
+        store.setTransfersStore({
+          ...Object.fromEntries(
             (['progress', 'paused', 'error', 'queued', 'done', 'cancelled'] as const).map(
               (status, index) => [
                 status,
@@ -283,7 +283,18 @@ const SCREENS: Record<
               ],
             ),
           ),
-        );
+          waiting: {
+            ...base,
+            id: 'waiting',
+            name: 'waiting.bin',
+            remoteFile: '/waiting.bin',
+            localTarget: 'C:/waiting.bin',
+            status: 'progress',
+            waiting: true,
+            bytes: 0,
+            startedAt: 6,
+          },
+        });
       });
       await expect(page.locator('.transfer-item').first()).toBeVisible();
       await snap('transfer-statuses');

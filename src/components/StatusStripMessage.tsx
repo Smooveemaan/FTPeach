@@ -528,6 +528,20 @@ export default function StatusStripMessage({
               </span>
             </div>
             <span className="status-strip-error-actions">
+              {activeItem.actions?.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className="btn status-strip-error-action-btn"
+                  data-action={action.id}
+                  data-tooltip={action.tooltip}
+                  disabled={closing}
+                  onClick={action.onClick}
+                >
+                  {action.icon && <Icon name={action.icon} size={11} />}
+                  <span>{action.label}</span>
+                </button>
+              ))}
               {showPager && (
                 <span className="status-strip-error-pager">
                   <button

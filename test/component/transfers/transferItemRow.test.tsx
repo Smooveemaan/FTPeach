@@ -681,3 +681,52 @@ test('settled rows offer Remove from list while active and paused rows do not', 
     unmount();
   }
 });
+
+test('a dispatched remote transfer waiting for the first byte shows Waiting status without 0 B/s', () => {
+  const waitingRow: TransferRow = {
+    id: 'wait-1',
+    name: 'archive.tar',
+    direction: 'up',
+    protocol: 'ftp',
+    connectionId: 'a',
+    localFile: 'C:\\archive.tar',
+    remoteTarget: '/IN/archive.tar',
+    status: 'progress',
+    waiting: true,
+    bytes: 0,
+    total: 4096,
+    startedAt: 1,
+  };
+  const { container, rerender } = render(
+    <TransferItemRow
+      item={waitingRow}
+      connectionLabel={() => 'FTP'}
+      columnOrder={['file', 'progress', 'speed', 'status']}
+      gridTemplateColumns="1fr 120px 80px 80px"
+      measuredSpeed={null}
+      onRetry={vi.fn()}
+      onPause={vi.fn()}
+      onStop={vi.fn()}
+    />,
+  );
+  expect(container.querySelector('.status-tag.waiting')?.textContent).toBe('Waiting…');
+  expect(container.querySelector('.t-sub')?.textContent).toBe('Waiting for server response');
+  expect(container.querySelector('.t-speed')?.textContent).toBe('—');
+  expect(container.querySelector('.p-fill.status-queued')).not.toBeNull();
+
+  rerender(
+    <TransferItemRow
+      item={{ ...waitingRow, waiting: undefined, bytes: 1024 }}
+      connectionLabel={() => 'FTP'}
+      columnOrder={['file', 'progress', 'speed', 'status']}
+      gridTemplateColumns="1fr 120px 80px 80px"
+      measuredSpeed={2048}
+      onRetry={vi.fn()}
+      onPause={vi.fn()}
+      onStop={vi.fn()}
+    />,
+  );
+  expect(container.querySelector('.status-tag.progress')?.textContent).toBe('Upload');
+  expect(container.querySelector('.t-sub')).toBeNull();
+  expect(container.querySelector('.p-fill.status-progress')).not.toBeNull();
+});

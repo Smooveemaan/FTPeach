@@ -206,7 +206,7 @@ export function usePanes({
     lastActivePaneId,
     activatePane,
   } = usePaneTabs();
-  useTransferConnectionLoss(setTabs, t('errors.connectionReset'));
+  useTransferConnectionLoss(setTabs, t('errors.connectionReset'), t('errors.timeout'));
   useClearPaneSelection(activeTabId, setTabs);
   usePruneHiddenSelection(showHiddenFiles, setTabs);
   const { recentSiteIds, pushRecentSite } = useRecentSites();
@@ -471,17 +471,20 @@ export function usePanes({
       excludeTransferIds?: string | ReadonlySet<string>,
     ) => {
       if (!isLostConnection(result.errorCode, result.error)) return;
+      const lostMessage =
+        friendlyError(
+          commandResultError(
+            result.errorCode === 'connectionRefused'
+              ? { ...result, errorCode: 'connectionLost' }
+              : result,
+          ),
+        ) ?? '';
       const patch = hasActiveTransfersForConnection(connectionId, excludeTransferIds)
-        ? browseUnavailablePane(t('errors.browseUnavailableTransfersContinue'))
-        : lostConnectionPane(
-            friendlyError(
-              commandResultError(
-                result.errorCode === 'connectionRefused'
-                  ? { ...result, errorCode: 'connectionLost' }
-                  : result,
-              ),
-            ) ?? '',
-          );
+        ? browseUnavailablePane(
+            t('errors.browseUnavailableTransfersContinue'),
+            lostMessage || undefined,
+          )
+        : lostConnectionPane(lostMessage);
       setTabs((previous) => {
         const next = previous.map((tab) => {
           const hitA =

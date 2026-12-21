@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "サーバーが接続を拒否しました。アドレスとポートを確認してください。",
     "serverNotFound": "サーバーが見つかりません。アドレスが正しいか確認してください。",
-    "timeout": "サーバーが応答していません。アドレス、ポート、ネットワークを確認してください。",
+    "connectTimeout": "サーバーが応答していません。アドレス、ポート、ネットワークを確認してください。",
+    "timeout": "サーバーからの応答が途絶えました。",
+    "transferTimeout": "「{{name}}」の転送中にサーバーからの応答が途絶えました。",
     "connectionReset": "サーバーへの接続が予期せず切断されました。",
     "networkUnreachable": "サーバーに接続できません。ネットワーク接続を確認してください。",
     "loginIncorrect": "ユーザー名またはパスワードが間違っています。",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}、{{failed}}",
     "notifyDeliveryFailed": "システム通知を表示できませんでした。",
     "batchFailed": "{{total}} 件のうち {{failed}} 件が転送されませんでした。",
+    "failedSummary_one": "{{count}} 個のファイルを転送できませんでした。",
+    "failedSummary_other": "{{count}} 個のファイルを転送できませんでした。",
+    "showInTransfers": "転送で表示",
     "sourcesKept": "元のファイルはそのまま残っています。",
     "moveSourceNotRemoved": "すべてコピーしましたが、元の「{{name}}」を削除できませんでした。{{reason}} この項目と、まだ削除されていない元の項目はそのまま残っています。"
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} 件の新規転送",
     "status": {
       "queued": "待機中",
+      "waiting": "待機中…",
       "done": "完了",
       "error": "エラー",
       "paused": "一時停止中",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "このコンピューター上でのコピー",
     "directionTitleServer": "サーバー上でのコピー",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "サーバーの応答を待機しています",
     "cancelledByUser": "ユーザーによりキャンセルされました",
     "stoppedDash": "停止",
     "resume": "再開",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "サーバー上のデータがローカルファイルと一致しません。{{path}} を最初から送信し直します。",
     "uploadRestartedUnverified": "一時停止中の {{path}} のアップロードを検証できませんでした（{{error}}）。最初から送信し直します。",
     "stagingLeft": "一時ファイル {{path}} をサーバーから削除できませんでした: {{error}}",
+    "keepAliveLost": "接続確認に失敗しました: {{error}}",
+    "keepAliveTimedOut": "接続確認がタイムアウトしました。接続を閉じました。",
+    "browseReconnecting": "フォルダー参照用の接続を再接続しています...",
+    "browseReconnected": "フォルダー参照用の接続が復旧しました。",
+    "transferConnectionLost": "転送接続が切断されました: {{error}}",
+    "transferReconnecting": "転送接続を再接続しています...",
+    "transferReconnected": "転送接続が復旧しました。",
+    "transferConnectionFailed": "転送接続に失敗しました: {{error}}",
     "droppedRecords": "書き込みが追いつかなかったため、プロトコルログの一部の記録が破棄されました: {{dropped}}"
   },
   "storageWarnings": {

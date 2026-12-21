@@ -1184,3 +1184,111 @@ async fn watch_cancel_handles_pre_cancelled_active_and_destroyed_pools() {
     let after = pool.watch_cancel("after-destroy");
     assert!(after.token().is_cancelled());
 }
+
+#[tokio::test]
+async fn transfer_pool_logs_connection_loss_reconnect_and_worker_failures() {
+    use crate::protocol::{LogKind, LogText};
+    use std::sync::Mutex;
+
+    let events: Arc<Mutex<Vec<(String, LogKind)>>> = Arc::new(Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    let sink: LogSink = Arc::new(move |text, kind| {
+        if let LogText::Key { key, .. } = text {
+            recorded.lock().unwrap().push((key.to_string(), kind));
+        }
+    });
+
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_for_factory = attempts.clone();
+    let factory: BackendFactory = Arc::new(move || {
+        let attempt = attempts_for_factory.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            if attempt == 1 {
+                return Err(fail(ErrorCode::ConnectionRefused, "worker login refused"));
+            }
+            Ok(Box::new(FakeBackend {
+                connected: true,
+                logins: None,
+            }) as BoxBackend)
+        })
+    });
+
+    let pool = TransferPool::new(factory, PoolSize::Fixed(1)).with_log_sink(sink);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let gate_for_first = gate.clone();
+
+    // Queue a second task behind a first task that drops its worker with an error.
+    let first_started = Arc::new(tokio::sync::Notify::new());
+    let first_started_signal = first_started.clone();
+    let pool_first = pool.clone();
+    let first = tokio::spawn(async move {
+        pool_first
+            .run(
+                "drop".into(),
+                Box::new(move |backend| {
+                    Box::pin(async move {
+                        first_started_signal.notify_one();
+                        gate_for_first.notified().await;
+                        let _ = backend.disconnect().await;
+                        Err(fail(ErrorCode::TimedOut, "stalled while writing"))
+                    })
+                }),
+            )
+            .await
+    });
+    first_started.notified().await;
+
+    let pool_second = pool.clone();
+    let second = tokio::spawn(async move {
+        pool_second
+            .run("queued".into(), Box::new(|_| Box::pin(async { Ok(()) })))
+            .await
+    });
+    // Wait deterministically until the second task is queued before releasing the first.
+    tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        loop {
+            if pool.state.lock().unwrap().queue.len() == 1 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    gate.notify_one();
+
+    assert!(first.await.unwrap().is_err());
+    // Replacement worker login fails on attempt 1, draining the queued task with an error.
+    assert!(second.await.unwrap().is_err());
+
+    let drop_events = events.lock().unwrap().clone();
+    assert!(
+        drop_events.contains(&("transferConnectionLost".into(), LogKind::Error)),
+        "expected transferConnectionLost in {drop_events:?}"
+    );
+    assert!(
+        drop_events.contains(&("transferReconnecting".into(), LogKind::Status)),
+        "expected transferReconnecting in {drop_events:?}"
+    );
+    assert!(
+        drop_events.contains(&("transferConnectionFailed".into(), LogKind::Error)),
+        "expected transferConnectionFailed in {drop_events:?}"
+    );
+
+    // Subsequent task (arriving on an empty queue, as in bounded recursive fan-out)
+    // opens attempt 2 cleanly and logs both reconnecting and restoration.
+    events.lock().unwrap().clear();
+    pool.run("recovered".into(), Box::new(|_| Box::pin(async { Ok(()) })))
+        .await
+        .unwrap();
+    let recovery_events = events.lock().unwrap().clone();
+    assert_eq!(
+        recovery_events,
+        vec![
+            ("transferReconnecting".into(), LogKind::Status),
+            ("transferReconnected".into(), LogKind::Status),
+        ],
+        "expected empty-queue recovery to log reconnecting then reconnected"
+    );
+    pool.destroy().await;
+}

@@ -1,4 +1,5 @@
 mod backend_logger;
+pub(crate) use backend_logger::{BackendLogger, LogSink};
 mod failure;
 pub use failure::fail;
 mod limits;

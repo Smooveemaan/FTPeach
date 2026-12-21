@@ -20,6 +20,8 @@ interface TransferBase {
    * counts in place of the row. */
   files?: number | undefined;
   startedAt: number;
+  /** Dispatched to a worker connection, waiting for the server before the first byte moves. */
+  waiting?: boolean | undefined;
   /** The overwrite answer the transfer ran under, reused when a pause resumes. */
   overwrite?: boolean | undefined;
   errorMessage?: string | undefined;
@@ -698,7 +700,7 @@ function replaceRow(id: string, row: TransferRow | undefined): boolean {
     !row ||
     Object.keys({ ...previous, ...row }).some(
       (key) =>
-        !['bytes', 'total', 'landed', 'currentFile'].includes(key) &&
+        !['bytes', 'total', 'landed', 'currentFile', 'waiting'].includes(key) &&
         previous[key as keyof TransferRow] !== row[key as keyof TransferRow],
     );
   if (structural) {

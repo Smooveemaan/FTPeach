@@ -4,7 +4,11 @@ import TitleBar from './TitleBar.tsx';
 import { hostPlatform } from '../platform/os.ts';
 import MenuBar from '../components/MenuBar.tsx';
 import ViewToolbar from './ViewToolbar.tsx';
-import { rememberConnectionLabels, useTransfers } from '../features/transfers/index.ts';
+import {
+  rememberConnectionLabels,
+  TRANSFERS_FAILED_OWNER,
+  useTransfers,
+} from '../features/transfers/index.ts';
 import { useRememberedConnectionLabels } from '../features/logs/index.ts';
 import { useTranslation } from 'react-i18next';
 import { useTooltip } from '../hooks/useTooltip.ts';
@@ -52,6 +56,7 @@ import { buildApplicationDialogsModel } from './applicationDialogsModel.ts';
 import { handler, reportRejection } from '../shared/asyncFailure.ts';
 import { api } from '../platform/api/index.ts';
 import { isolate } from '../shared/bidi.ts';
+import { TRANSFER_HEADER_HEIGHT, TRANSFER_HEADER_HEIGHT_NARROW } from '../shared/layoutMetrics.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
 
 export default function Application() {
@@ -236,6 +241,7 @@ export default function Application() {
     retryAllTransfers,
     removeTransfer,
     clearCompletedTransfers,
+    dismissFailedErrors,
     hasActiveTransfers,
     hasPausableTransfers,
     canResumeAllTransfers,
@@ -412,6 +418,8 @@ export default function Application() {
   const clipboard = useFileClipboard({ browser, transfers });
 
   const [transferLayoutVersion, setTransferLayoutVersion] = useState(0);
+  const revealFailedSeqRef = useRef(0);
+  const [revealFailedToken, setRevealFailedToken] = useState(0);
   const resetLayout = createResetLayout({
     onReset: () => setTransferLayoutVersion((version) => version + 1),
     confirm: requestConfirm,
@@ -494,6 +502,31 @@ export default function Application() {
     () => reportRejection(retryAllTransfers(browser.refreshBothPanes)),
     [retryAllTransfers, browser.refreshBothPanes],
   );
+  const handleShowFailedTransfers = useCallback(() => {
+    if (!layout.showTransferQueue) toggleTransferQueue();
+    const minExpanded = windowNarrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT;
+    if (transferQueueHeight <= minExpanded) resetSectionHeight('transfers')();
+    revealFailedSeqRef.current += 1;
+    setRevealFailedToken(revealFailedSeqRef.current);
+  }, [
+    layout.showTransferQueue,
+    resetSectionHeight,
+    toggleTransferQueue,
+    transferQueueHeight,
+    windowNarrow,
+  ]);
+  const handleFailedRevealed = useCallback(() => {
+    setRevealFailedToken(0);
+  }, []);
+  const handleDismissError = useCallback(
+    (id: number) => {
+      if (errorMessages.some((item) => item.id === id && item.owner === TRANSFERS_FAILED_OWNER)) {
+        dismissFailedErrors();
+      }
+      dismissError(id);
+    },
+    [dismissError, dismissFailedErrors, errorMessages],
+  );
   const handlePauseTransfer = useCallback(
     (id: string) => handler(pauseTransfer)(id),
     [pauseTransfer],
@@ -569,6 +602,8 @@ export default function Application() {
       overallProgressDetails: settings.transfers.transferOverallProgressDetails,
       onShowOverallProgressChange: changeShowTransferOverallProgress,
       onOverallProgressDetailsChange: changeTransferOverallProgressDetails,
+      revealFailedToken,
+      onFailedRevealed: handleFailedRevealed,
     },
     log: {
       activeConnectionIds: browser.openConnectionIds,
@@ -695,7 +730,9 @@ export default function Application() {
         banners={
           <AppBanners
             errorMessages={errorMessages}
-            onDismissError={dismissError}
+            onDismissError={handleDismissError}
+            onShowFailedTransfers={handleShowFailedTransfers}
+            onRetryAllTransfers={hasRetryableTransfers ? handleRetryAllTransfers : undefined}
             legacyPasswordNotice={legacyPasswordNotice}
             onDismissLegacyPasswordNotice={() => setLegacyPasswordNotice(false)}
             plaintextSecretNotice={plaintextSecretNotice}

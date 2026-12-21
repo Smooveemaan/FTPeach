@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All", and
   finished, failed, or cancelled transfer rows can be removed individually from the list.
 
+### Changed
+
+- Failed transfers aggregate into a single error strip with "Show in Transfers" and "Retry All"
+  instead of stacking one error per file; transfer timeouts name the file without connection-setup
+  advice, waiting transfers show "Waiting…" instead of `0 B/s` before bytes move, and the protocol
+  log records keep-alive losses, browse auto-reconnects, and transfer connection reconnects and
+  errors.
+
 ### Fixed
 
 - On Windows, the title bar keeps dragging the window after a double click maximizes or restores

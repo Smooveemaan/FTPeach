@@ -251,6 +251,7 @@ impl FtpBackend {
             self.busy.clone(),
             self.connected.clone(),
             KEEP_ALIVE_INTERVAL,
+            self.logger.clone(),
         ));
         Ok(())
     }

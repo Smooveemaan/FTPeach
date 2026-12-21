@@ -1749,6 +1749,7 @@ mod tofu_tests {
             backend.busy.clone(),
             Duration::from_millis(40),
             Duration::from_millis(60),
+            backend.logger.clone(),
         ));
 
         let payload = vec![b'x'; 1024];
@@ -1817,6 +1818,11 @@ mod tofu_tests {
         if let Some(handle) = backend.keep_alive_handle.take() {
             handle.abort();
         }
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = events.clone();
+        backend.set_log_sink(Some(Arc::new(move |text, kind| {
+            recorded.lock().unwrap().push((text, kind));
+        })));
         let ka = SftpBackend::spawn_keep_alive(
             backend.sftp.clone(),
             backend.session.clone(),
@@ -1824,10 +1830,24 @@ mod tofu_tests {
             backend.busy.clone(),
             Duration::from_millis(20),
             Duration::from_millis(50),
+            backend.logger.clone(),
         );
         ka.await.unwrap();
 
         assert!(!backend.is_connected());
+        assert!(
+            events.lock().unwrap().iter().any(|(text, kind)| {
+                *kind == LogKind::Error
+                    && matches!(
+                        text,
+                        crate::protocol::LogText::Key {
+                            key: "keepAliveTimedOut",
+                            ..
+                        }
+                    )
+            }),
+            "SFTP keepalive timeout must emit a keepAliveTimedOut error log event"
+        );
         assert!(
             backend.session.read().unwrap().is_none(),
             "dead keepalive must clear SftpBackend::session"

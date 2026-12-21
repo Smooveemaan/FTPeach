@@ -1,7 +1,8 @@
 import type { MutableRefObject } from 'react';
 import { useEffect } from 'react';
 import { api } from '../../platform/api/index.ts';
-import { friendlyError } from '../../shared/errorMessages.ts';
+import { friendlyTransferError } from '../../shared/errorMessages.ts';
+import { transferDisplayName } from './transferPresentation.ts';
 import type { TransferRow, TransferStatus } from './transferStore.ts';
 import {
   beginTransferBatch,
@@ -27,8 +28,20 @@ const SETTLED_STATUSES: ReadonlySet<TransferStatus> = new Set([
   'paused',
 ]);
 
+function isRemoteTransfer(row: TransferRow): boolean {
+  return (
+    row.direction !== 'local' &&
+    !(
+      row.direction === 'recursive' &&
+      row.intent.source.kind === 'local' &&
+      row.intent.target.kind === 'local'
+    )
+  );
+}
+
 export function useTransferProgressAdapter(
   cancelIntentRef: MutableRefObject<Record<string, TransferStatus>>,
+  onDragOutError?: (id: string, message: string) => void,
 ): void {
   useEffect(
     () =>
@@ -38,6 +51,7 @@ export function useTransferProgressAdapter(
         // Waiting for a turn and working are both reports from a transfer
         // still under way; the row follows whichever the backend last said.
         const live = payload.status === 'progress' || payload.status === 'queued';
+        let dragOutFailure: { id: string; message: string } | undefined;
         updateTransferRow(
           matched.id,
           (existing) => {
@@ -50,28 +64,51 @@ export function useTransferProgressAdapter(
                   ? 'done'
                   : (cancelIntentRef.current[existing.id] ?? payload.status);
             if (!live && !existing.attemptId) delete cancelIntentRef.current[existing.id];
+            const advanced =
+              (payload.bytes !== undefined && payload.bytes > existing.bytes) ||
+              (payload.landed !== undefined && payload.landed > (existing.landed ?? 0));
+            const waiting =
+              status === 'progress' && isRemoteTransfer(existing)
+                ? advanced
+                  ? undefined
+                  : existing.status === 'queued'
+                    ? true
+                    : existing.waiting
+                : undefined;
+            const errorMessage =
+              status === 'error'
+                ? friendlyTransferError(
+                    payload.errorCode
+                      ? { code: payload.errorCode, message: payload.error }
+                      : payload.error,
+                    transferDisplayName(existing),
+                  ) || undefined
+                : existing.errorMessage;
+            if (
+              !existing.attemptId &&
+              status === 'error' &&
+              existing.status !== 'error' &&
+              errorMessage
+            ) {
+              dragOutFailure = { id: existing.id, message: errorMessage };
+            }
             return {
               ...existing,
               bytes: payload.bytes ?? existing.bytes,
               total: payload.total ?? existing.total,
               landed: payload.landed ?? existing.landed,
               currentFile: payload.file ?? existing.currentFile,
+              waiting,
               status,
-              errorMessage:
-                status === 'error'
-                  ? friendlyError(
-                      payload.errorCode
-                        ? { code: payload.errorCode, message: payload.error }
-                        : payload.error,
-                    ) || undefined
-                  : existing.errorMessage,
+              errorMessage,
               errorCode: status === 'error' ? payload.errorCode : existing.errorCode,
             };
           },
           live,
         );
+        if (dragOutFailure) onDragOutError?.(dragOutFailure.id, dragOutFailure.message);
       }),
-    [cancelIntentRef],
+    [cancelIntentRef, onDragOutError],
   );
 
   // Native drag-out downloads are started by the OS, not by us, so their
@@ -88,6 +125,7 @@ export function useTransferProgressAdapter(
             name: payload.name,
             protocol: payload.protocol,
             status: 'progress',
+            waiting: true,
             bytes: 0,
             total: payload.total,
             startedAt: Date.now(),

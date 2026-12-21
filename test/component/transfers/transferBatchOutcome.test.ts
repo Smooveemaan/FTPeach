@@ -55,9 +55,15 @@ test('a selection reports what each file did, not just that it finished', async 
     { name: 'refused.txt', outcome: 'failed', sourceRetained: false },
     { name: 'gone.txt', outcome: 'skipped', sourceRetained: false },
   ]);
-  expect(result).toMatchObject({ ok: false, copied: 1, failed: 1, skipped: 1 });
-  expect(setError).toHaveBeenCalledTimes(1);
-  expect(setError).toHaveBeenCalledWith('1 of 3 items were not transferred.');
+  expect(result).toMatchObject({
+    ok: false,
+    copied: 1,
+    failed: 1,
+    skipped: 1,
+    message: '1 of 3 items were not transferred.',
+  });
+  // Queued transfer failures report through the live aggregated banner rather than a second batch toast.
+  expect(setError).not.toHaveBeenCalled();
 });
 
 test('a transfer the user paused, stopped or skipped is not reported as failed', async () => {

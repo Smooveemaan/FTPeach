@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "伺服器拒絕連線。請檢查位址和連接埠。",
     "serverNotFound": "找不到伺服器。請檢查位址是否正確。",
-    "timeout": "伺服器沒有回應。請檢查位址、連接埠和網路。",
+    "connectTimeout": "伺服器沒有回應。請檢查位址、連接埠和網路。",
+    "timeout": "伺服器已停止回應。",
+    "transferTimeout": "傳輸「{{name}}」時伺服器已停止回應。",
     "connectionReset": "與伺服器的連線意外關閉。",
     "networkUnreachable": "無法連上伺服器——請檢查您的網路連線。",
     "loginIncorrect": "使用者名稱或密碼不正確。",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}，{{failed}}",
     "notifyDeliveryFailed": "無法顯示系統通知。",
     "batchFailed": "{{total}} 個項目中有 {{failed}} 個未傳輸。",
+    "failedSummary_one": "有 {{count}} 個檔案未傳輸。",
+    "failedSummary_other": "有 {{count}} 個檔案未傳輸。",
+    "showInTransfers": "在傳輸中顯示",
     "sourcesKept": "原始檔案仍在原處。",
     "moveSourceNotRemoved": "已全部複製，但無法移除原始項目「{{name}}」。{{reason}} 該項目和尚未移除的原始項目仍在原處。"
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} 個新傳輸",
     "status": {
       "queued": "排隊中",
+      "waiting": "等待中…",
       "done": "完成",
       "error": "錯誤",
       "paused": "已暫停",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "在此電腦上複製",
     "directionTitleServer": "在伺服器上複製",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "等待伺服器回應",
     "cancelledByUser": "已由使用者取消",
     "stoppedDash": "已停止",
     "resume": "繼續",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "伺服器上已有的資料與本機檔案不相符，將從頭重新傳送 {{path}}。",
     "uploadRestartedUnverified": "無法驗證已暫停的 {{path}} 上傳（{{error}}），將從頭重新傳送該檔案。",
     "stagingLeft": "無法從伺服器刪除暫存檔案 {{path}}：{{error}}",
+    "keepAliveLost": "連線保活檢查失敗：{{error}}",
+    "keepAliveTimedOut": "連線保活檢查逾時；連線已關閉。",
+    "browseReconnecting": "正在重新連線資料夾瀏覽連線...",
+    "browseReconnected": "資料夾瀏覽連線已恢復。",
+    "transferConnectionLost": "傳輸連線已中斷：{{error}}",
+    "transferReconnecting": "正在重新連線傳輸連線...",
+    "transferReconnected": "傳輸連線已恢復。",
+    "transferConnectionFailed": "傳輸連線失敗：{{error}}",
     "droppedRecords": "由於寫入速度跟不上，協定日誌中的部分項目已被捨棄：{{dropped}}"
   },
   "storageWarnings": {

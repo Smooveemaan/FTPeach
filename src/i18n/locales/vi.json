@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Máy chủ đã từ chối kết nối. Vui lòng kiểm tra lại địa chỉ và cổng.",
     "serverNotFound": "Không tìm thấy máy chủ. Vui lòng kiểm tra xem địa chỉ có chính xác không.",
-    "timeout": "Máy chủ không phản hồi. Hãy kiểm tra địa chỉ, cổng và mạng.",
+    "connectTimeout": "Máy chủ không phản hồi. Hãy kiểm tra địa chỉ, cổng và mạng.",
+    "timeout": "Máy chủ đã ngừng phản hồi.",
+    "transferTimeout": "Máy chủ đã ngừng phản hồi khi đang truyền “{{name}}”.",
     "connectionReset": "Kết nối với máy chủ đã bị ngắt một cách bất ngờ.",
     "networkUnreachable": "Không thể kết nối với máy chủ — hãy kiểm tra kết nối mạng của bạn.",
     "loginIncorrect": "Tên người dùng hoặc mật khẩu không chính xác.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Không thể hiển thị thông báo hệ thống.",
     "batchFailed": "{{failed}} trong {{total}} mục chưa được truyền.",
+    "failedSummary_one": "{{count}} tệp chưa được truyền.",
+    "failedSummary_other": "{{count}} tệp chưa được truyền.",
+    "showInTransfers": "Hiển thị trong Truyền tải",
     "sourcesKept": "Các bản gốc vẫn còn nguyên chỗ cũ.",
     "moveSourceNotRemoved": "Đã sao chép xong, nhưng không thể xóa bản gốc “{{name}}”. {{reason}} Bản này và các bản gốc chưa được xóa vẫn còn nguyên chỗ cũ."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} lượt truyền mới",
     "status": {
       "queued": "Đang chờ",
+      "waiting": "Đang chờ…",
       "done": "Hoàn tất",
       "error": "Lỗi",
       "paused": "Đã tạm dừng",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Sao chép trên máy tính này",
     "directionTitleServer": "Sao chép trên máy chủ",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Đang chờ phản hồi từ máy chủ",
     "cancelledByUser": "Người dùng đã hủy",
     "stoppedDash": "đã dừng",
     "resume": "Tiếp tục",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Dữ liệu đã có trên máy chủ không khớp với tệp cục bộ — {{path}} sẽ được gửi lại từ đầu.",
     "uploadRestartedUnverified": "Không thể xác minh lượt tải lên đang tạm dừng của {{path}} ({{error}}) — tệp sẽ được gửi lại từ đầu.",
     "stagingLeft": "Không thể xóa tệp tạm {{path}} khỏi máy chủ: {{error}}",
+    "keepAliveLost": "Kiểm tra kết nối thất bại: {{error}}",
+    "keepAliveTimedOut": "Kiểm tra kết nối đã hết thời gian chờ; đã đóng kết nối.",
+    "browseReconnecting": "Đang kết nối lại kết nối duyệt thư mục...",
+    "browseReconnected": "Đã khôi phục kết nối duyệt thư mục.",
+    "transferConnectionLost": "Mất kết nối truyền tải: {{error}}",
+    "transferReconnecting": "Đang kết nối lại kết nối truyền tải...",
+    "transferReconnected": "Đã khôi phục kết nối truyền tải.",
+    "transferConnectionFailed": "Kết nối truyền tải thất bại: {{error}}",
     "droppedRecords": "Một số dòng nhật ký giao thức đã bị loại bỏ vì trình ghi nhật ký không theo kịp: {{dropped}}"
   },
   "storageWarnings": {

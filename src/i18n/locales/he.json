@@ -366,7 +366,9 @@
   "errors": {
     "connectionRefused": "השרת דחה את החיבור. בדוק את הכתובת והפורט.",
     "serverNotFound": "לא נמצא שרת. ודא שהכתובת נכונה.",
-    "timeout": "השרת אינו מגיב. בדוק את הכתובת, הפורט והרשת.",
+    "connectTimeout": "השרת אינו מגיב. בדוק את הכתובת, הפורט והרשת.",
+    "timeout": "השרת הפסיק להגיב.",
+    "transferTimeout": "השרת הפסיק להגיב במהלך העברת \"{{name}}\".",
     "connectionReset": "החיבור לשרת נסגר באופן בלתי צפוי.",
     "networkUnreachable": "לא ניתן להתחבר לשרת — בדוק את חיבור הרשת שלך.",
     "loginIncorrect": "שם משתמש או סיסמה שגויים.",
@@ -750,8 +752,12 @@
     "notifyDeliveryFailed": "לא ניתן להציג את התראת המערכת.",
     "notifySucceeded_two": "{{count}} קבצים הועברו",
     "batchFailed": "{{failed}} מתוך {{total}} פריטים לא הועברו.",
+    "failedSummary_one": "{{count}} קובץ לא הועבר.",
+    "failedSummary_other": "{{count}} קבצים לא הועברו.",
+    "showInTransfers": "הצג בהעברות",
     "sourcesKept": "קבצי המקור נותרו במקומם.",
-    "moveSourceNotRemoved": "הכול הועתק, אך לא ניתן היה להסיר את המקור \"{{name}}\". {{reason}} הוא והמקורות שעדיין לא הוסרו נשארו במקומם."
+    "moveSourceNotRemoved": "הכול הועתק, אך לא ניתן היה להסיר את המקור \"{{name}}\". {{reason}} הוא והמקורות שעדיין לא הוסרו נשארו במקומם.",
+    "failedSummary_two": "{{count}} קבצים לא הועברו."
   },
   "transferQueue": {
     "capacity": "התור מלא (עד {{limit}} משימות פעילות או ממתינות). המתן לסיום המשימות.",
@@ -771,6 +777,7 @@
     "newTransfers_other": "{{count}} העברות חדשות",
     "status": {
       "queued": "בתור",
+      "waiting": "ממתין…",
       "done": "הושלם",
       "error": "שגיאה",
       "paused": "בהשהיה",
@@ -786,6 +793,7 @@
     "directionTitleLocal": "העתקה במחשב זה",
     "directionTitleServer": "העתקה בשרת",
     "route": "{{from}} ← {{to}}",
+    "waitingForServer": "ממתין לתגובת השרת",
     "cancelledByUser": "בוטל על ידי המשתמש",
     "stoppedDash": "נעצר",
     "resume": "המשך",
@@ -819,6 +827,14 @@
     "uploadRestartedMismatch": "מה שכבר נמצא בשרת אינו תואם לקובץ המקומי — {{path}} יישלח שוב מההתחלה.",
     "uploadRestartedUnverified": "לא ניתן היה לאמת את ההעלאה המושהית של {{path}} ({{error}}) — הקובץ יישלח שוב מההתחלה.",
     "stagingLeft": "לא ניתן היה למחוק מהשרת את הקובץ הזמני {{path}}: {{error}}",
+    "keepAliveLost": "בדיקת החיבור נכשלה: {{error}}",
+    "keepAliveTimedOut": "תם הזמן הקצוב לבדיקת החיבור; החיבור נסגר.",
+    "browseReconnecting": "מתחבר מחדש לחיבור העיון בתיקיות...",
+    "browseReconnected": "חיבור העיון בתיקיות שוחזר.",
+    "transferConnectionLost": "חיבור ההעברה אבד: {{error}}",
+    "transferReconnecting": "מתחבר מחדש לחיבור ההעברה...",
+    "transferReconnected": "חיבור ההעברה שוחזר.",
+    "transferConnectionFailed": "חיבור ההעברה נכשל: {{error}}",
     "receivedEntries_two": "התקבלו {{count}} רשומות",
     "droppedRecords": "חלק מרשומות יומן הפרוטוקול הושמטו כי הכתיבה לא הדביקה את הקצב: {{dropped}}"
   },

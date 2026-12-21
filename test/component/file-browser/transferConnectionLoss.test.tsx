@@ -147,6 +147,78 @@ test('when browsing is unavailable and the last active transfer finishes normall
   expect(tabs[0]?.panes.b.browseUnavailable).toBe(false);
 });
 
+test('a pane settling after a timeout keeps the timeout message instead of replacing it with connection reset', () => {
+  let progress: ((_payload: TransferProgress) => void) | undefined;
+  vi.spyOn(api.transfer, 'onProgress').mockImplementation((callback) => {
+    progress = callback;
+    return readyUnsubscribe(() => {});
+  });
+  setTransfersStore({
+    upload: {
+      id: 'upload',
+      name: 'a.txt',
+      status: 'progress',
+      bytes: 10,
+      startedAt: 0,
+      direction: 'up',
+      protocol: 'ftp',
+      connectionId: 'session',
+      localFile: 'C:\\a.txt',
+      remoteTarget: '/a.txt',
+    },
+  });
+  const tab = makeTab('tab');
+  tab.panes.b.kind = 'remote';
+  tab.panes.b.connectionId = 'session';
+  tab.panes.b.status = 'connected';
+  tab.panes.b.browseUnavailable = true;
+  tab.panes.b.browseLostMessage = undefined;
+  let tabs: TabState[] = [tab];
+  const setTabs = (update: SetStateAction<TabState[]>) => {
+    tabs = typeof update === 'function' ? update(tabs) : update;
+  };
+  renderHook(() =>
+    useTransferConnectionLoss(
+      setTabs,
+      'The connection to the server was unexpectedly closed.',
+      'The server stopped responding.',
+    ),
+  );
+
+  // Case 1: last transfer fails with timedOut -> timeout message preserved.
+  progress?.({
+    id: 'upload',
+    connectionId: 'session',
+    status: 'error',
+    errorCode: 'timedOut',
+    error: 'stalled',
+  });
+  expect(tabs[0]?.panes.b.status).toBe('error');
+  expect(tabs[0]?.panes.b.errorMessage).toBe('The server stopped responding.');
+
+  // Case 2: browse originally timed out and last transfer finishes normally -> browse timeout preserved.
+  tabs = [
+    {
+      ...tab,
+      panes: {
+        ...tab.panes,
+        b: {
+          ...tab.panes.b,
+          status: 'connected',
+          browseUnavailable: true,
+          browseLostMessage: 'The server stopped responding.',
+        },
+      },
+    },
+  ];
+  setTransfersStore((prev) => ({
+    ...prev,
+    upload: { ...prev.upload!, status: 'done', bytes: 100 },
+  }));
+  expect(tabs[0]?.panes.b.status).toBe('error');
+  expect(tabs[0]?.panes.b.errorMessage).toBe('The server stopped responding.');
+});
+
 test('a server reply about the data channel does not read as a lost connection', async () => {
   const { isConnectionLoss } =
     await import('../../../src/features/file-browser/panes/paneModel.ts');

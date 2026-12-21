@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "सर्वर ने कनेक्शन से इनकार कर दिया। पते और पोर्ट की जाँच करें।",
     "serverNotFound": "सर्वर नहीं मिला। जाँचें कि पता सही है।",
-    "timeout": "सर्वर जवाब नहीं दे रहा है। पता, पोर्ट और नेटवर्क जाँचें।",
+    "connectTimeout": "सर्वर जवाब नहीं दे रहा है। पता, पोर्ट और नेटवर्क जाँचें।",
+    "timeout": "सर्वर ने जवाब देना बंद कर दिया।",
+    "transferTimeout": "\"{{name}}\" स्थानांतरित करते समय सर्वर ने जवाब देना बंद कर दिया।",
     "connectionReset": "सर्वर से कनेक्शन अप्रत्याशित रूप से बंद हो गया।",
     "networkUnreachable": "सर्वर पहुँच योग्य नहीं है — अपना नेटवर्क कनेक्शन जाँचें।",
     "loginIncorrect": "गलत उपयोगकर्ता नाम या पासवर्ड।",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "सिस्टम अधिसूचना नहीं दिखाई जा सकी।",
     "batchFailed": "{{total}} में से {{failed}} आइटम स्थानांतरित नहीं हुए।",
+    "failedSummary_one": "{{count}} फ़ाइल स्थानांतरित नहीं हुई।",
+    "failedSummary_other": "{{count}} फ़ाइलें स्थानांतरित नहीं हुईं।",
+    "showInTransfers": "स्थानांतरण में दिखाएँ",
     "sourcesKept": "मूल फ़ाइलें अपनी जगह पर हैं।",
     "moveSourceNotRemoved": "सब कुछ कॉपी हो गया, लेकिन मूल \"{{name}}\" को हटाया नहीं जा सका। {{reason}} यह और अभी तक न हटाए गए मूल आइटम अपनी जगह पर हैं।"
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} नए स्थानांतरण",
     "status": {
       "queued": "कतार में",
+      "waiting": "प्रतीक्षा…",
       "done": "हो गया",
       "error": "त्रुटि",
       "paused": "रोका गया",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "इस कंप्यूटर पर कॉपी",
     "directionTitleServer": "सर्वर पर कॉपी",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "सर्वर के जवाब की प्रतीक्षा में",
     "cancelledByUser": "उपयोगकर्ता द्वारा रद्द कर दिया गया",
     "stoppedDash": "बंद किया गया",
     "resume": "फिर से शुरू करें",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "सर्वर पर पहले से मौजूद डेटा स्थानीय फ़ाइल से मेल नहीं खाता — {{path}} को शुरू से फिर से भेजा जाएगा।",
     "uploadRestartedUnverified": "{{path}} के रोके गए अपलोड की पुष्टि नहीं हो सकी ({{error}}) — फ़ाइल को शुरू से फिर से भेजा जाएगा।",
     "stagingLeft": "अस्थायी फ़ाइल {{path}} को सर्वर से हटाया नहीं जा सका: {{error}}",
+    "keepAliveLost": "कनेक्शन जाँच विफल रही: {{error}}",
+    "keepAliveTimedOut": "कनेक्शन जाँच का समय समाप्त हुआ; कनेक्शन बंद हो गया।",
+    "browseReconnecting": "फ़ोल्डर ब्राउज़ कनेक्शन फिर से जोड़ा जा रहा है...",
+    "browseReconnected": "फ़ोल्डर ब्राउज़ कनेक्शन बहाल हो गया।",
+    "transferConnectionLost": "स्थानांतरण कनेक्शन टूट गया: {{error}}",
+    "transferReconnecting": "स्थानांतरण कनेक्शन फिर से जोड़ा जा रहा है...",
+    "transferReconnected": "स्थानांतरण कनेक्शन बहाल हो गया।",
+    "transferConnectionFailed": "स्थानांतरण कनेक्शन विफल रहा: {{error}}",
     "droppedRecords": "लेखन गति पीछे रह जाने के कारण प्रोटोकॉल लॉग के कुछ रिकॉर्ड छोड़ दिए गए: {{dropped}}"
   },
   "storageWarnings": {

@@ -287,6 +287,7 @@ impl SftpBackend {
         busy: Arc<AtomicUsize>,
         interval_every: Duration,
         probe_timeout: Duration,
+        logger: BackendLogger,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(interval_every);
@@ -301,19 +302,34 @@ impl SftpBackend {
                     Some(raw) => {
                         let reply = tokio::time::timeout(probe_timeout, raw.stat(".")).await;
                         // A permission-denied STAT is still a live server reply.
-                        if !matches!(reply, Ok(Ok(_)) | Ok(Err(SftpClientError::Status(_)))) {
-                            connected.store(false, Ordering::SeqCst);
-                            *sftp.write().unwrap() = None;
-                            let handle = session.write().unwrap().take();
-                            if let Some(handle) = handle {
-                                let _ = tokio::time::timeout(
-                                    GRACEFUL_IO_TIMEOUT,
-                                    handle.disconnect(russh::Disconnect::ByApplication, "", "en"),
-                                )
-                                .await;
+                        match reply {
+                            Ok(Ok(_)) | Ok(Err(SftpClientError::Status(_))) => continue,
+                            Ok(Err(error)) => {
+                                logger.event(
+                                    "keepAliveLost",
+                                    serde_json::json!({ "error": format!("{error}") }),
+                                    LogKind::Error,
+                                );
                             }
-                            break;
+                            Err(_) => {
+                                logger.event(
+                                    "keepAliveTimedOut",
+                                    serde_json::json!({}),
+                                    LogKind::Error,
+                                );
+                            }
                         }
+                        connected.store(false, Ordering::SeqCst);
+                        *sftp.write().unwrap() = None;
+                        let handle = session.write().unwrap().take();
+                        if let Some(handle) = handle {
+                            let _ = tokio::time::timeout(
+                                GRACEFUL_IO_TIMEOUT,
+                                handle.disconnect(russh::Disconnect::ByApplication, "", "en"),
+                            )
+                            .await;
+                        }
+                        break;
                     }
                     None => break,
                 }

@@ -109,6 +109,7 @@ function TransferItemRow({
     item.status === 'progress' && hasTotal && speed && speed > 0
       ? (total - item.bytes) / speed
       : null;
+  const waitingForServer = item.status === 'progress' && Boolean(item.waiting);
   const subText =
     item.status === 'error' && item.errorMessage
       ? item.errorMessage
@@ -118,13 +119,17 @@ function TransferItemRow({
           : t('transferQueue.cancelledByUser')
         : (item.status === 'progress' || item.status === 'queued') && item.currentFile
           ? `${item.currentFile.number}/${item.currentFile.count} ${item.currentFile.path}`
-          : null;
+          : waitingForServer
+            ? t('transferQueue.waitingForServer')
+            : null;
   const statusLabel = t(
-    item.status === 'progress'
-      ? moving
-        ? 'dragMove.moveMode'
-        : PROGRESS_LABEL_KEY[route]
-      : STATUS_LABEL_KEY[item.status],
+    waitingForServer
+      ? 'transferQueue.status.waiting'
+      : item.status === 'progress'
+        ? moving
+          ? 'dragMove.moveMode'
+          : PROGRESS_LABEL_KEY[route]
+        : STATUS_LABEL_KEY[item.status],
   );
   const [from, to] = transferRoutePlaces(item, connectionLabel, t);
   const routeText = t('transferQueue.route', { from: isolate(from), to: isolate(to) });
@@ -217,7 +222,7 @@ function TransferItemRow({
               aria-valuenow={percent ?? undefined}
             >
               <div
-                className={`p-fill status-${item.status}`}
+                className={`p-fill status-${waitingForServer ? 'queued' : item.status}`}
                 style={{ width: `${percent ?? 0}%` }}
               />
             </div>
@@ -255,7 +260,9 @@ function TransferItemRow({
       case 'status':
         return (
           <div key={key} data-column-cell={key} className="t-status">
-            <span className={`status-tag ${item.status}`}>{statusLabel}</span>
+            <span className={`status-tag ${waitingForServer ? 'waiting' : item.status}`}>
+              {statusLabel}
+            </span>
           </div>
         );
       default:

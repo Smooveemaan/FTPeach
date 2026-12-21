@@ -38,15 +38,14 @@ export function updateSpeedSample(
   }
   const dt = (now - prev.time) / 1000;
   if (bytes === prev.bytes) {
-    if (dt >= STALLED_AFTER) prev.speed = 0;
+    if (prev.atChange && dt >= STALLED_AFTER) prev.speed = 0;
     return prev.speed;
   }
   if (dt < MIN_WINDOW) return prev.speed;
   // The first byte change starts the baseline because the initial wait may be setup.
   if (!prev.atChange) {
-    const shown = dt >= STALLED_AFTER ? 0 : prev.speed;
-    samples[id] = { bytes, time: now, speed: shown, atChange: true };
-    return shown;
+    samples[id] = { bytes, time: now, speed: null, atChange: true };
+    return null;
   }
   const instant = (bytes - prev.bytes) / dt;
   // A 0 only ever comes from a stall, so it is no average to start from.

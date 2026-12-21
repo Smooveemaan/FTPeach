@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Der Server hat die Verbindung abgelehnt. Überprüfen Sie die Adresse und den Port.",
     "serverNotFound": "Server nicht gefunden. Überprüfen Sie, ob die Adresse korrekt ist.",
-    "timeout": "Der Server reagiert nicht. Überprüfen Sie Adresse, Port und Netzwerk.",
+    "connectTimeout": "Der Server reagiert nicht. Überprüfen Sie Adresse, Port und Netzwerk.",
+    "timeout": "Der Server reagiert nicht mehr.",
+    "transferTimeout": "Der Server reagierte während der Übertragung von „{{name}}“ nicht mehr.",
     "connectionReset": "Die Verbindung zum Server wurde unerwartet unterbrochen.",
     "networkUnreachable": "Der Server ist nicht erreichbar – überprüfen Sie Ihre Netzwerkverbindung.",
     "loginIncorrect": "Falscher Benutzername oder falsches Passwort.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Die Systembenachrichtigung konnte nicht angezeigt werden.",
     "batchFailed": "{{failed}} von {{total}} Elementen wurden nicht übertragen.",
+    "failedSummary_one": "{{count}} Datei wurde nicht übertragen.",
+    "failedSummary_other": "{{count}} Dateien wurden nicht übertragen.",
+    "showInTransfers": "In Übertragungen anzeigen",
     "sourcesKept": "Die Originale sind unverändert vorhanden.",
     "moveSourceNotRemoved": "Alles wurde kopiert, aber das Original „{{name}}“ konnte nicht entfernt werden. {{reason}} Es und die noch nicht entfernten Originale sind weiterhin vorhanden."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} neue Übertragungen",
     "status": {
       "queued": "In Warteschlange",
+      "waiting": "Wartet…",
       "done": "Fertig",
       "error": "Fehler",
       "paused": "Pausiert",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Kopieren auf diesem Computer",
     "directionTitleServer": "Kopieren auf dem Server",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Wartet auf Antwort des Servers",
     "cancelledByUser": "Vom Benutzer abgebrochen",
     "stoppedDash": "gestoppt",
     "resume": "Fortsetzen",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Die Daten auf dem Server stimmen nicht mit der lokalen Datei überein – {{path}} wird erneut von vorn gesendet.",
     "uploadRestartedUnverified": "Der pausierte Upload von {{path}} konnte nicht überprüft werden ({{error}}) – die Datei wird erneut von vorn gesendet.",
     "stagingLeft": "Die temporäre Datei {{path}} konnte nicht vom Server gelöscht werden: {{error}}",
+    "keepAliveLost": "Verbindungsprüfung fehlgeschlagen: {{error}}",
+    "keepAliveTimedOut": "Zeitüberschreitung bei Verbindungsprüfung; Verbindung geschlossen.",
+    "browseReconnecting": "Verbindung für Ordneransicht wird wiederhergestellt...",
+    "browseReconnected": "Verbindung für Ordneransicht wiederhergestellt.",
+    "transferConnectionLost": "Übertragungsverbindung unterbrochen: {{error}}",
+    "transferReconnecting": "Übertragungsverbindung wird wiederhergestellt...",
+    "transferReconnected": "Übertragungsverbindung wiederhergestellt.",
+    "transferConnectionFailed": "Übertragungsverbindung fehlgeschlagen: {{error}}",
     "droppedRecords": "Einige Protokolleinträge wurden verworfen, weil das Schreiben nicht mitkam: {{dropped}}"
   },
   "storageWarnings": {

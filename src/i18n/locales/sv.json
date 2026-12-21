@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Servern avvisade anslutningen. Kontrollera adressen och porten.",
     "serverNotFound": "Servern hittades inte. Kontrollera att adressen är korrekt.",
-    "timeout": "Servern svarar inte. Kontrollera adressen, porten och nätverket.",
+    "connectTimeout": "Servern svarar inte. Kontrollera adressen, porten och nätverket.",
+    "timeout": "Servern slutade svara.",
+    "transferTimeout": "Servern slutade svara vid överföring av ”{{name}}”.",
     "connectionReset": "Anslutningen till servern avbröts oväntat.",
     "networkUnreachable": "Servern går inte att nå – kontrollera din nätverksanslutning.",
     "loginIncorrect": "Felaktigt användarnamn eller lösenord.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Systemmeddelandet kunde inte visas.",
     "batchFailed": "{{failed}} av {{total}} objekt överfördes inte.",
+    "failedSummary_one": "{{count}} fil överfördes inte.",
+    "failedSummary_other": "{{count}} filer överfördes inte.",
+    "showInTransfers": "Visa i Överföringar",
     "sourcesKept": "Originalen finns kvar.",
     "moveSourceNotRemoved": "Allt kopierades, men originalet ”{{name}}” kunde inte tas bort. {{reason}} Det och de original som ännu inte tagits bort finns kvar."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} nya överföringar",
     "status": {
       "queued": "I kö",
+      "waiting": "Väntar…",
       "done": "Klar",
       "error": "Fel",
       "paused": "Pausad",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Kopiering på den här datorn",
     "directionTitleServer": "Kopiering på servern",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Väntar på svar från servern",
     "cancelledByUser": "Avbruten av användaren",
     "stoppedDash": "stoppad",
     "resume": "Återuppta",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Det som redan finns på servern matchar inte den lokala filen – {{path}} skickas om från början.",
     "uploadRestartedUnverified": "Den pausade uppladdningen av {{path}} kunde inte verifieras ({{error}}) – filen skickas om från början.",
     "stagingLeft": "Det gick inte att ta bort den tillfälliga filen {{path}} från servern: {{error}}",
+    "keepAliveLost": "Anslutningskontroll misslyckades: {{error}}",
+    "keepAliveTimedOut": "Tidsgräns för anslutningskontroll överskreds; anslutningen stängdes.",
+    "browseReconnecting": "Återansluter mappvisningsanslutning...",
+    "browseReconnected": "Mappvisningsanslutning återställd.",
+    "transferConnectionLost": "Överföringsanslutning bröts: {{error}}",
+    "transferReconnecting": "Återansluter överföringsanslutning...",
+    "transferReconnected": "Överföringsanslutning återställd.",
+    "transferConnectionFailed": "Överföringsanslutning misslyckades: {{error}}",
     "droppedRecords": "Några rader i protokolloggen gick förlorade eftersom skrivningen inte hann med: {{dropped}}"
   },
   "storageWarnings": {

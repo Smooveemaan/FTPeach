@@ -51,9 +51,9 @@ export function useTransfers({
   confirmMerge,
   onRemoteListingFailed,
 }: TransferOverwriteOptions & {
-  setErrorMessage: (message?: string) => unknown;
+  setErrorMessage: (message?: string, owner?: string) => unknown;
   /** Takes back a message this transfer showed, once it has gone through. */
-  withdrawErrorMessage?: (message: string) => void;
+  withdrawErrorMessage?: (message: string, owner?: string) => void;
 }): TransfersModel {
   const { approveTarget, approveBatch } = useOverwriteApproval(
     {

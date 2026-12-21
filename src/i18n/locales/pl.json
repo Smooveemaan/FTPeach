@@ -371,7 +371,9 @@
   "errors": {
     "connectionRefused": "Serwer odrzucił połączenie. Sprawdź adres i port.",
     "serverNotFound": "Nie znaleziono serwera. Sprawdź, czy adres jest poprawny.",
-    "timeout": "Serwer nie odpowiada. Sprawdź adres, port i sieć.",
+    "connectTimeout": "Serwer nie odpowiada. Sprawdź adres, port i sieć.",
+    "timeout": "Serwer przestał odpowiadać.",
+    "transferTimeout": "Serwer przestał odpowiadać podczas przesyłania „{{name}}”.",
     "connectionReset": "Połączenie z serwerem zostało nieoczekiwanie przerwane.",
     "networkUnreachable": "Serwer jest nieosiągalny — sprawdź połączenie sieciowe.",
     "loginIncorrect": "Nieprawidłowa nazwa użytkownika lub hasło.",
@@ -756,8 +758,13 @@
     "notifySucceeded_few": "Przesłano {{count}} pliki",
     "notifySucceeded_many": "Przesłano {{count}} plików",
     "batchFailed": "Nie przesłano {{failed}} z {{total}} elementów.",
+    "failedSummary_one": "Nie przesłano {{count}} pliku.",
+    "failedSummary_other": "Nie przesłano {{count}} pliku.",
+    "showInTransfers": "Pokaż w Transferach",
     "sourcesKept": "Oryginały pozostały na swoim miejscu.",
-    "moveSourceNotRemoved": "Wszystko zostało skopiowane, ale nie udało się usunąć oryginału „{{name}}”. {{reason}} Ten oryginał i pozostałe, których jeszcze nie usunięto, pozostały na miejscu."
+    "moveSourceNotRemoved": "Wszystko zostało skopiowane, ale nie udało się usunąć oryginału „{{name}}”. {{reason}} Ten oryginał i pozostałe, których jeszcze nie usunięto, pozostały na miejscu.",
+    "failedSummary_few": "Nie przesłano {{count}} plików.",
+    "failedSummary_many": "Nie przesłano {{count}} plików."
   },
   "transferQueue": {
     "capacity": "Kolejka jest pełna (do {{limit}} aktywnych lub oczekujących zadań). Poczekaj na zakończenie.",
@@ -777,6 +784,7 @@
     "newTransfers_other": "{{count}} nowego transferu",
     "status": {
       "queued": "W kolejce",
+      "waiting": "Oczekiwanie…",
       "done": "Gotowe",
       "error": "Błąd",
       "paused": "Wstrzymane",
@@ -792,6 +800,7 @@
     "directionTitleLocal": "Kopiowanie na tym komputerze",
     "directionTitleServer": "Kopiowanie na serwerze",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Oczekiwanie na odpowiedź serwera",
     "cancelledByUser": "Anulowane przez użytkownika",
     "stoppedDash": "zatrzymano",
     "resume": "Wznów",
@@ -826,6 +835,14 @@
     "uploadRestartedMismatch": "Dane znajdujące się już na serwerze nie odpowiadają plikowi lokalnemu — {{path}} zostanie wysłany ponownie od początku.",
     "uploadRestartedUnverified": "Nie udało się zweryfikować wstrzymanego przesyłania {{path}} ({{error}}) — plik zostanie wysłany ponownie od początku.",
     "stagingLeft": "Nie udało się usunąć z serwera pliku tymczasowego {{path}}: {{error}}",
+    "keepAliveLost": "Sprawdzenie połączenia nie powiodło się: {{error}}",
+    "keepAliveTimedOut": "Przekroczono czas sprawdzenia połączenia; połączenie zostało zamknięte.",
+    "browseReconnecting": "Ponowne łączenie połączenia przeglądania folderów...",
+    "browseReconnected": "Przywrócono połączenie przeglądania folderów.",
+    "transferConnectionLost": "Utracono połączenie transferu: {{error}}",
+    "transferReconnecting": "Ponowne łączenie połączenia transferu...",
+    "transferReconnected": "Przywrócono połączenie transferu.",
+    "transferConnectionFailed": "Błąd połączenia transferu: {{error}}",
     "receivedEntries_few": "Otrzymano {{count}} wpisy",
     "receivedEntries_many": "Otrzymano {{count}} wpisów",
     "droppedRecords": "Część wpisów dziennika protokołu została odrzucona, bo zapis nie nadążał: {{dropped}}"

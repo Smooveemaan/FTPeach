@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "A szerver elutasította a kapcsolatot. Ellenőrizze a címet és a portot.",
     "serverNotFound": "A szerver nem található. Ellenőrizze, hogy a cím helyes-e.",
-    "timeout": "A szerver nem válaszol. Ellenőrizze a címet, a portot és a hálózatot.",
+    "connectTimeout": "A szerver nem válaszol. Ellenőrizze a címet, a portot és a hálózatot.",
+    "timeout": "A szerver nem válaszol tovább.",
+    "transferTimeout": "A szerver nem válaszolt a(z) „{{name}}” átvitele közben.",
     "connectionReset": "A szerverrel való kapcsolat váratlanul megszakadt.",
     "networkUnreachable": "A szerver nem érhető el – ellenőrizze a hálózati kapcsolatát.",
     "loginIncorrect": "Helytelen felhasználónév vagy jelszó.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "A rendszerértesítés nem jeleníthető meg.",
     "batchFailed": "{{total}} elem közül {{failed}} nem lett átvive.",
+    "failedSummary_one": "{{count}} fájl átvitele nem sikerült.",
+    "failedSummary_other": "{{count}} fájl átvitele nem sikerült.",
+    "showInTransfers": "Megjelenítés az Átvitelekben",
     "sourcesKept": "Az eredeti fájlok a helyükön maradtak.",
     "moveSourceNotRemoved": "Minden át lett másolva, de az eredeti „{{name}}” elemet nem sikerült eltávolítani. {{reason}} Ez és a még el nem távolított eredetik a helyükön maradtak."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} új átvitel",
     "status": {
       "queued": "Sorban",
+      "waiting": "Várakozás…",
       "done": "Kész",
       "error": "Hiba",
       "paused": "Szüneteltetve",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Másolás ezen a számítógépen",
     "directionTitleServer": "Másolás a szerveren",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Várakozás a szerver válaszára",
     "cancelledByUser": "Felhasználó által megszakítva",
     "stoppedDash": "leállítva",
     "resume": "Folytatás",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "A szerveren lévő adatok nem egyeznek a helyi fájllal – a(z) {{path}} újra elküldésre kerül az elejétől.",
     "uploadRestartedUnverified": "A(z) {{path}} szüneteltetett feltöltése nem ellenőrizhető ({{error}}) – a fájl újra elküldésre kerül az elejétől.",
     "stagingLeft": "Nem sikerült törölni a(z) {{path}} ideiglenes fájlt a szerverről: {{error}}",
+    "keepAliveLost": "A kapcsolat ellenőrzése sikertelen: {{error}}",
+    "keepAliveTimedOut": "A kapcsolat ellenőrzése túllépte az időkorlátot; a kapcsolat lezárult.",
+    "browseReconnecting": "Mappaböngészési kapcsolat újracsatlakoztatása...",
+    "browseReconnected": "A mappaböngészési kapcsolat helyreállt.",
+    "transferConnectionLost": "Az átviteli kapcsolat megszakadt: {{error}}",
+    "transferReconnecting": "Átviteli kapcsolat újracsatlakoztatása...",
+    "transferReconnected": "Az átviteli kapcsolat helyreállt.",
+    "transferConnectionFailed": "Az átviteli kapcsolat sikertelen: {{error}}",
     "droppedRecords": "A protokollnapló néhány bejegyzése elveszett, mert az írás nem tudott lépést tartani: {{dropped}}"
   },
   "storageWarnings": {

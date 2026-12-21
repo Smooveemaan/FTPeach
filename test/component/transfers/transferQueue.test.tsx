@@ -929,3 +929,42 @@ test('header Retry all button shows retryable count during and after an active q
     resetTransfersStoreForTests();
   }
 });
+
+test('revealFailedToken focuses and reveals the first failed transfer row and notifies onFailedRevealed', () => {
+  resetTransfersStoreForTests();
+  const scrollIntoView = vi
+    .spyOn(HTMLElement.prototype, 'scrollIntoView')
+    .mockImplementation(() => {});
+  const onFailedRevealed = vi.fn();
+  setTransfersStore({
+    active: queueRow('active', 1, 'progress'),
+    failed: queueRow('failed', 2, 'error'),
+    done: queueRow('done', 3, 'done'),
+  });
+  const { rerender, unmount } = render(
+    <TransferQueue
+      {...queueProps}
+      height={240}
+      revealFailedToken={0}
+      onFailedRevealed={onFailedRevealed}
+    />,
+  );
+  try {
+    expect(onFailedRevealed).not.toHaveBeenCalled();
+    rerender(
+      <TransferQueue
+        {...queueProps}
+        height={240}
+        revealFailedToken={1}
+        onFailedRevealed={onFailedRevealed}
+      />,
+    );
+    expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('1');
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(onFailedRevealed).toHaveBeenCalledTimes(1);
+  } finally {
+    unmount();
+    scrollIntoView.mockRestore();
+    resetTransfersStoreForTests();
+  }
+});

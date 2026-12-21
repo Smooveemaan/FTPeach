@@ -43,6 +43,38 @@ describe('StatusStripMessage', () => {
     expect(container.querySelector('.status-strip-resizer')).toBeNull();
   });
 
+  test('renders item action buttons and invokes their handlers', async () => {
+    const user = userEvent.setup({ delay: null });
+    const onShow = vi.fn();
+    const onRetry = vi.fn();
+    const { container } = render(
+      <StatusStripMessage
+        items={[
+          {
+            id: 1,
+            text: '3 files were not transferred.',
+            actions: [
+              { id: 'show-failed-transfers', label: 'Show in Transfers', onClick: onShow },
+              { id: 'retry-all-failed', label: 'Retry All', icon: 'retry', onClick: onRetry },
+            ],
+          },
+        ]}
+        onDismissItem={vi.fn()}
+      />,
+    );
+
+    const showBtn = container.querySelector<HTMLButtonElement>(
+      '[data-action="show-failed-transfers"]',
+    );
+    const retryBtn = container.querySelector<HTMLButtonElement>('[data-action="retry-all-failed"]');
+    expect(showBtn?.textContent).toBe('Show in Transfers');
+    expect(retryBtn?.textContent).toBe('Retry All');
+    await user.click(showBtn!);
+    await user.click(retryBtn!);
+    expect(onShow).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   test('stacks overlapping errors with circular pager navigation and dismisses one at a time', async () => {
     const user = userEvent.setup({ delay: null });
     render(<StackedHarness initial={['First error', 'Second error']} />);

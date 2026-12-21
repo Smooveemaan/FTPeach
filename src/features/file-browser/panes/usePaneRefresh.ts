@@ -200,6 +200,7 @@ export function usePaneRefresh({
             (current) => ({
               loading: false,
               browseUnavailable: false,
+              browseLostMessage: undefined,
               ...(nextPath === undefined ? {} : { path: nextPath }),
               entries: result.entries,
               ...((nextPath ?? current.path) === current.path
@@ -230,30 +231,29 @@ export function usePaneRefresh({
           pane.status === 'connected' &&
           isLostConnection(result.errorCode, result.error)
         ) {
+          const lostMessage =
+            friendlyError(
+              commandResultError(
+                result.errorCode === 'connectionRefused'
+                  ? { ...result, errorCode: 'connectionLost' }
+                  : result,
+              ),
+            ) ?? '';
           if (pane.connectionId && hasActiveTransfersForConnection(pane.connectionId)) {
             updatePane(
               id,
-              browseUnavailablePane(i18n.t('errors.browseUnavailableTransfersContinue')),
+              browseUnavailablePane(
+                i18n.t('errors.browseUnavailableTransfersContinue'),
+                lostMessage || undefined,
+              ),
               tabId,
             );
           } else {
             // The connection is gone: the pane says so and offers to connect
             // again, instead of staying green and failing the same way each time.
-            updatePane(
-              id,
-              // A refusal of a server that was just answering means it went away,
-              // not that its address is wrong: WebDAV opens a connection per request.
-              lostConnectionPane(
-                friendlyError(
-                  commandResultError(
-                    result.errorCode === 'connectionRefused'
-                      ? { ...result, errorCode: 'connectionLost' }
-                      : result,
-                  ),
-                ) ?? '',
-              ),
-              tabId,
-            );
+            // A refusal of a server that was just answering means it went away,
+            // not that its address is wrong: WebDAV opens a connection per request.
+            updatePane(id, lostConnectionPane(lostMessage), tabId);
           }
         } else {
           if (

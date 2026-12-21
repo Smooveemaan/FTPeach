@@ -269,8 +269,14 @@ pub(crate) async fn connect(
         })
     });
 
+    let pool_log_emitter = log_emitter.clone();
+    let pool_log_connection_id = connection_id.to_string();
+    let pool_log_server_label = origin_base.clone();
     let transfer_pool = TransferPool::new(factory, pool_size)
-        .with_limiter(crate::transfer::concurrency_limiter::shared());
+        .with_limiter(crate::transfer::concurrency_limiter::shared())
+        .with_log_sink(Arc::new(move |text, kind| {
+            pool_log_emitter.push(text, kind, &pool_log_connection_id, &pool_log_server_label);
+        }));
     if !sessions.register_pool(connection_id, &slot, transfer_pool.clone()) {
         transfer_pool.cancel_all();
         return Err(ConnectFailure::from_error(CommandError::new(

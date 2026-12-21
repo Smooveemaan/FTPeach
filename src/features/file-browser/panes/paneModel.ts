@@ -21,6 +21,8 @@ export interface PaneState {
   status: PaneStatus;
   /** Browse control connection failed while transfers on this session still run. */
   browseUnavailable?: boolean | undefined;
+  /** Underlying connection-loss reason preserved until transfers settle. */
+  browseLostMessage?: string | undefined;
   errorMessage: string;
   errorMessages: ErrorStackItem[];
   errorOrigin?: PaneErrorOrigin | undefined;
@@ -100,6 +102,7 @@ export const isLostConnection = (errorCode: string | undefined, error = ''): boo
 export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => ({
   status: 'error',
   browseUnavailable: false,
+  browseLostMessage: undefined,
   loading: false,
   errorMessage,
   errorOrigin: 'connection',
@@ -113,9 +116,13 @@ export const lostConnectionPane = (errorMessage: string): Partial<PaneState> => 
  * Browse connection is down while transfers on the same session continue:
  * keep the pane connected (no Connect screen, no failed status bar) and say so.
  */
-export const browseUnavailablePane = (message: string): Partial<PaneState> => ({
+export const browseUnavailablePane = (
+  message: string,
+  lostMessage?: string,
+): Partial<PaneState> => ({
   loading: false,
   browseUnavailable: true,
+  ...(lostMessage ? { browseLostMessage: lostMessage } : {}),
   errorMessage: message,
   errorOrigin: 'listing',
 });

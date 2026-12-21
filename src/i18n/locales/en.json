@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "The server refused the connection. Check the address and port.",
     "serverNotFound": "Server not found. Check that the address is correct.",
-    "timeout": "The server isn't responding. Check the address, port and network.",
+    "connectTimeout": "The server isn't responding. Check the address, port and network.",
+    "timeout": "The server stopped responding.",
+    "transferTimeout": "The server stopped responding while transferring \"{{name}}\".",
     "connectionReset": "The connection to the server was unexpectedly closed.",
     "networkUnreachable": "The server is unreachable — check your network connection.",
     "loginIncorrect": "Incorrect username or password.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Could not show the system notification.",
     "batchFailed": "{{failed}} of {{total}} items were not transferred.",
+    "failedSummary_one": "{{count}} file was not transferred.",
+    "failedSummary_other": "{{count}} files were not transferred.",
+    "showInTransfers": "Show in Transfers",
     "sourcesKept": "The originals are still in place.",
     "moveSourceNotRemoved": "Everything was copied, but the original {{name}} could not be removed. {{reason}} It and the originals not yet removed are still in place."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} new transfers",
     "status": {
       "queued": "Queued",
+      "waiting": "Waiting…",
       "done": "Done",
       "error": "Error",
       "paused": "Paused",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Copy on this computer",
     "directionTitleServer": "Copy on the server",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Waiting for server response",
     "cancelledByUser": "Cancelled by user",
     "stoppedDash": "stopped",
     "resume": "Resume",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "What is already on the server doesn't match the local file — sending {{path}} again from the start.",
     "uploadRestartedUnverified": "The paused upload of {{path}} couldn't be verified ({{error}}) — sending it again from the start.",
     "stagingLeft": "Couldn't delete the temporary file {{path}} from the server: {{error}}",
+    "keepAliveLost": "Keep-alive check failed: {{error}}",
+    "keepAliveTimedOut": "Keep-alive check timed out; connection closed.",
+    "browseReconnecting": "Reconnecting folder browsing connection...",
+    "browseReconnected": "Folder browsing connection restored.",
+    "transferConnectionLost": "Transfer connection lost: {{error}}",
+    "transferReconnecting": "Reconnecting transfer connection...",
+    "transferReconnected": "Transfer connection restored.",
+    "transferConnectionFailed": "Transfer connection failed: {{error}}",
     "droppedRecords": "Some protocol log records were dropped because the log writer could not keep up: {{dropped}}"
   },
   "storageWarnings": {

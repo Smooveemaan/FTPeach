@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "De server heeft de verbinding geweigerd. Controleer het adres en de poort.",
     "serverNotFound": "Server niet gevonden. Controleer of het adres correct is.",
-    "timeout": "De server reageert niet. Controleer het adres, de poort en het netwerk.",
+    "connectTimeout": "De server reageert niet. Controleer het adres, de poort en het netwerk.",
+    "timeout": "De server reageert niet meer.",
+    "transferTimeout": "De server reageerde niet meer tijdens het overdragen van \"{{name}}\".",
     "connectionReset": "De verbinding met de server is onverwacht verbroken.",
     "networkUnreachable": "De server is niet bereikbaar — controleer je netwerkverbinding.",
     "loginIncorrect": "Onjuiste gebruikersnaam of onjuist wachtwoord.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "De systeemmelding kan niet worden weergegeven.",
     "batchFailed": "{{failed}} van {{total}} items zijn niet overgedragen.",
+    "failedSummary_one": "{{count}} bestand is niet overgedragen.",
+    "failedSummary_other": "{{count}} bestanden zijn niet overgedragen.",
+    "showInTransfers": "Tonen in Overdrachten",
     "sourcesKept": "De originelen staan er nog.",
     "moveSourceNotRemoved": "Alles is gekopieerd, maar het origineel \"{{name}}\" kon niet worden verwijderd. {{reason}} Het staat nog op zijn plaats, net als de originelen die nog niet zijn verwijderd."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} nieuwe overdrachten",
     "status": {
       "queued": "In wachtrij",
+      "waiting": "Wachten…",
       "done": "Voltooid",
       "error": "Fout",
       "paused": "Gepauzeerd",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Kopiëren op deze computer",
     "directionTitleServer": "Kopiëren op de server",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Wachten op reactie van de server",
     "cancelledByUser": "Geannuleerd door de gebruiker",
     "stoppedDash": "gestopt",
     "resume": "Hervatten",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Wat al op de server staat, komt niet overeen met het lokale bestand — {{path}} wordt opnieuw vanaf het begin verzonden.",
     "uploadRestartedUnverified": "De gepauzeerde upload van {{path}} kon niet worden geverifieerd ({{error}}) — het bestand wordt opnieuw vanaf het begin verzonden.",
     "stagingLeft": "Kan het tijdelijke bestand {{path}} niet van de server verwijderen: {{error}}",
+    "keepAliveLost": "Verbindingscontrole mislukt: {{error}}",
+    "keepAliveTimedOut": "Verbindingscontrole verlopen; verbinding gesloten.",
+    "browseReconnecting": "Verbinding voor mappen bekijken opnieuw verbinden...",
+    "browseReconnected": "Verbinding voor mappen bekijken hersteld.",
+    "transferConnectionLost": "Overdrachtsverbinding verbroken: {{error}}",
+    "transferReconnecting": "Overdrachtsverbinding opnieuw verbinden...",
+    "transferReconnected": "Overdrachtsverbinding hersteld.",
+    "transferConnectionFailed": "Overdrachtsverbinding mislukt: {{error}}",
     "droppedRecords": "Enkele regels van het protocollogboek zijn verloren gegaan omdat het wegschrijven het niet bijhield: {{dropped}}"
   },
   "storageWarnings": {

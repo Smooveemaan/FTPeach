@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "서버에서 연결을 거부했습니다. 주소와 포트를 확인해 주세요.",
     "serverNotFound": "서버를 찾을 수 없습니다. 주소가 올바른지 확인해 주세요.",
-    "timeout": "서버가 응답하지 않습니다. 주소, 포트 및 네트워크를 확인하세요.",
+    "connectTimeout": "서버가 응답하지 않습니다. 주소, 포트 및 네트워크를 확인하세요.",
+    "timeout": "서버가 응답을 멈췄습니다.",
+    "transferTimeout": "“{{name}}”을(를) 전송하는 동안 서버가 응답을 멈췄습니다.",
     "connectionReset": "서버와의 연결이 예기치 않게 끊어졌습니다.",
     "networkUnreachable": "서버에 연결할 수 없습니다. 네트워크 연결을 확인해 주세요.",
     "loginIncorrect": "사용자 이름이나 비밀번호가 잘못되었습니다.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "시스템 알림을 표시할 수 없습니다.",
     "batchFailed": "{{total}}개 중 {{failed}}개가 전송되지 않았습니다.",
+    "failedSummary_one": "파일 {{count}}개를 전송하지 못했습니다.",
+    "failedSummary_other": "파일 {{count}}개를 전송하지 못했습니다.",
+    "showInTransfers": "전송에서 보기",
     "sourcesKept": "원본은 그대로 남아 있습니다.",
     "moveSourceNotRemoved": "모두 복사했지만 원본 “{{name}}”을(를) 제거하지 못했습니다. {{reason}} 이 항목과 아직 제거되지 않은 원본은 그대로 있습니다."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "새 전송 {{count}}개",
     "status": {
       "queued": "대기 중",
+      "waiting": "대기 중…",
       "done": "완료",
       "error": "오류",
       "paused": "일시 중지됨",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "이 컴퓨터에서 복사",
     "directionTitleServer": "서버에서 복사",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "서버 응답 대기 중",
     "cancelledByUser": "사용자에 의해 취소됨",
     "stoppedDash": "중지됨",
     "resume": "재개",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "서버에 있는 데이터가 로컬 파일과 일치하지 않습니다. {{path}}을(를) 처음부터 다시 전송합니다.",
     "uploadRestartedUnverified": "일시 중지된 {{path}} 업로드를 확인할 수 없습니다({{error}}). 처음부터 다시 전송합니다.",
     "stagingLeft": "임시 파일 {{path}}을(를) 서버에서 삭제하지 못했습니다: {{error}}",
+    "keepAliveLost": "연결 유지 확인 실패: {{error}}",
+    "keepAliveTimedOut": "연결 유지 확인 시간이 초과되어 연결이 닫혔습니다.",
+    "browseReconnecting": "폴더 탐색 연결을 다시 연결하는 중...",
+    "browseReconnected": "폴더 탐색 연결이 복구되었습니다.",
+    "transferConnectionLost": "전송 연결이 끊겼습니다: {{error}}",
+    "transferReconnecting": "전송 연결을 다시 연결하는 중...",
+    "transferReconnected": "전송 연결이 복구되었습니다.",
+    "transferConnectionFailed": "전송 연결 실패: {{error}}",
     "droppedRecords": "기록 속도가 따라가지 못해 프로토콜 로그의 일부 기록이 버려졌습니다: {{dropped}}"
   },
   "storageWarnings": {

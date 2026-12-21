@@ -472,7 +472,8 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   letter-spacing: normal;
 }
 
-.status-tag.queued { color: var(--status-neutral); }
+.status-tag.queued,
+.status-tag.waiting { color: var(--status-neutral); }
 .status-tag.progress { color: var(--status-active); }
 .status-tag.done { color: var(--status-success); }
 .status-tag.error { color: var(--status-error); }

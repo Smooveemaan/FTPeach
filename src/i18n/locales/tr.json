@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Sunucu bağlantıyı reddetti. Adresi ve portu kontrol edin.",
     "serverNotFound": "Sunucu bulunamadı. Adresin doğru olup olmadığını kontrol edin.",
-    "timeout": "Sunucu yanıt vermiyor. Adresi, portu ve ağı kontrol edin.",
+    "connectTimeout": "Sunucu yanıt vermiyor. Adresi, portu ve ağı kontrol edin.",
+    "timeout": "Sunucu yanıt vermeyi durdurdu.",
+    "transferTimeout": "\"{{name}}\" aktarılırken sunucu yanıt vermeyi durdurdu.",
     "connectionReset": "Sunucuya olan bağlantı beklenmedik bir şekilde kesildi.",
     "networkUnreachable": "Sunucuya ulaşılamıyor — ağ bağlantınızı kontrol edin.",
     "loginIncorrect": "Kullanıcı adı veya şifre yanlış.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Sistem bildirimi gösterilemedi.",
     "batchFailed": "{{total}} öğeden {{failed}} tanesi aktarılmadı.",
+    "failedSummary_one": "{{count}} dosya aktarılamadı.",
+    "failedSummary_other": "{{count}} dosya aktarılamadı.",
+    "showInTransfers": "Aktarımlarda göster",
     "sourcesKept": "Özgün dosyalar yerinde kaldı.",
     "moveSourceNotRemoved": "Her şey kopyalandı, ancak \"{{name}}\" özgün öğesi kaldırılamadı. {{reason}} Bu öğe ve henüz kaldırılmamış özgün öğeler yerinde duruyor."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} yeni aktarım",
     "status": {
       "queued": "Sırada",
+      "waiting": "Bekliyor…",
       "done": "Tamamlandı",
       "error": "Hata",
       "paused": "Duraklatıldı",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Bu bilgisayarda kopyalama",
     "directionTitleServer": "Sunucuda kopyalama",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Sunucu yanıtı bekleniyor",
     "cancelledByUser": "Kullanıcı tarafından iptal edildi",
     "stoppedDash": "durduruldu",
     "resume": "Devam et",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Sunucuda bulunanlar yerel dosyayla eşleşmiyor — {{path}} baştan yeniden gönderilecek.",
     "uploadRestartedUnverified": "Duraklatılan {{path}} yüklemesi doğrulanamadı ({{error}}) — dosya baştan yeniden gönderilecek.",
     "stagingLeft": "{{path}} geçici dosyası sunucudan silinemedi: {{error}}",
+    "keepAliveLost": "Bağlantı kontrolü başarısız: {{error}}",
+    "keepAliveTimedOut": "Bağlantı kontrolü zaman aşımına uğradı; bağlantı kapatıldı.",
+    "browseReconnecting": "Klasör tarama bağlantısı yeniden kuruluyor...",
+    "browseReconnected": "Klasör tarama bağlantısı yeniden kuruldu.",
+    "transferConnectionLost": "Aktarım bağlantısı kesildi: {{error}}",
+    "transferReconnecting": "Aktarım bağlantısı yeniden kuruluyor...",
+    "transferReconnected": "Aktarım bağlantısı yeniden kuruldu.",
+    "transferConnectionFailed": "Aktarım bağlantısı başarısız: {{error}}",
     "droppedRecords": "Yazma işlemi yetişemediği için protokol günlüğündeki bazı kayıtlar atıldı: {{dropped}}"
   },
   "storageWarnings": {

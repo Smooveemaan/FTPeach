@@ -30,3 +30,4 @@ export { updateSpeedSample } from './transferSpeed.ts';
 export type { SpeedSamples } from './transferSpeed.ts';
 export { useTransfers } from './useTransfers.ts';
 export type { TransfersModel } from './useTransfers.ts';
+export { TRANSFERS_FAILED_OWNER } from './transferAttempts.ts';

@@ -2,6 +2,7 @@ import i18n from '../i18n/index.ts';
 import type { CommandErrorCode } from '../platform/ipcContracts.ts';
 import { lookupByUnknownKey } from './lang.ts';
 import { hostPlatform } from '../platform/os.ts';
+import { isolate } from './bidi.ts';
 
 const ERROR_CODE_KEYS = {
   authFailed: 'errors.loginIncorrect',
@@ -145,9 +146,20 @@ export function webdavUrlError(address: string): string | null {
   return null;
 }
 
+export function friendlyTransferError(
+  raw: FriendlyErrorInput,
+  name?: string,
+): string | null | undefined {
+  if (raw && typeof raw === 'object' && raw.code === 'timedOut' && name) {
+    return i18n.t('errors.transferTimeout', { name: isolate(name) });
+  }
+  return friendlyError(raw);
+}
+
 export function friendlyConnectError(raw: FriendlyErrorInput): string | null | undefined {
   if (!raw) return raw;
   if (typeof raw === 'object') {
+    if (raw.code === 'timedOut') return i18n.t('errors.connectTimeout');
     const friendly = friendlyError(raw);
     return friendly !== (raw.message || raw.code)
       ? friendly

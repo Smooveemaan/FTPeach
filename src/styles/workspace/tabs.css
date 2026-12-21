@@ -403,6 +403,18 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   gap: 8px;
   padding-inline: var(--chrome-inset);
 }
+.status-strip-error-inner:has(.status-strip-error-action-btn) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-text-slot {
+  flex: 1 1 160px;
+}
+.status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .modal .status-strip-error-inner {
   padding-inline: var(--modal-inset);
 }
@@ -484,6 +496,25 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   height: 20px;
   padding: 0;
   color: var(--text-faint);
+}
+.btn.status-strip-error-action-btn {
+  height: 20px;
+  padding-block: 0;
+  padding-inline: 7px;
+  gap: 4px;
+  border-radius: 3px;
+  border-color: var(--border);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.btn.status-strip-error-action-btn:has(> svg) {
+  padding-inline: 5px 7px;
+}
+.btn.status-strip-error-action-btn:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline-offset: -1px;
 }
 .btn.btn-icon.status-strip-error-btn::after {
   content: '';

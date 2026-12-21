@@ -366,7 +366,9 @@
   "errors": {
     "connectionRefused": "Le serveur a refusé la connexion. Vérifiez l'adresse et le port.",
     "serverNotFound": "Serveur introuvable. Vérifiez que l'adresse est correcte.",
-    "timeout": "Le serveur ne répond pas. Vérifiez l'adresse, le port et le réseau.",
+    "connectTimeout": "Le serveur ne répond pas. Vérifiez l'adresse, le port et le réseau.",
+    "timeout": "Le serveur ne répond plus.",
+    "transferTimeout": "Le serveur ne répond plus lors du transfert de « {{name}} ».",
     "connectionReset": "La connexion au serveur a été interrompue de manière inattendue.",
     "networkUnreachable": "Le serveur est inaccessible — vérifiez votre connexion réseau.",
     "loginIncorrect": "Nom d'utilisateur ou mot de passe incorrect.",
@@ -750,8 +752,12 @@
     "notifyDeliveryFailed": "Impossible d'afficher la notification système.",
     "notifySucceeded_many": "{{count}} fichiers transférés",
     "batchFailed": "Éléments non transférés : {{failed}} sur {{total}}.",
+    "failedSummary_one": "{{count}} fichier n'a pas été transféré.",
+    "failedSummary_other": "{{count}} fichiers n'ont pas été transférés.",
+    "showInTransfers": "Afficher dans Transferts",
     "sourcesKept": "Les originaux sont toujours en place.",
-    "moveSourceNotRemoved": "Tout a été copié, mais l'original « {{name}} » n'a pas pu être supprimé. {{reason}} Il est toujours en place, comme les originaux pas encore supprimés."
+    "moveSourceNotRemoved": "Tout a été copié, mais l'original « {{name}} » n'a pas pu être supprimé. {{reason}} Il est toujours en place, comme les originaux pas encore supprimés.",
+    "failedSummary_many": "{{count}} fichiers n'ont pas été transférés."
   },
   "transferQueue": {
     "capacity": "La file est pleine (jusqu'à {{limit}} tâches actives ou en attente). Attendez leur fin.",
@@ -771,6 +777,7 @@
     "newTransfers_other": "{{count}} nouveaux transferts",
     "status": {
       "queued": "En attente",
+      "waiting": "Attente…",
       "done": "Terminé",
       "error": "Erreur",
       "paused": "En pause",
@@ -786,6 +793,7 @@
     "directionTitleLocal": "Copier sur cet ordinateur",
     "directionTitleServer": "Copier sur le serveur",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "En attente de la réponse du serveur",
     "cancelledByUser": "Annulé par l'utilisateur",
     "stoppedDash": "arrêté",
     "resume": "Reprendre",
@@ -819,6 +827,14 @@
     "uploadRestartedMismatch": "Les données déjà présentes sur le serveur ne correspondent pas au fichier local — {{path}} sera envoyé à nouveau depuis le début.",
     "uploadRestartedUnverified": "Impossible de vérifier le téléversement en pause de {{path}} ({{error}}) — le fichier sera envoyé à nouveau depuis le début.",
     "stagingLeft": "Impossible de supprimer le fichier temporaire {{path}} du serveur : {{error}}",
+    "keepAliveLost": "Échec de la vérification de connexion : {{error}}",
+    "keepAliveTimedOut": "Délai de vérification de connexion dépassé ; connexion fermée.",
+    "browseReconnecting": "Reconnexion de la connexion d'exploration des dossiers...",
+    "browseReconnected": "Connexion d'exploration des dossiers rétablie.",
+    "transferConnectionLost": "Connexion de transfert perdue : {{error}}",
+    "transferReconnecting": "Reconnexion de la connexion de transfert...",
+    "transferReconnected": "Connexion de transfert rétablie.",
+    "transferConnectionFailed": "Échec de la connexion de transfert : {{error}}",
     "receivedEntries_many": "{{count}} entrées reçues",
     "droppedRecords": "Certaines lignes du journal de protocole ont été perdues car l'écriture ne suivait pas : {{dropped}}"
   },

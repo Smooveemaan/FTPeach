@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "Serveren afviste forbindelsen. Kontrollér adressen og porten.",
     "serverNotFound": "Serveren blev ikke fundet. Kontrollér, om adressen er korrekt.",
-    "timeout": "Serveren svarer ikke. Kontrollér adressen, porten og netværket.",
+    "connectTimeout": "Serveren svarer ikke. Kontrollér adressen, porten og netværket.",
+    "timeout": "Serveren holdt op med at svare.",
+    "transferTimeout": "Serveren holdt op med at svare under overførsel af »{{name}}«.",
     "connectionReset": "Forbindelsen til serveren blev uventet afbrudt.",
     "networkUnreachable": "Der kan ikke oprettes forbindelse til serveren – tjek din netværksforbindelse.",
     "loginIncorrect": "Forkert brugernavn eller adgangskode.",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}, {{failed}}",
     "notifyDeliveryFailed": "Systemmeddelelsen kunne ikke vises.",
     "batchFailed": "{{failed}} af {{total}} elementer blev ikke overført.",
+    "failedSummary_one": "{{count}} fil blev ikke overført.",
+    "failedSummary_other": "{{count}} filer blev ikke overført.",
+    "showInTransfers": "Vis i Overførsler",
     "sourcesKept": "Originalerne ligger der stadig.",
     "moveSourceNotRemoved": "Alt blev kopieret, men originalen »{{name}}« kunne ikke fjernes. {{reason}} Den og de originaler, der endnu ikke er fjernet, er stadig på plads."
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} nye overførsler",
     "status": {
       "queued": "I kø",
+      "waiting": "Venter…",
       "done": "Færdig",
       "error": "Fejl",
       "paused": "Pauset",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "Kopiering på denne computer",
     "directionTitleServer": "Kopiering på serveren",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Venter på svar fra serveren",
     "cancelledByUser": "Annulleret af brugeren",
     "stoppedDash": "stoppet",
     "resume": "Genoptag",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "Det, der allerede ligger på serveren, svarer ikke til den lokale fil – {{path}} sendes igen fra begyndelsen.",
     "uploadRestartedUnverified": "Den pausede upload af {{path}} kunne ikke verificeres ({{error}}) – filen sendes igen fra begyndelsen.",
     "stagingLeft": "Den midlertidige fil {{path}} kunne ikke slettes fra serveren: {{error}}",
+    "keepAliveLost": "Forbindelseskontrol mislykkedes: {{error}}",
+    "keepAliveTimedOut": "Forbindelseskontrol fik timeout; forbindelsen blev lukket.",
+    "browseReconnecting": "Genopretter forbindelse til mappevisning...",
+    "browseReconnected": "Forbindelse til mappevisning genoprettet.",
+    "transferConnectionLost": "Overførselsforbindelse mistet: {{error}}",
+    "transferReconnecting": "Genopretter overførselsforbindelse...",
+    "transferReconnected": "Overførselsforbindelse genoprettet.",
+    "transferConnectionFailed": "Overførselsforbindelse mislykkedes: {{error}}",
     "droppedRecords": "Nogle linjer i protokolloggen blev kasseret, fordi skrivningen ikke kunne følge med: {{dropped}}"
   },
   "storageWarnings": {

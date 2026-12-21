@@ -4677,3 +4677,172 @@ test('retry notifies onRemoteListingFailed when pre-retry remote listing loses t
     },
   );
 });
+
+test('transfer timeout names the file and multiple failures aggregate into one summary banner', async () => {
+  const reported: Array<{ message: string | undefined; owner: string | undefined }> = [];
+  const withdrawn: Array<{ message: string; owner: string | undefined }> = [];
+  resetTransfersStoreForTests();
+  const { api: mockApi, emitProgress } = makeMockApi();
+  const previousApi = window.api;
+  window.api = {
+    ...tauriApi,
+    transfer: mockApi.transfer,
+    session: mockApi.session,
+    fsLocal: mockApi.fsLocal,
+    notifications: mockApi.notifications,
+  };
+  let uploadCalls = 0;
+  let pendingRetry: ReturnType<typeof createDeferred<CommandResult>> | null = null;
+  mockApi.transfer.upload = async (_conn, attemptId) => {
+    uploadCalls += 1;
+    // Dispatch without bytes -> row enters waiting state until bytes move.
+    emitProgress({ id: attemptId, connectionId: 'c1', status: 'progress' });
+    flushTransferUpdates();
+    if (uploadCalls <= 3) {
+      return { ok: false, errorCode: 'timedOut', error: 'stalled' };
+    }
+    if (pendingRetry) {
+      const outcome = await pendingRetry.promise;
+      pendingRetry = null;
+      return outcome;
+    }
+    emitProgress({ id: attemptId, connectionId: 'c1', status: 'progress', bytes: 10, total: 10 });
+    flushTransferUpdates();
+    return { ok: true };
+  };
+  const { result, unmount } = renderHook(() =>
+    useTransfers({
+      overwriteAction: 'overwrite',
+      setErrorMessage: (message, owner) => {
+        reported.push({ message, owner });
+      },
+      withdrawErrorMessage: (message, owner) => {
+        withdrawn.push({ message, owner });
+      },
+    }),
+  );
+  try {
+    await act(async () => {
+      await result.current.runUpload('c1', 'ftp', 'C:\\one.jpg', 'one.jpg', '/IN', 100, true);
+    });
+    const firstRow = Object.values(getTransfersSnapshot())[0]!;
+    assert.equal(firstRow.status, 'error');
+    assert.equal(
+      firstRow.errorMessage,
+      'The server stopped responding while transferring "\u2068one.jpg\u2069".',
+    );
+    assert.equal(firstRow.waiting, undefined);
+    assert.equal(reported.length, 1);
+    assert.equal(reported[0]!.owner, 'transfers:failed');
+    assert.equal(reported[0]!.message, firstRow.errorMessage);
+
+    await act(async () => {
+      await result.current.runUpload('c1', 'ftp', 'C:\\two.jpg', 'two.jpg', '/IN', 100, true);
+    });
+    assert.equal(reported.length, 2);
+    assert.equal(reported[1]!.owner, 'transfers:failed');
+    assert.equal(reported[1]!.message, '2 files were not transferred.');
+
+    // Dismissing hides updates when a row is removed, until a new failure arrives.
+    act(() => result.current.dismissFailedErrors());
+    act(() => result.current.removeTransfer(firstRow.id));
+    assert.equal(reported.length, 2);
+
+    // A new failure re-opens the summary banner with the current failed count.
+    await act(async () => {
+      await result.current.runUpload('c1', 'ftp', 'C:\\three.jpg', 'three.jpg', '/IN', 100, true);
+    });
+    assert.equal(reported.length, 3);
+    assert.equal(reported[2]!.owner, 'transfers:failed');
+    assert.equal(reported[2]!.message, '2 files were not transferred.');
+
+    // Retrying one failed row immediately removes it from the failed summary while it runs.
+    const failedRows = Object.values(getTransfersSnapshot()).filter((r) => r.status === 'error');
+    assert.equal(failedRows.length, 2);
+    pendingRetry = createDeferred<CommandResult>();
+    let retryFirst!: Promise<void>;
+    await act(async () => {
+      retryFirst = result.current.retryTransfer(failedRows[0]!.id);
+      await Promise.resolve();
+    });
+    assert.equal(reported.length, 4);
+    assert.equal(reported[3]!.owner, 'transfers:failed');
+    assert.equal(reported[3]!.message, failedRows[1]!.errorMessage);
+
+    // Stopping a retried row does not leave it in the failed banner.
+    await act(async () => {
+      pendingRetry?.resolve({ ok: false, errorCode: 'cancelled', error: 'stopped' });
+      await retryFirst;
+    });
+    assert.equal(getTransferRow(failedRows[0]!.id)?.status, 'stopped');
+    assert.equal(reported.length, 4);
+
+    // Retrying the last failed file to success withdraws the summary cleanly.
+    await act(async () => {
+      await result.current.retryTransfer(failedRows[1]!.id);
+    });
+    assert.equal(getTransferRow(failedRows[1]!.id)?.status, 'done');
+    assert.equal(withdrawn.length, 1);
+    assert.equal(withdrawn[0]!.owner, 'transfers:failed');
+    assert.equal(withdrawn[0]!.message, failedRows[1]!.errorMessage);
+  } finally {
+    unmount();
+    resetTransfersStoreForTests();
+    window.api = previousApi;
+  }
+});
+
+test('dispatched remote transfer stays in waiting state until bytes move', async () => {
+  await withHarness(async ({ getApi, mockApi, emitProgress, getSnapshot }) => {
+    const upload = createDeferred<CommandResult>();
+    mockApi.transfer.upload = () => upload.promise;
+    let running!: Promise<unknown>;
+    await act(async () => {
+      running = getApi().runUpload('c1', 'ftp', 'C:\\a.bin', 'a.bin', '/IN', 500, true);
+      await Promise.resolve();
+    });
+    const row = Object.values(getSnapshot())[0]!;
+    assert.equal(row.status, 'queued');
+    assert.equal(row.waiting, undefined);
+
+    // Dispatch notice without bytes enters waiting state.
+    act(() => {
+      emitProgress({ id: row.attemptId!, connectionId: 'c1', status: 'progress' });
+      flushTransferUpdates();
+    });
+    assert.equal(getSnapshot()[row.id]?.status, 'progress');
+    assert.equal(getSnapshot()[row.id]?.waiting, true);
+
+    // Zero-byte pre-transfer report (e.g. WebDAV PUT start) keeps waiting state.
+    act(() => {
+      emitProgress({
+        id: row.attemptId!,
+        connectionId: 'c1',
+        status: 'progress',
+        bytes: 0,
+        total: 500,
+      });
+      flushTransferUpdates();
+    });
+    assert.equal(getSnapshot()[row.id]?.waiting, true);
+
+    // First real byte clears waiting state.
+    act(() => {
+      emitProgress({
+        id: row.attemptId!,
+        connectionId: 'c1',
+        status: 'progress',
+        bytes: 64,
+        total: 500,
+      });
+      flushTransferUpdates();
+    });
+    assert.equal(getSnapshot()[row.id]?.waiting, undefined);
+
+    await act(async () => {
+      upload.resolve({ ok: true });
+      await running;
+    });
+    assert.equal(getSnapshot()[row.id]?.status, 'done');
+  });
+});

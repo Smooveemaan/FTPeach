@@ -1,6 +1,15 @@
+export interface ErrorStackAction {
+  id: string;
+  label: string;
+  icon?: 'retry' | undefined;
+  onClick: () => void;
+  tooltip?: string | undefined;
+}
+
 export interface ErrorStackItem {
   id: number;
   text: string;
+  actions?: readonly ErrorStackAction[] | undefined;
 }
 
 export const MAX_ERROR_STACK = 10;

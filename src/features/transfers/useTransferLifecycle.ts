@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { mapWithConcurrency } from '../../shared/lang.ts';
 import type {
   BatchOverwriteSession,
@@ -36,7 +36,7 @@ import {
   transferTouchesConnection,
 } from './transferStore.ts';
 import { validateWindowsDownloadName } from './windowsDownloadName.ts';
-import { createTransferAttempts } from './transferAttempts.ts';
+import { createTransferAttempts, TRANSFERS_FAILED_OWNER } from './transferAttempts.ts';
 import { useTransferNotifications } from './useTransferNotifications.ts';
 import { useTransferProgressAdapter } from './useTransferProgressAdapter.ts';
 
@@ -126,6 +126,8 @@ export interface TransferLifecycleModel {
   retryAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
   removeTransfer: (id: string) => void;
   clearCompletedTransfers: () => void;
+  /** Marks the aggregated failed-transfers banner dismissed until a newer failure arrives. */
+  dismissFailedErrors: () => void;
 }
 
 /** The user paused or stopped the transfer: its ending is their call, not a refusal. */
@@ -146,30 +148,79 @@ export function useTransferLifecycle(
   withdrawErrorMessage: (message: string, owner: string) => void = () => undefined,
 ): TransferLifecycleModel {
   const { t } = useTranslation();
-  // What each row put in the error banner, taken back if a retry succeeds.
+  // What each failed row contributed to the aggregated error banner, taken back when
+  // retried to success or removed from the queue.
   const shownErrors = useRef(new Map<string, string>());
+  const lastShownSummaryRef = useRef<string | undefined>(undefined);
+  const bannerDismissedRef = useRef(false);
   const cancelIntentRef = useRef<Record<string, TransferStatus>>({});
   const waitingRecursive = useRef(new Map<string, AbortController>());
+  const setErrorMessageRef = useRef(setErrorMessage);
+  setErrorMessageRef.current = setErrorMessage;
+  const withdrawErrorMessageRef = useRef(withdrawErrorMessage);
+  withdrawErrorMessageRef.current = withdrawErrorMessage;
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const syncFailedErrors = useCallback(({ newFailure = false }: { newFailure?: boolean } = {}) => {
+    const count = shownErrors.current.size;
+    if (count === 0) {
+      bannerDismissedRef.current = false;
+      const previous = lastShownSummaryRef.current;
+      if (previous !== undefined) {
+        lastShownSummaryRef.current = undefined;
+        withdrawErrorMessageRef.current(previous, TRANSFERS_FAILED_OWNER);
+      }
+      return;
+    }
+    if (newFailure) bannerDismissedRef.current = false;
+    if (bannerDismissedRef.current) return;
+    const next =
+      count === 1
+        ? [...shownErrors.current.values()][0]!
+        : tRef.current('transfers.failedSummary', { count });
+    lastShownSummaryRef.current = next;
+    setErrorMessageRef.current(next, TRANSFERS_FAILED_OWNER);
+  }, []);
+
+  const dismissFailedErrors = useCallback(() => {
+    bannerDismissedRef.current = true;
+    lastShownSummaryRef.current = undefined;
+  }, []);
+
+  const handleDragOutError = useCallback(
+    (id: string, message: string) => {
+      shownErrors.current.set(id, message);
+      syncFailedErrors({ newFailure: true });
+    },
+    [syncFailedErrors],
+  );
+
   useEffect(
     () =>
       subscribeTransferStructure(() => {
         for (const id of Object.keys(cancelIntentRef.current))
           if (!getTransferRow(id)) delete cancelIntentRef.current[id];
-        for (const id of shownErrors.current.keys())
-          if (!getTransferRow(id)) shownErrors.current.delete(id);
+        let pruned = false;
+        for (const id of [...shownErrors.current.keys()]) {
+          if (getTransferRow(id)?.status !== 'error') {
+            shownErrors.current.delete(id);
+            pruned = true;
+          }
+        }
+        if (pruned) syncFailedErrors();
       }),
-    [],
+    [syncFailedErrors],
   );
 
   useTransferNotifications(t);
-  useTransferProgressAdapter(cancelIntentRef);
+  useTransferProgressAdapter(cancelIntentRef, handleDragOutError);
 
   const { startAttempt, requeueAttempt, settleTransferResult } = createTransferAttempts({
     t,
     cancelIntentRef,
     shownErrors,
-    setErrorMessage,
-    withdrawErrorMessage,
+    syncFailedErrors,
   });
 
   const executeLocalCopy = async (
@@ -1081,5 +1132,6 @@ export function useTransferLifecycle(
     retryAllTransfers,
     removeTransfer,
     clearCompletedTransfers,
+    dismissFailedErrors,
   };
 }

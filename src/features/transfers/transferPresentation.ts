@@ -168,6 +168,7 @@ export const DIR_TITLE_KEY: Record<TransferRoute, string> = {
 export const STATUS_TAG_KEYS: readonly string[] = [
   ...Object.values(STATUS_LABEL_KEY),
   ...Object.values(PROGRESS_LABEL_KEY),
+  'transferQueue.status.waiting',
 ];
 
 export function transferFilePath(item: TransferRow): string {

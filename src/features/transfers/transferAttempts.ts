@@ -1,7 +1,8 @@
 import type { MutableRefObject } from 'react';
 import type { CommandResult } from '../../platform/ipcContracts.ts';
-import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
+import { commandResultError, friendlyTransferError } from '../../shared/errorMessages.ts';
 import type { Translate } from '../../shared/translate.ts';
+import { transferDisplayName } from './transferPresentation.ts';
 import type { TransferInput, TransferStatus } from './transferStore.ts';
 import {
   addTransferRow,
@@ -23,14 +24,16 @@ function nextTransferId() {
   return id;
 }
 
+/** Single error-banner owner shared by all failed transfer rows. */
+export const TRANSFERS_FAILED_OWNER = 'transfers:failed';
+
 interface TransferAttemptsOptions {
   t: Translate;
   /** Pause or stop the user asked for, by row. */
   cancelIntentRef: MutableRefObject<Record<string, TransferStatus>>;
-  /** What each row put in the error banner, taken back if a retry succeeds. */
+  /** What each failed row contributed to the aggregated error banner. */
   shownErrors: MutableRefObject<Map<string, string>>;
-  setErrorMessage: (message: string | undefined, owner: string) => unknown;
-  withdrawErrorMessage: (message: string, owner: string) => void;
+  syncFailedErrors: (options?: { newFailure?: boolean }) => void;
 }
 
 /**
@@ -41,8 +44,7 @@ export function createTransferAttempts({
   t,
   cancelIntentRef,
   shownErrors,
-  setErrorMessage,
-  withdrawErrorMessage,
+  syncFailedErrors,
 }: TransferAttemptsOptions) {
   const startTransfer = (input: TransferInput) => {
     if (!hasTransferCapacity())
@@ -104,6 +106,7 @@ export function createTransferAttempts({
       ...row,
       attemptId,
       status: 'queued',
+      waiting: undefined,
       bytes: keepBytes ? row.bytes : 0,
       ...(overwrite === undefined ? {} : { overwrite }),
       ...(total === undefined ? {} : { total }),
@@ -121,33 +124,35 @@ export function createTransferAttempts({
     /** Says more than the error code alone would. */
     notice?: string,
   ) => {
-    if (getTransferRow(id)?.attemptId !== attemptId) return false;
+    const current = getTransferRow(id);
+    if (current?.attemptId !== attemptId) return false;
     const intent = cancelIntentRef.current[id];
     delete cancelIntentRef.current[id];
     const cancelled = !result.ok && !intent && result.errorCode === 'cancelled';
     const message = result.ok
       ? undefined
-      : (notice ?? (friendlyError(commandResultError(result)) || undefined));
-    if (!result.ok && !intent && !cancelled) {
-      setErrorMessage(message, `transfer:${id}`);
-      if (message) shownErrors.current.set(id, message);
-    }
-    const shown = shownErrors.current.get(id);
-    if (result.ok && shown !== undefined) {
-      shownErrors.current.delete(id);
-      withdrawErrorMessage(shown, `transfer:${id}`);
-    }
+      : (notice ??
+        (friendlyTransferError(commandResultError(result), transferDisplayName(current)) ||
+          undefined));
+    const nextStatus = result.ok ? 'done' : intent || (cancelled ? 'stopped' : 'error');
     updateTransferRow(id, (row) =>
       row.attemptId === attemptId
         ? {
             ...row,
-            status: result.ok ? 'done' : intent || (cancelled ? 'stopped' : 'error'),
+            status: nextStatus,
+            waiting: undefined,
             errorCode: result.ok ? undefined : result.errorCode,
             // A stopped row keeps the raw message: for `stagingLeft` it is the path.
             errorMessage: intent && !result.ok ? result.error : message,
           }
         : row,
     );
+    if (nextStatus === 'error' && message) {
+      shownErrors.current.set(id, message);
+      syncFailedErrors({ newFailure: true });
+    } else if (shownErrors.current.delete(id)) {
+      syncFailedErrors();
+    }
     return !!(intent || cancelled);
   };
 

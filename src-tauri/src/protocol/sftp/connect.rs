@@ -239,6 +239,7 @@ impl SftpBackend {
             self.busy.clone(),
             KEEP_ALIVE_INTERVAL,
             probe_timeout,
+            self.logger.clone(),
         ));
         Ok(())
     }

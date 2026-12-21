@@ -361,7 +361,9 @@
   "errors": {
     "connectionRefused": "服务器拒绝了连接。请检查地址和端口。",
     "serverNotFound": "找不到服务器。请检查地址是否正确。",
-    "timeout": "服务器未响应。请检查地址、端口和网络。",
+    "connectTimeout": "服务器未响应。请检查地址、端口和网络。",
+    "timeout": "服务器已停止响应。",
+    "transferTimeout": "传输“{{name}}”时服务器已停止响应。",
     "connectionReset": "与服务器的连接意外关闭。",
     "networkUnreachable": "无法连接到服务器——请检查您的网络连接。",
     "loginIncorrect": "用户名或密码错误。",
@@ -744,6 +746,9 @@
     "notifyBoth": "{{succeeded}}，{{failed}}",
     "notifyDeliveryFailed": "无法显示系统通知。",
     "batchFailed": "{{total}} 个项目中有 {{failed}} 个未传输。",
+    "failedSummary_one": "有 {{count}} 个文件未传输。",
+    "failedSummary_other": "有 {{count}} 个文件未传输。",
+    "showInTransfers": "在传输中显示",
     "sourcesKept": "原文件仍在原处。",
     "moveSourceNotRemoved": "已全部复制，但无法删除原项目“{{name}}”。{{reason}} 该项目和尚未删除的原项目仍在原处。"
   },
@@ -765,6 +770,7 @@
     "newTransfers_other": "{{count}} 个新传输",
     "status": {
       "queued": "排队中",
+      "waiting": "等待中…",
       "done": "完成",
       "error": "错误",
       "paused": "已暂停",
@@ -780,6 +786,7 @@
     "directionTitleLocal": "在此计算机上复制",
     "directionTitleServer": "在服务器上复制",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "等待服务器响应",
     "cancelledByUser": "已被用户取消",
     "stoppedDash": "已停止",
     "resume": "继续",
@@ -812,6 +819,14 @@
     "uploadRestartedMismatch": "服务器上已有的数据与本地文件不匹配，将从头重新发送 {{path}}。",
     "uploadRestartedUnverified": "无法验证已暂停的 {{path}} 上传（{{error}}），将从头重新发送该文件。",
     "stagingLeft": "无法从服务器删除临时文件 {{path}}：{{error}}",
+    "keepAliveLost": "连接保活检查失败：{{error}}",
+    "keepAliveTimedOut": "连接保活检查超时；连接已关闭。",
+    "browseReconnecting": "正在重新连接文件夹浏览连接...",
+    "browseReconnected": "文件夹浏览连接已恢复。",
+    "transferConnectionLost": "传输连接已断开：{{error}}",
+    "transferReconnecting": "正在重新连接传输连接...",
+    "transferReconnected": "传输连接已恢复。",
+    "transferConnectionFailed": "传输连接失败：{{error}}",
     "droppedRecords": "由于写入速度跟不上，协议日志的部分记录已被丢弃：{{dropped}}"
   },
   "storageWarnings": {

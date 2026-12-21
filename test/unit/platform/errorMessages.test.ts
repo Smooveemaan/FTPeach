@@ -7,6 +7,7 @@ import {
   commandResultError,
   friendlyError,
   friendlyConnectError,
+  friendlyTransferError,
   webdavUrlError,
 } from '../../../src/shared/errorMessages.ts';
 import type { CommandErrorCode } from '../../../src/platform/ipcContracts.ts';
@@ -68,8 +69,27 @@ test('friendlyConnectError wraps an untranslated error, passes a translated one 
     'Server not found. Check that the address is correct.',
   );
   assert.equal(
+    friendlyConnectError({ code: 'timedOut', message: 'Timed out' }),
+    "The server isn't responding. Check the address, port and network.",
+  );
+  assert.equal(
     friendlyConnectError('some unrecognized raw error'),
     "Couldn't connect to the server. some unrecognized raw error",
+  );
+});
+
+test('friendlyTransferError names the file on timeout without address/port advice', () => {
+  assert.equal(
+    friendlyTransferError({ code: 'timedOut', message: 'Timed out' }, 'photo.jpg'),
+    'The server stopped responding while transferring "\u2068photo.jpg\u2069".',
+  );
+  assert.equal(
+    friendlyTransferError({ code: 'timedOut', message: 'Timed out' }),
+    'The server stopped responding.',
+  );
+  assert.equal(
+    friendlyTransferError({ code: 'storageFull', message: 'No space' }, 'photo.jpg'),
+    'Not enough free space.',
   );
 });
 
@@ -105,7 +125,7 @@ test('friendlyError localizes every structured command error code', () => {
     authFailed: 'Incorrect username or password.',
     connectionRefused: 'The server refused the connection. Check the address and port.',
     hostNotFound: 'Server not found. Check that the address is correct.',
-    timedOut: "The server isn't responding. Check the address, port and network.",
+    timedOut: 'The server stopped responding.',
     hostKeyMismatch: "The server's host key has changed, so FTPeach didn't connect.",
     invalidCertificate: "The server's certificate isn't valid.",
     tlsNegotiationFailed: "Couldn't set up encryption (TLS) with the server.",

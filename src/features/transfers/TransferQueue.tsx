@@ -85,6 +85,10 @@ interface TransferQueueProps {
   overallProgressDetails?: readonly TransferOverallProgressDetail[] | undefined;
   onShowOverallProgressChange?: ((show: boolean) => void) | undefined;
   onOverallProgressDetailsChange?: ((details: TransferOverallProgressDetail[]) => void) | undefined;
+  /** Incrementing token requesting that the list scroll to and focus the first failed row. */
+  revealFailedToken?: number | undefined;
+  /** Called once a revealFailedToken request has been handled so remounts do not replay it. */
+  onFailedRevealed?: (() => void) | undefined;
 }
 
 interface TransferSpeedTracker {
@@ -277,6 +281,8 @@ function TransferQueue({
   overallProgressDetails: controlledOverallDetails,
   onShowOverallProgressChange,
   onOverallProgressDetailsChange,
+  revealFailedToken,
+  onFailedRevealed,
 }: TransferQueueProps) {
   const { t } = useTranslation();
   const [speedTick, tickStalledSpeeds] = useReducer((n: number) => n + 1, 0);
@@ -765,6 +771,22 @@ function TransferQueue({
 
   const isCollapsed =
     height != null && height <= (narrow ? TRANSFER_HEADER_HEIGHT_NARROW : TRANSFER_HEADER_HEIGHT);
+  const lastRevealFailedTokenRef = useRef(0);
+  useLayoutEffect(() => {
+    if (!revealFailedToken || revealFailedToken === lastRevealFailedTokenRef.current || isCollapsed)
+      return;
+    lastRevealFailedTokenRef.current = revealFailedToken;
+    onFailedRevealed?.();
+    const failedIndex = items.findIndex((item) => item.status === 'error');
+    if (failedIndex < 0) return;
+    const list = listRef.current;
+    if (virtual && list) {
+      const nextScrollTop = Math.max(0, failedIndex * rowHeight);
+      list.scrollTop = nextScrollTop;
+      setScrollTop(nextScrollTop);
+    }
+    setFocusRequest((previous) => ({ index: failedIndex, token: (previous?.token ?? 0) + 1 }));
+  }, [isCollapsed, items, onFailedRevealed, revealFailedToken, rowHeight, virtual]);
 
   return (
     <div

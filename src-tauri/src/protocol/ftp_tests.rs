@@ -581,11 +581,17 @@ mod local_integration_tests {
         let mut backend = FtpBackend::new();
         backend.connect(&local_config(port)).await.unwrap();
         backend.keep_alive_handle.take().unwrap().abort();
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = events.clone();
+        backend.set_log_sink(Some(Arc::new(move |text, kind| {
+            recorded.lock().unwrap().push((text, kind));
+        })));
         let keep_alive = FtpBackend::spawn_keep_alive(
             backend.stream.clone(),
             backend.busy.clone(),
             backend.connected.clone(),
             Duration::from_millis(10),
+            backend.logger.clone(),
         );
         tokio::time::timeout(Duration::from_secs(2), keep_alive)
             .await
@@ -593,6 +599,20 @@ mod local_integration_tests {
             .unwrap();
         assert!(!backend.is_connected());
         assert!(backend.stream.lock().await.is_none());
+        let logged = events.lock().unwrap();
+        assert!(
+            logged.iter().any(|(text, kind)| {
+                *kind == LogKind::Error
+                    && matches!(
+                        text,
+                        LogText::Key {
+                            key: "keepAliveLost",
+                            ..
+                        }
+                    )
+            }),
+            "keepalive NOOP failure must emit a keepAliveLost error log event"
+        );
         server.abort();
     }
 

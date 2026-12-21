@@ -381,6 +381,7 @@ impl FtpBackend {
         busy: Arc<AtomicUsize>,
         connected: Arc<AtomicBool>,
         period: Duration,
+        logger: BackendLogger,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(period);
@@ -392,16 +393,29 @@ impl FtpBackend {
                 }
                 let mut guard = stream.lock().await;
                 match guard.as_mut() {
-                    Some(s) => {
-                        if !matches!(
-                            tokio::time::timeout(GRACEFUL_IO_TIMEOUT, s.noop()).await,
-                            Ok(Ok(()))
-                        ) {
+                    Some(s) => match tokio::time::timeout(GRACEFUL_IO_TIMEOUT, s.noop()).await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(error)) => {
+                            logger.event(
+                                "keepAliveLost",
+                                serde_json::json!({ "error": format!("{error}") }),
+                                LogKind::Error,
+                            );
                             *guard = None;
                             connected.store(false, Ordering::SeqCst);
                             break;
                         }
-                    }
+                        Err(_) => {
+                            logger.event(
+                                "keepAliveTimedOut",
+                                serde_json::json!({}),
+                                LogKind::Error,
+                            );
+                            *guard = None;
+                            connected.store(false, Ordering::SeqCst);
+                            break;
+                        }
+                    },
                     None => break,
                 }
             }

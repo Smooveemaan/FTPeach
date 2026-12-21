@@ -50,6 +50,8 @@ interface TransferLogSectionProps {
     overallProgressDetails?: TransferQueueProps['overallProgressDetails'];
     onShowOverallProgressChange?: TransferQueueProps['onShowOverallProgressChange'];
     onOverallProgressDetailsChange?: TransferQueueProps['onOverallProgressDetailsChange'];
+    revealFailedToken?: TransferQueueProps['revealFailedToken'];
+    onFailedRevealed?: TransferQueueProps['onFailedRevealed'];
   };
   log: {
     activeConnectionIds: LogPanelProps['activeConnectionIds'];

@@ -366,7 +366,9 @@
   "errors": {
     "connectionRefused": "Serverul a refuzat conexiunea. Verificați adresa și portul.",
     "serverNotFound": "Serverul nu a fost găsit. Verificați dacă adresa este corectă.",
-    "timeout": "Serverul nu răspunde. Verificați adresa, portul și rețeaua.",
+    "connectTimeout": "Serverul nu răspunde. Verificați adresa, portul și rețeaua.",
+    "timeout": "Serverul nu mai răspunde.",
+    "transferTimeout": "Serverul nu a mai răspuns în timpul transferului „{{name}}”.",
     "connectionReset": "Conexiunea la server a fost întreruptă în mod neașteptat.",
     "networkUnreachable": "Serverul nu poate fi accesat — verificați conexiunea la rețea.",
     "loginIncorrect": "Numele de utilizator sau parola sunt incorecte.",
@@ -750,8 +752,12 @@
     "notifyDeliveryFailed": "Notificarea de sistem nu a putut fi afișată.",
     "notifySucceeded_few": "{{count}} fișiere transferate",
     "batchFailed": "Elemente netransferate: {{failed}} din {{total}}.",
+    "failedSummary_one": "{{count}} fișier nu a fost transferat.",
+    "failedSummary_other": "{{count}} de fișiere nu au fost transferate.",
+    "showInTransfers": "Afișează în Transferuri",
     "sourcesKept": "Originalele sunt încă la locul lor.",
-    "moveSourceNotRemoved": "Totul a fost copiat, dar originalul „{{name}}” nu a putut fi eliminat. {{reason}} Acesta și originalele încă neeliminate sunt în continuare la locul lor."
+    "moveSourceNotRemoved": "Totul a fost copiat, dar originalul „{{name}}” nu a putut fi eliminat. {{reason}} Acesta și originalele încă neeliminate sunt în continuare la locul lor.",
+    "failedSummary_few": "{{count}} fișiere nu au fost transferate."
   },
   "transferQueue": {
     "capacity": "Coada este plină (limita de sarcini active sau în așteptare: {{limit}}). Așteptați finalizarea.",
@@ -771,6 +777,7 @@
     "newTransfers_other": "{{count}} de transferuri noi",
     "status": {
       "queued": "În așteptare",
+      "waiting": "În așteptare…",
       "done": "Finalizat",
       "error": "Eroare",
       "paused": "În pauză",
@@ -786,6 +793,7 @@
     "directionTitleLocal": "Copiere pe acest computer",
     "directionTitleServer": "Copiere pe server",
     "route": "{{from}} → {{to}}",
+    "waitingForServer": "Se așteaptă răspunsul serverului",
     "cancelledByUser": "Anulat de utilizator",
     "stoppedDash": "oprit",
     "resume": "Reia",
@@ -819,6 +827,14 @@
     "uploadRestartedMismatch": "Ceea ce se află deja pe server nu corespunde fișierului local — {{path}} va fi trimis din nou de la început.",
     "uploadRestartedUnverified": "Încărcarea pusă pe pauză a {{path}} nu a putut fi verificată ({{error}}) — fișierul va fi trimis din nou de la început.",
     "stagingLeft": "Fișierul temporar {{path}} nu a putut fi șters de pe server: {{error}}",
+    "keepAliveLost": "Verificarea conexiunii a eșuat: {{error}}",
+    "keepAliveTimedOut": "Verificarea conexiunii a expirat; conexiunea a fost închisă.",
+    "browseReconnecting": "Se reconectează conexiunea de răsfoire a folderelor...",
+    "browseReconnected": "Conexiunea de răsfoire a folderelor a fost restabilită.",
+    "transferConnectionLost": "Conexiunea de transfer s-a pierdut: {{error}}",
+    "transferReconnecting": "Se reconectează conexiunea de transfer...",
+    "transferReconnected": "Conexiunea de transfer a fost restabilită.",
+    "transferConnectionFailed": "Conexiunea de transfer a eșuat: {{error}}",
     "receivedEntries_few": "S-au primit {{count}} înregistrări",
     "droppedRecords": "Unele linii din jurnalul de protocol au fost pierdute, deoarece scrierea nu a putut ține pasul: {{dropped}}"
   },

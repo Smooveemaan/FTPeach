@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "파일이 이미 있습니다",
-    "mergeFolderTitle": "폴더 병합",
+    "mergeFolderTitle": "폴더가 이미 있습니다",
     "replaceConnectionTitle": "연결 교체",
     "resetLayoutTitle": "레이아웃 및 캐시 초기화",
     "closeTabTitle": "탭 닫기",
@@ -288,6 +288,7 @@
     "createCopyLabel": "복사본 만들기",
     "skipLabel": "건너뛰기",
     "applyToAllRemaining": "나머지 모든 충돌에 적용",
+    "applyToAllRemainingWithFolders": "폴더를 포함해 나머지 모든 충돌에 적용(덮어쓰면 내부의 같은 이름 파일이 대체됩니다)",
     "replaceConnection": "이 창은 이미 “{{current}}”에 연결되어 있습니다. 이 연결을 “{{next}}”(으)로 교체하시겠습니까?",
     "replaceConnectionLabel": "교체",
     "newConnectionReplaces": "이 창은 “{{current}}”에 연결되어 있습니다. 연결을 끊고 새 연결을 시작하시겠습니까?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "이 위치에는 휴지통이 없습니다. 항목({{count}})을 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     "deleteRemoteSelected": "서버의 선택한 항목({{count}})을 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
     "deleteRemoteEntry": "서버의 “{{name}}”을(를) 영구 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-    "mergeFolder": "기존 폴더 “{{name}}”에 병합하시겠습니까? 그 안에 있는 같은 이름의 파일은 대체됩니다. 나머지 기존 파일은 유지됩니다.",
+    "mergeFolder": "“{{name}}” 폴더가 대상 폴더에 이미 있습니다. 병합하면 그 안에 이미 있는 다른 파일은 유지됩니다.",
+    "folderExistsNoMerge": "“{{name}}” 폴더가 대상 폴더에 이미 있습니다. 서버에서 폴더를 이동할 때는 병합할 수 없습니다.",
+    "mergeSkipLabel": "대체 없이 병합",
     "mergeLabel": "병합 및 대체"
   },
   "paneSide": {

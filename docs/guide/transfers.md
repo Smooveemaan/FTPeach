@@ -30,7 +30,7 @@ folder open on the other side.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::a folder, and a whole selection, can be sent to the other pane from the menu -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::F7/Shift+F7 create a new folder/file and F8 copies the selection to the other pane -->
-<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::file batch consent does not authorize replacing files inside a sibling folder -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::mixed file and folder conflicts resolve upfront in one flow before transfers start -->
 <!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::direction arrow is pinned before Route and File, while Status stays sortable -->
 
 For a server-to-server copy, connect both panes and open the source folder on
@@ -46,15 +46,19 @@ question, and **Skip** leaves matching files alone. Start with **Ask** if you
 want to review replacements. See [Everyday settings](interface.md#everyday-settings) to change the policy.
 
 For each existing file, **Ask** offers **Overwrite**, **Create a copy** and **Skip**.
-Copies are named `file (copy).txt`, then `file (copy 2).txt` and so on, without
-replacing existing files. For several conflicts, **Apply to all remaining conflicts**
-reuses your choice; closing the question or pressing `Esc` skips only the current file.
-Files without a conflict transfer without a question.
+For an existing folder, the same dialog offers **Merge and replace**, **Merge without replacing**,
+**Create a copy** and **Skip**; merging keeps other files already inside that folder.
+Copies are named `file (copy).txt` or `folder (copy)`, then `(copy 2)` and so on, without
+replacing existing entries. When a selection has several conflicts, **Apply to all remaining conflicts**
+reuses your choice across the rest of the selection before transfers begin, and notes when remaining
+conflicts include folders; closing the dialog or pressing `Esc` skips only the current item.
+Entries without a conflict transfer without a question.
 
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Transfers saves speed, concurrency and conflict handling and Updates checks on request -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::Ask confirms an existing file while Overwrite and Skip do not ask -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::one batch can copy, overwrite and skip different files without replacing a copy target -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::Apply to all reuses the copy decision and reserves every generated name -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::mixed file and folder conflicts resolve upfront in one flow before transfers start -->
 <!-- verified-by: pr test/component/shared/nameConflictDialog.test.tsx::Escape skips only the current file and a single conflict has no apply-all checkbox -->
 
 ## Pausing, stopping and resuming transfers
@@ -243,11 +247,12 @@ A failed copy can be retried from its row.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::local copies appear in Transfers while running and keep their final result -->
 
-With overwrite handling set to Ask, merging into an existing folder asks separately
-for permission to replace matching files inside it. Approving other files in the
-same selection does not approve the folder's contents.
+With overwrite handling set to **Ask**, existing files and folders in the same
+selection are resolved in one pass before transfers start. **Merge without replacing**
+copies only missing files into an existing folder while leaving matching files
+untouched; **Merge and replace** replaces matching files inside it.
 
-<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::file batch consent does not authorize replacing files inside a sibling folder -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::mixed file and folder conflicts resolve upfront in one flow before transfers start -->
 
 A file cannot replace a folder, or a folder a file. The message identifies the
 skipped names; other selected files can still be copied.

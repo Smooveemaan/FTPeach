@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "文件已存在",
-    "mergeFolderTitle": "合并文件夹",
+    "mergeFolderTitle": "文件夹已存在",
     "replaceConnectionTitle": "替换连接",
     "resetLayoutTitle": "重置布局和缓存",
     "closeTabTitle": "关闭标签页",
@@ -288,6 +288,7 @@
     "createCopyLabel": "创建副本",
     "skipLabel": "跳过",
     "applyToAllRemaining": "应用于所有剩余冲突",
+    "applyToAllRemainingWithFolders": "应用于所有剩余冲突，包括文件夹（覆盖会替换其中的同名文件）",
     "replaceConnection": "此窗格已连接到“{{current}}”。是否要将该连接替换为“{{next}}”？",
     "replaceConnectionLabel": "替换",
     "newConnectionReplaces": "此窗格已连接到“{{current}}”。要断开连接并开始新的连接吗？",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "此位置没有回收站。是否永久删除这些项目（{{count}}）？此操作无法撤销。",
     "deleteRemoteSelected": "是否永久删除服务器上的所选项目（{{count}}）？此操作无法撤销。",
     "deleteRemoteEntry": "是否永久删除服务器上的“{{name}}”？此操作无法撤销。",
-    "mergeFolder": "是否合并到现有文件夹“{{name}}”？其中同名的文件将被替换。其他现有文件将保留。",
+    "mergeFolder": "目标文件夹中已存在文件夹“{{name}}”。合并时会保留其中其他现有文件。",
+    "folderExistsNoMerge": "目标文件夹中已存在文件夹“{{name}}”。在服务器上移动文件夹时无法合并。",
+    "mergeSkipLabel": "合并且不替换",
     "mergeLabel": "合并并替换"
   },
   "paneSide": {

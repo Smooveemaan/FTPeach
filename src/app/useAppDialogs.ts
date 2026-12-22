@@ -5,6 +5,8 @@ import type {
   FileEntry,
   FolderPropertiesTarget,
   NameConflictDecision,
+  NameConflictKind,
+  NameConflictPromptOptions,
   PaneId,
 } from '../shared/paneContracts.ts';
 import type { SettingsCategoryId } from '../features/settings/index.ts';
@@ -20,8 +22,12 @@ interface ConfirmState {
   defaultFocus?: ConfirmDefaultFocus | undefined;
 }
 interface NameConflictState {
+  id: number;
   name: string;
   remaining: number;
+  kind: NameConflictKind;
+  allowMerge: boolean;
+  remainingIncludesFolders: boolean;
   onDecision: (decision: NameConflictDecision) => unknown;
 }
 export interface MoveToTarget {
@@ -125,6 +131,7 @@ export interface AppDialogs extends DialogState, DialogSetters {
     name: string,
     remaining: number,
     onDecision: (decision: NameConflictDecision) => unknown,
+    options?: NameConflictPromptOptions,
   ) => void;
 }
 
@@ -133,6 +140,7 @@ export function useAppDialogs(): AppDialogs {
   const pendingNameConflict = useRef<((decision: NameConflictDecision) => unknown) | undefined>(
     undefined,
   );
+  const nextNameConflictId = useRef(0);
   const [state, dispatch] = useReducer(dialogReducer, INITIAL_DIALOG_STATE);
   const setters = useMemo<DialogSetters>(
     () =>
@@ -188,7 +196,12 @@ export function useAppDialogs(): AppDialogs {
     [],
   );
   const requestNameConflict = useCallback(
-    (name: string, remaining: number, onDecision: (decision: NameConflictDecision) => unknown) => {
+    (
+      name: string,
+      remaining: number,
+      onDecision: (decision: NameConflictDecision) => unknown,
+      options?: NameConflictPromptOptions,
+    ) => {
       const previousDecision = pendingNameConflict.current;
       pendingNameConflict.current = undefined;
       previousDecision?.({ action: 'skip' });
@@ -200,10 +213,19 @@ export function useAppDialogs(): AppDialogs {
         return onDecision(decision);
       };
       pendingNameConflict.current = decide;
+      nextNameConflictId.current += 1;
       dispatch({
         type: 'set',
         name: 'nameConflict',
-        value: { name, remaining, onDecision: decide },
+        value: {
+          id: nextNameConflictId.current,
+          name,
+          remaining,
+          kind: options?.kind ?? 'file',
+          allowMerge: options?.allowMerge ?? true,
+          remainingIncludesFolders: Boolean(options?.remainingIncludesFolders),
+          onDecision: decide,
+        },
       });
     },
     [],

@@ -545,15 +545,26 @@ const SCREENS: Record<
           const result = await list(...args);
           return {
             ...result,
-            entries: [...result.entries, { name: 'Projects', isDirectory: true }],
+            entries: [
+              ...result.entries,
+              { name: 'Downloads', isDirectory: true },
+              { name: 'Projects', isDirectory: true },
+            ],
           };
         };
       });
-      const folder = page.locator('.pane[data-side="a"] [data-name="Projects"]');
-      await folder.click();
-      await contextMenu(page, folder);
+      const target = page.locator('.pane[data-side="b"]');
+      await target.locator(ROW).first().press('F5');
+      await expect(target.getByText('Projects', { exact: true })).toBeVisible();
+      const source = page.locator('.pane[data-side="a"]');
+      const firstFolder = source.locator('[data-name="Downloads"]');
+      const secondFolder = source.locator('[data-name="Projects"]');
+      await firstFolder.click();
+      await secondFolder.click({ modifiers: ['Shift'] });
+      await contextMenu(page, secondFolder);
       await page.getByRole('menuitem', { name: t('paneMenu.uploadToOtherPane') }).click();
       await expect(dialog(page)).toHaveAccessibleName(t('confirm.mergeFolderTitle'));
+      await expect(dialog(page).getByRole('checkbox')).toBeVisible();
       await snap('merge-folder');
     },
   },

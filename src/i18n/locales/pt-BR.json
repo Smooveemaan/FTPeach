@@ -283,7 +283,7 @@
   },
   "confirm": {
     "nameConflictTitle": "O arquivo já existe",
-    "mergeFolderTitle": "Mesclar pasta",
+    "mergeFolderTitle": "A pasta já existe",
     "replaceConnectionTitle": "Substituir conexão",
     "resetLayoutTitle": "Redefinir layout e cache",
     "closeTabTitle": "Fechar aba",
@@ -295,6 +295,7 @@
     "createCopyLabel": "Criar uma cópia",
     "skipLabel": "Ignorar",
     "applyToAllRemaining": "Aplicar a todos os conflitos restantes",
+    "applyToAllRemainingWithFolders": "Aplicar a todos os conflitos restantes, incluindo pastas (substituir também substitui arquivos com o mesmo nome dentro delas)",
     "replaceConnection": "Este painel já está conectado a “{{current}}”. Deseja substituir a conexão por “{{next}}”?",
     "replaceConnectionLabel": "Substituir",
     "newConnectionReplaces": "Este painel está conectado a “{{current}}”. Deseja desconectá-lo e começar uma nova conexão?",
@@ -313,7 +314,9 @@
     "noRecycleBin_linux": "Este local não tem Lixeira. Deseja excluir definitivamente os itens ({{count}})? Essa ação não pode ser desfeita.",
     "deleteRemoteSelected": "Deseja excluir definitivamente os itens selecionados no servidor ({{count}})? Essa ação não pode ser desfeita.",
     "deleteRemoteEntry": "Deseja excluir definitivamente “{{name}}” no servidor? Essa ação não pode ser desfeita.",
-    "mergeFolder": "Mesclar com a pasta existente “{{name}}”? Os arquivos com o mesmo nome dentro dela serão substituídos. Os demais arquivos existentes serão mantidos.",
+    "mergeFolder": "A pasta “{{name}}” já existe na pasta de destino. Ao mesclar, os outros arquivos já existentes dentro dela serão mantidos.",
+    "folderExistsNoMerge": "A pasta “{{name}}” já existe na pasta de destino. Mover uma pasta em um servidor não permite mesclá-la.",
+    "mergeSkipLabel": "Mesclar sem substituir",
     "mergeLabel": "Mesclar e substituir"
   },
   "paneSide": {

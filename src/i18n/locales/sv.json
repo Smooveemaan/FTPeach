@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Filen finns redan",
-    "mergeFolderTitle": "Slå ihop mapp",
+    "mergeFolderTitle": "Mappen finns redan",
     "replaceConnectionTitle": "Ersätt anslutning",
     "resetLayoutTitle": "Återställ layout och cache",
     "closeTabTitle": "Stäng fliken",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Skapa en kopia",
     "skipLabel": "Hoppa över",
     "applyToAllRemaining": "Tillämpa på alla återstående konflikter",
+    "applyToAllRemainingWithFolders": "Tillämpa på alla återstående konflikter, inklusive mappar (överskrivning ersätter matchande filer i dem)",
     "replaceConnection": "Den här panelen är redan ansluten till ”{{current}}”. Vill du ersätta anslutningen med ”{{next}}”?",
     "replaceConnectionLabel": "Ersätt",
     "newConnectionReplaces": "Den här panelen är ansluten till ”{{current}}”. Vill du koppla från den och starta en ny anslutning?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "Den här platsen har ingen papperskorg. Vill du ta bort objekten ({{count}}) permanent? Den här åtgärden går inte att ångra.",
     "deleteRemoteSelected": "Vill du ta bort de markerade objekten på servern ({{count}}) permanent? Den här åtgärden går inte att ångra.",
     "deleteRemoteEntry": "Vill du ta bort ”{{name}}” på servern permanent? Den här åtgärden går inte att ångra.",
-    "mergeFolder": "Vill du slå ihop med den befintliga mappen ”{{name}}”? Filer med samma namn i den ersätts. Övriga befintliga filer behålls.",
+    "mergeFolder": "Mappen ”{{name}}” finns redan i målmappen. Vid sammanslagning behålls övriga befintliga filer i den.",
+    "folderExistsNoMerge": "Mappen ”{{name}}” finns redan i målmappen. Att flytta en mapp på en server kan inte slå ihop den.",
+    "mergeSkipLabel": "Slå ihop utan att ersätta",
     "mergeLabel": "Slå ihop och ersätt"
   },
   "paneSide": {

@@ -7,7 +7,6 @@ import i18n, {
 } from '../../../src/i18n/index.ts';
 import { formatBytes, formatBytesPair, formatSpeed } from '../../../src/shared/format.ts';
 import { isolate } from '../../../src/shared/bidi.ts';
-import { isTransferNameConflict } from '../../../src/features/transfers/nameConflict.ts';
 import { joinRemotePath, joinLocalPath } from '../../../src/shared/paths.ts';
 // Imported from the module rather than the feature's index.ts: this suite runs
 // under node --test, which has no JSX loader, and the index also exports panes.
@@ -106,16 +105,6 @@ test('every supported locale resolves the transfer, About and support resources'
       assert.notEqual(label, key, `${locale} returns ${key}`);
     }
   }
-});
-
-test('folder transfers merge matching directories but keep real conflicts', () => {
-  const dir = { name: 'pub', isDirectory: true };
-  const file = { name: 'pub', isDirectory: false };
-  assert.equal(isTransferNameConflict(dir, undefined), false);
-  assert.equal(isTransferNameConflict(dir, dir), false);
-  assert.equal(isTransferNameConflict(file, file), true);
-  assert.equal(isTransferNameConflict(dir, file), true);
-  assert.equal(isTransferNameConflict(file, dir), true);
 });
 
 test('joinRemotePath from root', () => {

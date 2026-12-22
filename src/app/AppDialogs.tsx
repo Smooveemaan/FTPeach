@@ -501,8 +501,12 @@ export default function AppDialogs({ model }: AppDialogsProps) {
         )}
         {dialogs.nameConflict && (
           <NameConflictDialog
+            key={dialogs.nameConflict.id}
             name={dialogs.nameConflict.name}
             remaining={dialogs.nameConflict.remaining}
+            kind={dialogs.nameConflict.kind}
+            allowMerge={dialogs.nameConflict.allowMerge}
+            remainingIncludesFolders={dialogs.nameConflict.remainingIncludesFolders}
             onDecision={(decision) => {
               const current = dialogs.nameConflict;
               dialogs.setNameConflict((prev) => (prev === current ? null : prev));

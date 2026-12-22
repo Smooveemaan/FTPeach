@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Datei existiert bereits",
-    "mergeFolderTitle": "Ordner zusammenführen",
+    "mergeFolderTitle": "Ordner existiert bereits",
     "replaceConnectionTitle": "Verbindung ersetzen",
     "resetLayoutTitle": "Layout und Cache zurücksetzen",
     "closeTabTitle": "Tab schließen",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Kopie erstellen",
     "skipLabel": "Überspringen",
     "applyToAllRemaining": "Auf alle verbleibenden Konflikte anwenden",
+    "applyToAllRemainingWithFolders": "Auf alle verbleibenden Konflikte anwenden, einschließlich Ordnern (beim Überschreiben werden gleichnamige Dateien darin ersetzt)",
     "replaceConnection": "Dieser Bereich ist bereits mit „{{current}}“ verbunden. Die Verbindung durch „{{next}}“ ersetzen?",
     "replaceConnectionLabel": "Ersetzen",
     "newConnectionReplaces": "Dieser Bereich ist mit „{{current}}“ verbunden. Trennen und eine neue Verbindung beginnen?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "An diesem Ort gibt es keinen Papierkorb. Die Elemente ({{count}}) endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleteRemoteSelected": "Die ausgewählten Elemente auf dem Server ({{count}}) endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleteRemoteEntry": "„{{name}}“ auf dem Server endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-    "mergeFolder": "Mit dem vorhandenen Ordner „{{name}}“ zusammenführen? Dateien mit gleichem Namen darin werden ersetzt. Andere vorhandene Dateien bleiben erhalten.",
+    "mergeFolder": "Der Ordner „{{name}}“ ist im Zielordner bereits vorhanden. Beim Zusammenführen bleiben andere darin enthaltene Dateien erhalten.",
+    "folderExistsNoMerge": "Der Ordner „{{name}}“ ist im Zielordner bereits vorhanden. Beim Verschieben eines Ordners auf einem Server ist kein Zusammenführen möglich.",
+    "mergeSkipLabel": "Ohne Ersetzen zusammenführen",
     "mergeLabel": "Zusammenführen und ersetzen"
   },
   "paneSide": {

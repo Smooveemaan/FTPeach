@@ -283,7 +283,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Le fichier existe déjà",
-    "mergeFolderTitle": "Fusionner le dossier",
+    "mergeFolderTitle": "Le dossier existe déjà",
     "replaceConnectionTitle": "Remplacer la connexion",
     "resetLayoutTitle": "Réinitialiser la disposition et le cache",
     "closeTabTitle": "Fermer l'onglet",
@@ -295,6 +295,7 @@
     "createCopyLabel": "Créer une copie",
     "skipLabel": "Ignorer",
     "applyToAllRemaining": "Appliquer à tous les conflits restants",
+    "applyToAllRemainingWithFolders": "Appliquer à tous les conflits restants, dossiers compris (le remplacement écrase les fichiers de même nom qu'ils contiennent)",
     "replaceConnection": "Ce volet est déjà connecté à « {{current}} ». Remplacer cette connexion par « {{next}} » ?",
     "replaceConnectionLabel": "Remplacer",
     "newConnectionReplaces": "Ce volet est connecté à « {{current}} ». Le déconnecter et commencer une nouvelle connexion ?",
@@ -313,7 +314,9 @@
     "noRecycleBin_linux": "Cet emplacement n'a pas de corbeille. Supprimer définitivement les éléments ({{count}}) ? Cette action ne peut pas être annulée.",
     "deleteRemoteSelected": "Supprimer définitivement les éléments sélectionnés sur le serveur ({{count}}) ? Cette action ne peut pas être annulée.",
     "deleteRemoteEntry": "Supprimer définitivement « {{name}} » sur le serveur ? Cette action ne peut pas être annulée.",
-    "mergeFolder": "Fusionner avec le dossier existant « {{name}} » ? Les fichiers portant le même nom à l'intérieur seront remplacés. Les autres fichiers existants seront conservés.",
+    "mergeFolder": "Le dossier « {{name}} » existe déjà dans le dossier de destination. La fusion conserve les autres fichiers qu'il contient déjà.",
+    "folderExistsNoMerge": "Le dossier « {{name}} » existe déjà dans le dossier de destination. Déplacer un dossier sur un serveur ne permet pas de le fusionner.",
+    "mergeSkipLabel": "Fusionner sans remplacer",
     "mergeLabel": "Fusionner et remplacer"
   },
   "paneSide": {

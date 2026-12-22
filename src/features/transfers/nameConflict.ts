@@ -1,6 +1,4 @@
-// Whether a transfer would overwrite something at the destination. The rule
-// that two directories of the same name merge rather than collide is a
-// transfer rule, so it lives with transfers.
+// Name matching and copy-name generation for transfer conflict resolution.
 
 import { hostPlatform, type Platform } from '../../platform/os.ts';
 
@@ -30,21 +28,14 @@ export function namesMatchForTransfer(
   return transferNameKey(kind, left, platform) === transferNameKey(kind, right, platform);
 }
 
-export function isTransferNameConflict(
-  sourceEntry?: FileEntryLike | null,
-  destinationEntry?: FileEntryLike | null,
-): boolean {
-  if (!destinationEntry) return false;
-  return !(sourceEntry?.isDirectory && destinationEntry.isDirectory);
-}
-
 export function availableCopyNameFromKeys(
   name: string,
   occupiedKeys: ReadonlySet<string>,
   kind: 'local' | 'remote',
   platform: Platform = hostPlatform(),
+  isDirectory = false,
 ): string {
-  const dot = name.lastIndexOf('.');
+  const dot = isDirectory ? -1 : name.lastIndexOf('.');
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const extension = dot > 0 ? name.slice(dot) : '';
   const marker = /^(.*) \(copy(?: (\d+))?\)$/.exec(stem);
@@ -63,10 +54,11 @@ export function availableCopyName(
   entries: FileEntryLike[],
   kind: 'local' | 'remote',
   platform: Platform = hostPlatform(),
+  isDirectory = false,
 ): string {
   const occupiedKeys = new Set<string>();
   for (const entry of entries) {
     if (entry.name != null) occupiedKeys.add(transferNameKey(kind, entry.name, platform));
   }
-  return availableCopyNameFromKeys(name, occupiedKeys, kind, platform);
+  return availableCopyNameFromKeys(name, occupiedKeys, kind, platform, isDirectory);
 }

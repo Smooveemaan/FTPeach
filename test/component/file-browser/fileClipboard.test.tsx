@@ -60,12 +60,20 @@ describe('useAppDialogs callback lifecycle', () => {
     const secondDecision = vi.fn();
 
     act(() => {
-      result.current.requestNameConflict('a.txt', 1, firstDecision);
+      result.current.requestNameConflict('a.txt', 1, firstDecision, {
+        remainingIncludesFolders: true,
+      });
     });
+    const firstId = result.current.nameConflict?.id;
+    expect(result.current.nameConflict?.kind).toBe('file');
+    expect(result.current.nameConflict?.remainingIncludesFolders).toBe(true);
     act(() => {
-      result.current.requestNameConflict('b.txt', 0, secondDecision);
+      result.current.requestNameConflict('docs', 0, secondDecision, { kind: 'folder' });
     });
     expect(firstDecision).toHaveBeenCalledExactlyOnceWith({ action: 'skip' });
+    expect(result.current.nameConflict?.id).not.toBe(firstId);
+    expect(result.current.nameConflict?.kind).toBe('folder');
+    expect(result.current.nameConflict?.remainingIncludesFolders).toBe(false);
 
     act(() => {
       result.current.nameConflict?.onDecision({ action: 'overwrite' });

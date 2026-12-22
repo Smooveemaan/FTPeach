@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Dosya zaten mevcut",
-    "mergeFolderTitle": "Klasörü birleştir",
+    "mergeFolderTitle": "Klasör zaten mevcut",
     "replaceConnectionTitle": "Bağlantıyı değiştir",
     "resetLayoutTitle": "Düzeni ve önbelleği sıfırla",
     "closeTabTitle": "Sekmeyi kapat",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Kopya oluştur",
     "skipLabel": "Atla",
     "applyToAllRemaining": "Kalan tüm çakışmalara uygula",
+    "applyToAllRemainingWithFolders": "Klasörler dahil kalan tüm çakışmalara uygula (üzerine yazma, içlerindeki aynı adlı dosyaları değiştirir)",
     "replaceConnection": "Bu bölme halihazırda \"{{current}}\" adresine bağlı. Bağlantıyı \"{{next}}\" ile değiştirmek ister misiniz?",
     "replaceConnectionLabel": "Değiştir",
     "newConnectionReplaces": "Bu bölme \"{{current}}\" adresine bağlı. Bağlantıyı kesip yeni bir bağlantı başlatmak ister misiniz?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "Bu konumda Çöp Sepeti yok. Öğeleri ({{count}}) kalıcı olarak silmek istiyor musunuz? Bu işlem geri alınamaz.",
     "deleteRemoteSelected": "Sunucudaki seçili öğeler ({{count}}) kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
     "deleteRemoteEntry": "Sunucudaki \"{{name}}\" kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
-    "mergeFolder": "Mevcut \"{{name}}\" klasörüyle birleştirilsin mi? İçindeki aynı adlı dosyalar değiştirilecek. Diğer mevcut dosyalar korunacak.",
+    "mergeFolder": "\"{{name}}\" klasörü hedef klasörde zaten var. Birleştirme sırasında içindeki diğer mevcut dosyalar korunur.",
+    "folderExistsNoMerge": "\"{{name}}\" klasörü hedef klasörde zaten var. Sunucuda klasör taşımak birleştirme yapamaz.",
+    "mergeSkipLabel": "Değiştirmeden birleştir",
     "mergeLabel": "Birleştir ve değiştir"
   },
   "paneSide": {

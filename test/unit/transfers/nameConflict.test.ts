@@ -18,6 +18,16 @@ test('copy names preserve extensions and advance an existing copy marker', () =>
   assert.equal(availableCopyName('file (copy 2).txt', [], 'local'), 'file (copy 3).txt');
 });
 
+test('folder copy names keep dots in the folder name and advance an existing copy marker', () => {
+  assert.equal(availableCopyName('v1.2', [], 'remote', 'windows', true), 'v1.2 (copy)');
+  assert.equal(
+    availableCopyName('v1.2', entries('v1.2 (copy)'), 'remote', 'windows', true),
+    'v1.2 (copy 2)',
+  );
+  assert.equal(availableCopyName('v1.2 (copy)', [], 'local', 'windows', true), 'v1.2 (copy 2)');
+  assert.equal(availableCopyName('.config', [], 'local', 'windows', true), '.config (copy)');
+});
+
 test('copy names skip occupied candidates and reserve names already chosen in the batch', () => {
   const occupied = entries('FILE (COPY).txt', 'file (copy 2).txt');
   assert.equal(availableCopyName('file.txt', occupied, 'local'), 'file (copy 3).txt');

@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "File sudah ada",
-    "mergeFolderTitle": "Gabungkan folder",
+    "mergeFolderTitle": "Folder sudah ada",
     "replaceConnectionTitle": "Ganti koneksi",
     "resetLayoutTitle": "Atur ulang tata letak dan cache",
     "closeTabTitle": "Tutup tab",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Buat salinan",
     "skipLabel": "Lewati",
     "applyToAllRemaining": "Terapkan ke semua konflik yang tersisa",
+    "applyToAllRemainingWithFolders": "Terapkan ke semua konflik yang tersisa, termasuk folder (menimpa akan mengganti file dengan nama yang sama di dalamnya)",
     "replaceConnection": "Panel ini sudah terhubung ke \"{{current}}\". Ganti koneksinya dengan \"{{next}}\"?",
     "replaceConnectionLabel": "Ganti",
     "newConnectionReplaces": "Panel ini terhubung ke \"{{current}}\". Putuskan dan mulai koneksi baru?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "Lokasi ini tidak memiliki Tempat Sampah. Hapus item ({{count}}) secara permanen? Tindakan ini tidak dapat dibatalkan.",
     "deleteRemoteSelected": "Hapus permanen item yang dipilih di server ({{count}})? Tindakan ini tidak dapat dibatalkan.",
     "deleteRemoteEntry": "Hapus permanen \"{{name}}\" di server? Tindakan ini tidak dapat dibatalkan.",
-    "mergeFolder": "Gabungkan ke folder \"{{name}}\" yang sudah ada? File dengan nama yang sama di dalamnya akan diganti. File lain yang sudah ada tetap dipertahankan.",
+    "mergeFolder": "Folder \"{{name}}\" sudah ada di folder tujuan. Penggabungan tetap mempertahankan file lain yang sudah ada di dalamnya.",
+    "folderExistsNoMerge": "Folder \"{{name}}\" sudah ada di folder tujuan. Memindahkan folder di server tidak dapat menggabungkannya.",
+    "mergeSkipLabel": "Gabungkan tanpa mengganti",
     "mergeLabel": "Gabungkan dan ganti"
   },
   "paneSide": {

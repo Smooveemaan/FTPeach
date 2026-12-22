@@ -283,7 +283,7 @@
   },
   "confirm": {
     "nameConflictTitle": "הקובץ כבר קיים",
-    "mergeFolderTitle": "מזג תיקייה",
+    "mergeFolderTitle": "התיקייה כבר קיימת",
     "replaceConnectionTitle": "החלף חיבור",
     "resetLayoutTitle": "איפוס הפריסה והמטמון",
     "closeTabTitle": "סגור כרטיסייה",
@@ -295,6 +295,7 @@
     "createCopyLabel": "צור עותק",
     "skipLabel": "דלג",
     "applyToAllRemaining": "החל על כל ההתנגשויות הנותרות",
+    "applyToAllRemainingWithFolders": "החל על כל ההתנגשויות הנותרות, כולל תיקיות (החלפה תחליף קבצים בעלי שם זהה בתוכן)",
     "replaceConnection": "חלונית זו כבר מחוברת ל-\"{{current}}\". להחליף את החיבור ב-\"{{next}}\"?",
     "replaceConnectionLabel": "החלף",
     "newConnectionReplaces": "חלונית זו מחוברת ל-\"{{current}}\". לנתק אותה ולהתחיל חיבור חדש?",
@@ -313,7 +314,9 @@
     "noRecycleBin_linux": "במיקום זה אין פח אשפה. למחוק לצמיתות את הפריטים ({{count}})? לא ניתן לבטל פעולה זו.",
     "deleteRemoteSelected": "למחוק לצמיתות את הפריטים שנבחרו בשרת ({{count}})? לא ניתן לבטל פעולה זו.",
     "deleteRemoteEntry": "למחוק לצמיתות את \"{{name}}\" בשרת? לא ניתן לבטל פעולה זו.",
-    "mergeFolder": "למזג לתוך התיקייה הקיימת \"{{name}}\"? קבצים בעלי שמות זהים בתוכה יוחלפו. שאר הקבצים הקיימים יישמרו.",
+    "mergeFolder": "התיקייה \"{{name}}\" כבר קיימת בתיקיית היעד. מיזוג שומר על שאר הקבצים שכבר נמצאים בתוכה.",
+    "folderExistsNoMerge": "התיקייה \"{{name}}\" כבר קיימת בתיקיית היעד. העברת תיקייה בשרת אינה יכולה למזג אותה.",
+    "mergeSkipLabel": "מזג בלי להחליף",
     "mergeLabel": "מזג והחלף"
   },
   "paneSide": {

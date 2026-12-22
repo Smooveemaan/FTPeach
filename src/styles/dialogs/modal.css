@@ -192,8 +192,19 @@ body.native-confirmation-visible::after {
   max-width: min(420px, calc(var(--app-viewport-w) - 40px));
 }
 
+.modal-confirm.modal-confirm-folder {
+  max-width: min(600px, calc(var(--app-viewport-w) - 40px));
+}
+
 .name-conflict-apply-all {
   margin-inline-start: -8px;
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
+.name-conflict-apply-all input[type='checkbox'] {
+  margin-top: 1px;
 }
 
 .modal-export-settings {

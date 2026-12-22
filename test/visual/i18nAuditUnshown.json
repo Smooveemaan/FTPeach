@@ -25,6 +25,7 @@
     "confirm.deletePermanentSelected",
     "confirm.deleteRemoteSelected",
     "confirm.deleteSelected",
+    "confirm.folderExistsNoMerge",
     "confirm.noRecycleBin",
     "confirm.noRecycleBin_linux",
     "confirm.noRecycleBin_macos",

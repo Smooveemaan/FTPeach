@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "A fájl már létezik",
-    "mergeFolderTitle": "Mappa egyesítése",
+    "mergeFolderTitle": "A mappa már létezik",
     "replaceConnectionTitle": "Kapcsolat lecserélése",
     "resetLayoutTitle": "Elrendezés és gyorsítótár visszaállítása",
     "closeTabTitle": "Lap bezárása",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Másolat készítése",
     "skipLabel": "Kihagyás",
     "applyToAllRemaining": "Alkalmazás az összes fennmaradó ütközésre",
+    "applyToAllRemainingWithFolders": "Alkalmazás az összes fennmaradó ütközésre, beleértve a mappákat is (felülíráskor a bennük lévő azonos nevű fájlok lecserélődnek)",
     "replaceConnection": "Ez a panel már csatlakozik ehhez: „{{current}}”. Lecseréli a kapcsolatot erre: „{{next}}”?",
     "replaceConnectionLabel": "Csere",
     "newConnectionReplaces": "Ez a panel ehhez csatlakozik: „{{current}}”. Bontja a kapcsolatot, és újat kezd?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "Ezen a helyen nincs Kuka. Véglegesen törli az elemeket ({{count}})? Ez a művelet nem vonható vissza.",
     "deleteRemoteSelected": "Véglegesen törli a kijelölt elemeket a szerverről ({{count}})? Ez a művelet nem vonható vissza.",
     "deleteRemoteEntry": "Véglegesen törli a(z) „{{name}}” elemet a szerverről? Ez a művelet nem vonható vissza.",
-    "mergeFolder": "Egyesíti a meglévő „{{name}}” mappával? A benne lévő azonos nevű fájlok lecserélődnek. A többi meglévő fájl megmarad.",
+    "mergeFolder": "A(z) „{{name}}” mappa már létezik a célmappában. Egyesítéskor a benne lévő többi fájl megmarad.",
+    "folderExistsNoMerge": "A(z) „{{name}}” mappa már létezik a célmappában. Mappa szerveren belüli áthelyezésekor nem lehetséges az egyesítés.",
+    "mergeSkipLabel": "Egyesítés csere nélkül",
     "mergeLabel": "Egyesítés és csere"
   },
   "paneSide": {

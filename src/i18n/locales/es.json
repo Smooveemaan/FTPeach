@@ -283,7 +283,7 @@
   },
   "confirm": {
     "nameConflictTitle": "El archivo ya existe",
-    "mergeFolderTitle": "Combinar carpeta",
+    "mergeFolderTitle": "La carpeta ya existe",
     "replaceConnectionTitle": "Sustituir conexión",
     "resetLayoutTitle": "Restablecer diseño y caché",
     "closeTabTitle": "Cerrar pestaña",
@@ -295,6 +295,7 @@
     "createCopyLabel": "Crear una copia",
     "skipLabel": "Omitir",
     "applyToAllRemaining": "Aplicar a todos los conflictos restantes",
+    "applyToAllRemainingWithFolders": "Aplicar a todos los conflictos restantes, incluidas las carpetas (sobrescribir reemplaza los archivos con el mismo nombre dentro de ellas)",
     "replaceConnection": "Este panel ya está conectado a «{{current}}». ¿Quieres sustituir la conexión por «{{next}}»?",
     "replaceConnectionLabel": "Sustituir",
     "newConnectionReplaces": "Este panel está conectado a «{{current}}». ¿Quieres desconectarlo y empezar una conexión nueva?",
@@ -313,7 +314,9 @@
     "noRecycleBin_linux": "Esta ubicación no tiene Papelera. ¿Quieres eliminar definitivamente los elementos ({{count}})? Esta acción no se puede deshacer.",
     "deleteRemoteSelected": "¿Quieres eliminar definitivamente los elementos seleccionados del servidor ({{count}})? Esta acción no se puede deshacer.",
     "deleteRemoteEntry": "¿Quieres eliminar definitivamente «{{name}}» del servidor? Esta acción no se puede deshacer.",
-    "mergeFolder": "¿Combinar con la carpeta existente «{{name}}»? Los archivos con el mismo nombre que contiene se reemplazarán. Los demás archivos existentes se conservarán.",
+    "mergeFolder": "La carpeta «{{name}}» ya existe en la carpeta de destino. Al combinarla, se conservarán los demás archivos que ya contiene.",
+    "folderExistsNoMerge": "La carpeta «{{name}}» ya existe en la carpeta de destino. Mover una carpeta en un servidor no puede combinarla.",
+    "mergeSkipLabel": "Combinar sin reemplazar",
     "mergeLabel": "Combinar y reemplazar"
   },
   "paneSide": {

@@ -106,7 +106,6 @@ async function runSequence(seed: number, steps: number) {
   const { result, unmount } = renderHook(() =>
     useTransfers({
       confirmOverwrite: async () => ({ action: 'overwrite' }),
-      confirmMerge: async () => true,
       setErrorMessage: () => undefined,
     }),
   );

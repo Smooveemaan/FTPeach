@@ -290,7 +290,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Plik już istnieje",
-    "mergeFolderTitle": "Scal folder",
+    "mergeFolderTitle": "Folder już istnieje",
     "replaceConnectionTitle": "Zastąp połączenie",
     "resetLayoutTitle": "Zresetuj układ i pamięć podręczną",
     "closeTabTitle": "Zamknij kartę",
@@ -302,6 +302,7 @@
     "createCopyLabel": "Utwórz kopię",
     "skipLabel": "Pomiń",
     "applyToAllRemaining": "Zastosuj do wszystkich pozostałych konfliktów",
+    "applyToAllRemainingWithFolders": "Zastosuj do wszystkich pozostałych konfliktów, w tym folderów (nadpisanie zastąpi pasujące pliki w ich wnętrzu)",
     "replaceConnection": "Ten panel jest już połączony z „{{current}}”. Zastąpić to połączenie połączeniem z „{{next}}”?",
     "replaceConnectionLabel": "Zastąp",
     "newConnectionReplaces": "Ten panel jest połączony z „{{current}}”. Rozłączyć go i rozpocząć nowe połączenie?",
@@ -320,7 +321,9 @@
     "noRecycleBin_linux": "W tej lokalizacji nie ma Kosza. Trwale usunąć elementy ({{count}})? Tego działania nie można cofnąć.",
     "deleteRemoteSelected": "Trwale usunąć zaznaczone elementy na serwerze ({{count}})? Tego działania nie można cofnąć.",
     "deleteRemoteEntry": "Trwale usunąć element „{{name}}” na serwerze? Tego działania nie można cofnąć.",
-    "mergeFolder": "Scalić z istniejącym folderem „{{name}}”? Pliki o tych samych nazwach wewnątrz zostaną zastąpione. Pozostałe istniejące pliki zostaną zachowane.",
+    "mergeFolder": "Folder „{{name}}” już istnieje w folderze docelowym. Scalenie zachowa pozostałe istniejące pliki wewnątrz.",
+    "folderExistsNoMerge": "Folder „{{name}}” już istnieje w folderze docelowym. Przenoszenie folderu na serwerze nie może go scalić.",
+    "mergeSkipLabel": "Scal bez zastępowania",
     "mergeLabel": "Scal i zastąp"
   },
   "paneSide": {

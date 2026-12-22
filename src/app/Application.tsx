@@ -56,7 +56,6 @@ import {
 import { buildApplicationDialogsModel } from './applicationDialogsModel.ts';
 import { handler, reportRejection } from '../shared/asyncFailure.ts';
 import { api } from '../platform/api/index.ts';
-import { isolate } from '../shared/bidi.ts';
 import { TRANSFER_HEADER_HEIGHT, TRANSFER_HEADER_HEIGHT_NARROW } from '../shared/layoutMetrics.ts';
 import type { PaneId } from '../shared/paneContracts.ts';
 
@@ -224,18 +223,9 @@ export default function Application() {
     withdrawErrorMessage: withdrawError,
     onRemoteListingFailed: (connectionId, result, excludeTransferIds) =>
       remoteListingFailedRef.current?.(connectionId, result, excludeTransferIds),
-    confirmMerge: (path) =>
-      new Promise<boolean>((resolve) =>
-        requestConfirm(t('confirm.mergeFolder', { name: isolate(path) }), () => resolve(true), {
-          title: t('confirm.mergeFolderTitle'),
-          confirmLabel: t('confirm.mergeLabel'),
-          danger: true,
-          onCancel: () => resolve(false),
-        }),
-      ),
     overwriteAction: settings.transfers.overwriteAction,
-    confirmOverwrite: (path, remaining) =>
-      new Promise((resolve) => requestNameConflict(path, remaining, resolve)),
+    confirmOverwrite: (path, remaining, options) =>
+      new Promise((resolve) => requestNameConflict(path, remaining, resolve, options)),
   });
   const {
     runUpload,

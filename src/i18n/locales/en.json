@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "File already exists",
-    "mergeFolderTitle": "Merge folder",
+    "mergeFolderTitle": "Folder already exists",
     "replaceConnectionTitle": "Replace connection",
     "resetLayoutTitle": "Reset layout and cache",
     "closeTabTitle": "Close tab",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Create a copy",
     "skipLabel": "Skip",
     "applyToAllRemaining": "Apply to all remaining conflicts",
+    "applyToAllRemainingWithFolders": "Apply to all remaining conflicts, including folders (overwriting replaces matching files inside them)",
     "replaceConnection": "This pane is already connected to \"{{current}}\". Replace the connection with \"{{next}}\"?",
     "replaceConnectionLabel": "Replace",
     "newConnectionReplaces": "This pane is connected to \"{{current}}\". Disconnect it and start a new connection?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "This location has no Trash. Permanently delete the items ({{count}})? This action cannot be undone.",
     "deleteRemoteSelected": "Permanently delete the selected remote items ({{count}})? This action cannot be undone.",
     "deleteRemoteEntry": "Permanently delete the remote item \"{{name}}\"? This action cannot be undone.",
-    "mergeFolder": "Merge into the existing folder \"{{name}}\"? Files with matching names inside it will be replaced. Other existing files will be kept.",
+    "mergeFolder": "The folder \"{{name}}\" already exists in the destination folder. Merging keeps other files already inside it.",
+    "folderExistsNoMerge": "The folder \"{{name}}\" already exists in the destination folder. Moving a folder on a server cannot merge it.",
+    "mergeSkipLabel": "Merge without replacing",
     "mergeLabel": "Merge and replace"
   },
   "paneSide": {

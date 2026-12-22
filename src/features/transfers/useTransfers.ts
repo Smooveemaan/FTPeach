@@ -7,10 +7,11 @@ import type { TransferRoutingModel } from './createTransferRouting.ts';
 import { useOverwriteApproval } from './useOverwriteApproval.ts';
 import type {
   BatchApproval,
+  BatchFolderConflictMode,
   BatchSource,
+  BatchTarget,
   TransferOverwriteOptions,
 } from './useOverwriteApproval.ts';
-import type { BatchTarget } from './useOverwriteApproval.ts';
 import { api } from '../../platform/api/index.ts';
 import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
 import { dropDestinationPath, joinLocalPath, joinRemotePath } from '../../shared/paths.ts';
@@ -48,7 +49,6 @@ export function useTransfers({
   withdrawErrorMessage,
   overwriteAction = 'ask',
   confirmOverwrite,
-  confirmMerge,
   onRemoteListingFailed,
 }: TransferOverwriteOptions & {
   setErrorMessage: (message?: string, owner?: string) => unknown;
@@ -59,7 +59,6 @@ export function useTransfers({
     {
       overwriteAction,
       ...(confirmOverwrite ? { confirmOverwrite } : {}),
-      ...(confirmMerge ? { confirmMerge } : {}),
       ...(onRemoteListingFailed ? { onRemoteListingFailed } : {}),
     },
     setErrorMessage,
@@ -80,10 +79,11 @@ export function useTransfers({
       settled: TransferItemResult[],
     ) => Promise<TransferBatchResult>,
     moving = false,
+    folderMode: BatchFolderConflictMode = 'merge',
   ): Promise<TransferBatchResult> => {
     if (!names.length) return emptyBatch();
     try {
-      const approval = await approveBatch(target, folder, names, sources);
+      const approval = await approveBatch(target, folder, names, sources, folderMode);
       const included = new Set(approval.names);
       const sourceNameByKey = new Map(
         sources.map((entry) => [entry.key ?? entry.name, entry.name]),
@@ -112,6 +112,9 @@ export function useTransfers({
       options.sourcePane.entries,
       (approval, settled) => routing.copyEntries({ ...options, approval, settled }),
       !!options.move,
+      options.move && options.sourcePane.kind === 'remote' && options.targetPane.kind === 'remote'
+        ? 'rename'
+        : 'merge',
     );
   const handleOsDropFiles: TransfersModel['handleOsDropFiles'] = (target, files, folder, refresh) =>
     runBatch(
@@ -146,7 +149,10 @@ export function useTransfers({
         const items: TransferItemResult[] = [];
         for (const name of approval.names) {
           const source = join(pane.path, name);
-          const destination = join(target, approval.copies[name] ?? name);
+          const destination = join(
+            target,
+            Object.hasOwn(approval.copies, name) ? approval.copies[name]! : name,
+          );
           const overwrite = overwrites.has(name);
           const response =
             pane.kind === 'local'
@@ -164,6 +170,7 @@ export function useTransfers({
         return summarizeBatch([...settled, ...items], true);
       },
       true,
+      'ignore',
     );
   return { ...commands, copyEntries, handleOsDropFiles, moveWithinPane, ...summary };
 }

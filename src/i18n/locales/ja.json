@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "ファイルはすでに存在します",
-    "mergeFolderTitle": "フォルダーを統合",
+    "mergeFolderTitle": "フォルダーはすでに存在します",
     "replaceConnectionTitle": "接続を置き換え",
     "resetLayoutTitle": "レイアウトとキャッシュをリセット",
     "closeTabTitle": "タブを閉じる",
@@ -288,6 +288,7 @@
     "createCopyLabel": "コピーを作成",
     "skipLabel": "スキップ",
     "applyToAllRemaining": "残りの競合すべてに適用",
+    "applyToAllRemainingWithFolders": "フォルダーを含め残りの競合すべてに適用（上書きすると中の同名ファイルが置き換えられます）",
     "replaceConnection": "このペインはすでに「{{current}}」に接続されています。接続先を「{{next}}」に変更しますか？",
     "replaceConnectionLabel": "置き換え",
     "newConnectionReplaces": "このペインは「{{current}}」に接続されています。切断して新しい接続を始めますか？",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "この場所にはごみ箱がありません。項目（{{count}}）を完全に削除しますか？この操作は元に戻せません。",
     "deleteRemoteSelected": "サーバー上の選択した項目（{{count}}）を完全に削除しますか？この操作は元に戻せません。",
     "deleteRemoteEntry": "サーバー上の「{{name}}」を完全に削除しますか？この操作は元に戻せません。",
-    "mergeFolder": "既存のフォルダー「{{name}}」に統合しますか？中にある同じ名前のファイルは置き換えられます。その他の既存のファイルは保持されます。",
+    "mergeFolder": "フォルダー「{{name}}」は保存先フォルダーにすでに存在します。統合すると、中にあるその他の既存ファイルは保持されます。",
+    "folderExistsNoMerge": "フォルダー「{{name}}」は保存先フォルダーにすでに存在します。サーバー上でのフォルダー移動では統合できません。",
+    "mergeSkipLabel": "置き換えずに統合",
     "mergeLabel": "統合して置き換え"
   },
   "paneSide": {

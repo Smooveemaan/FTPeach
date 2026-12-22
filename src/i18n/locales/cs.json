@@ -290,7 +290,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Soubor již existuje",
-    "mergeFolderTitle": "Sloučit složku",
+    "mergeFolderTitle": "Složka již existuje",
     "replaceConnectionTitle": "Nahradit připojení",
     "resetLayoutTitle": "Obnovit rozložení a mezipaměť",
     "closeTabTitle": "Zavřít kartu",
@@ -302,6 +302,7 @@
     "createCopyLabel": "Vytvořit kopii",
     "skipLabel": "Přeskočit",
     "applyToAllRemaining": "Použít na všechny zbývající konflikty",
+    "applyToAllRemainingWithFolders": "Použít na všechny zbývající konflikty včetně složek (při přepsání se shodné soubory uvnitř nahradí)",
     "replaceConnection": "Tento panel je již připojen k „{{current}}“. Nahradit připojení připojením k „{{next}}“?",
     "replaceConnectionLabel": "Nahradit",
     "newConnectionReplaces": "Tento panel je připojen k „{{current}}“. Odpojit ho a navázat nové připojení?",
@@ -320,7 +321,9 @@
     "noRecycleBin_linux": "Toto umístění nemá koš. Chcete trvale odstranit položky ({{count}})? Tuto akci nelze vrátit zpět.",
     "deleteRemoteSelected": "Chcete trvale odstranit vybrané položky na serveru ({{count}})? Tuto akci nelze vrátit zpět.",
     "deleteRemoteEntry": "Chcete trvale odstranit „{{name}}“ na serveru? Tuto akci nelze vrátit zpět.",
-    "mergeFolder": "Sloučit s existující složkou „{{name}}“? Soubory se stejnými názvy v ní budou nahrazeny. Ostatní existující soubory zůstanou zachovány.",
+    "mergeFolder": "Složka „{{name}}“ již v cílové složce existuje. Sloučením zůstanou ostatní soubory uvnitř zachovány.",
+    "folderExistsNoMerge": "Složka „{{name}}“ již v cílové složce existuje. Přesun složky na serveru ji nemůže sloučit.",
+    "mergeSkipLabel": "Sloučit bez nahrazení",
     "mergeLabel": "Sloučit a nahradit"
   },
   "paneSide": {

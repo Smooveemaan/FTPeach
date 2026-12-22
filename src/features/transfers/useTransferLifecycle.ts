@@ -71,6 +71,8 @@ export interface TransferLifecycleModel {
     refreshTarget?: RefreshCallback,
     /** The remote target's protocol, which decides whether the walk can pause. */
     targetProtocol?: SiteProtocol,
+    /** Shared conflict session when retrying a batch of rows together. */
+    batch?: BatchOverwriteSession,
   ) => Promise<RecursiveReport & Settled>;
   runUpload: (
     connectionId: string,
@@ -489,6 +491,7 @@ export function useTransferLifecycle(
     resumeFrom?: string,
     refreshTarget?: RefreshCallback,
     targetProtocol?: SiteProtocol,
+    batch?: BatchOverwriteSession,
   ) => {
     let id: string;
     let attemptId: string;
@@ -512,7 +515,15 @@ export function useTransferLifecycle(
       report = await scheduleRecursive(async () => {
         if (existingId && resumeFrom === undefined) {
           // Stop leaves completed uploads in place; a fresh attempt needs merge consent.
-          const approval = await approveTarget({ ...intent.target, merge: true, transferId: id });
+          const canMerge = !(
+            intent.moving &&
+            intent.source.kind === 'remote' &&
+            intent.target.kind === 'remote'
+          );
+          const approval = await approveTarget(
+            { ...intent.target, isDirectory: true, merge: canMerge, transferId: id },
+            batch,
+          );
           waiting.signal.throwIfAborted();
           if (getTransferRow(id)?.attemptId !== attemptId) {
             throw new Error('Folder transfer superseded');
@@ -525,6 +536,7 @@ export function useTransferLifecycle(
             ...intent,
             target: { ...intent.target, path: approval.path },
             overwrite: approval.overwrite,
+            skipExisting: approval.skipExisting ?? false,
           };
           setTransfersStore((previous) => {
             const row = previous[id];
@@ -699,6 +711,8 @@ export function useTransferLifecycle(
         id,
         transfer.status === 'paused' ? transfer.attemptId : undefined,
         refreshTarget,
+        transfer.targetProtocol,
+        batch,
       );
       refreshTarget?.();
       return;
@@ -733,7 +747,7 @@ export function useTransferLifecycle(
           [id]: { ...base, direction: 'recursive', intent },
         };
       });
-      await runRecursive(intent, id, undefined, refreshTarget);
+      await runRecursive(intent, id, undefined, refreshTarget, undefined, batch);
       refreshTarget?.();
       return;
     }
@@ -1063,8 +1077,23 @@ export function useTransferLifecycle(
   const runRetryBatch = async (ids: string[], refreshTargets?: RefreshCallback) => {
     if (ids.length === 0) return;
     const batch = beginTransferBatch();
+    const remainingFolders = ids.reduce((count, id) => {
+      const row = getTransferRow(id);
+      return (
+        count +
+        (row &&
+        ((row.direction === 'recursive' && row.status !== 'paused') ||
+          (row.direction === 'down' &&
+            row.dragOut &&
+            row.isDirectory &&
+            row.localTarget !== undefined))
+          ? 1
+          : 0)
+      );
+    }, 0);
     const overwriteSession: BatchOverwriteSession = {
       remaining: ids.length,
+      remainingFolders,
       occupiedByParent: new Map(),
       listingsByParent: new Map(),
       transferIds: new Set(ids),

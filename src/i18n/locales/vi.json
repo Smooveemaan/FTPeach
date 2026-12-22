@@ -276,7 +276,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Tệp đã tồn tại",
-    "mergeFolderTitle": "Gộp thư mục",
+    "mergeFolderTitle": "Thư mục đã tồn tại",
     "replaceConnectionTitle": "Thay thế kết nối",
     "resetLayoutTitle": "Đặt lại bố cục và bộ nhớ đệm",
     "closeTabTitle": "Đóng tab",
@@ -288,6 +288,7 @@
     "createCopyLabel": "Tạo bản sao",
     "skipLabel": "Bỏ qua",
     "applyToAllRemaining": "Áp dụng cho tất cả xung đột còn lại",
+    "applyToAllRemainingWithFolders": "Áp dụng cho tất cả xung đột còn lại, bao gồm thư mục (ghi đè sẽ thay thế các tệp trùng tên bên trong)",
     "replaceConnection": "Khung này đã được kết nối với “{{current}}”. Thay kết nối bằng “{{next}}”?",
     "replaceConnectionLabel": "Thay thế",
     "newConnectionReplaces": "Khung này đang kết nối với “{{current}}”. Ngắt kết nối và bắt đầu kết nối mới?",
@@ -306,7 +307,9 @@
     "noRecycleBin_linux": "Vị trí này không có Thùng rác. Xóa vĩnh viễn các mục ({{count}})? Thao tác này không thể hoàn tác.",
     "deleteRemoteSelected": "Xóa vĩnh viễn các mục đã chọn trên máy chủ ({{count}})? Thao tác này không thể hoàn tác.",
     "deleteRemoteEntry": "Xóa vĩnh viễn “{{name}}” trên máy chủ? Thao tác này không thể hoàn tác.",
-    "mergeFolder": "Gộp vào thư mục hiện có “{{name}}”? Các tệp trùng tên bên trong sẽ bị thay thế. Các tệp hiện có khác sẽ được giữ lại.",
+    "mergeFolder": "Thư mục “{{name}}” đã tồn tại trong thư mục đích. Khi gộp, các tệp hiện có khác bên trong vẫn được giữ lại.",
+    "folderExistsNoMerge": "Thư mục “{{name}}” đã tồn tại trong thư mục đích. Di chuyển thư mục trên máy chủ không thể gộp thư mục.",
+    "mergeSkipLabel": "Gộp không thay thế",
     "mergeLabel": "Gộp và thay thế"
   },
   "paneSide": {

@@ -31,6 +31,10 @@ import type {
   DragOutTransferStarted,
   TransferProgress,
 } from '../../../src/platform/ipcContracts.ts';
+import type {
+  NameConflictDecision,
+  NameConflictPromptOptions,
+} from '../../../src/shared/paneContracts.ts';
 import type { SiteProtocol } from '../../../src/shared/siteContracts.ts';
 import type { RecursiveIntent, RecursiveReport } from '../../../src/platform/api/transfers.ts';
 import type {
@@ -642,10 +646,12 @@ test('a paused folder walk resumes from the attempt that kept its journal', asyn
 });
 
 for (const targetKind of ['local', 'remote'] as const) {
-  for (const decision of ['approve', 'decline', 'stop'] as const) {
+  for (const decision of ['approve', 'mergeSkip', 'copy', 'decline', 'stop'] as const) {
     test(`restarting a stopped ${targetKind} folder checks merge consent (${decision})`, async () => {
-      const answer = createDeferred<boolean>();
-      const confirmMerge = vi.fn(() => answer.promise);
+      const answer = createDeferred<NameConflictDecision>();
+      const confirmOverwrite = vi.fn(
+        (_path: string, _remaining: number, _options?: NameConflictPromptOptions) => answer.promise,
+      );
       await withHarness(
         async ({ getApi, getSnapshot, mockApi, emitProgress }) => {
           const first = createDeferred<RecursiveReport>();
@@ -701,24 +707,48 @@ for (const targetKind of ['local', 'remote'] as const) {
           });
           try {
             assert.equal(
-              confirmMerge.mock.calls.length,
+              confirmOverwrite.mock.calls.length,
               1,
               'files left by Stop need fresh merge consent',
             );
+            assert.deepEqual(confirmOverwrite.mock.calls[0]?.[2], { kind: 'folder' });
             assert.equal(recursive.mock.calls.length, 1, 'no upload starts before consent');
             assert.equal(getSnapshot()[row.id]?.bytes, 0, 'a fresh attempt starts at zero once');
             if (decision === 'stop') await act(() => getApi().stopTransfer(row.id));
             await act(async () => {
-              answer.resolve(decision !== 'decline');
+              answer.resolve({
+                action:
+                  decision === 'decline'
+                    ? 'skip'
+                    : decision === 'mergeSkip'
+                      ? 'mergeSkip'
+                      : decision === 'copy'
+                        ? 'copy'
+                        : 'overwrite',
+              });
               await Promise.resolve();
             });
-            if (decision === 'approve') {
+            if (decision === 'approve' || decision === 'mergeSkip' || decision === 'copy') {
               const submitted = recursive.mock.calls[1]![0] as RecursiveIntent;
-              assert.equal(submitted.overwrite, true);
+              assert.equal(submitted.overwrite, decision === 'approve');
+              assert.equal(submitted.skipExisting, decision === 'mergeSkip');
               assert.equal(submitted.resumeFrom, undefined);
               assert.notEqual(submitted.id, row.attemptId);
+              if (decision === 'copy') {
+                assert.equal(
+                  submitted.target.path,
+                  targetKind === 'local' ? 'C:\\target\\folder (copy)' : '/target/folder (copy)',
+                );
+              }
               const updated = getSnapshot()[row.id];
-              assert.equal(updated?.direction === 'recursive' && updated.intent.overwrite, true);
+              assert.equal(
+                updated?.direction === 'recursive' && updated.intent.overwrite,
+                decision === 'approve',
+              );
+              assert.equal(
+                updated?.direction === 'recursive' && updated.intent.skipExisting,
+                decision === 'mergeSkip',
+              );
             } else {
               assert.equal(
                 recursive.mock.calls.length,
@@ -728,7 +758,7 @@ for (const targetKind of ['local', 'remote'] as const) {
             }
           } finally {
             await act(async () => {
-              answer.resolve(false);
+              answer.resolve({ action: 'skip' });
               retry.resolve({
                 ok: true,
                 outcome: 'complete',
@@ -739,9 +769,12 @@ for (const targetKind of ['local', 'remote'] as const) {
               await restarting;
             });
           }
-          assert.equal(getSnapshot()[row.id]?.status, decision === 'approve' ? 'done' : 'stopped');
+          assert.equal(
+            getSnapshot()[row.id]?.status,
+            decision === 'decline' || decision === 'stop' ? 'stopped' : 'done',
+          );
         },
-        { confirmMerge },
+        { confirmOverwrite },
       );
     });
   }
@@ -1143,7 +1176,6 @@ async function withHarness(
   const { result, unmount } = renderHook(() =>
     useTransfers({
       confirmOverwrite: async () => ({ action: 'overwrite' }),
-      confirmMerge: async () => true,
       ...options,
       setErrorMessage: (message) => {
         if (message) errors.push(message);
@@ -1237,16 +1269,12 @@ test('declining an existing recursive destination never submits a destructive op
           copies++;
           return { ok: true };
         };
+        // Target pane cache is stale (entries: []), but live listing sees existing FOLDER:
+        // declining must never silently merge or delete the local move source.
         mockApi.fsLocal.list = async (path = '') => ({
           ok: true,
           path,
-          entries: [
-            {
-              name: 'FOLDER',
-              isDirectory: true,
-              size: 1,
-            },
-          ],
+          entries: [{ name: 'FOLDER', isDirectory: true, size: 1 }],
         });
         await act(async () => {
           await getApi().copyEntries(localFolderMove());
@@ -1258,9 +1286,10 @@ test('declining an existing recursive destination never submits a destructive op
       },
       {
         overwriteAction: policy,
-        confirmMerge: async (path) => {
+        confirmOverwrite: async (path, _remaining, options) => {
+          assert.equal(options?.kind, 'folder');
           prompts.push(path);
-          return false;
+          return { action: 'skip' };
         },
       },
     );
@@ -3286,25 +3315,40 @@ test('batch skip-all and failed destination listing never start work', async () 
   );
 });
 
-test('batch names preserve remote case and directory merge semantics', async () => {
-  const confirm = vi.fn().mockResolvedValue({ action: 'overwrite' });
+test('batch names preserve remote case and resolve folder conflicts upfront by mode', async () => {
+  const previousApi = window.api;
+  const entries = [{ name: 'EXISTS', isDirectory: false }, folderEntry];
+  window.api = {
+    ...tauriApi,
+    session: { ...tauriApi.session, list: vi.fn().mockResolvedValue({ ok: true, entries }) },
+  };
+  const confirm = vi.fn().mockResolvedValue({ action: 'mergeSkip' });
   const { result, unmount } = renderHook(() =>
     useOverwriteApproval({ confirmOverwrite: confirm }, vi.fn()),
   );
   try {
     const target = {
       kind: 'remote' as const,
+      connectionId: 'c1',
       path: '/',
-      entries: [{ name: 'EXISTS', isDirectory: false }, folderEntry],
+      entries,
     };
     const sources = [{ name: 'exists', isDirectory: false }, folderEntry];
     assert.deepEqual(
       await result.current.approveBatch(target, undefined, ['exists', 'folder'], sources),
-      { names: ['exists', 'folder'], overwrites: [], copies: {} },
+      { names: ['exists', 'folder'], overwrites: [], skipExisting: ['folder'], copies: {} },
+    );
+    assert.deepEqual(confirm.mock.calls, [['folder', 0, { kind: 'folder' }]]);
+    // Native rename (Move to) never merges existing folders.
+    confirm.mockClear();
+    assert.deepEqual(
+      await result.current.approveBatch(target, undefined, ['exists', 'folder'], sources, 'ignore'),
+      { names: ['exists', 'folder'], overwrites: [], skipExisting: [], copies: {} },
     );
     assert.equal(confirm.mock.calls.length, 0);
   } finally {
     unmount();
+    window.api = previousApi;
   }
 });
 
@@ -3315,7 +3359,6 @@ test('batch rejects file-folder mismatches and still copies the other names', as
       const copy = vi.fn().mockResolvedValue({ ok: true });
       mockApi.fsLocal.copyFile = copy;
       mockApi.fsLocal.validateCopy = async () => ({ ok: true });
-      mockApi.fsLocal.list = async (path = '') => ({ ok: true, path, entries: [] });
       const sources = [
         { name: 'one', isDirectory: true },
         { name: 'two', isDirectory: false },
@@ -3325,6 +3368,7 @@ test('batch rejects file-folder mismatches and still copies the other names', as
         { name: 'one', isDirectory: false },
         { name: 'two', isDirectory: true },
       ];
+      mockApi.fsLocal.list = async (path = '') => ({ ok: true, path, entries: targets });
       await act(async () => {
         await getApi().copyEntries({
           sourcePane: { ...localDropTarget, path: 'C:\\source', entries: sources },
@@ -3500,32 +3544,558 @@ test('local copies appear in Transfers while running and keep their final result
   );
 });
 
-test('file batch consent does not authorize replacing files inside a sibling folder', async () => {
-  const confirmFiles = vi.fn().mockResolvedValue({ action: 'overwrite' });
-  const confirmMerge = vi.fn().mockResolvedValue(false);
+test('mixed file and folder conflicts resolve upfront in one flow before transfers start', async () => {
+  const firstAnswer = createDeferred<NameConflictDecision>();
+  const secondAnswer = createDeferred<NameConflictDecision>();
+  const prompts: Array<[string, number, NameConflictPromptOptions | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    (name: string, remaining: number, options?: NameConflictPromptOptions) => {
+      prompts.push([name, remaining, options]);
+      return prompts.length === 1 ? firstAnswer.promise : secondAnswer.promise;
+    },
+  );
   await withHarness(
     async ({ getApi, mockApi }) => {
-      const entries = [folderEntry, { name: 'file.txt', isDirectory: false, size: 1 }];
-      mockApi.fsLocal.list = async (path = '') => ({ ok: true, path, entries });
+      const entries = [
+        { name: 'file.txt', isDirectory: false, size: 1 },
+        { name: 'v1.2', isDirectory: true },
+      ];
+      let listCalls = 0;
+      mockApi.fsLocal.list = async (path = '') => {
+        listCalls++;
+        return { ok: true, path, entries };
+      };
       mockApi.fsLocal.validateCopy = async () => ({ ok: true });
       const copy = vi.fn().mockResolvedValue({ ok: true });
-      const recursive = vi.fn();
+      const recursive = vi.fn().mockResolvedValue({
+        ok: true,
+        outcome: 'complete',
+        scanned: 1,
+        completed: 1,
+        errors: [],
+      });
       mockApi.fsLocal.copyFile = copy;
       mockApi.transfer.recursive = recursive;
+      let run!: Promise<unknown>;
       await act(async () => {
-        await getApi().copyEntries({
+        run = getApi().copyEntries({
           sourcePane: { ...localDropTarget, path: 'C:\\source', entries },
           targetPane: { ...localDropTarget, entries },
-          names: ['folder', 'file.txt'],
+          names: ['file.txt', 'v1.2'],
+        });
+        await Promise.resolve();
+      });
+      // First prompt warns that remaining conflicts include a folder; nothing starts yet.
+      assert.deepEqual(prompts, [['file.txt', 1, { remainingIncludesFolders: true }]]);
+      assert.equal(copy.mock.calls.length, 0);
+      assert.equal(recursive.mock.calls.length, 0);
+
+      // Answering only the file still holds transfers until the folder prompt settles.
+      await act(async () => {
+        firstAnswer.resolve({ action: 'overwrite', applyToAll: false });
+        await Promise.resolve();
+      });
+      assert.deepEqual(prompts[1], ['v1.2', 0, { kind: 'folder' }]);
+      assert.equal(copy.mock.calls.length, 0);
+      assert.equal(recursive.mock.calls.length, 0);
+
+      await act(async () => {
+        secondAnswer.resolve({ action: 'mergeSkip', applyToAll: false });
+        await run;
+      });
+      // One upfront live listing shared by all items; no second listing when launching folder.
+      assert.equal(listCalls, 1);
+      assert.deepEqual(copy.mock.calls, [['C:\\source\\file.txt', 'C:\\target\\file.txt', true]]);
+      assert.equal(recursive.mock.calls.length, 1);
+      const intent = recursive.mock.calls[0]![0] as RecursiveIntent;
+      assert.equal(intent.target.path, 'C:\\target\\v1.2');
+      assert.equal(intent.overwrite, false);
+      assert.equal(intent.skipExisting, true);
+    },
+    { confirmOverwrite },
+  );
+});
+
+for (const scenario of [
+  { order: 'fileFirst', action: 'overwrite' },
+  { order: 'fileFirst', action: 'copy' },
+  { order: 'fileFirst', action: 'skip' },
+  { order: 'folderFirst', action: 'overwrite' },
+  { order: 'folderFirst', action: 'copy' },
+  { order: 'folderFirst', action: 'skip' },
+  { order: 'folderFirst', action: 'mergeSkip' },
+] as const) {
+  test(`Apply to all in a mixed batch (${scenario.order} -> ${scenario.action}) resolves both files and folders in one prompt`, async () => {
+    const confirmCalls: Array<[string, number, NameConflictPromptOptions | undefined]> = [];
+    const confirmOverwrite = vi.fn(
+      async (name: string, remaining: number, options?: NameConflictPromptOptions) => {
+        confirmCalls.push([name, remaining, options]);
+        return { action: scenario.action, applyToAll: true };
+      },
+    );
+    await withHarness(
+      async ({ getApi, mockApi }) => {
+        const entries =
+          scenario.order === 'fileFirst'
+            ? [
+                { name: 'file.txt', isDirectory: false, size: 1 },
+                { name: 'v1.2', isDirectory: true },
+              ]
+            : [
+                { name: 'v1.2', isDirectory: true },
+                { name: 'file.txt', isDirectory: false, size: 1 },
+              ];
+        mockApi.fsLocal.list = async (path = '') => ({ ok: true, path, entries });
+        mockApi.fsLocal.validateCopy = async () => ({ ok: true });
+        const copy = vi.fn().mockResolvedValue({ ok: true });
+        const recursive = vi.fn().mockResolvedValue({
+          ok: true,
+          outcome: 'complete',
+          scanned: 1,
+          completed: 1,
+          errors: [],
+        });
+        mockApi.fsLocal.copyFile = copy;
+        mockApi.transfer.recursive = recursive;
+        await act(async () => {
+          await getApi().copyEntries({
+            sourcePane: { ...localDropTarget, path: 'C:\\source', entries },
+            targetPane: { ...localDropTarget, entries },
+            names: entries.map((entry) => entry.name),
+          });
+        });
+        assert.equal(confirmCalls.length, 1);
+        assert.deepEqual(
+          confirmCalls[0],
+          scenario.order === 'fileFirst'
+            ? ['file.txt', 1, { remainingIncludesFolders: true }]
+            : ['v1.2', 1, { kind: 'folder' }],
+        );
+        if (scenario.action === 'overwrite') {
+          assert.deepEqual(copy.mock.calls, [
+            ['C:\\source\\file.txt', 'C:\\target\\file.txt', true],
+          ]);
+          const intent = recursive.mock.calls[0]![0] as RecursiveIntent;
+          assert.equal(intent.target.path, 'C:\\target\\v1.2');
+          assert.equal(intent.overwrite, true);
+          assert.equal(intent.skipExisting, false);
+        } else if (scenario.action === 'copy') {
+          assert.deepEqual(copy.mock.calls, [
+            ['C:\\source\\file.txt', 'C:\\target\\file (copy).txt', false],
+          ]);
+          const intent = recursive.mock.calls[0]![0] as RecursiveIntent;
+          assert.equal(intent.target.path, 'C:\\target\\v1.2 (copy)');
+          assert.equal(intent.overwrite, false);
+          assert.equal(intent.skipExisting, false);
+        } else if (scenario.action === 'skip') {
+          assert.equal(copy.mock.calls.length, 0);
+          assert.equal(recursive.mock.calls.length, 0);
+        } else {
+          // mergeSkip on folder keeps existing sibling file untouched (skipped).
+          assert.equal(copy.mock.calls.length, 0);
+          const intent = recursive.mock.calls[0]![0] as RecursiveIntent;
+          assert.equal(intent.target.path, 'C:\\target\\v1.2');
+          assert.equal(intent.overwrite, false);
+          assert.equal(intent.skipExisting, true);
+        }
+      },
+      { confirmOverwrite },
+    );
+  });
+}
+
+test('OS drop routes folder mergeSkip, copy, duplicate folder basenames and Object.prototype names in one listing', async () => {
+  const decisions: NameConflictDecision[] = [
+    { action: 'mergeSkip' },
+    { action: 'copy' },
+    { action: 'copy' },
+    { action: 'overwrite' },
+  ];
+  let decisionIndex = 0;
+  const confirmOverwrite = vi.fn(async () => decisions[decisionIndex++]!);
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const existing = [
+        { name: 'assets', isDirectory: true },
+        { name: 'release.2026', isDirectory: true },
+        { name: 'constructor', isDirectory: true },
+      ];
+      let listCalls = 0;
+      mockApi.session.list = async () => {
+        listCalls++;
+        return { ok: true, entries: existing };
+      };
+      const intents: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        intents.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      await act(async () => {
+        await getApi().handleOsDropFiles(
+          {
+            ...remoteDropTarget,
+            entries: existing,
+          },
+          [
+            { path: 'D:\\a\\assets', name: 'assets', isDirectory: true },
+            { path: 'D:\\b\\assets', name: 'assets', isDirectory: true },
+            { path: 'D:\\drop\\release.2026', name: 'release.2026', isDirectory: true },
+            { path: 'D:\\drop\\constructor', name: 'constructor', isDirectory: true },
+          ],
+        );
+      });
+      assert.equal(listCalls, 1);
+      assert.equal(confirmOverwrite.mock.calls.length, 4);
+      const bySource = new Map(intents.map((intent) => [intent.source.path, intent]));
+      assert.equal(bySource.get('D:\\a\\assets')?.target.path, '/upload/assets');
+      assert.equal(bySource.get('D:\\a\\assets')?.overwrite, false);
+      assert.equal(bySource.get('D:\\a\\assets')?.skipExisting, true);
+      assert.equal(bySource.get('D:\\b\\assets')?.target.path, '/upload/assets (copy)');
+      assert.equal(bySource.get('D:\\b\\assets')?.overwrite, false);
+      assert.equal(bySource.get('D:\\b\\assets')?.skipExisting, false);
+      assert.equal(
+        bySource.get('D:\\drop\\release.2026')?.target.path,
+        '/upload/release.2026 (copy)',
+      );
+      assert.equal(bySource.get('D:\\drop\\constructor')?.target.path, '/upload/constructor');
+      assert.equal(bySource.get('D:\\drop\\constructor')?.overwrite, true);
+    },
+    { confirmOverwrite },
+  );
+});
+
+test('mixed remote folder move warns of folders, never overwrites an existing remote folder via applyToAll, and preserves dotted copy names', async () => {
+  const promptCalls: Array<[string, number, NameConflictPromptOptions | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, remaining: number, options?: NameConflictPromptOptions) => {
+      promptCalls.push([name, remaining, options]);
+      return promptCalls.length === 1
+        ? { action: 'overwrite' as const, applyToAll: true }
+        : { action: 'copy' as const };
+    },
+  );
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const entries = [
+        { name: 'a.txt', isDirectory: false, size: 1 },
+        { name: 'v1.2', isDirectory: true },
+      ];
+      mockApi.session.list = async () => ({ ok: true, entries });
+      const rename = vi.fn().mockResolvedValue({ ok: true });
+      mockApi.session.rename = rename;
+      const submitted: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        submitted.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      await act(async () => {
+        await getApi().copyEntries({
+          sourcePane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'webdav',
+            path: '/source',
+            entries,
+          },
+          targetPane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'c1',
+            protocol: 'webdav',
+            path: '/target',
+            entries: [],
+          },
+          names: ['a.txt', 'v1.2'],
+          move: true,
         });
       });
-      assert.equal(confirmFiles.mock.calls.length, 1);
-      assert.equal(confirmMerge.mock.calls.length, 1);
-      assert.equal(recursive.mock.calls.length, 0);
-      assert.equal(copy.mock.calls.length, 1);
+      // First prompt warns of remaining folder; second still prompts explicitly with allowMerge: false
+      // because file overwrite must never recursively wipe a WebDAV folder via MOVE Overwrite: T.
+      assert.deepEqual(promptCalls, [
+        ['a.txt', 1, { remainingIncludesFolders: true }],
+        ['v1.2', 0, { kind: 'folder', allowMerge: false }],
+      ]);
+      assert.deepEqual(rename.mock.calls, [['c1', '/source/a.txt', '/target/a.txt', true]]);
+      assert.equal(submitted.length, 1);
+      assert.equal(submitted[0]?.target.path, '/target/v1.2 (copy)');
+      assert.equal(submitted[0]?.overwrite, false);
     },
-    { confirmOverwrite: confirmFiles, confirmMerge },
+    { confirmOverwrite },
   );
+});
+
+test('retrying a stopped dotted remote folder move preserves dots in the copy name', async () => {
+  const confirmOverwrite = vi.fn(
+    async (_path: string, _remaining: number, _options?: NameConflictPromptOptions) => ({
+      action: 'copy' as const,
+    }),
+  );
+  await withHarness(
+    async ({ getApi, mockApi, setSnapshot }) => {
+      mockApi.session.list = async () => ({
+        ok: true,
+        entries: [{ name: 'v1.2', isDirectory: true }],
+      });
+      const submitted: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        submitted.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      setSnapshot(() => ({
+        r1: {
+          id: 'r1',
+          direction: 'recursive',
+          name: '/source/v1.2',
+          intent: {
+            id: 'r1',
+            source: { kind: 'remote', connectionId: 'c1', path: '/source/v1.2' },
+            target: { kind: 'remote', connectionId: 'c1', path: '/target/v1.2' },
+            moving: true,
+            overwrite: false,
+            skipExisting: false,
+          },
+          bytes: 0,
+          status: 'stopped',
+          startedAt: 1,
+        },
+      }));
+      await act(async () => {
+        await getApi().retryTransfer('r1');
+      });
+      assert.deepEqual(confirmOverwrite.mock.calls, [
+        ['/target/v1.2', 0, { kind: 'folder', allowMerge: false }],
+      ]);
+      assert.equal(submitted[0]?.target.path, '/target/v1.2 (copy)');
+      assert.equal(submitted[0]?.overwrite, false);
+    },
+    { confirmOverwrite },
+  );
+});
+
+test('Move to never prompts to merge an existing folder or renames over it', async () => {
+  const confirmOverwrite = vi.fn().mockResolvedValue({ action: 'overwrite' });
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const rename = vi.fn().mockResolvedValue({
+        ok: false,
+        error: 'Already exists',
+        errorCode: 'alreadyExists',
+      });
+      mockApi.session.rename = rename;
+      mockApi.session.list = async () => ({
+        ok: true,
+        entries: [{ name: 'assets', isDirectory: true }],
+      });
+      await act(async () => {
+        await getApi().moveWithinPane(
+          {
+            kind: 'remote',
+            path: '/root',
+            connectionId: 'c1',
+            entries: [{ name: 'assets', isDirectory: true }],
+          },
+          ['assets'],
+          'sub',
+          () => {},
+        );
+      });
+      assert.equal(confirmOverwrite.mock.calls.length, 0);
+      assert.deepEqual(rename.mock.calls, [['c1', '/root/assets', '/root/sub/assets', false]]);
+    },
+    { confirmOverwrite },
+  );
+});
+
+test('retryAllTransfers shares one applyToAll decision across stopped files and folders', async () => {
+  const confirmCalls: Array<[string, number, NameConflictPromptOptions | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, remaining: number, options?: NameConflictPromptOptions) => {
+      confirmCalls.push([name, remaining, options]);
+      return { action: 'overwrite' as const, applyToAll: true };
+    },
+  );
+  await withHarness(
+    async ({ getApi, setSnapshot, mockApi }) => {
+      mockApi.fsLocal.list = async () => ({
+        ok: true,
+        path: 'C:\\target',
+        entries: [
+          { name: 'a.txt', isDirectory: false, size: 1, modified: '' },
+          { name: 'folder', isDirectory: true },
+        ],
+      });
+      const downloads: Array<{ target: string; overwrite: boolean | undefined }> = [];
+      mockApi.transfer.download = async (_conn, _id, _remote, localTarget, _resume, overwrite) => {
+        downloads.push({ target: localTarget, overwrite });
+        return { ok: true };
+      };
+      const recursives: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        recursives.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      setSnapshot(() => ({
+        f1: {
+          id: 'f1',
+          direction: 'down',
+          name: 'a.txt',
+          connectionId: 'c1',
+          protocol: 'sftp',
+          remoteFile: '/a.txt',
+          localTarget: 'C:\\target\\a.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 0,
+        },
+        d1: {
+          id: 'd1',
+          direction: 'recursive',
+          name: '/folder',
+          intent: {
+            id: 'd1',
+            source: { kind: 'remote', connectionId: 'c1', path: '/folder' },
+            target: { kind: 'local', path: 'C:\\target\\folder' },
+            moving: false,
+            overwrite: false,
+            skipExisting: false,
+          },
+          bytes: 0,
+          status: 'stopped',
+          startedAt: 1,
+        },
+      }));
+      await act(async () => {
+        await getApi().retryAllTransfers();
+      });
+      assert.equal(confirmCalls.length, 1);
+      assert.deepEqual(confirmCalls[0], [
+        'C:\\target\\a.txt',
+        1,
+        { remainingIncludesFolders: true },
+      ]);
+      assert.deepEqual(downloads, [{ target: 'C:\\target\\a.txt', overwrite: true }]);
+      assert.equal(recursives.length, 1);
+      assert.equal(recursives[0]?.overwrite, true);
+      assert.equal(recursives[0]?.skipExisting, false);
+    },
+    { overwriteAction: 'ask', confirmOverwrite },
+  );
+});
+
+for (const action of ['mergeSkip', 'copy'] as const) {
+  test(`retryAllTransfers applies folder ${action} + applyToAll across stopped folders and files`, async () => {
+    const confirmOverwrite = vi.fn(async () => ({ action, applyToAll: true }));
+    await withHarness(
+      async ({ getApi, setSnapshot, mockApi }) => {
+        mockApi.fsLocal.list = async () => ({
+          ok: true,
+          path: 'C:\\target',
+          entries: [
+            { name: 'v1.2', isDirectory: true },
+            { name: 'a.txt', isDirectory: false, size: 1, modified: '' },
+          ],
+        });
+        const downloads: string[] = [];
+        mockApi.transfer.download = async (_conn, _id, _remote, localTarget) => {
+          downloads.push(localTarget);
+          return { ok: true };
+        };
+        const recursives: RecursiveIntent[] = [];
+        mockApi.transfer.recursive = async (intent) => {
+          recursives.push(intent);
+          return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+        };
+        setSnapshot(() => ({
+          d1: {
+            id: 'd1',
+            direction: 'recursive',
+            name: '/v1.2',
+            intent: {
+              id: 'd1',
+              source: { kind: 'remote', connectionId: 'c1', path: '/v1.2' },
+              target: { kind: 'local', path: 'C:\\target\\v1.2' },
+              moving: false,
+              overwrite: false,
+              skipExisting: false,
+            },
+            bytes: 0,
+            status: 'stopped',
+            startedAt: 0,
+          },
+          f1: {
+            id: 'f1',
+            direction: 'down',
+            name: 'a.txt',
+            connectionId: 'c1',
+            protocol: 'sftp',
+            remoteFile: '/a.txt',
+            localTarget: 'C:\\target\\a.txt',
+            status: 'stopped',
+            bytes: 0,
+            total: 10,
+            startedAt: 1,
+          },
+        }));
+        await act(async () => {
+          await getApi().retryAllTransfers();
+        });
+        assert.equal(confirmOverwrite.mock.calls.length, 1);
+        assert.equal(recursives.length, 1);
+        if (action === 'mergeSkip') {
+          assert.equal(recursives[0]?.target.path, 'C:\\target\\v1.2');
+          assert.equal(recursives[0]?.overwrite, false);
+          assert.equal(recursives[0]?.skipExisting, true);
+          assert.deepEqual(downloads, []);
+        } else {
+          assert.equal(recursives[0]?.target.path, 'C:\\target\\v1.2 (copy)');
+          assert.equal(recursives[0]?.overwrite, false);
+          assert.equal(recursives[0]?.skipExisting, false);
+          assert.deepEqual(downloads, ['C:\\target\\a (copy).txt']);
+        }
+      },
+      { overwriteAction: 'ask', confirmOverwrite },
+    );
+  });
+}
+
+test('approveTarget decrements batch remaining counters even when listing or type check fails', async () => {
+  const previousApi = window.api;
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, error: 'Offline' })
+    .mockResolvedValueOnce({
+      ok: true,
+      entries: [{ name: 'a.txt', isDirectory: false }],
+    });
+  window.api = { ...tauriApi, session: { ...tauriApi.session, list } };
+  const confirm = vi.fn().mockResolvedValue({ action: 'overwrite' });
+  const { result, unmount } = renderHook(() =>
+    useOverwriteApproval({ confirmOverwrite: confirm }, vi.fn()),
+  );
+  try {
+    const batch = {
+      remaining: 2,
+      remainingFolders: 1,
+      occupiedByParent: new Map<string, Set<string>>(),
+      listingsByParent: new Map(),
+    };
+    await assert.rejects(() =>
+      result.current.approveTarget(
+        { kind: 'remote', connectionId: 'c1', path: '/bad/folder', isDirectory: true, merge: true },
+        batch,
+      ),
+    );
+    await result.current.approveTarget(
+      { kind: 'remote', connectionId: 'c1', path: '/ok/a.txt' },
+      batch,
+    );
+    assert.deepEqual(confirm.mock.calls, [['/ok/a.txt', 0]]);
+  } finally {
+    unmount();
+    window.api = previousApi;
+  }
 });
 
 test('one batch can copy, overwrite and skip different files without replacing a copy target', async () => {
@@ -3596,6 +4166,7 @@ test('Apply to all reuses the copy decision and reserves every generated name', 
     assert.deepEqual(approved, {
       names: ['a.txt', 'b.txt'],
       overwrites: [],
+      skipExisting: [],
       copies: { 'a.txt': 'a (copy 2).txt', 'b.txt': 'b (copy).txt' },
     });
     assert.equal(confirm.mock.calls.length, 1);
@@ -3805,7 +4376,9 @@ for (const direction of ['local', 'up'] as const) {
   for (const decision of ['overwrite', 'skip'] as const) {
     test(`removing a ${direction} row during retry confirmation (${decision}) leaves no ghost row or IPC`, async () => {
       const answer = createDeferred<{ action: 'overwrite' | 'skip' }>();
-      const confirmOverwrite = vi.fn(() => answer.promise);
+      const confirmOverwrite = vi.fn(
+        (_path: string, _remaining: number, _options?: NameConflictPromptOptions) => answer.promise,
+      );
       await withHarness(
         async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
           const copyFile = vi.fn().mockResolvedValue({ ok: true });
@@ -3866,10 +4439,10 @@ for (const direction of ['local', 'up'] as const) {
   }
 }
 
-for (const decision of [true, false] as const) {
+for (const decision of ['overwrite', 'skip'] as const) {
   test(`removing a recursive row during merge confirmation (${decision}) leaves no ghost row or backend walk`, async () => {
-    const answer = createDeferred<boolean>();
-    const confirmMerge = vi.fn(() => answer.promise);
+    const answer = createDeferred<NameConflictDecision>();
+    const confirmOverwrite = vi.fn(() => answer.promise);
     await withHarness(
       async ({ getApi, mockApi, getSnapshot, setSnapshot }) => {
         const recursive = vi.fn().mockResolvedValue({
@@ -3908,23 +4481,23 @@ for (const decision of [true, false] as const) {
           retrying = getApi().retryTransfer('t1');
           await Promise.resolve();
         });
-        assert.equal(confirmMerge.mock.calls.length, 1);
+        assert.equal(confirmOverwrite.mock.calls.length, 1);
         setSnapshot(() => ({}));
         await act(async () => {
-          answer.resolve(decision);
+          answer.resolve({ action: decision });
           await retrying;
         });
         assert.deepEqual(getSnapshot(), {});
         assert.equal(recursive.mock.calls.length, 0);
       },
-      { confirmMerge },
+      { confirmOverwrite },
     );
   });
 }
 
 test('a stale recursive attempt finishing does not break cancelling a superseding retry', async () => {
-  const mergePrompt = createDeferred<boolean>();
-  const confirmMerge = vi.fn(() => mergePrompt.promise);
+  const mergePrompt = createDeferred<NameConflictDecision>();
+  const confirmOverwrite = vi.fn(() => mergePrompt.promise);
   await withHarness(
     async ({ getApi, mockApi, getSnapshot }) => {
       adoptClosedConnections('c1', 'server A');
@@ -3965,7 +4538,7 @@ test('a stale recursive attempt finishing does not break cancelling a supersedin
         retryRun = getApi().retryTransfer(row.id);
         await Promise.resolve();
       });
-      assert.equal(confirmMerge.mock.calls.length, 1);
+      assert.equal(confirmOverwrite.mock.calls.length, 1);
 
       // The old attempt finishes unwinding while the retry waits on merge consent.
       await act(async () => {
@@ -3976,13 +4549,13 @@ test('a stale recursive attempt finishing does not break cancelling a supersedin
       // Stopping the superseding retry must still abort its waiting controller.
       await act(async () => {
         await getApi().stopTransfer(row.id);
-        mergePrompt.resolve(true);
+        mergePrompt.resolve({ action: 'overwrite' });
         await retryRun;
       });
       assert.equal(recursive.mock.calls.length, 1);
       assert.equal(getSnapshot()[row.id]?.status, 'stopped');
     },
-    { confirmMerge },
+    { confirmOverwrite },
   );
 });
 
@@ -4353,6 +4926,7 @@ test('re-downloading a stopped row resets bytes to 0 while a paused row keeps it
 });
 
 test('approveBatch resolves 10k conflicts with keepBoth + applyToAll preserving order and NFC/case keys', async () => {
+  const previousApi = window.api;
   const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
   const count = 10_000;
   const sources = Array.from({ length: count }, (_, i) => ({
@@ -4367,6 +4941,13 @@ test('approveBatch resolves 10k conflicts with keepBoth + applyToAll preserving 
   // Add a type conflict that must be filtered out and reported.
   sources.push({ name: 'folder-conflict', isDirectory: true });
   targetEntries.push({ name: 'FOLDER-CONFLICT', isDirectory: false, size: 1 });
+  window.api = {
+    ...tauriApi,
+    fsLocal: {
+      ...tauriApi.fsLocal,
+      list: vi.fn().mockResolvedValue({ ok: true, path: '/dst', entries: targetEntries }),
+    },
+  };
   const names = sources.map((entry) => entry.name);
   const reportError = vi.fn();
   const confirmOverwrite = vi.fn().mockResolvedValue({ action: 'keepBoth', applyToAll: true });
@@ -4391,6 +4972,7 @@ test('approveBatch resolves 10k conflicts with keepBoth + applyToAll preserving 
   } finally {
     unmount();
     userAgent.mockRestore();
+    window.api = previousApi;
   }
 });
 

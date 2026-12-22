@@ -283,7 +283,7 @@
   },
   "confirm": {
     "nameConflictTitle": "Fișierul există deja",
-    "mergeFolderTitle": "Combină folderul",
+    "mergeFolderTitle": "Folderul există deja",
     "replaceConnectionTitle": "Înlocuiește conexiunea",
     "resetLayoutTitle": "Resetează aspectul și memoria cache",
     "closeTabTitle": "Închide fila",
@@ -295,6 +295,7 @@
     "createCopyLabel": "Creează o copie",
     "skipLabel": "Omite",
     "applyToAllRemaining": "Aplică pentru toate conflictele rămase",
+    "applyToAllRemainingWithFolders": "Aplică pentru toate conflictele rămase, inclusiv folderele (suprascrierea înlocuiește fișierele cu același nume din ele)",
     "replaceConnection": "Acest panou este deja conectat la „{{current}}”. Doriți să înlocuiți conexiunea cu „{{next}}”?",
     "replaceConnectionLabel": "Înlocuiește",
     "newConnectionReplaces": "Acest panou este conectat la „{{current}}”. Îl deconectați și începeți o conexiune nouă?",
@@ -313,7 +314,9 @@
     "noRecycleBin_linux": "Această locație nu are Coș. Doriți să ștergeți definitiv elementele ({{count}})? Această acțiune nu poate fi anulată.",
     "deleteRemoteSelected": "Doriți să ștergeți definitiv elementele selectate de pe server ({{count}})? Această acțiune nu poate fi anulată.",
     "deleteRemoteEntry": "Doriți să ștergeți definitiv „{{name}}” de pe server? Această acțiune nu poate fi anulată.",
-    "mergeFolder": "Doriți să combinați conținutul cu folderul existent „{{name}}”? Fișierele cu același nume din el vor fi înlocuite. Celelalte fișiere existente vor fi păstrate.",
+    "mergeFolder": "Folderul „{{name}}” există deja în folderul de destinație. Combinarea păstrează celelalte fișiere existente în el.",
+    "folderExistsNoMerge": "Folderul „{{name}}” există deja în folderul de destinație. Mutarea unui folder pe un server nu îl poate combina.",
+    "mergeSkipLabel": "Combină fără înlocuire",
     "mergeLabel": "Combină și înlocuiește"
   },
   "paneSide": {

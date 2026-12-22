@@ -3,10 +3,17 @@ export type PaneKind = 'local' | 'remote';
 export type PaneId = 'a' | 'b';
 export type PaneStatus = 'idle' | 'connecting' | 'connected' | 'error';
 
-export type NameConflictAction = 'overwrite' | 'copy' | 'skip';
+export type NameConflictKind = 'file' | 'folder';
+export type NameConflictAction = 'overwrite' | 'copy' | 'skip' | 'mergeSkip';
 export interface NameConflictDecision {
   action: NameConflictAction;
   applyToAll?: boolean;
+}
+export interface NameConflictPromptOptions {
+  kind?: NameConflictKind;
+  /** False when moving a remote folder via native rename, which cannot merge or replace. */
+  allowMerge?: boolean;
+  remainingIncludesFolders?: boolean;
 }
 
 export interface FileEntry {

@@ -28,6 +28,11 @@ const defaultClockTime = (timestamp: number) => DEFAULT_CLOCK_FORMATTER.format(t
 const DEFAULT_VISIBLE_LINES = 4;
 const SINGLE_LINE_STRIP_HEIGHT_PX = 28;
 const FALLBACK_LINE_HEIGHT_PX = 16;
+const INLINE_GAP_PX = 8;
+const MIN_INLINE_TEXT_WIDTH_PX = 180;
+const STACK_HYSTERESIS_PX = 4;
+/** Height of the docked 28px stacked action bar plus its 1px top border. */
+const STACKED_ACTIONS_HEIGHT_PX = SINGLE_LINE_STRIP_HEIGHT_PX + 1;
 /** Cap expanded strip height so the workspace/list above stays usable. */
 const MAX_CONTAINER_HEIGHT_RATIO = 0.55;
 const HEIGHT_ANIM_MS = 160;
@@ -46,7 +51,11 @@ function getVerticalPadding(scrollEl: HTMLElement): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed * 2 : 0;
 }
 
-function getMaxAllowedScrollHeight(stripEl: HTMLElement, defaultMax: number): number {
+function getMaxAllowedScrollHeight(
+  stripEl: HTMLElement,
+  defaultMax: number,
+  stacked: boolean,
+): number {
   const host = stripEl.closest(HOST_CONTAINER_SELECTOR);
   let containerHeight = host instanceof HTMLElement ? host.clientHeight : 0;
   // In the main window, cap against the workspace between panes and status bar
@@ -67,20 +76,94 @@ function getMaxAllowedScrollHeight(stripEl: HTMLElement, defaultMax: number): nu
     }
     containerHeight = parent?.clientHeight || window.innerHeight || 0;
   }
-  return Math.max(defaultMax, Math.floor(containerHeight * MAX_CONTAINER_HEIGHT_RATIO));
+  const reservedFooter = stacked ? STACKED_ACTIONS_HEIGHT_PX : 0;
+  return Math.max(
+    defaultMax,
+    Math.floor(containerHeight * MAX_CONTAINER_HEIGHT_RATIO) - reservedFooter,
+  );
 }
 
-function getMaxExpandedLines(stripEl: HTMLElement, scrollEl: HTMLElement): number {
+function getMaxExpandedLines(
+  stripEl: HTMLElement,
+  scrollEl: HTMLElement,
+  stacked: boolean,
+): number {
   const lineHeight = getLineHeight(scrollEl);
   const padY = getVerticalPadding(scrollEl);
   const defaultMax = lineHeight * DEFAULT_VISIBLE_LINES + padY;
-  const maxAllowed = getMaxAllowedScrollHeight(stripEl, defaultMax);
+  const maxAllowed = getMaxAllowedScrollHeight(stripEl, defaultMax, stacked);
   const contentLines = Math.ceil((scrollEl.scrollHeight - padY - 0.5) / lineHeight);
   const allowedLines = Math.max(
     DEFAULT_VISIBLE_LINES,
     Math.floor((maxAllowed - padY) / lineHeight),
   );
   return Math.max(DEFAULT_VISIBLE_LINES, Math.min(contentLines, allowedLines));
+}
+
+function measureActionsNaturalWidth(actionsEl: HTMLElement, scale: number): number {
+  let width = 0;
+  for (const child of actionsEl.children) {
+    if (child instanceof HTMLElement) width += child.getBoundingClientRect().width / scale;
+  }
+  for (const label of actionsEl.querySelectorAll<HTMLElement>('.strip-btn-label')) {
+    const clipped = label.scrollWidth - label.clientWidth;
+    if (clipped > 0) width += clipped;
+  }
+  return width;
+}
+
+function shouldStackActions(
+  scrollEl: HTMLElement,
+  innerEl: HTMLElement | null,
+  textEl: HTMLElement | null,
+  actionsEl: HTMLElement | null,
+  activeText: string,
+  hasActionButtons: boolean,
+  currentlyStacked: boolean,
+): boolean {
+  if (!innerEl || !textEl || !actionsEl) return false;
+  const innerStyle = getComputedStyle(innerEl);
+  const padInline =
+    (parseFloat(innerStyle.paddingLeft) || 0) + (parseFloat(innerStyle.paddingRight) || 0);
+  const availWidth = innerEl.clientWidth - padInline;
+  if (availWidth <= 0) return false;
+
+  const scale = getInterfaceScale();
+  const actionsWidth = measureActionsNaturalWidth(actionsEl, scale);
+  if (actionsWidth <= 0) return false;
+
+  let fitsOnOneLine = false;
+  if (!activeText.includes('\n') && typeof document.createRange === 'function') {
+    const range = document.createRange();
+    range.selectNodeContents(textEl);
+    const rects = range.getClientRects();
+    const lineHeight = getLineHeight(scrollEl);
+    let distinctLines = 0;
+    let firstLineTop: number | null = null;
+    for (let i = 0; i < rects.length; i++) {
+      const rect = rects[i]!;
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (firstLineTop === null) {
+        firstLineTop = rect.top / scale;
+        distinctLines = 1;
+      } else if (Math.abs(rect.top / scale - firstLineTop) > lineHeight * 0.5) {
+        distinctLines += 1;
+      }
+    }
+    if (distinctLines <= 1) {
+      const textWidth = range.getBoundingClientRect().width / scale;
+      const threshold = currentlyStacked ? availWidth - STACK_HYSTERESIS_PX : availWidth;
+      fitsOnOneLine = textWidth + INLINE_GAP_PX + actionsWidth <= threshold;
+    }
+  }
+
+  if (fitsOnOneLine) return false;
+  if (hasActionButtons) return true;
+  const inlineTextBudget = availWidth - actionsWidth - INLINE_GAP_PX;
+  const budgetThreshold = currentlyStacked
+    ? MIN_INLINE_TEXT_WIDTH_PX + STACK_HYSTERESIS_PX
+    : MIN_INLINE_TEXT_WIDTH_PX;
+  return inlineTextBudget < budgetThreshold;
 }
 
 function getExpandedOverlap(scrollEl: HTMLElement, expandedHeight: number | null): number {
@@ -110,6 +193,8 @@ export default function StatusStripMessage({
   const stripRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const actionsRef = useRef<HTMLSpanElement>(null);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
   const onDismissItemRef = useRef(onDismissItem);
@@ -120,6 +205,7 @@ export default function StatusStripMessage({
   const [activeIndex, setActiveIndex] = useState(0);
   const [overflowsDefault, setOverflowsDefault] = useState(false);
   const [multiline, setMultiline] = useState(false);
+  const [stacked, setStacked] = useState(false);
   // Remember expanded height per error item so paging away and back restores it.
   const [expandedHeightsById, setExpandedHeightsById] = useState<Record<number, number>>({});
   const [resizing, setResizing] = useState(false);
@@ -171,6 +257,7 @@ export default function StatusStripMessage({
       : null;
   const activeCopyText = activeTime ? `${activeTime} ${activeText}` : activeText;
   const activeItemKey = `${activeItemId}:${activeText}`;
+  const hasActionButtons = Boolean(activeItem?.actions && activeItem.actions.length > 0);
   const activeActionsKey =
     activeItem?.actions?.map((action) => `${action.id}:${action.label}`).join('|') ?? '';
   const hasActiveItem = Boolean(activeItem);
@@ -178,6 +265,12 @@ export default function StatusStripMessage({
 
   const activeItemIdRef = useRef(activeItemId);
   activeItemIdRef.current = activeItemId;
+  const activeTextRef = useRef(activeText);
+  activeTextRef.current = activeText;
+  const hasActionButtonsRef = useRef(hasActionButtons);
+  hasActionButtonsRef.current = hasActionButtons;
+  const stackedRef = useRef(stacked);
+  stackedRef.current = stacked;
   const expandedHeightRef = useRef<number | null>(null);
   expandedHeightRef.current = expandedHeight;
 
@@ -196,6 +289,8 @@ export default function StatusStripMessage({
   }, []);
 
   const mountedRef = useRef(false);
+  const pendingMountRef = useRef(false);
+  const pendingFocusRef = useRef<{ action?: string; ariaLabel?: string } | null>(null);
   const prevHeightRef = useRef(0);
   const prevOverlapRef = useRef(0);
   const prevItemKeyRef = useRef(activeItemKey);
@@ -225,13 +320,65 @@ export default function StatusStripMessage({
     }
   }, []);
 
-  const measureOverflow = useCallback(() => {
+  const measureOverflow = useCallback((): boolean => {
     const scrollEl = scrollRef.current;
-    if (!scrollEl) return;
+    if (!scrollEl) return false;
     const defaultMax =
       getLineHeight(scrollEl) * DEFAULT_VISIBLE_LINES + getVerticalPadding(scrollEl);
     setOverflowsDefault(scrollEl.scrollHeight > defaultMax + 1);
     setMultiline(scrollEl.scrollHeight > SINGLE_LINE_STRIP_HEIGHT_PX + 1);
+    const nextStacked = shouldStackActions(
+      scrollEl,
+      innerRef.current,
+      textRef.current,
+      actionsRef.current,
+      activeTextRef.current,
+      hasActionButtonsRef.current,
+      stackedRef.current,
+    );
+    if (nextStacked !== stackedRef.current) {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && actionsRef.current?.contains(activeEl)) {
+        const action = activeEl.getAttribute('data-action') ?? undefined;
+        const ariaLabel = activeEl.getAttribute('aria-label') ?? undefined;
+        if (action !== undefined || ariaLabel !== undefined) {
+          pendingFocusRef.current = {
+            ...(action !== undefined ? { action } : {}),
+            ...(ariaLabel !== undefined ? { ariaLabel } : {}),
+          };
+        }
+      }
+      setStacked(nextStacked);
+      return true;
+    }
+    return false;
+  }, []);
+
+  // Preserve keyboard focus when toggling between inline and stacked action containers.
+  useLayoutEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+    const actionsEl = actionsRef.current;
+    if (!actionsEl) return;
+    const match = [...actionsEl.querySelectorAll<HTMLButtonElement>('button')].find(
+      (btn) =>
+        (target.action !== undefined && btn.dataset.action === target.action) ||
+        (target.ariaLabel !== undefined && btn.getAttribute('aria-label') === target.ariaLabel),
+    );
+    match?.focus({ preventScroll: true });
+  }, [stacked]);
+
+  const finishMountEntrance = useCallback((element: HTMLElement) => {
+    const height = element.getBoundingClientRect().height || element.scrollHeight;
+    prevHeightRef.current = height;
+    prevOverlapRef.current = 0;
+    pendingMountRef.current = false;
+    mountedRef.current = true;
+    if (height > 0 && !prefersReducedMotion()) {
+      element.style.setProperty('--strip-height', `${height}px`);
+      setOpening(true);
+    }
   }, []);
 
   // Initial slide-up entrance animation when the strip mounts with content.
@@ -239,44 +386,58 @@ export default function StatusStripMessage({
     const element = stripRef.current;
     if (!hasActiveItem || !element) {
       mountedRef.current = false;
+      pendingMountRef.current = false;
+      setStacked(false);
       return;
     }
-    const height = element.getBoundingClientRect().height || element.scrollHeight;
-    prevHeightRef.current = height;
-    prevOverlapRef.current = 0;
-    mountedRef.current = true;
-    measureOverflow();
-    if (height > 0 && !prefersReducedMotion()) {
-      element.style.setProperty('--strip-height', `${height}px`);
-      setOpening(true);
+    if (measureOverflow()) {
+      // Wait for the synchronous re-render with the final stacked geometry before
+      // capturing --strip-height and starting the entrance animation.
+      pendingMountRef.current = true;
+    } else {
+      finishMountEntrance(element);
     }
     return () => {
+      mountedRef.current = false;
+      pendingMountRef.current = false;
       resizeCleanupRef.current?.();
       resizeCleanupRef.current = null;
       cancelHeightAnimation(element);
     };
-  }, [cancelHeightAnimation, hasActiveItem, measureOverflow]);
+  }, [cancelHeightAnimation, finishMountEntrance, hasActiveItem, measureOverflow]);
 
   // Smoothly animate height (and upward overlap when expanded beyond 4 lines)
   // when switching errors, stacking a new error, closing one of multiple errors,
   // or expanding/collapsing. Keeping height + margin-top equal to the docked
   // 4-line footprint prevents expanded errors from crushing LOG / TRANSFERS.
+  const showPager = resolvedItems.length > 1;
   useLayoutEffect(() => {
-    if (!mountedRef.current) return;
     const element = stripRef.current;
     const scrollEl = scrollRef.current;
     if (!element || !scrollEl) return;
+    if (!mountedRef.current) {
+      if (pendingMountRef.current && !measureOverflow()) {
+        finishMountEntrance(element);
+      }
+      return;
+    }
 
     const itemChanged = prevItemKeyRef.current !== activeItemKey;
     prevItemKeyRef.current = activeItemKey;
     if (itemChanged) scrollEl.scrollTop = 0;
+
+    if (measureOverflow()) {
+      // Re-run after the synchronous re-render so the height animation runs once
+      // from the true previous height to the final stacked/inline height.
+      return;
+    }
 
     // If the viewport shrank while viewing another error, clamp the restored
     // height before measuring/animating so it never exceeds the current cap.
     if (expandedHeight !== null && !resizing) {
       const lineHeight = getLineHeight(scrollEl);
       const padY = getVerticalPadding(scrollEl);
-      const maxLines = getMaxExpandedLines(element, scrollEl);
+      const maxLines = getMaxExpandedLines(element, scrollEl, stackedRef.current);
       const maxHeight = Math.round(maxLines * lineHeight + padY);
       if (expandedHeight > maxHeight) {
         setActiveExpandedHeight(maxLines <= DEFAULT_VISIBLE_LINES ? null : maxHeight);
@@ -299,8 +460,6 @@ export default function StatusStripMessage({
       element.classList.remove('is-opening');
       setOpening(false);
     }
-
-    measureOverflow();
 
     const toOverlap = getExpandedOverlap(scrollEl, expandedHeight);
     applyOverlap(element, toOverlap);
@@ -353,11 +512,15 @@ export default function StatusStripMessage({
   }, [
     activeActionsKey,
     activeItemKey,
+    activeTime,
     applyOverlap,
     cancelHeightAnimation,
     expandedHeight,
+    finishMountEntrance,
     measureOverflow,
     setActiveExpandedHeight,
+    showPager,
+    stacked,
   ]);
 
   // Keep overflow state, cached height, and expanded cap accurate when the viewport resizes.
@@ -369,7 +532,7 @@ export default function StatusStripMessage({
     if (!scrollEl || !stripEl || typeof ResizeObserver !== 'function') return;
     const hostEl = stripEl.closest(HOST_CONTAINER_SELECTOR);
     const syncLayout = () => {
-      measureOverflow();
+      if (measureOverflow()) return;
       if (!heightAnimRef.current && !opening && !closing) {
         prevHeightRef.current = stripEl.getBoundingClientRect().height;
         const nextOverlap = getExpandedOverlap(scrollEl, expandedHeightRef.current);
@@ -379,7 +542,7 @@ export default function StatusStripMessage({
       if (expandedHeightRef.current !== null && !resizing) {
         const lineHeight = getLineHeight(scrollEl);
         const padY = getVerticalPadding(scrollEl);
-        const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+        const maxLines = getMaxExpandedLines(stripEl, scrollEl, stackedRef.current);
         const maxHeight = Math.round(maxLines * lineHeight + padY);
         if (expandedHeightRef.current > maxHeight) {
           setActiveExpandedHeight(maxLines <= DEFAULT_VISIBLE_LINES ? null : maxHeight);
@@ -447,7 +610,7 @@ export default function StatusStripMessage({
     const lineHeight = getLineHeight(scrollEl);
     const padY = getVerticalPadding(scrollEl);
     const defaultMax = lineHeight * DEFAULT_VISIBLE_LINES + padY;
-    const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+    const maxLines = getMaxExpandedLines(stripEl, scrollEl, stackedRef.current);
     const maxHeight = Math.round(maxLines * lineHeight + padY);
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
@@ -495,7 +658,7 @@ export default function StatusStripMessage({
     }
     const lineHeight = getLineHeight(scrollEl);
     const padY = getVerticalPadding(scrollEl);
-    const maxLines = getMaxExpandedLines(stripEl, scrollEl);
+    const maxLines = getMaxExpandedLines(stripEl, scrollEl, stackedRef.current);
     if (maxLines > DEFAULT_VISIBLE_LINES) {
       setActiveExpandedHeight(Math.round(maxLines * lineHeight + padY));
     }
@@ -529,15 +692,94 @@ export default function StatusStripMessage({
   if (!activeItem) return null;
 
   const total = resolvedItems.length;
-  const showPager = total > 1;
   const canResize = overflowsDefault;
   const scrollStyle = expandedHeight !== null ? { maxHeight: `${expandedHeight}px` } : undefined;
+  const actionsNode = (
+    <span ref={actionsRef} className="strip-actions status-strip-error-actions">
+      {activeItem.actions?.map((action) => (
+        <span key={action.id} className="strip-group">
+          <button
+            type="button"
+            className="btn strip-btn status-strip-error-action-btn"
+            data-action={action.id}
+            data-tooltip={action.tooltip}
+            disabled={closing}
+            onClick={action.onClick}
+          >
+            {action.icon && <Icon name={action.icon} size={12} />}
+            <span className="strip-btn-label">{action.label}</span>
+          </button>
+        </span>
+      ))}
+      {showPager && (
+        <span className="strip-group status-strip-error-pager">
+          <button
+            type="button"
+            className="btn strip-btn strip-btn-icon status-strip-error-btn"
+            aria-label={t('common.previous')}
+            data-tooltip={t('common.previous')}
+            disabled={closing}
+            onClick={() => stepActive(-1)}
+          >
+            <Icon name="chevronLeft" size={12} />
+          </button>
+          <span className="status-strip-error-count">
+            {clampedIndex + 1}/{total}
+          </span>
+          <button
+            type="button"
+            className="btn strip-btn strip-btn-icon status-strip-error-btn"
+            aria-label={t('common.next')}
+            data-tooltip={t('common.next')}
+            disabled={closing}
+            onClick={() => stepActive(1)}
+          >
+            <Icon name="chevronRight" size={12} />
+          </button>
+        </span>
+      )}
+      <span className="strip-group">
+        <button
+          type="button"
+          className="btn strip-btn strip-btn-icon status-strip-error-btn"
+          aria-label={t('common.copy')}
+          aria-disabled={closing || undefined}
+          data-tooltip={t('common.copy')}
+          onClick={(event) => {
+            if (closing) return;
+            const anchor = event.currentTarget;
+            void clipboard.writeText(activeCopyText).then(
+              () => {
+                if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
+              },
+              () => {
+                if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
+              },
+            );
+          }}
+        >
+          <Icon name="copy" size={12} />
+        </button>
+        <button
+          type="button"
+          className="btn strip-btn strip-btn-icon strip-btn-danger status-strip-error-btn is-close"
+          aria-label={t('common.close')}
+          aria-disabled={closing || undefined}
+          data-tooltip={t('common.close')}
+          onClick={requestDismiss}
+        >
+          <Icon name="windowClose" size={12} />
+        </button>
+      </span>
+    </span>
+  );
 
   return (
     <div
       ref={stripRef}
       className={`status-strip-error is-${tone}${opening ? ' is-opening' : ''}${closing ? ' is-closing' : ''}${resizing ? ' is-resizing' : ''}${className ? ` ${className}` : ''}`}
       data-multiline={multiline ? 'true' : undefined}
+      data-stacked={stacked ? 'true' : undefined}
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
       onAnimationEnd={(event) => {
@@ -561,7 +803,10 @@ export default function StatusStripMessage({
         <div ref={scrollRef} className="status-strip-error-scroll" style={scrollStyle}>
           <div ref={innerRef} className="status-strip-error-inner">
             <div className="status-strip-error-text-slot">
-              <span className={`status-strip-error-text${isError ? ' conn-error' : ''}`}>
+              <span
+                ref={textRef}
+                className={`status-strip-error-text${isError ? ' conn-error' : ''}`}
+              >
                 {/* A real space, not a margin, so copied/selected text keeps it. */}
                 {activeTime && (
                   <>
@@ -571,86 +816,10 @@ export default function StatusStripMessage({
                 {activeText}
               </span>
             </div>
-            <span className="strip-actions status-strip-error-actions">
-              {activeItem.actions?.map((action) => (
-                <span key={action.id} className="strip-group">
-                  <button
-                    type="button"
-                    className="btn strip-btn status-strip-error-action-btn"
-                    data-action={action.id}
-                    data-tooltip={action.tooltip}
-                    disabled={closing}
-                    onClick={action.onClick}
-                  >
-                    {action.icon && <Icon name={action.icon} size={12} />}
-                    <span className="strip-btn-label">{action.label}</span>
-                  </button>
-                </span>
-              ))}
-              {showPager && (
-                <span className="strip-group status-strip-error-pager">
-                  <button
-                    type="button"
-                    className="btn strip-btn strip-btn-icon status-strip-error-btn"
-                    aria-label={t('common.previous')}
-                    data-tooltip={t('common.previous')}
-                    disabled={closing}
-                    onClick={() => stepActive(-1)}
-                  >
-                    <Icon name="chevronLeft" size={12} />
-                  </button>
-                  <span className="status-strip-error-count">
-                    {clampedIndex + 1}/{total}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn strip-btn strip-btn-icon status-strip-error-btn"
-                    aria-label={t('common.next')}
-                    data-tooltip={t('common.next')}
-                    disabled={closing}
-                    onClick={() => stepActive(1)}
-                  >
-                    <Icon name="chevronRight" size={12} />
-                  </button>
-                </span>
-              )}
-              <span className="strip-group">
-                <button
-                  type="button"
-                  className="btn strip-btn strip-btn-icon status-strip-error-btn"
-                  aria-label={t('common.copy')}
-                  aria-disabled={closing || undefined}
-                  data-tooltip={t('common.copy')}
-                  onClick={(event) => {
-                    if (closing) return;
-                    const anchor = event.currentTarget;
-                    void clipboard.writeText(activeCopyText).then(
-                      () => {
-                        if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
-                      },
-                      () => {
-                        if (anchor.isConnected)
-                          flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
-                      },
-                    );
-                  }}
-                >
-                  <Icon name="copy" size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="btn strip-btn strip-btn-icon strip-btn-danger status-strip-error-btn is-close"
-                  aria-label={t('common.close')}
-                  aria-disabled={closing || undefined}
-                  data-tooltip={t('common.close')}
-                  onClick={requestDismiss}
-                >
-                  <Icon name="windowClose" size={12} />
-                </button>
-              </span>
-            </span>
+            {!stacked && actionsNode}
           </div>
         </div>
+        {stacked && actionsNode}
       </div>
     </div>
   );

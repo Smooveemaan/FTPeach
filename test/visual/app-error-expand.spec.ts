@@ -339,3 +339,219 @@ test('failed-transfer error strip shows Retry All only while the Transfers panel
   await expect(page.locator('.transfer-queue')).toBeVisible();
   await expect(alert.locator('[data-action="retry-all-failed"]')).toHaveCount(0);
 });
+
+test('narrow error strip with action buttons stacks into a full-width footer bar and unstacks when widened', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 600 });
+  await page.goto('/test/visual/visual.html?lang=en');
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.evaluate(() => {
+    window.api.transfer.upload = async () => ({
+      ok: false,
+      error: "You don't have permission for this operation.",
+      errorCode: 'permissionDenied',
+    });
+    const store = (
+      window as unknown as {
+        transferStore: { setTransfersStore: (_items: Record<string, unknown>) => void };
+      }
+    ).transferStore;
+    store.setTransfersStore({
+      err1: {
+        id: 'err1',
+        name: 'a.bin',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/a.bin',
+        remoteTarget: '/a.bin',
+        status: 'error',
+        error: 'Denied',
+        bytes: 0,
+        total: 1024,
+        startedAt: Date.now() - 2000,
+      },
+      err2: {
+        id: 'err2',
+        name: 'b.bin',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/b.bin',
+        remoteTarget: '/b.bin',
+        status: 'error',
+        error: 'Denied',
+        bytes: 0,
+        total: 1024,
+        startedAt: Date.now() - 1000,
+      },
+    });
+  });
+
+  await page.locator('.transfer-queue-header [data-action="retry-all"]').click();
+  const alert = page.locator('.app-error-bar[role="alert"]');
+  await expect(alert).toBeVisible();
+  await page.locator('.menu-bar-trigger[data-menu="view"]').click();
+  await page.locator('.menu-item[data-action="toggle-transfer-queue"]').click();
+  await expect(alert.locator('[data-action="retry-all-failed"]')).toBeVisible();
+  await expect(alert).toHaveAttribute('data-stacked', 'true');
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+
+  const stackedBox = await page.evaluate(() => {
+    const strip = document.querySelector<HTMLElement>('.app-error-bar')!.getBoundingClientRect();
+    const scroll = document
+      .querySelector<HTMLElement>('.app-error-bar .status-strip-error-scroll')!
+      .getBoundingClientRect();
+    const actions = document
+      .querySelector<HTMLElement>('.app-error-bar .status-strip-error-actions')!
+      .getBoundingClientRect();
+    return {
+      stripW: strip.width,
+      scrollH: scroll.height,
+      scrollBottom: scroll.bottom,
+      actionsLeft: actions.left,
+      actionsRight: actions.right,
+      actionsTop: actions.top,
+      actionsW: actions.width,
+      stripLeft: strip.left,
+      stripRight: strip.right,
+    };
+  });
+  // Full-width single-line message sits directly above a full-width edge-to-edge action bar.
+  expect(stackedBox.scrollH).toBeLessThanOrEqual(30);
+  expect(Math.abs(stackedBox.actionsTop - stackedBox.scrollBottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(stackedBox.actionsLeft - stackedBox.stripLeft)).toBeLessThanOrEqual(1);
+  expect(Math.abs(stackedBox.actionsRight - stackedBox.stripRight)).toBeLessThanOrEqual(1);
+
+  // Widening the viewport unstacks back to a single 28px row.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect(alert).not.toHaveAttribute('data-stacked');
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+  const wideHeight = await alert.evaluate((el) => el.getBoundingClientRect().height);
+  expect(wideHeight).toBeLessThanOrEqual(30);
+
+  // At narrow width, paging via keyboard between an inline 1-line error and the stacked
+  // failed-transfer error preserves focus on the pager button and unstacks cleanly when
+  // the background failure is dismissed.
+  await page.setViewportSize({ width: 480, height: 600 });
+  await expect(alert).toHaveAttribute('data-stacked', 'true');
+  await page.evaluate(() => {
+    window.api.vault.lock = async () => {
+      throw new Error('Short vault error');
+    };
+  });
+  await page.locator(`[data-tooltip="${en.viewToolbar.lockVault}"]`).first().click();
+  await expect(alert).toContainText('Short vault error');
+  await expect(alert).not.toHaveAttribute('data-stacked');
+
+  const nextBtn = alert.getByRole('button', { name: en.common.next });
+  await nextBtn.focus();
+  await page.keyboard.press('Enter');
+  await expect(alert).toHaveAttribute('data-stacked', 'true');
+  await expect(alert.getByRole('button', { name: en.common.next })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(alert).not.toHaveAttribute('data-stacked');
+  await expect(alert.getByRole('button', { name: en.common.next })).toBeFocused();
+});
+
+test('narrow split Transfers and Log headers keep all action buttons unclipped in long locales', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 480, height: 620 });
+  await page.goto('/test/visual/visual.html?lang=de');
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        transferStore: { setTransfersStore: (_items: Record<string, unknown>) => void };
+      }
+    ).transferStore;
+    store.setTransfersStore({
+      act1: {
+        id: 'act1',
+        name: 'archive.tar.gz',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/archive.tar.gz',
+        remoteTarget: '/archive.tar.gz',
+        status: 'progress',
+        bytes: 50_000,
+        total: 100_000,
+        startedAt: Date.now() - 5000,
+      },
+      err1: {
+        id: 'err1',
+        name: 'failed.bin',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/failed.bin',
+        remoteTarget: '/failed.bin',
+        status: 'error',
+        errorMessage: 'Denied',
+        bytes: 0,
+        total: 1024,
+        startedAt: Date.now() - 2000,
+      },
+    });
+  });
+
+  await page.locator('.menu-bar-trigger[data-menu="view"]').click();
+  await page.locator('.menu-item[data-action="toggle-log"]').click();
+  await expect(page.locator('.log-panel')).toBeVisible();
+
+  const headerClip = await page.evaluate(() =>
+    ['.transfer-queue-header', '.log-panel-header'].map((selector) => {
+      const header = document.querySelector<HTMLElement>(selector)!;
+      const hr = header.getBoundingClientRect();
+      const clipped = [...header.querySelectorAll<HTMLButtonElement>('button')]
+        .filter((btn) => getComputedStyle(btn).display !== 'none')
+        .filter((btn) => {
+          const br = btn.getBoundingClientRect();
+          return br.width > 0 && (br.right > hr.right + 0.5 || br.left < hr.left - 0.5);
+        })
+        .map((btn) => btn.dataset.action ?? btn.getAttribute('aria-label'));
+      return { selector, overflowX: header.scrollWidth - header.clientWidth, clipped };
+    }),
+  );
+  for (const entry of headerClip) {
+    expect(entry.overflowX, `${entry.selector} overflowed horizontally`).toBeLessThanOrEqual(0);
+    expect(entry.clipped, `${entry.selector} clipped buttons`).toEqual([]);
+  }
+  const overallPctUnclipped = await page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>('.transfer-queue-header')!;
+    const pct = header.querySelector<HTMLElement>('.transfer-overall-pct');
+    if (!pct) return false;
+    const hr = header.getBoundingClientRect();
+    const pr = pct.getBoundingClientRect();
+    return pr.width > 0 && pr.left >= hr.left && pr.right <= hr.right + 0.5;
+  });
+  expect(overallPctUnclipped).toBe(true);
+
+  // Dragging the split narrower (< 205px) hides both overall progress and its leading divider.
+  const splitResizer = (await page.locator('.narrow-sections .pane-resizer').boundingBox())!;
+  await page.mouse.move(splitResizer.x + splitResizer.width / 2, splitResizer.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(190, splitResizer.y + 40, { steps: 6 });
+  await page.mouse.up();
+
+  const ultraNarrow = await page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>('.transfer-queue-header')!;
+    const divider = header.querySelector<HTMLElement>('.toolbar-divider');
+    const overall = header.querySelector<HTMLElement>('.transfer-overall');
+    return {
+      overflowX: header.scrollWidth - header.clientWidth,
+      dividerDisplay: divider ? getComputedStyle(divider).display : 'none',
+      overallDisplay: overall ? getComputedStyle(overall).display : 'none',
+    };
+  });
+  expect(ultraNarrow.overflowX).toBeLessThanOrEqual(0);
+  expect(ultraNarrow.dividerDisplay).toBe('none');
+  expect(ultraNarrow.overallDisplay).toBe('none');
+});

@@ -214,7 +214,11 @@
 .log-panel-title,
 .terminal-panel-title,
 .transfer-queue-title {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* The gap above is the whole spacing here — the divider's own inline margin
    would put it further from the title than neighboring elements sit. */
@@ -419,6 +423,9 @@
   padding: 0 var(--chrome-inset);
   font-size: 10px;
   gap: 6px;
+}
+.log-panel.narrow .log-panel-header > .strip-actions.is-leading {
+  margin-inline-start: 0;
 }
 .log-panel.narrow .log-panel-header.search-open:has(> .log-panel-search:last-child) {
   padding-inline-end: 0;

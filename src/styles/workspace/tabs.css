@@ -411,19 +411,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   gap: 8px;
   padding-inline: var(--chrome-inset);
 }
-.status-strip-error-inner:has(.status-strip-error-action-btn) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-.status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-text-slot {
-  flex: 1 1 160px;
-}
-.status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-actions {
-  margin-inline-start: auto;
-  max-width: 100%;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-}
 .status-strip-error-actions > .strip-group:has(> .status-strip-error-action-btn) {
   flex: 0 1 auto;
   min-width: 0;
@@ -495,18 +482,53 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   z-index: 2;
   height: auto;
   min-height: 28px;
+  max-width: 100%;
+  flex-wrap: nowrap;
   align-self: flex-end;
   background: var(--bg-base);
 }
 .status-strip-error-actions > .strip-group {
   height: 28px;
 }
-/* On multiline/wrapped strips (> 28px tall), close the top of the docked 28px
-   action groups with a 1px border so vertical dividers never end in empty
-   space and button hover fills never paint over the top hairline; single-line
-   strips sit flush against the strip's top border. */
-.status-strip-error[data-multiline='true'] .status-strip-error-actions > .strip-group {
+/* On multiline inline strips (> 28px tall), close the top and trailing edges of
+   the docked 28px action cluster with 1px hairlines so dividers form a finished
+   corner tab instead of ending in empty space. */
+.status-strip-error[data-multiline='true']:not([data-stacked='true'])
+  .status-strip-error-actions
+  > .strip-group {
   border-top: 1px solid var(--strip-divider-color);
+}
+.status-strip-error[data-multiline='true']:not([data-stacked='true'])
+  .status-strip-error-actions::after {
+  content: '';
+  box-sizing: content-box;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 0;
+  border-inline-end: 1px solid var(--strip-divider-color);
+  pointer-events: none;
+  z-index: 3;
+}
+/* When actions cannot share a single row with the message, dock them into a
+   full-width 28px footer bar below the scroll viewport separated by an
+   edge-to-edge hairline so text gets the full width and never scrolls behind
+   a sticky action cluster. */
+.status-strip-error[data-stacked='true'] .status-strip-error-actions {
+  position: static;
+  box-sizing: content-box;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  align-self: stretch;
+  height: 28px;
+  padding-inline: var(--chrome-inset);
+  border-top: 1px solid var(--strip-divider-color);
+  overflow: hidden;
+}
+.modal .status-strip-error[data-stacked='true'] .status-strip-error-actions {
+  padding-inline: var(--modal-inset);
 }
 
 .status-strip-error-pager .btn.strip-btn-icon {

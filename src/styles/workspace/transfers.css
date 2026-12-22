@@ -400,7 +400,14 @@ body.column-resize-active .transfer-item.is-alt:hover {
   .transfer-overall-stat.is-count { display: none; }
 }
 @container (max-width: 240px) {
+  .transfer-overall:not([data-indeterminate='true']) { flex: 0 0 auto; }
   .transfer-overall:not([data-indeterminate='true']) .transfer-overall-track { display: none; }
+}
+@container (max-width: 170px) {
+  .transfer-queue-header .toolbar-divider:has(+ .transfer-overall),
+  .transfer-overall {
+    display: none;
+  }
 }
 @container (min-width: 541px) and (max-width: 750px) {
   .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-speed {
@@ -437,8 +444,18 @@ body.column-resize-active .transfer-item.is-alt:hover {
     display: none;
   }
   .transfer-queue-header:has(.transfer-retry-all-btn)
+    .transfer-overall:not([data-indeterminate='true']) {
+    flex: 0 0 auto;
+  }
+  .transfer-queue-header:has(.transfer-retry-all-btn)
     .transfer-overall:not([data-indeterminate='true'])
     .transfer-overall-track {
+    display: none;
+  }
+}
+@container (max-width: 205px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .toolbar-divider:has(+ .transfer-overall),
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall {
     display: none;
   }
 }
@@ -614,6 +631,9 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 }
 .transfer-queue.narrow.compact .transfer-item {
   min-height: 22px;
+}
+.transfer-queue.narrow:not(.compact) .t-name-wrap {
+  padding-block: 2px;
 }
 .transfer-queue.narrow .t-name {
   font-size: 10.5px;

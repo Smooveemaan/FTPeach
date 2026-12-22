@@ -116,6 +116,10 @@ async function openInterfaceSettings(page: import('@playwright/test').Page) {
 
 async function selectTheme(page: import('@playwright/test').Page, theme: 'dark' | 'light') {
   await page.getByRole('radio', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  // Wait for the compositor View Transition to settle before clicking inside the
+  // scrollable panel, otherwise Playwright's hit-test retry scrolls .settings-panel.
+  await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', /.*/);
 }
 
 async function selectScheme(page: import('@playwright/test').Page, label: string) {
@@ -258,6 +262,7 @@ for (const theme of ['dark', 'light'] as const) {
       await selectScheme(page, label);
       await expect(page.locator('html')).toHaveAttribute('data-color-scheme', scheme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('html')).not.toHaveAttribute('data-appearance-transitioning', /.*/);
       await page.locator('.modal-header').click();
       await expect(page.locator('.modal-settings')).toHaveScreenshot(
         'palette-' + scheme + '-' + theme + '.png',

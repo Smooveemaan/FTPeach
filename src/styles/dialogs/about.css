@@ -36,9 +36,9 @@
 }
 .about-link:disabled {
   color: var(--text-faint);
-  cursor: default;
+  cursor: not-allowed;
 }
-.about-link:hover {
+.about-link:hover:not(:disabled) {
   text-decoration: underline;
 }
 .about-link:focus-visible:where(html[data-keyboard-navigation] *) {

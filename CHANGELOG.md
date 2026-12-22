@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - On Windows, the title bar keeps dragging the window after a double click maximizes or restores
   it.
+- Disabled buttons and dropdowns keep their border and fill, dimming only their icon or label
+  in both dark and light themes.
 
 ## [0.8.4] - 2026-12-17
 

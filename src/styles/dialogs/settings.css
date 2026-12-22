@@ -531,7 +531,7 @@
 
 .settings-shortcut-row:hover .settings-shortcut-icon-btn:disabled,
 .settings-shortcut-row:focus-within .settings-shortcut-icon-btn:disabled {
-  opacity: 0.35;
+  opacity: var(--btn-disabled-opacity);
 }
 
 .settings-shortcut-icon-btn:hover {
@@ -593,8 +593,12 @@
   -webkit-mask-image: var(--truncate-fade);
 }
 
-.shortcut-recorder:hover {
+.shortcut-recorder:hover:not(:disabled) {
   border-color: var(--control-border-active);
+}
+.shortcut-recorder:disabled {
+  color: color-mix(in srgb, var(--text-primary) 38%, var(--bg-base));
+  cursor: not-allowed;
 }
 
 .shortcut-recorder.recording {
@@ -846,8 +850,8 @@
   border-color: var(--border);
 }
 .modal-settings.narrow .settings-nav-arrow:disabled {
-  opacity: 0.4;
-  cursor: default;
+  color: color-mix(in srgb, var(--text-secondary) 38%, var(--bg-raised));
+  cursor: not-allowed;
 }
 .modal-settings.narrow .settings-nav-arrow[aria-hidden='true'] {
   visibility: hidden;

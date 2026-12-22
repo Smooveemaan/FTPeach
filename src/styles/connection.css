@@ -169,8 +169,12 @@
   cursor: pointer;
 }
 
-.password-visibility-toggle:hover {
+.password-visibility-toggle:hover:not(:disabled) {
   color: var(--text-primary);
+}
+.password-visibility-toggle:disabled {
+  opacity: var(--btn-disabled-opacity);
+  cursor: not-allowed;
 }
 .password-visibility-toggle:focus-visible:where(html[data-keyboard-navigation] *) {
   color: var(--text-primary);
@@ -329,7 +333,15 @@
 .btn:active:not(:disabled) {
   background: color-mix(in srgb, var(--bg-raised) 78%, var(--bg-base));
 }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:disabled {
+  cursor: not-allowed;
+}
+.btn:disabled:where(:not(.btn-ghost)) {
+  color: var(--btn-disabled-fg);
+}
+.btn-icon:disabled:where(:not(.btn-ghost)) {
+  color: var(--btn-icon-disabled-fg);
+}
 
 
 .btn-primary {
@@ -348,9 +360,14 @@
   border-color: transparent;
   color: var(--accent-fill-text);
 }
+/* Filled CTAs have no outline; dimming the whole button keeps them clearly inactive. */
+.btn-primary:disabled {
+  color: var(--accent-fill-text);
+  opacity: 0.45;
+}
 
 .btn-danger {
-  background: var(--status-error-dim);
+  background: var(--btn-danger-bg);
   border-color: color-mix(in srgb, var(--status-error) 35%, transparent);
   color: var(--status-error);
 }
@@ -363,6 +380,9 @@
   background: color-mix(in srgb, var(--status-error) 28%, var(--bg-panel));
   border-color: color-mix(in srgb, var(--status-error) 60%, transparent);
   color: var(--status-error);
+}
+.btn-danger:disabled {
+  color: color-mix(in srgb, var(--status-error) 38%, var(--btn-danger-bg));
 }
 
 .btn-ghost {
@@ -386,6 +406,9 @@
   color: var(--text-primary);
   background: var(--bg-raised);
   border-color: transparent;
+}
+.btn-ghost:disabled {
+  opacity: var(--btn-disabled-opacity);
 }
 
 .btn-danger-reveal:hover:not(:disabled),
@@ -413,6 +436,9 @@
   border-color: var(--control-border-active);
   color: var(--accent-primary);
 }
+.btn-icon.active:disabled:where(:not(.btn-ghost)) {
+  color: color-mix(in srgb, var(--accent-primary) 38%, var(--btn-active-bg));
+}
 .btn-ghost.btn-icon.active,
 .btn-ghost.btn-icon.active:hover:not(:disabled) {
   border-color: transparent;
@@ -434,6 +460,9 @@
 .vault-lock-toggle.is-unlocked,
 .vault-lock-toggle.is-unlocked:hover:not(:disabled) {
   color: var(--status-success);
+}
+.vault-lock-toggle.is-unlocked:disabled {
+  color: color-mix(in srgb, var(--status-success) 38%, var(--btn-bg));
 }
 
 /* Connection toggle carries a tinted focal tile for live link state. */
@@ -507,15 +536,6 @@
 .btn-group > button:last-child {
   border-start-end-radius: var(--radius-sm);
   border-end-end-radius: var(--radius-sm);
-}
-/* Dim only the icon/label inside disabled segments so the shared 1px borders
-   and cell fill keep uniform contrast and perceived width across the group. */
-.btn-group > button:disabled {
-  opacity: 1;
-  cursor: not-allowed;
-}
-.btn-group > button:disabled > * {
-  opacity: 0.38;
 }
 /* Propagate the right-hand neighbour's border state onto the single shared seam;
    active segments keep ownership of their accent border even when an adjacent

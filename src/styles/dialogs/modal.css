@@ -85,7 +85,11 @@ body.native-confirmation-visible::after {
   border-radius: var(--radius-sm);
   transition: color 0.15s ease;
 }
-.modal-close:hover { color: var(--text-primary); }
+.modal-close:hover:not(:disabled) { color: var(--text-primary); }
+.modal-close:disabled {
+  opacity: var(--btn-disabled-opacity);
+  cursor: not-allowed;
+}
 
 :root[data-platform='macos'] .modal-header {
   display: grid;
@@ -156,7 +160,7 @@ body.native-confirmation-visible::after {
 
 :root[data-platform='macos'] .modal-close:disabled {
   background: var(--text-faint);
-  opacity: 0.4;
+  opacity: var(--btn-disabled-opacity);
 }
 
 .modal-body {

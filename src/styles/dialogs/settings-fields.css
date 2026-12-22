@@ -88,13 +88,16 @@
   padding: 0;
   border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--bg-base));
   color: var(--accent-primary);
-  background: var(--accent-primary-dim);
+  background: var(--btn-active-bg);
 }
 
 .vault-system-unlock:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent-primary) 60%, var(--bg-base));
   color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-base));
+}
+.vault-system-unlock:disabled {
+  color: color-mix(in srgb, var(--accent-primary) 38%, var(--btn-active-bg));
 }
 
 .vault-unlock-row {
@@ -551,4 +554,8 @@
   color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
   border-color: transparent;
+}
+.btn.field-icon-btn:disabled {
+  color: var(--text-faint);
+  opacity: var(--btn-disabled-opacity);
 }

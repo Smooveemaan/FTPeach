@@ -101,8 +101,12 @@
 }
 .protocol-select-trigger:disabled,
 .language-select-trigger:disabled {
-  opacity: 0.45;
+  color: var(--btn-disabled-fg);
   cursor: not-allowed;
+}
+.protocol-select-trigger:disabled .protocol-select-caret,
+.language-select-trigger:disabled .language-select-caret {
+  color: color-mix(in srgb, var(--text-faint) 38%, var(--btn-bg));
 }
 
 .protocol-select-caret,

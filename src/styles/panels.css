@@ -177,7 +177,7 @@
 .transfer-item .retry-btn:disabled,
 .transfer-item .pause-btn:disabled { cursor: not-allowed; }
 .transfer-item .retry-btn:disabled > *,
-.transfer-item .pause-btn:disabled > * { opacity: 0.35; }
+.transfer-item .pause-btn:disabled > * { opacity: var(--btn-disabled-opacity); }
 .transfer-item .retry-btn:hover:not(:disabled) {
   background: var(--btn-ghost-hover);
   color: var(--accent-primary);

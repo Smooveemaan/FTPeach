@@ -65,14 +65,45 @@ Entries without a conflict transfer without a question.
 
 [![Transfers panel showing a paused upload with Resume and Stop controls and an active upload with Pause and Stop controls.](../../site/images/guide/transfers.png)](../../site/images/guide/transfers.png)
 
-Example transfers with some columns hidden. **Resume** (a triangle) appears on a
-paused row, **Pause** (two bars) on an active row, and **Stop** (a square) on
-both.
+Example transfers with some columns hidden. On each row, **Resume** (a triangle)
+appears when paused, **Pause** (two bars) when active, **Stop** (a square) on
+both, **Retry** on failed or cancelled rows, and **Remove from list** (`×`) on
+completed, failed or cancelled rows. The **Transfers** header puts bulk
+**Pause** / **Resume**, **Stop**, **Retry all** and **Clear** controls at the
+top of the queue (also available in the **Transfer** menu).
 
 **Pause** keeps what has arrived so far, and **Resume** carries the transfer on later while
 the connection stays open. **Stop** ends the transfer; **Retry** on a stopped transfer starts it over.
+Before bytes start moving on a remote transfer, the row shows **Waiting…** with `—` in **Speed**
+instead of `0 B/s`; if the server stops responding, the timeout error names the affected file.
 
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryTransfer resumes paused uploads and downloads, but restarts stopped ones -->
+<!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::header queue controls place Retry all before Clear and Pause/Resume + Stop, and clear menu offers Clear Failed only when failed rows exist -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::dispatched remote transfer stays in waiting state until bytes move -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::transfer timeout names the file and multiple failures aggregate into one summary banner -->
+
+### Managing the Transfers list
+
+- **Retry all:** Select **Retry all (N)** in the **Transfers** header (or
+  **Transfer > Retry All**) to retry every failed and cancelled row whose
+  connection is open, without waiting for other running transfers to finish.
+- **Clearing rows:** **Clear Completed** removes **Done** and **Cancelled**
+  rows while keeping failed (**Error**) rows visible so you can inspect or
+  retry them. When failed rows exist, the **Clear transfers** button in the
+  **Transfers** header opens a menu with **Clear Completed**, **Clear Failed**
+  and **Clear All** (all three are also in the **Transfer** menu). To dismiss a
+  single finished, failed or cancelled row, click **Remove from list** (`×`) on
+  that row.
+- **Compact rows:** Right-click the **Transfers** header and select **Compact
+  rows**, or enable **Edit > Settings > Transfers > Compact rows in Transfers**,
+  to show single-line rows; full paths, error messages and completion times stay
+  available in tooltips.
+
+<!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::header Retry all button shows retryable count during and after an active queue and triggers bulk retry -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::retryAllTransfers retries retryable failed and stopped rows while another transfer stays active and skips dead connections -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::clearCompletedTransfers removes done and stopped rows while preserving errors until clearFailedTransfers -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::removeTransfer dismisses a single settled row without removing active rows or sibling failures -->
+<!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::header context menu toggles compact rows, hides .t-sub, and recalculates virtual row height in wide and narrow modes -->
 
 If a transfer reports an error, read it before retrying: wrong permissions,
 insufficient space or a changed source need attention first. See
@@ -96,10 +127,14 @@ there: it keeps the answer given when the transfer started.
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::resuming a paused transfer reuses its overwrite answer instead of asking again -->
 
 When a single transfer loses its connection, the pane stays connected and you can use
-**Retry** directly. If the session itself was closed, **Retry** becomes available again
+**Retry** directly. If the browsing connection drops while transfers are still
+running, the pane stays connected with `"Folder browsing is unavailable; transfers
+continue."`, and browsing reconnects automatically the next time you browse or
+retry. If the session itself was closed, **Retry** becomes available again
 once the pane connects to the same server with the same account.
 
 <!-- verified-by: pr test/component/file-browser/transferConnectionLoss.test.tsx::a single transfer failure does not mark a connected pane lost or disable Retry -->
+<!-- verified-by: pr test/component/file-browser/transferConnectionLoss.test.tsx::when browsing is unavailable but another transfer is still running, the pane stays connected -->
 <!-- verified-by: pr test/unit/transfers/transferStore.test.ts::a new connection to the same account takes over the finished rows a closed one left -->
 
 ### Before a full exit or restart
@@ -137,8 +172,11 @@ was; upload it again to send the new version.
 <!-- verified-by: pr src-tauri/src/application/transfer_service_tests.rs::a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so -->
 
 Stopping a folder upload keeps the files that already reached the server.
-Cleanup targets only its own temporary upload file; a server that refuses
-cleanup or cannot be reached can leave that temporary file behind.
+Cleanup targets only its own temporary upload file and falls back to a transfer
+connection if the browsing connection dropped. If the server still cannot be
+reached or refuses cleanup, FTPeach records that temporary file and tries to
+remove it automatically on the next connection to that server (a server that
+keeps refusing deletion can still leave it behind).
 
 <!-- verified-by: pr src-tauri/src/protocol/ftp_tests.rs::a_stopped_folder_upload_settles_at_once_and_keeps_what_landed -->
 <!-- verified-by: pr src-tauri/src/protocol/ftp_tests.rs::staging_the_server_will_not_delete_does_not_turn_a_stop_into_a_failure -->

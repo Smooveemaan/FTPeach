@@ -49,8 +49,10 @@ The ordinary timeout and shutdown paths release staging registry entries even
 when their future is cancelled.
 
 Cleanup logs exact pending staging paths before awaiting network deletion, so
-an interrupted cleanup still leaves diagnostics. A timeout can leave server
-files; it does not authorize deletion of an unverified final destination.
+an interrupted cleanup still leaves diagnostics. When cleanup cannot finish before
+the teardown deadline or the server is unreachable, remaining `.ftpeach-<uuid>.part`
+paths are persisted to `stranded-staging.json` for automatic removal on the next
+connection; a timeout never authorizes deletion of an unverified final destination.
 Frontend Stop requests have a five-second budget and disconnected queue rows
 leave `cancelling` even when cleanup fails. A kernel filesystem operation or
 remote operation may outlive the caller's deadline; detaching the session does
@@ -87,12 +89,24 @@ canonicalization also runs off the async executor, holds its command permit
 until it returns, and checks cancellation between entries. Cancellation cannot
 interrupt an individual Windows/SMB kernel call already in progress.
 
+## On-demand folder statistics
+
+Local and remote folder statistics (`application/folder_stats.rs`) run only on user request
+(**Properties…** or **Calculate size**) and skip symbolic links without following them.
+Backend budgets cap active walks at 16 (`MAX_ACTIVE_OPERATIONS`), local traversal depth at
+128, remote depth at 64, remote visited directories at 100,000, remote concurrency at up to
+4 unmetered `TransferPool` workers per walk, per-directory remote listings at the connection
+timeout (60 s default when timeout is 0), and progress events at 100 ms intervals. On the
+renderer side, `folderSizeStore.ts` queues inline **Calculate size** walks at up to 4
+concurrent local walks or 2 remote walks per pane and 12 globally, cancelling in-flight
+walks when a pane navigates, refreshes, disconnects or its tab closes.
+
 ## Navigation and the transfer queue
 
 Navigation commits back/forward stacks only after the winning listing succeeds. Transfer rows form a discriminated union; each retry owns a new attempt ID, and stale events cannot settle a replacement attempt. Recursive rows use the same attempt ownership and cancellation lifecycle. History retains the newest 1,000 successful rows and, separately, the newest
 1,000 failed or stopped rows, ordered by completion. Paused and active rows are
 not evicted. Admission allows at most 1,000 active rows (queued, running or
-cancelling) and 10,000 total rows. Attempt and active-target indexes are updated
+cancelling) and 10,000 total rows. Attempt, active-target and `activeConnectionIds` indexes are updated
 on structural row changes; byte-only progress leaves them and the summary intact.
 
 | Event | State transition | Ownership |

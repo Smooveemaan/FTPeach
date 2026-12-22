@@ -27,16 +27,27 @@ Read each pane from top to bottom: connection or computer, open folder, then fil
 
 Double-click a folder to open it, or press `Enter` / `⌘↓`. `Backspace` / `⌘↑`
 goes up one folder. Click a column heading to sort the listing, or right-click
-a heading to choose visible columns and toggle **Folders always on top**; on
-macOS, **Computer** panes also offer a **Date added** column matching Finder.
-The file filter helps narrow the current list; use it after opening the folder
-you want to search.
+a heading to choose visible columns and toggle **Folders always on top** (also
+in **Edit > Settings > Interface**); on macOS, **Computer** panes also offer a
+**Date added** column matching Finder. Numbered names sort naturally (`file2`
+before `file10`), and entries with the same date, size or type tie-break
+ascending by name. The file filter helps narrow the current list; use it after
+opening the folder you want to search.
+
+Each open **Computer** or connected server pane shows a summary bar along its
+bottom edge with folder and file counts and total file size (or `Shown: X of Y`
+while a filter is active). When a pane shows an error banner, the banner takes
+that space until dismissed.
 
 <!-- verified-by: pr test/component/file-browser/paneWiring.test.tsx::a folder opens in the pane and a server file opens with its program -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::Backspace navigates the pane up one directory level -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::selects, sorts, filters and supports keyboard actions -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::column header context menu toggles Folders always on top and updates row order live -->
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::toggles Folders always on top in Interface settings with live preview, cancel revert, and save -->
 <!-- verified-by: pr test/component/file-browser/fileBrowserPane.test.tsx::Date added column is offered only for local panes on macOS -->
+<!-- verified-by: pr test/unit/file-browser/fileListModel.test.ts::file pane model sorts numbers in names naturally, including leading zeros and Cyrillic -->
+<!-- verified-by: pr test/unit/file-browser/fileListModel.test.ts::equal dates, sizes, and types tie-break by natural name ascending in both sort directions -->
+<!-- verified-by: pr test/component/file-browser/filePane.test.tsx::renders pane summary for local and remote folders and hides it when empty or disconnected -->
 
 In a **Computer** pane, right-click a file or folder and choose **Show in File Explorer**
 (Windows), **Show in Finder** (macOS), or **Open containing folder** (Linux),
@@ -63,11 +74,14 @@ To show folder sizes directly in the **Size** column (for example, to compare
 several folders or sort by size), select one or more folders, right-click, and
 choose **Calculate size**. Calculated sizes update in place, prefix approximate
 totals with `~` when symbolic links, unreadable items, or depth limits prevent a
-complete count, and reset when you refresh or leave the folder. While a folder
-is being counted, its menu offers **Stop calculating size**.
+complete count, and reset when you refresh or leave the folder. Finishing
+**Properties…** also fills that folder's **Size** cell, and once every selected
+folder has a calculated size its total appears in the pane summary bar. While a
+folder is being counted, its menu offers **Stop calculating size**.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Calculate size targets folders in single or multi-selection and switches to cancel while counting -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::displays live, finished, approximate, and failed folder sizes in the Size column and sorts by finished size -->
+<!-- verified-by: pr test/unit/file-browser/fileListModel.test.ts::calculated folder sizes format, sort in Size column, and aggregate honestly in pane summary -->
 
 ## Selecting files
 
@@ -78,11 +92,13 @@ such as **Refresh** and **New Folder**.
 
 [![Two highlighted files selected together in the computer pane.](../../site/images/guide/selection.png)](../../site/images/guide/selection.png)
 
-Highlighted rows are the selection.
+Highlighted rows are the selection. The pane's bottom summary bar updates to
+show how many items are selected and their combined size.
 
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::Ctrl+click toggles against the current selection, not the one from before the last re-render -->
 <!-- verified-by: pr test/component/file-browser/filePane.test.tsx::Ctrl+A selects every file even while a descendant control (not .pane itself) has focus -->
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::the menus follow the order of the Explorer menu -->
+<!-- verified-by: pr test/unit/file-browser/fileListModel.test.ts::pane summary reflects selection, folder-only selection and active filters -->
 
 You can also drag a selection rectangle inside the file list. It stays within
 that pane when the pointer crosses into the neighbouring pane.
@@ -104,16 +120,21 @@ refresh automatically when files are moved or changed outside FTPeach.
 The **Transfers** list identifies the file, route and status of a transfer. Check the
 route when several servers are open. Running and paused transfers appear before
 completed ones, and a transfer keeps naming its server even after that connection
-closes. See [Transfers and files](transfers.md) for pausing and recovery.
+closes. Right-click the **Transfers** header and choose **Compact rows** (or turn
+on **Compact rows in Transfers** in **Edit > Settings > Transfers**) for
+single-line rows with paths, errors and completion times kept in tooltips. See
+[Transfers and files](transfers.md) for pausing, retrying, clearing and recovery.
 
 <!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::direction arrow is pinned before Route and File, while Status stays sortable -->
 <!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::queue order puts running and paused rows first, newest within each status, and completed rows last -->
 <!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::a transfer keeps naming its server after that connection closes -->
+<!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::header context menu toggles compact rows, hides .t-sub, and recalculates virtual row height in wide and narrow modes -->
 
 ## Read error messages
 
 FTPeach keeps up to ten recent error messages in a single strip, with the newest
-first. When more than one error is open, use **Previous** and **Next** to page
+first. Each error shows the time it occurred and includes that timestamp when
+copied. When more than one error is open, use **Previous** and **Next** to page
 through them without losing earlier messages; another error from the same
 operation updates its entry, and when the stack is full a new message drops the
 oldest. Long messages can be scrolled or expanded by dragging the strip's top
@@ -122,12 +143,18 @@ message. Password and secret warnings remain separate from these errors.
 
 <!-- verified-by: pr test/component/shared/applicationError.test.tsx::one owner updates in place and the stack keeps the newest ten -->
 <!-- verified-by: pr test/component/shared/applicationError.test.tsx::banners page through stacked errors and close independently of secret notices -->
+<!-- verified-by: pr test/component/shared/statusStripMessage.test.tsx::displays formatted error time beside text and includes it when copied -->
 
-A successful transfer retry clears that transfer's error without hiding another
-operation's message, even when the two messages have the same text.
+Multiple failed transfers combine into a single entry (for example, `"2 files
+were not transferred."`) with **Show in Transfers** to open and scroll to the
+first failed row, and **Retry All** when the **Transfers** panel is hidden. A
+successful transfer retry updates that combined entry, or clears it once no
+failed transfers remain, without hiding another operation's message.
 
 <!-- verified-by: pr test/component/shared/applicationError.test.tsx::automatic withdrawal removes only the operation that recovered -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::a failure a retry got through takes its message out of the banner -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::transfer timeout names the file and multiple failures aggregate into one summary banner -->
+<!-- verified-by: pr test/component/transfers/transferQueue.test.tsx::revealFailedToken focuses and reveals the first failed transfer row and notifies onFailedRevealed -->
 
 ## Useful default shortcuts
 
@@ -184,8 +211,8 @@ scale** to make text and controls larger or smaller, then select **Save**.
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Interface saves a chosen language and text scale -->
 
 Transfer states keep the same meaning across color schemes: orange for active transfers,
-yellow for paused, green for completed, red for failed and grey for cancelling, queued
-or stopped. Connection indicators and the status bar use the same colors.
+yellow for paused, green for completed, red for failed and grey for cancelling, queued,
+waiting or cancelled. Connection indicators and the status bar use the same colors.
 
 <!-- verified-by: pr test/visual/transfer-status-colors.spec.ts::transfer status colors stay readable across palettes -->
 <!-- verified-by: pr test/visual/transfer-status-colors.spec.ts::connection indicators and auxiliary progress share semantic colors across palettes -->
@@ -200,10 +227,16 @@ Open **Edit > Settings**, select the category, make your changes and choose
 | Limit transfer speed | **Transfers > Speed limit, KB/s**. Enter a limit; 0 or blank means no limit. |
 | Limit simultaneous transfers | **Transfers > Concurrent transfers**. Enter a count; 0 or blank means no limit. |
 | Decide what happens to matching filenames | **Transfers > On name conflict**. Choose **Ask**, **Overwrite** or **Skip**. Start with Ask if you want to review replacements. |
+| Auto-upload edited server files | **Transfers > Edited server files**. Choose **Ask** (default) or **Upload** to upload saved changes automatically. |
+| Show single-line rows in Transfers | **Transfers > Compact rows in Transfers** (or right-click the **Transfers** header → **Compact rows**). |
+| Keep folders above files when sorting | **Interface > Folders always on top** (or right-click a pane column heading). |
 | Change a keyboard shortcut | **Shortcuts**. Click its current key combination and press the new one. Review any conflict warning; **Reset to default** restores one binding. |
 | Connect through a proxy | **Connection > Use a proxy for connections**. Enter the type, host, port and credentials supplied by your administrator. Save and reconnect. |
 
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Transfers saves speed, concurrency and conflict handling and Updates checks on request -->
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::switches edited server files policy in Transfers and saves only openWithUploadAction -->
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::compact transfer rows toggle previews live, reverts on Cancel, and saves -->
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::toggles Folders always on top in Interface settings with live preview, cancel revert, and save -->
 <!-- verified-by: pr test/component/settings/shortcutsSettings.test.tsx::reset buttons reflect actual differences, including recording the default again -->
 <!-- verified-by: pr test/component/settings/shortcutsSettings.test.tsx::a conflict icon names the other action with its pane side and goes to it -->
 <!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::a change to one proxy setting saves the proxy settings together -->

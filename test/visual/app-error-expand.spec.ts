@@ -369,7 +369,7 @@ test('narrow error strip with action buttons stacks into a full-width footer bar
         localFile: 'C:/a.bin',
         remoteTarget: '/a.bin',
         status: 'error',
-        error: 'Denied',
+        errorMessage: 'Denied',
         bytes: 0,
         total: 1024,
         startedAt: Date.now() - 2000,
@@ -383,7 +383,7 @@ test('narrow error strip with action buttons stacks into a full-width footer bar
         localFile: 'C:/b.bin',
         remoteTarget: '/b.bin',
         status: 'error',
-        error: 'Denied',
+        errorMessage: 'Denied',
         bytes: 0,
         total: 1024,
         startedAt: Date.now() - 1000,
@@ -394,8 +394,7 @@ test('narrow error strip with action buttons stacks into a full-width footer bar
   await page.locator('.transfer-queue-header [data-action="retry-all"]').click();
   const alert = page.locator('.app-error-bar[role="alert"]');
   await expect(alert).toBeVisible();
-  await page.locator('.menu-bar-trigger[data-menu="view"]').click();
-  await page.locator('.menu-item[data-action="toggle-transfer-queue"]').click();
+  await page.locator(`[data-tooltip="${en.viewToolbar.toggleTransferQueue}"]`).first().click();
   await expect(alert.locator('[data-action="retry-all-failed"]')).toBeVisible();
   await expect(alert).toHaveAttribute('data-stacked', 'true');
   await expect(alert).not.toHaveAttribute('data-height-animating');
@@ -502,8 +501,7 @@ test('narrow split Transfers and Log headers keep all action buttons unclipped i
     });
   });
 
-  await page.locator('.menu-bar-trigger[data-menu="view"]').click();
-  await page.locator('.menu-item[data-action="toggle-log"]').click();
+  await page.locator('[data-action="toggle-log"]').first().click();
   await expect(page.locator('.log-panel')).toBeVisible();
 
   const headerClip = await page.evaluate(() =>

@@ -84,8 +84,8 @@ replacement.
 ## 4. Check the result
 
 Look in **Transfers** for the file and its **Route**. Wait for **Done**;
-**Upload** and **Queued** are not completed transfers. If it failed, read the
-error and follow [Troubleshooting](troubleshooting.md).
+**Upload**, **Queued** and **Waiting…** are not completed transfers. If it failed,
+read the error and follow [Troubleshooting](troubleshooting.md).
 
 [![A completed release-notes.md upload with its route, 100% progress and Done status.](../../site/images/guide/transfer-done.png)](../../site/images/guide/transfer-done.png)
 

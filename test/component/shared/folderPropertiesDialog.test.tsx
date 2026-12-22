@@ -187,9 +187,16 @@ describe('FolderPropertiesDialog', () => {
     const permsBdi = screen.getByText('drwxr-xr-x');
     expect(permsBdi.tagName).toBe('BDI');
     expect(permsBdi.getAttribute('dir')).toBe('ltr');
-    // Definition list keeps valid HTML structure (only dt and dd direct children).
-    const dlChildren = Array.from(document.querySelector('dl.folder-props-grid')!.children);
-    expect(dlChildren.every((el) => el.tagName === 'DT' || el.tagName === 'DD')).toBe(true);
+    // Definition list keeps valid HTML structure (div groups containing only dt and dd children).
+    const dlGroups = Array.from(document.querySelector('dl.folder-props-grid')!.children);
+    expect(dlGroups.length).toBe(2);
+    expect(
+      dlGroups.every(
+        (group) =>
+          group.tagName === 'DIV' &&
+          Array.from(group.children).every((el) => el.tagName === 'DT' || el.tagName === 'DD'),
+      ),
+    ).toBe(true);
 
     h.remoteDeferred.resolve({
       ok: true,

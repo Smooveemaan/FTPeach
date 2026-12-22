@@ -508,6 +508,18 @@ export default function LogPanel({
               <button
                 type="button"
                 className="btn strip-btn strip-btn-icon header-icon-btn"
+                data-tooltip={t('logPanel.clearLog')}
+                aria-label={t('logPanel.clearLog')}
+                onClick={onClear}
+                disabled={lines.length === 0}
+              >
+                <Icon name="broom" size={12} />
+              </button>
+            </div>
+            <div className="strip-group">
+              <button
+                type="button"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
                 data-tooltip={t('logPanel.copyToClipboard')}
                 aria-label={t('logPanel.copyToClipboard')}
                 onClick={handler(handleCopy)}
@@ -524,18 +536,6 @@ export default function LogPanel({
                 disabled={visibleLines.length === 0}
               >
                 <Icon name="save" size={12} />
-              </button>
-            </div>
-            <div className="strip-group">
-              <button
-                type="button"
-                className="btn strip-btn strip-btn-icon header-icon-btn"
-                data-tooltip={t('logPanel.clearLog')}
-                aria-label={t('logPanel.clearLog')}
-                onClick={onClear}
-                disabled={lines.length === 0}
-              >
-                <Icon name="broom" size={12} />
               </button>
             </div>
           </span>

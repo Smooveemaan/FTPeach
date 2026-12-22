@@ -13,9 +13,9 @@ async function open(page: Page, language: string, search: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/* The harness always has a transfer running. In the narrowest window the pane
-   counts make way for it, and whatever an update needs — its version and its
-   action or progress — still fits whole, in every language. */
+/* The harness always has a transfer running. Pane counts live in each pane's
+   own summary bar, and in the narrowest window whatever an update needs — its
+   version and its action or progress — still fits whole, in every language. */
 for (const language of languages) {
   test(`narrow status bar keeps the update whole during a transfer (${language})`, async ({
     page,

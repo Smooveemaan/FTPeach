@@ -95,7 +95,7 @@
                 <tr><th scope="row">Panes</th><td data-label="FTPeach">Local folder or server in either pane, including two servers at once; tabs</td><td data-label="FileZilla Client">Local and remote panes; connections in tabs</td><td data-label="WinSCP">Local and remote, or two local panes; sessions in tabs</td></tr>
                 <tr><th scope="row">SSH terminal</th><td data-label="FTPeach">Built-in interactive shell inside SFTP panes</td><td data-label="FileZilla Client">None</td><td data-label="WinSCP">Command console without terminal emulation; opens PuTTY for an interactive shell</td></tr>
                 <tr><th scope="row">Look and feel</th><td data-label="FTPeach">20 color schemes in light, dark or system theme; adjustable interface, file list and terminal font sizes</td><td data-label="FileZilla Client">Icon sets and four window layouts</td><td data-label="WinSCP">Light or dark theme, or following Windows</td></tr>
-                <tr><th scope="row">Editing files</th><td data-label="FTPeach">Your own editor; asks before uploading changes</td><td data-label="FileZilla Client">Your own editor</td><td data-label="WinSCP">Built-in editor or your own</td></tr>
+                <tr><th scope="row">Editing files</th><td data-label="FTPeach">Your own editor; asks before uploading changes by default, or uploads automatically on save</td><td data-label="FileZilla Client">Your own editor</td><td data-label="WinSCP">Built-in editor or your own</td></tr>
                 <tr><th scope="row">Scripts and folder sync</th><td data-label="FTPeach">None</td><td data-label="FileZilla Client">Folder comparison; scripts only in a paid CLI</td><td data-label="WinSCP">Scripts, .NET library, folder sync</td></tr>
                 <tr><th scope="row">Passwords without a master password</th><td data-label="FTPeach">Protected by Windows account, macOS Keychain, or Linux Secret Service</td><td data-label="FileZilla Client">Stored in a reversible form</td><td data-label="WinSCP">Easy to decrypt, as WinSCP warns</td></tr>
                 <tr><th scope="row">Interrupted transfers</th><td data-label="FTPeach">Pause and resume within each protocol's limits; the queue is cleared when you quit</td><td data-label="FileZilla Client">Requeue failed transfers; export the queue to finish later</td><td data-label="WinSCP">Reconnects and resumes FTP and SFTP, depending on settings</td></tr>
@@ -110,7 +110,7 @@
           <h2 id="switching">Moving to FTPeach</h2>
           <ul>
             <li><strong>Add your servers again.</strong> FTPeach cannot import FileZilla or WinSCP connections. Keep the addresses and logins at hand and <a href="guide/connecting.html#save-a-connection-you-will-use-again">save each one as a bookmark</a>.</li>
-            <li><strong>Pick an editor.</strong> Edited files go back to the server only after you confirm. See <a href="guide/editing.html">editing</a>.</li>
+            <li><strong>Pick an editor.</strong> By default, edited files go back to the server only after you confirm; you can also enable automatic upload per file or in Settings. See <a href="guide/editing.html">editing</a>.</li>
             <li><strong>Keep your old tool for automation.</strong> Scripts, schedules and folder sync still need it.</li>
             <li><strong>Finish transfers before quitting.</strong> The queue does not survive a restart.</li>
           </ul>
@@ -128,7 +128,7 @@
           <h2 id="editions">FileZilla Pro and CLI</h2>
           <p><a href="https://filezillapro.com/filezilla-pro/">FileZilla Pro</a> adds WebDAV and cloud storage. <a href="https://filezillapro.com/cli/">FileZilla CLI and Pro CLI</a> are paid command-line products for automation. The table above covers only the free client.</p>
           <h2 id="limits">How this was checked</h2>
-          <p>Covers FTPeach 0.8.3, FileZilla Client 3.72 and WinSCP 6.7.2. FileZilla and WinSCP were checked against their official documentation, not by testing them directly. FTPeach's own claims come from its tested <a href="guide/index.html">user guide</a> and source. I have not measured speed, memory use or reliability against the others. Something out of date? <a href="https://github.com/Smooveemaan/ftpeach/issues">Send a correction with a source</a>.</p>
+          <p>Covers FTPeach 0.8.5, FileZilla Client 3.72 and WinSCP 6.7.2. FileZilla and WinSCP were checked against their official documentation, not by testing them directly. FTPeach's own claims come from its tested <a href="guide/index.html">user guide</a> and source. I have not measured speed, memory use or reliability against the others. Something out of date? <a href="https://github.com/Smooveemaan/ftpeach/issues">Send a correction with a source</a>.</p>
           <details>
             <summary>Sources</summary>
             <ul>

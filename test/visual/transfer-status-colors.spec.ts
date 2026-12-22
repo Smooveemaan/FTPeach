@@ -46,6 +46,7 @@ for (const theme of ['dark', 'light'] as const) {
               for (const [state, bottom] of [
                 ['progress', 'transferring'],
                 ['queued', ''],
+                ['waiting', ''],
                 ['done', 'connected'],
                 ['error', 'error'],
                 ['paused', 'paused'],
@@ -53,7 +54,7 @@ for (const theme of ['dark', 'light'] as const) {
                 ['stopped', ''],
               ] as const) {
                 badge.className = 'status-tag ' + state;
-                bar.className = 'p-fill status-' + state;
+                bar.className = 'p-fill status-' + (state === 'waiting' ? 'queued' : state);
                 status.className = 'status-text state-' + bottom;
                 icon.setAttribute('class', 'line-pulse state-' + bottom);
                 const css = getComputedStyle(badge);
@@ -66,6 +67,7 @@ for (const theme of ['dark', 'light'] as const) {
                   {
                     progress: 'active',
                     queued: 'neutral',
+                    waiting: 'neutral',
                     done: 'success',
                     error: 'error',
                     paused: 'warning',
@@ -138,6 +140,9 @@ for (const theme of ['dark', 'light'] as const) {
         ).size,
       ).toBe(5);
       expect(colors.find((row) => row.state === 'cancelling')!.color).toBe(
+        colors.find((row) => row.state === 'queued')!.color,
+      );
+      expect(colors.find((row) => row.state === 'waiting')!.color).toBe(
         colors.find((row) => row.state === 'queued')!.color,
       );
     });

@@ -58,10 +58,12 @@ composition root. Code is grouped by what the user would name:
 | `platform/` | The only code that talks to Tauri: `tauriApi.ts` (invoke and events) and typed wrappers in `platform/api/`. |
 | `components/`, `hooks/`, `shared/`, `shortcuts/`, `i18n/` | Reusable UI, UI mechanics and plain functions. They never import a feature. |
 
-State lives with its owner and flows down as props. The transfer queue uses a
-module-level store read with `useSyncExternalStore`
-(`features/transfers/transferStore.ts`), with row subscriptions and bounded
-admission and history; [resilience](resilience.md) describes its limits.
+State lives with its owner and flows down as props. The transfer queue
+(`features/transfers/transferStore.ts`, with per-row subscriptions and bounded
+admission and history) and on-demand folder size calculations
+(`features/file-browser/folderSizeStore.ts`, with per-pane subscriptions and
+bounded concurrency) use module-level stores read with `useSyncExternalStore`;
+[resilience](resilience.md) describes their limits.
 Date-format preferences and the async-failure sink also have explicit shared
 owners, described in [frontend architecture](frontend-architecture.md#global-channels).
 
@@ -105,7 +107,7 @@ bounded notification coalescing under load.
 | `lib.rs` | Plugins, managed state and the command registry. Wiring only. |
 | `app_config.rs` | Build-time application identity shared by storage and filesystem guards. |
 | `commands/` | Tauri commands: deserialize arguments, authorize, call a service, shape the response. No business rules. |
-| `application/` | Use cases that span zones: opening and closing sessions (`session_service`), single transfers (`transfer_service`), resumable uploads, and recursive copy/move (`recursive_transfer/`). |
+| `application/` | Use cases that span zones: opening and closing sessions (`session_service`), single transfers (`transfer_service`), resumable uploads, staging cleanup (`staging_cleanup`), on-demand folder statistics (`folder_stats`), and recursive copy/move (`recursive_transfer/`). |
 | `session.rs` | `Sessions`: one slot per renderer-chosen `connectionId`, holding the browse connection and that connection's transfer pool. |
 | `protocol/` | The `ProtocolBackend` trait, its FTP, SFTP and WebDAV drivers, listing parsers, the TCP/proxy transport, and the typed per-protocol connection config. |
 | `terminal/` | `Terminals`: multiplexed SSH PTY/shell channels over an active SFTP session, 128 KiB credit-window backpressure, session caps, and teardown on disconnect or shutdown. |
@@ -164,6 +166,7 @@ registration, its capability entry, and a wrapper in `platform/api/`.
 | `protocol:log`, `log:extendedExpired` | Batches of protocol log lines; notice that extended logging expired. |
 | `openWith:progress`, `openWith:changed` | Open-with downloads and edited copies. |
 | `fs:directoryChanged` | Local directory watcher notifications for open panes. |
+| `folder-stats:progress` | Incremental folder, file and byte counts for on-demand local and remote folder statistics. |
 | `vault:locked` | A lock, a reset or a switch of protection has finished, with the reason. Listeners drop revealed values and read the vault state again. |
 | `vault:unlocked` | The vault was opened: by setup, by an unlock command, or by a confirmation window that asked for the master password. Listeners read the vault state again. |
 | `updater:status`, `tray:action`, `app:menu-action` | Updater state; tray and native menu actions. |
@@ -250,12 +253,20 @@ On success `application/session_service.rs` builds a `TransferPool` whose
 factory opens further backends from the same `ConnectionConfig`, and stores
 both in the slot. The slot's async mutex serializes browse operations for one
 connection (list, mkdir, rename, delete, disconnect); different connections
-run in parallel. Transfer bytes use pool workers, while admission, resume checks
-and cleanup may briefly need session lookup or the browse connection. A connect has its own
-cancellation token, so a disconnect can abandon a stalled connect without
-waiting for the lock. An SFTP session also exposes a cloned SSH client handle so `terminal_open` can multiplex a PTY/shell channel without locking the browse slot. Teardown closes terminals bound to that connection, stops the pool, waits for its tasks, removes
-staging files that can no longer be resumed, then closes the browse
-connection, all under a deadline.
+run in parallel. Browse commands silently reconnect a dropped browse connection,
+and a browse timeout drops only the browse transport without tearing down the
+`TransferPool` or the SFTP cached key. Transfer bytes and `session_folder_stats`
+use `TransferPool` workers (unmetered for folder stats and cleanup), while
+admission, resume checks and cleanup may briefly need session lookup or the
+browse connection and fall back to an unmetered pool worker when the browse
+connection is lost or unresponsive. A connect has its own cancellation token, so
+a disconnect can abandon a stalled connect without waiting for the lock. An SFTP
+session also exposes a cloned SSH client handle so `terminal_open` can multiplex
+a PTY/shell channel without locking the browse slot. Teardown closes terminals
+bound to that connection, cancels active folder-stats walks, stops the pool,
+waits for its tasks, removes staging files that can no longer be resumed (persisting
+any remaining `.ftpeach-<uuid>.part` paths for next-connect cleanup), then closes
+the browse connection, all under a deadline.
 
 **Adding a connection property.** A property of one server is a field of
 `ServerSettings`, read in `from_json`, written in `to_json` and named in `KEYS`
@@ -294,7 +305,8 @@ FTPeach carries a patched copy of `wry` in `src-tauri/vendor/`; its
 ## Transfers
 
 Transfer data runs on a worker from the connection's `TransferPool`; recovery and
-staging cleanup may use the browse connection. Workers are separate authenticated backends. A pool grows
+staging cleanup use the browse connection and fall back to an unmetered pool worker
+when the browse connection is lost or unresponsive. Workers are separate authenticated backends. A pool grows
 with demand, up to the site's connection limit minus the browse connection; a
 process-wide limiter applies the global concurrency setting, and a
 process-wide rate limiter applies the speed limit, charging a byte copied
@@ -342,6 +354,7 @@ on Linux:
 | `known_hosts.json` | Pinned SSH host-key fingerprints. |
 | `trusted_applications.json` | Applications the user allowed for "Open with". |
 | `vault.json`, `vault.dat` | Vault metadata and the encrypted secrets under enhanced protection. `vault.hold.backup` is the Stronghold snapshot of 0.5 and earlier, kept after its move. |
+| `stranded-replacements.json`, `stranded-staging.json` | Transient recovery records for interrupted upload replacements (`.old` + `.part`) and uncleaned `.ftpeach-<uuid>.part` staging files; removed once cleanup completes on the next connection. |
 
 JSON store writes go through `store/storage.rs`: one lock per file, a temporary
 sibling, then an atomic replace. Supported legacy formats are read with their

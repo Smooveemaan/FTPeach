@@ -11,17 +11,22 @@
 .folder-props-grid {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-  column-gap: 0;
+  column-gap: 16px;
+  margin: 0;
+}
+
+.folder-props-group {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   row-gap: 8px;
   align-items: baseline;
-  margin: 0;
 }
 
 .folder-props-grid dt {
   color: var(--text-faint);
   font-size: 12px;
   max-width: 150px;
-  padding-inline-end: 16px;
   overflow-wrap: break-word;
 }
 
@@ -47,11 +52,9 @@
 }
 
 .folder-props-section {
-  align-self: stretch;
-  line-height: 1.45;
   border-top: 1px solid var(--border-soft);
   padding-top: 10px;
-  margin-top: 2px;
+  margin-top: 10px;
 }
 
 .folder-props-status {

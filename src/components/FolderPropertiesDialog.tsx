@@ -194,43 +194,45 @@ export default function FolderPropertiesDialog({
       }
     >
       <dl className="folder-props-grid">
-        <dt>{t('folderProperties.name')}</dt>
-        <dd className="folder-props-mono">
-          <bdi>{target.name}</bdi>
-        </dd>
-        <dt>{t('folderProperties.path')}</dt>
-        <dd className="folder-props-mono">
-          <bdi>{target.path}</bdi>
-        </dd>
-        {modifiedLabel && (
-          <>
-            <dt>{t('folderProperties.modified')}</dt>
-            <dd>{modifiedLabel}</dd>
-          </>
-        )}
-        {target.permissions && (
-          <>
-            <dt>{t('folderProperties.permissions')}</dt>
-            <dd className="folder-props-mono">
-              <bdi dir="ltr">{target.permissions}</bdi>
-            </dd>
-          </>
-        )}
-        <dt className="folder-props-section">{t('folderProperties.contains')}</dt>
-        <dd className="folder-props-section" data-field="contains">
-          {showTotals ? containsSummary : '—'}
-        </dd>
-        <dt>{t('folderProperties.totalSize')}</dt>
-        <dd data-field="total-size">
-          {showTotals ? (
+        <div className="folder-props-group">
+          <dt>{t('folderProperties.name')}</dt>
+          <dd className="folder-props-mono">
+            <bdi>{target.name}</bdi>
+          </dd>
+          <dt>{t('folderProperties.path')}</dt>
+          <dd className="folder-props-mono">
+            <bdi>{target.path}</bdi>
+          </dd>
+          {modifiedLabel && (
             <>
-              {formatBytes(stats.totalBytes)}
-              {exactBytes && <span className="folder-props-exact">{exactBytes}</span>}
+              <dt>{t('folderProperties.modified')}</dt>
+              <dd>{modifiedLabel}</dd>
             </>
-          ) : (
-            '—'
           )}
-        </dd>
+          {target.permissions && (
+            <>
+              <dt>{t('folderProperties.permissions')}</dt>
+              <dd className="folder-props-mono">
+                <bdi dir="ltr">{target.permissions}</bdi>
+              </dd>
+            </>
+          )}
+        </div>
+        <div className="folder-props-group folder-props-section">
+          <dt>{t('folderProperties.contains')}</dt>
+          <dd data-field="contains">{showTotals ? containsSummary : '—'}</dd>
+          <dt>{t('folderProperties.totalSize')}</dt>
+          <dd data-field="total-size">
+            {showTotals ? (
+              <>
+                {formatBytes(stats.totalBytes)}
+                {exactBytes && <span className="folder-props-exact">{exactBytes}</span>}
+              </>
+            ) : (
+              '—'
+            )}
+          </dd>
+        </div>
       </dl>
 
       {phase === 'counting' && (

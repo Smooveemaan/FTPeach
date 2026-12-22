@@ -87,6 +87,12 @@ server, the hidden `.ftpeach-<uuid>.old` file and the staging file, so the next 
 that server puts the old file back even after a restart. A record that names any other file is
 ignored, and the file is removed once nothing waits.
 
+`stranded-staging.json` exists only while an interrupted upload's temporary `.ftpeach-<uuid>.part`
+staging file could not be deleted (for example after a connection loss or teardown deadline). It
+records up to 1,024 validated staging paths in total so the next connection to that server
+deletes them automatically across restarts (after any stranded replacement recovery runs),
+ignoring foreign paths and removing the file once nothing waits.
+
 `trusted_applications.json` lists the canonical paths of programs the user
 picked in the **Browse** dialog or approved in a security confirmation for
 **Open with** (at most 256, oldest dropped first). Deleting it only makes

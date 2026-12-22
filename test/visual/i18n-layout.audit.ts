@@ -78,6 +78,7 @@ const FIXTURE_DATA = [
     '.bin',
     'Leonid Lozovskii',
     'Windows (C:)',
+    'Macintosh HD',
     'SHA256:',
     'Notepad++',
     'deploy.cmd',
@@ -256,8 +257,8 @@ const SCREENS: Record<
     },
   },
   'transfer-statuses': {
-    run: async ({ page, snap }) => {
-      await page.evaluate(async () => {
+    run: async ({ page, t, snap }) => {
+      await page.evaluate(async (errorMessage) => {
         const store = (window as any).transferStore;
         const base = {
           direction: 'down',
@@ -268,7 +269,7 @@ const SCREENS: Record<
         };
         store.setTransfersStore({
           ...Object.fromEntries(
-            (['progress', 'paused', 'error', 'queued', 'done', 'cancelled'] as const).map(
+            (['progress', 'paused', 'error', 'queued', 'done', 'stopped'] as const).map(
               (status, index) => [
                 status,
                 {
@@ -278,7 +279,7 @@ const SCREENS: Record<
                   remoteFile: `/${status}.bin`,
                   localTarget: `C:/${status}.bin`,
                   status,
-                  error: status === 'error' ? 'Connection lost' : undefined,
+                  errorMessage: status === 'error' ? errorMessage : undefined,
                   startedAt: index,
                 },
               ],
@@ -296,7 +297,7 @@ const SCREENS: Record<
             startedAt: 6,
           },
         });
-      });
+      }, t('errors.connectionReset'));
       await expect(page.locator('.transfer-item').first()).toBeVisible();
       await snap('transfer-statuses');
       await contextMenu(page, page.locator('.transfer-col-header'));
@@ -304,6 +305,75 @@ const SCREENS: Record<
       await page.keyboard.press('Escape');
       await contextMenu(page, page.locator('.transfer-queue-header .transfer-queue-title'));
       await snap('transfer-statuses/header-menu');
+      await page
+        .getByRole('menuitemcheckbox', {
+          name: t('settings.compactTransferRowsLabel'),
+          exact: true,
+        })
+        .click();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.transfer-queue.compact')).toBeVisible();
+      await snap('transfer-statuses/compact');
+      await page.locator('.transfer-queue-header [data-action="transfer-clear-completed"]').click();
+      await expect(page.locator('.context-menu')).toBeVisible();
+      await snap('transfer-statuses/clear-menu');
+      await page.keyboard.press('Escape');
+    },
+  },
+  'failed-transfers-banner': {
+    viewport: [480, 520],
+    run: async ({ page, t, snap }) => {
+      await page.evaluate((errorMessage) => {
+        window.api.transfer.upload = async () => ({
+          ok: false,
+          error: errorMessage,
+          errorCode: 'permissionDenied',
+        });
+        const store = (window as any).transferStore;
+        const now = Date.now();
+        store.setTransfersStore({
+          err1: {
+            id: 'err1',
+            name: 'release-notes.md',
+            direction: 'up',
+            protocol: 'sftp',
+            connectionId: 'visual-remote',
+            localFile: 'C:\\Users\\developer\\Projects\\release-notes.md',
+            remoteTarget: '/var/www/release-notes.md',
+            status: 'error',
+            errorMessage,
+            bytes: 0,
+            total: 1024,
+            startedAt: now - 2000,
+          },
+          err2: {
+            id: 'err2',
+            name: 'ftpeach-backup.zip',
+            direction: 'up',
+            protocol: 'sftp',
+            connectionId: 'visual-remote',
+            localFile: 'C:\\Users\\developer\\Projects\\ftpeach-backup.zip',
+            remoteTarget: '/var/www/ftpeach-backup.zip',
+            status: 'error',
+            errorMessage,
+            bytes: 0,
+            total: 1024,
+            startedAt: now - 1000,
+          },
+        });
+      }, t('errors.accessDenied'));
+      await page.locator('.transfer-queue-header [data-action="retry-all"]').click();
+      const alert = page.locator('.app-error-bar[role="alert"]');
+      await expect(alert).toBeVisible();
+      await page
+        .locator(`[data-tooltip="${t('viewToolbar.toggleTransferQueue')}"]`)
+        .first()
+        .click();
+      await expect(alert.locator('[data-action="retry-all-failed"]')).toBeVisible();
+      if (t('transfers.showInTransfers').startsWith(PSEUDO_OPEN)) {
+        await expect(alert).toHaveAttribute('data-stacked', 'true');
+      }
+      await snap('failed-transfers-banner/narrow-stacked');
     },
   },
   menus: {
@@ -388,6 +458,10 @@ const SCREENS: Record<
             window.api.vault.enableSystemUnlock = () => new Promise(() => {});
           });
           if (platform === 'macos') {
+            await contextMenu(page, page.locator('.pane[data-side="a"] .row-header'));
+            await expect(page.locator('.context-menu')).toContainText(t('filePane.columnAddedAt'));
+            await snap('context/local-columns-macos');
+            await page.keyboard.press('Escape');
             await page.locator('.view-toolbar-settings').click();
           } else {
             await menuItem(page, MENU.edit, 'open-settings');
@@ -768,6 +842,19 @@ const SCREENS: Record<
   'folder-properties': {
     run: async ({ page, t, snap }) => {
       const remote = page.locator('.pane[data-side="b"]');
+      await page.evaluate(() => {
+        window.api.session.folderStats = async () => ({
+          ok: true,
+          stats: {
+            folders: 4,
+            files: 27,
+            totalBytes: 12_582_912,
+            skippedLinks: 1,
+            skippedUnreadable: 2,
+            truncated: true,
+          },
+        });
+      });
       await contextMenu(page, remote.locator(ROW).first());
       await page
         .locator('.context-menu .menu-item-label')
@@ -776,6 +863,35 @@ const SCREENS: Record<
       await expect(page.locator('.modal-folder-properties')).toBeVisible();
       await expect(page.locator('[data-action="folder-properties-close"]')).toBeVisible();
       await snap('folder-properties');
+      await page.locator('[data-action="folder-properties-close"]').click();
+      await expect(page.locator('.modal-folder-properties')).toHaveCount(0);
+
+      // Pending walk: audits counting state, cancelled state, and inline Stop calculating size.
+      await page.evaluate(() => {
+        window.api.session.folderStats = () => new Promise(() => {});
+      });
+      await contextMenu(page, remote.locator(ROW).first());
+      await page
+        .locator('.context-menu .menu-item-label')
+        .getByText(t('paneMenu.properties'), { exact: true })
+        .click();
+      await expect(page.locator('[data-action="folder-properties-cancel"]')).toBeVisible();
+      await snap('folder-properties/counting');
+      await page.locator('[data-action="folder-properties-cancel"]').click();
+      await expect(page.locator('[data-action="folder-properties-close"]')).toBeVisible();
+      await snap('folder-properties/cancelled');
+      await page.locator('[data-action="folder-properties-close"]').click();
+      await expect(page.locator('.modal-folder-properties')).toHaveCount(0);
+
+      await contextMenu(page, remote.locator(ROW).first());
+      await page
+        .locator('.context-menu .menu-item-label')
+        .getByText(t('paneMenu.calculateSize'), { exact: true })
+        .click();
+      await contextMenu(page, remote.locator(ROW).first());
+      await expect(page.locator('.context-menu')).toContainText(t('paneMenu.cancelCalculateSize'));
+      await snap('context/cancel-calculate-size');
+      await page.keyboard.press('Escape');
     },
   },
   'open-with-changed': {

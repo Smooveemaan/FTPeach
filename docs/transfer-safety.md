@@ -22,7 +22,8 @@ Download provenance metadata and its filesystem limits are described in
 Approved replacement of an upload renames a server's refusal aside to `.ftpeach-<uuid>.old`,
 publishes the staging file and deletes the old file only afterwards; a failed publication puts it
 back. If the connection is lost before it can, the old file is put back over the pane's
-connection before the staging file is removed. When that fails too, both stay, the transfer
+connection (falling back to an unmetered transfer-pool connection if the browse connection is
+lost or unresponsive) before the staging file is removed. When that fails too, both stay, the transfer
 reports `replaceInterrupted`, and the next connection to the server puts the old file back and
 removes the staging file, also after FTPeach was closed in between: such a replacement is kept in
 `stranded-replacements.json` (see [storage](storage.md)). A crash between the two renames
@@ -52,13 +53,16 @@ FTP has no atomic no-replace rename, so no FTP row above is atomic; see
 | Recursive operations | The backend scans and validates a bounded manifest, requires successful copies and rechecks the source before deletion. Listing, mkdir and copy failures preserve source data; skipped entries produce a partial report. | `application/recursive_transfer/tests.rs` and `test/component/transfers/useTransfers.test.tsx` |
 | Local directory relationship | Backend preflight resolves existing ancestors and rejects the source itself, descendants and reparse aliases before traversal or mkdir. Rename and file-copy commands also validate the relationship. | Local relationship and junction fixtures |
 | Remote directory move | Within one session, use server rename with a conservative component/case guard; the server enforces its alias semantics. There is no copy/delete fallback. Moves between distinct remote sessions are rejected because different connections can expose the same tree. Copy remains available. | Remote relationship tests and frontend rename/preflight tests |
-| Upload and relay | Each attempt writes a fresh UUID sibling staging file. Only a successful upload, or a relay with explicit source completion, proceeds to server rename. A server that refuses to replace an existing file has that file renamed aside to a hidden `.ftpeach-<uuid>.old` sibling, the staging file renamed into its name, and only then the old file deleted; if the second rename fails, the old file is renamed back. There is no delete-first fallback. Progress reports completion after rename. When the connection breaks after the whole staging file was sent, the pane's connection looks before the error is reported: a file of the uploaded size under the name and no staging file means the server carried out the rename and only its reply was lost, and the upload is done. | `application/transfer_service_tests.rs` |
+| Upload and relay | Each attempt writes a fresh UUID sibling staging file. Only a successful upload, or a relay with explicit source completion, proceeds to server rename. A server that refuses to replace an existing file has that file renamed aside to a hidden `.ftpeach-<uuid>.old` sibling, the staging file renamed into its name, and only then the old file deleted; if the second rename fails, the old file is renamed back. There is no delete-first fallback. Progress reports completion after rename. When the connection breaks after the whole staging file was sent, the pane's connection (or an unmetered transfer-pool fallback if browsing is down) looks before the error is reported: a file of the uploaded size under the name and no staging file means the server carried out the rename and only its reply was lost, and the upload is done. | `application/transfer_service_tests.rs` |
 | Cancellation | Queued cancellation does not touch the remote destination. Backend cleanup after an active failure/cancellation targets only that attempt's staging path. The renderer never deletes an upload/relay destination on stop or pause-to-stop. A Stop sent to a paused upload, or overtaking a pause still unwinding, attempts to remove that attempt's staging file. Each running attempt records its staging path before it starts, so Disconnect also attempts to remove the staging of uploads and copies between servers it cuts off, and of a folder transfer paused part way through a file, retrying a refused removal for about five seconds while the server releases the file. | Pool cancellation fixtures and frontend lifecycle tests |
 
 Upload retries restart in fresh staging unless a paused upload passes the source and staging-overlap checks.
 Downloads resume only with a compatible source-identity sidecar (see the Download resume identity contract below).
 If a connection is lost or staging cleanup fails, a `.ftpeach-<uuid>.part` artifact can remain
-on the server. Cleanup is bounded and logged; it never substitutes the final destination. A
+on the server temporarily. Cleanup tries the browse connection first, falls back to an unmetered
+transfer-pool connection if browsing is unavailable, and records any uncleaned staging path in
+`stranded-staging.json` so the next connection to that server deletes it automatically (after any
+set-aside recovery completes). Cleanup is bounded and logged; it never substitutes the final destination. A
 transfer waits for it at most ten seconds before it settles; a server that stopped answering gets
 the rest of the cleanup in the background, which logs how it ended. A stopped upload whose
 staging file the server refused to delete names that file in its row, and a staging file left

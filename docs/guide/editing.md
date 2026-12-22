@@ -2,8 +2,10 @@
 
 Edit a text file or configuration on a server with a program installed on your
 computer. FTPeach downloads an **edit copy**, a file
-on your computer that it watches for changes while the connection stays open;
-saving in the editor and sending that revision to the server are separate steps.
+on your computer that it watches for changes while the connection stays open.
+By default, saving in the editor and sending that revision to the server are
+separate steps; you can also turn on automatic upload per file or in
+**Edit > Settings > Transfers**.
 
 <!-- verified-by: pr test/component/open-with/openWithDialog.test.tsx::download ignores other jobs, clamps progress and registers a completed editable copy -->
 <!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::only an uploaded revision is marked synced, and a failed upload asks again -->
@@ -17,8 +19,11 @@ Before editing an important file, download a backup to a separate local folder.
    to choose another program.
 3. Make the change and save it in the editor.
 4. Return to FTPeach. When it asks whether to upload the changed file, choose
-   **Upload** to send that revision to the server. **Later** closes the question
-   without uploading.
+   **Upload** to send that revision to the server, or tick **Upload further
+   saves of this file automatically** to skip the prompt while this connection
+   stays open. **Later** closes the question without uploading. To upload all
+   edited server files automatically on save, set **Edit > Settings > Transfers
+   > Edited server files** to **Upload**.
 5. Once the upload is done, check the result where the file is used, such as on
    the website you are updating.
 
@@ -28,6 +33,9 @@ Before editing an important file, download a backup to a separate local folder.
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::SFTP permissions and open-with retain the entry and its original session -->
 <!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::changes to several copies are all asked about, one at a time -->
 <!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::only an uploaded revision is marked synced, and a failed upload asks again -->
+<!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::autoUploadAll uploads saved changes without showing a prompt and waits for an in-flight upload before sending a newer save -->
+<!-- verified-by: pr test/component/open-with/openWithRecovery.test.tsx::per-file automatic upload applies only to that file and resets when its connection closes -->
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::switches edited server files policy in Transfers and saves only openWithUploadAction -->
 
 After **Later**, FTPeach asks again when you change and save the edit copy.
 If you want to send the existing revision without changing it, keep a copy in

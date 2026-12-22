@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 
 /**
  * Every visible control a keyboard or screen-reader user can reach, described
@@ -90,19 +91,21 @@ async function openWithTransfers(page: Page, search = '') {
     };
     store.setTransfersStore(
       Object.fromEntries(
-        (['active', 'paused', 'error', 'queued', 'done'] as const).map((status, index) => [
-          status,
-          {
-            ...base,
-            id: status,
-            name: `${status}.bin`,
-            remoteFile: `/${status}.bin`,
-            localTarget: `C:/${status}.bin`,
+        (['progress', 'paused', 'error', 'queued', 'done', 'stopped'] as const).map(
+          (status, index) => [
             status,
-            error: status === 'error' ? 'Connection lost' : undefined,
-            startedAt: index,
-          },
-        ]),
+            {
+              ...base,
+              id: status,
+              name: `${status}.bin`,
+              remoteFile: `/${status}.bin`,
+              localTarget: `C:/${status}.bin`,
+              status,
+              errorMessage: status === 'error' ? 'Connection lost' : undefined,
+              startedAt: index,
+            },
+          ],
+        ),
       ),
     );
   });
@@ -178,4 +181,100 @@ test('every control in the site manager has an accessible name, and the rest is 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => document.querySelectorAll('[inert]').length)).toBe(0);
+});
+
+test('every control in folder properties, folder conflicts, clear menu, and aggregated error strip has an accessible name', async ({
+  page,
+}) => {
+  await openWithTransfers(page);
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+
+  // Transfers Clear menu when failed rows exist.
+  await page.locator('.transfer-queue-header [data-action="transfer-clear-completed"]').click();
+  await expect(page.locator('.context-menu')).toBeVisible();
+  expect(await unnamedControls(page), 'transfers clear menu').toEqual([]);
+  await page.keyboard.press('Escape');
+
+  // Folder Properties dialog.
+  const remotePane = page.locator('.pane[data-side="b"]');
+  await remotePane.locator('[role="option"][data-name="public_html"]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Properties…', exact: true }).click();
+  await expect(page.locator('.modal-folder-properties')).toBeVisible();
+  expect(await unnamedControls(page), 'folder properties dialog').toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal-folder-properties')).toHaveCount(0);
+
+  // Unified folder NameConflictDialog (with Apply to all checkbox).
+  await page.evaluate(() => {
+    const list = window.api.session.list;
+    window.api.session.list = async (...args) => {
+      const result = await list(...args);
+      return {
+        ...result,
+        entries: [
+          ...result.entries,
+          { name: 'Downloads', isDirectory: true },
+          { name: 'Projects', isDirectory: true },
+        ],
+      };
+    };
+  });
+  await remotePane.locator('[role="option"]').first().press('F5');
+  await expect(remotePane.locator('[role="option"][data-name="Projects"]')).toBeVisible();
+  const localPane = page.locator('.pane[data-side="a"]');
+  await localPane.locator('[role="option"][data-name="Downloads"]').click();
+  await localPane.locator('[role="option"][data-name="Projects"]').click({ modifiers: ['Shift'] });
+  await localPane.locator('[role="option"][data-name="Projects"]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Upload to other pane', exact: true }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Downloads');
+  expect(await unnamedControls(page), 'folder conflict dialog').toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toContainText('Projects');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  // Aggregated failed-transfers error strip with Show in Transfers + Retry All.
+  await page.evaluate(() => {
+    window.api.transfer.upload = async () => ({
+      ok: false,
+      error: 'Denied',
+      errorCode: 'permissionDenied',
+    });
+    const store = (window as any).transferStore;
+    store.setTransfersStore({
+      err1: {
+        id: 'err1',
+        name: 'a.bin',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/a.bin',
+        remoteTarget: '/a.bin',
+        status: 'error',
+        errorMessage: 'Denied',
+        bytes: 0,
+        total: 1024,
+        startedAt: 1,
+      },
+      err2: {
+        id: 'err2',
+        name: 'b.bin',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/b.bin',
+        remoteTarget: '/b.bin',
+        status: 'error',
+        errorMessage: 'Denied',
+        bytes: 0,
+        total: 1024,
+        startedAt: 2,
+      },
+    });
+  });
+  await page.locator('.transfer-queue-header [data-action="retry-all"]').click();
+  await expect(page.locator('.app-error-bar[role="alert"]')).toBeVisible();
+  await page.locator(`[data-tooltip="${en.viewToolbar.toggleTransferQueue}"]`).first().click();
+  await expect(page.locator('.app-error-bar [data-action="retry-all-failed"]')).toBeVisible();
+  expect(await unnamedControls(page), 'aggregated transfer error strip').toEqual([]);
 });

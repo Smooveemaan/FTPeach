@@ -41,12 +41,16 @@ FTPeach refuses a changed SSH host key. For a first connection, follow
 
 ## My transfer did not finish
 
-Find the file's row in **Transfers** and read the error. Then check the relevant
-condition before retrying:
+Find the file's row in **Transfers** and read the error (if several transfers
+failed, choose **Show in Transfers** in the error strip to jump straight to the
+first failed row, or **Retry all** in the **Transfers** header / **Transfer**
+menu after resolving the issue). Then check the relevant condition before
+retrying:
 
 | Problem | Next action |
 | --- | --- |
 | Connection lost | Use **Retry** on the failed transfer; if the pane disconnected, reconnect to the same server and account first. |
+| The server stopped responding while transferring `"<name>"` | Check your network, VPN and server load, then retry the named file. |
 | Permission denied | Confirm the destination folder and ask the administrator whether this account may write or replace files there. |
 | Not enough free space | Check free space or quota at the destination. A server administrator may need to check a remote quota. |
 | Source changed during upload | Finish saving the source file, then upload it again. |
@@ -55,6 +59,7 @@ condition before retrying:
 <!-- verified-by: pr test/component/file-browser/transferConnectionLoss.test.tsx::a single transfer failure does not mark a connected pane lost or disable Retry -->
 <!-- verified-by: pr test/unit/transfers/transferStore.test.ts::a new connection to the same account takes over the finished rows a closed one left -->
 <!-- verified-by: pr test/unit/platform/errorMessages.test.ts::friendlyError localizes every structured command error code -->
+<!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::transfer timeout names the file and multiple failures aggregate into one summary banner -->
 <!-- verified-by: pr src-tauri/src/application/transfer_service_tests.rs::a_source_saved_over_while_uploading_is_not_put_in_place_and_says_so -->
 
 If **Pause** is unavailable for a WebDAV upload, this is expected: that upload
@@ -123,7 +128,8 @@ and note the version beside the application name.
 [![The Log panel filtered to a Permission denied error.](../../site/images/guide/connection-log.png)](../../site/images/guide/connection-log.png)
 
 Use the log's search field to find the relevant message. This example filters
-for "Permission denied".
+for "Permission denied". The log also records keep-alive timeouts, connection
+drops and automatic browse or transfer reconnects.
 
 <!-- verified-by: pr test/component/logs/logPanel.test.tsx::search expands from its grouped toggle, keeps actions visible, and Escape clears and closes it -->
 

@@ -33,7 +33,8 @@ write pixel dimensions back into inherited root custom properties from JavaScrip
   `TitleBar` and `ViewToolbar` belong to the application shell;
 - `features/file-browser/` owns panes, navigation, selection and file operations. `FilePane`
   composes the pane shell and list, while dedicated hooks own sorting and pane-level keyboard
-  commands; `FileColumnHeader` owns sortable, resizable and reorderable column UI. At the workspace
+  commands; `FileColumnHeader` owns sortable, resizable and reorderable column UI, and
+  `folderSizeStore.ts` holds on-demand folder size calculations in a `useSyncExternalStore` store. At the workspace
   level, `usePanes` is the public facade: pane refresh request arbitration, runtime subscriptions,
   recent-site state, session persistence, and the memoized connection view model live in focused
   modules under `panes/`. Persistence serialization is dependency-free and intentionally excludes
@@ -60,7 +61,10 @@ write pixel dimensions back into inherited root custom properties from JavaScrip
   `createTransferRouting` (recursive operations, pane copies/moves and OS drops), and the queue
   summary. Its public copy, drop and same-pane move operations own approval before execution;
   callers supply the selection and refresh callbacks, not an overwrite approval flag.
-  Folder merges require their own explicit consent, separate from sibling file replacements.
+  File and folder conflicts in a batch resolve together in one upfront pass before transfers start,
+  with folder merge options (**Merge without replacing**, **Merge and replace**, **Create a copy**,
+  **Skip**) and an explicit folder warning when **Apply to all remaining conflicts** spans folders
+  (non-mergeable remote folder renames still decline reusing a file Overwrite apply-all).
   Local file copies use lifecycle rows as well; their native copy command has no pause or
   cancellation support. File operation and connection errors use the shell's dismissible
   error banners. Same-pane
@@ -173,7 +177,7 @@ different runtime environments. See `test/README.md` for the test layout and com
 | `features/terminal` | `terminal` | `panels.css`, `dialogs/settings-fields.css` |
 | `features/updater` | `update` | `panels.css` (banner) |
 | `app/` | `menu`, `tray`, `quitDialog`, `statusBar`, `titleBar`, `viewToolbar`, `confirm`, `chmodDialog`, `newFolder`, `newFile`, `moveToDialog`, `saveSite`, `resize`, `dragMove`, `legacyPasswordNotice`, `plaintextSecretNotice`, `secretNotPersistedNotice`, `storageWarnings` | `shell.css`, `workspace/controls.css` |
-| `components/` | `promptDialog`, `exportSettingsDialog`, `importSettingsDialog`, `aboutDialog`, `toolbarOverflowMenu`, `errorBoundary` | `dialogs/modal.css`, `dialogs/about.css`, `dialogs/menus.css`, `dialogs/move-to.css`, `dialogs/error-boundary.css`, `workspace/controls.css`, `workspace/status.css` |
+| `components/` | `promptDialog`, `exportSettingsDialog`, `importSettingsDialog`, `aboutDialog`, `folderProperties`, `toolbarOverflowMenu`, `errorBoundary` | `dialogs/modal.css`, `dialogs/about.css`, `dialogs/folder-properties.css`, `dialogs/menus.css`, `dialogs/move-to.css`, `dialogs/error-boundary.css`, `workspace/controls.css`, `workspace/status.css` |
 | `platform/` | `securityConfirmation` | `security-confirmation.css` |
 | `shared/` | `errors`, and `common` — the only namespace every zone reads | `foundation.css` |
 
@@ -196,7 +200,7 @@ have the following ownership:
 - `workspace.css` is a cascade-order facade; `styles/workspace/` assigns tabs/toolbars, panes/file
   lists, transfers, status, and the remaining shared workspace controls to separate files;
 - `dialogs.css` is a cascade-order facade; `styles/dialogs/` separates Site Manager, menus, modal
-  primitives, About, Settings, Open With, Move To, and the error boundary by component ownership;
+  primitives, About, Folder Properties, Settings, Open With, Move To, and the error boundary by component ownership;
 - `panels.css` contains search state, transfer/log additions, and shared tooltip UI.
 
 New class names use kebab-case and a component or feature prefix, for example

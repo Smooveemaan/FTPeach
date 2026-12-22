@@ -313,6 +313,8 @@ mod transfer_tests {
         oversized_read: bool,
         flags: Vec<OpenFlags>,
         link_root: bool,
+        readlink_root: bool,
+        extra_readdir_files: Vec<File>,
         readdirs: usize,
         /// Every rename that went through: how it was asked for, and the two paths.
         renames: Vec<(&'static str, String, String)>,
@@ -366,6 +368,16 @@ mod transfer_tests {
                 },
             })
         }
+        async fn readlink(&mut self, id: u32, _: String) -> Result<Name, StatusCode> {
+            if self.0.lock().unwrap().readlink_root {
+                Ok(Name {
+                    id,
+                    files: vec![File::new("/target", FileAttributes::empty())],
+                })
+            } else {
+                Err(StatusCode::OpUnsupported)
+            }
+        }
         async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, StatusCode> {
             Ok(Handle {
                 id,
@@ -378,16 +390,15 @@ mod transfer_tests {
             if disk.readdirs > 1 {
                 return Err(StatusCode::Eof);
             }
-            Ok(Name {
-                id,
-                files: vec![File::new(
-                    "link",
-                    FileAttributes {
-                        permissions: Some(0o120777),
-                        ..Default::default()
-                    },
-                )],
-            })
+            let mut files = vec![File::new(
+                "link",
+                FileAttributes {
+                    permissions: Some(0o120777),
+                    ..Default::default()
+                },
+            )];
+            files.extend(disk.extra_readdir_files.clone());
+            Ok(Name { id, files })
         }
         async fn open(
             &mut self,
@@ -772,6 +783,45 @@ mod transfer_tests {
                 "recursive listing must never follow a link with STAT"
             );
             assert_eq!(disk.closes, if link_root { 0 } else { 1 });
+        }
+    }
+
+    #[tokio::test]
+    async fn stats_listing_omits_child_symlinks_and_refuses_linked_roots() {
+        // Folder containing a regular file and a symlink omits the symlink without calling STAT.
+        let disk = Arc::new(StdMutex::new(Disk {
+            extra_readdir_files: vec![File::new(
+                "report.bin",
+                FileAttributes {
+                    size: Some(42),
+                    permissions: Some(0o100644),
+                    ..Default::default()
+                },
+            )],
+            ..Default::default()
+        }));
+        let mut client = backend(disk.clone()).await;
+        let listing = client.list_for_stats("/folder").await.unwrap();
+        assert_eq!(listing.skipped_links, 1);
+        assert_eq!(listing.entries.len(), 1);
+        assert_eq!(listing.entries[0].name, "report.bin");
+        assert_eq!(listing.entries[0].size, 42);
+        assert_eq!(disk.lock().unwrap().stats, 0);
+
+        // Both lstat-reported symlinks and ProFTPD readlink-only symlinks fail with LinkNotFollowed.
+        for (link_root, readlink_root) in [(true, false), (false, true)] {
+            let disk = Arc::new(StdMutex::new(Disk {
+                link_root,
+                readlink_root,
+                ..Default::default()
+            }));
+            let mut client = backend(disk.clone()).await;
+            let error = client.list_for_stats("/folder").await.err().unwrap();
+            assert_eq!(
+                crate::ipc::CommandError::from_anyhow(&error).code,
+                ErrorCode::LinkNotFollowed
+            );
+            assert_eq!(disk.lock().unwrap().closes, 0);
         }
     }
 

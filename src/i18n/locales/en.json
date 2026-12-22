@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Download to other pane",
     "openWith": "Open with…",
     "permissions": "Permissions…",
+    "properties": "Properties…",
     "moveTo": "Move to folder…",
     "copyPath": "Copy path",
     "delete": "Delete",
@@ -135,6 +136,22 @@
     "title": "SFTP permissions",
     "label": "Octal mode for {{name}} (for example, 644 or 0755)",
     "invalid": "Enter three or four digits from 0 to 7, for example 644 or 0755."
+  },
+  "folderProperties": {
+    "title": "Properties",
+    "name": "Name",
+    "path": "Path",
+    "modified": "Modified",
+    "permissions": "Permissions",
+    "contains": "Contains",
+    "totalSize": "Total size",
+    "counting": "Counting…",
+    "cancelled": "Counting was cancelled. Totals shown are incomplete.",
+    "skippedLinks_one": "{{count}} symbolic link was not followed.",
+    "skippedLinks_other": "{{count}} symbolic links were not followed.",
+    "skippedUnreadable_one": "{{count}} item could not be read.",
+    "skippedUnreadable_other": "{{count}} items could not be read.",
+    "truncated": "Maximum folder depth was reached. Totals may be incomplete."
   },
   "filePane": {
     "emptyFolder": "Folder is empty",

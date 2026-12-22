@@ -7,7 +7,7 @@ import { hostPlatform } from '../../platform/os.ts';
 import { reportAsyncFailure, reportRejection } from '../../shared/asyncFailure.ts';
 import type { FriendlyErrorInput } from '../../shared/errorMessages.ts';
 import { commandResultError } from '../../shared/errorMessages.ts';
-import type { FileEntry } from '../../shared/paneContracts.ts';
+import type { FileEntry, FolderPropertiesTarget } from '../../shared/paneContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { Translate } from '../../shared/translate.ts';
 import { formatBinding } from '../../shortcuts/bindings.ts';
@@ -49,6 +49,7 @@ export interface FileBrowserShell {
     setNewFileTarget: (id: PaneId) => unknown;
     setMoveToTarget: (target: { id: PaneId; names: string[]; folders: string[] }) => unknown;
     setChmodTarget: (target: { id: PaneId; entry: FileEntry; mode: string }) => unknown;
+    setFolderPropertiesTarget: (target: FolderPropertiesTarget | null) => unknown;
     setShowSiteManagerDialog: (id: PaneId) => unknown;
     setShowLocalPathManagerDialog: (id: PaneId) => unknown;
     driveMenu: { id: PaneId } | null;
@@ -153,7 +154,13 @@ export function usePaneActions({
     deletePaneSelected,
     deletePaneEntry,
   } = browser;
-  const { setNewFolderTarget, setNewFileTarget, setMoveToTarget, setChmodTarget } = shell.dialogs;
+  const {
+    setNewFolderTarget,
+    setNewFileTarget,
+    setMoveToTarget,
+    setChmodTarget,
+    setFolderPropertiesTarget,
+  } = shell.dialogs;
   const { copyEntries } = shell.transfers;
   const copyPath = (text: string) => clipboard?.writeText(text).catch(reportAsyncFailure);
   const shortcutLabel = (actionId: string) =>
@@ -344,6 +351,29 @@ export function usePaneActions({
             ? deletePaneSelected(id, activeTabId, permanent)
             : deletePaneEntry(id, entry, activeTabId, permanent),
       };
+      const properties: MenuItem[] = [];
+      if (pane.kind === 'remote' && pane.form.protocol === 'sftp') {
+        properties.push({
+          label: t('paneMenu.permissions'),
+          onClick: () =>
+            setChmodTarget({ id, entry, mode: permissionStringToOctal(entry.permissions) }),
+        });
+      }
+      if (entry.isDirectory && !actsOnSelection) {
+        properties.push({
+          label: t('paneMenu.properties'),
+          disabled: disabledForRemote || (pane.kind === 'remote' && !pane.connectionId),
+          onClick: () =>
+            setFolderPropertiesTarget({
+              kind: pane.kind,
+              name: entry.name,
+              path: paneJoin(pane, entry.name),
+              connectionId: pane.kind === 'remote' ? pane.connectionId : null,
+              modifiedAt: entry.modifiedAt,
+              permissions: entry.permissions,
+            }),
+        });
+      }
       return grouped([
         open,
         send,
@@ -367,15 +397,7 @@ export function usePaneActions({
             : []),
         ],
         [{ label: t('paneMenu.refresh'), onClick: () => refreshPane(id, pane.path) }],
-        pane.kind === 'remote' && pane.form.protocol === 'sftp'
-          ? [
-              {
-                label: t('paneMenu.permissions'),
-                onClick: () =>
-                  setChmodTarget({ id, entry, mode: permissionStringToOctal(entry.permissions) }),
-              },
-            ]
-          : [],
+        properties,
       ]);
     };
 

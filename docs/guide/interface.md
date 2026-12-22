@@ -48,6 +48,17 @@ entries are selected. Server panes do not have this command.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Reveal location targets only the clicked local file or folder -->
 
+To count how many subfolders, files and bytes a folder contains, right-click the
+folder in a **Computer** or server pane and choose **Properties…**. The count
+starts only on request, updates live, skips symbolic links without following
+them, and can be cancelled at any time. On FTP, SFTP and WebDAV servers it runs
+on a separate transfer connection instead of the pane's browsing connection, so
+cancelling or closing a slow count leaves the pane ready to browse immediately.
+
+<!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Properties targets a single local or remote folder and is absent on files or multi-selection -->
+<!-- verified-by: pr test/component/shared/folderPropertiesDialog.test.tsx::streams live local progress, finishes with exact bytes, and swaps Cancel to Close -->
+<!-- verified-by: pr test/component/shared/folderPropertiesDialog.test.tsx::Cancel stops counting, keeps partial totals visible, and ignores late progress -->
+
 ## Selecting files
 
 Click a file to select it. `Ctrl+click` / `⌘+click` adds or removes individual

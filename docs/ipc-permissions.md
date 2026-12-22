@@ -65,6 +65,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `dialog_select_local_dir` | app | Yes | No |
 | `drag_out_start` | app | Yes | No |
 | `drag_out_start_local` | app | Yes | No |
+| `fs_cancel_folder_stats` | app | Yes | No |
 | `fs_cancel_list` | app | Yes | No |
 | `fs_copy_file` | app | Yes | No |
 | `fs_create_file` | app | Yes | No |
@@ -72,6 +73,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `fs_delete_batch` | sensitive | Yes | No |
 | `fs_drives` | app | Yes | No |
 | `fs_execute_path` | sensitive | Yes | No |
+| `fs_folder_stats` | app | Yes | No |
 | `fs_homedir` | app | Yes | No |
 | `fs_is_dir` | app | Yes | No |
 | `fs_is_executable` | app | Yes | No |
@@ -100,11 +102,13 @@ that follow explain security behavior rather than repeat command groupings.
 | `sensitive_confirmation_prompt` | sensitive | No | Yes |
 | `sensitive_confirmation_ready` | sensitive | No | Yes |
 | `session_cancel_connect` | app | Yes | No |
+| `session_cancel_folder_stats` | app | Yes | No |
 | `session_chmod` | app | Yes | No |
 | `session_connect` | app | Yes | No |
 | `session_create_file` | app | Yes | No |
 | `session_delete` | app | Yes | No |
 | `session_disconnect` | app | Yes | No |
+| `session_folder_stats` | app | Yes | No |
 | `session_list` | app | Yes | No |
 | `session_mkdir` | app | Yes | No |
 | `session_rename` | app | Yes | No |

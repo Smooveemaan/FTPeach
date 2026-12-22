@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Downloaden naar het andere paneel",
     "openWith": "Openen met…",
     "permissions": "Rechten…",
+    "properties": "Eigenschappen…",
     "moveTo": "Verplaatsen naar map…",
     "copyPath": "Pad kopiëren",
     "delete": "Verwijderen",
@@ -135,6 +136,22 @@
     "title": "SFTP-rechten",
     "label": "Octale modus voor \"{{name}}\" (bijvoorbeeld 644 of 0755)",
     "invalid": "Voer drie of vier cijfers van 0 tot en met 7 in, bijvoorbeeld 644 of 0755."
+  },
+  "folderProperties": {
+    "title": "Eigenschappen",
+    "name": "Naam",
+    "path": "Pad",
+    "modified": "Wijzigingsdatum",
+    "permissions": "Rechten",
+    "contains": "Bevat",
+    "totalSize": "Totale grootte",
+    "counting": "Tellen…",
+    "cancelled": "Tellen is geannuleerd. De getoonde totalen zijn onvolledig.",
+    "skippedLinks_one": "{{count}} symbolische koppeling is niet gevolgd.",
+    "skippedLinks_other": "{{count}} symbolische koppelingen zijn niet gevolgd.",
+    "skippedUnreadable_one": "{{count}} item kon niet worden gelezen.",
+    "skippedUnreadable_other": "{{count}} items konden niet worden gelezen.",
+    "truncated": "Maximale mapdiepte bereikt. De totalen zijn mogelijk onvolledig."
   },
   "filePane": {
     "emptyFolder": "De map is leeg",

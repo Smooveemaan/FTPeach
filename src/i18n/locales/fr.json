@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Télécharger dans l'autre volet",
     "openWith": "Ouvrir avec…",
     "permissions": "Autorisations…",
+    "properties": "Propriétés…",
     "moveTo": "Déplacer vers un dossier…",
     "copyPath": "Copier le chemin d'accès",
     "delete": "Supprimer",
@@ -137,6 +138,24 @@
     "title": "Autorisations SFTP",
     "label": "Mode octal pour « {{name}} » (par exemple, 644 ou 0755)",
     "invalid": "Saisissez trois ou quatre chiffres de 0 à 7, par exemple 644 ou 0755."
+  },
+  "folderProperties": {
+    "title": "Propriétés",
+    "name": "Nom",
+    "path": "Chemin d'accès",
+    "modified": "Date de modification",
+    "permissions": "Autorisations",
+    "contains": "Contenu",
+    "totalSize": "Taille totale",
+    "counting": "Comptage…",
+    "cancelled": "Le comptage a été annulé. Les totaux affichés sont incomplets.",
+    "skippedLinks_one": "{{count}} lien symbolique n'a pas été suivi.",
+    "skippedLinks_other": "{{count}} liens symboliques n'ont pas été suivis.",
+    "skippedUnreadable_one": "{{count}} élément n'a pas pu être lu.",
+    "skippedUnreadable_other": "{{count}} éléments n'ont pas pu être lus.",
+    "truncated": "Profondeur maximale de dossiers atteinte. Les totaux peuvent être incomplets.",
+    "skippedLinks_many": "{{count}} liens symboliques n'ont pas été suivis.",
+    "skippedUnreadable_many": "{{count}} éléments n'ont pas pu être lus."
   },
   "filePane": {
     "emptyFolder": "Le dossier est vide",

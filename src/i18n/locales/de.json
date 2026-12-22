@@ -118,6 +118,7 @@
     "downloadToOtherPane": "In den anderen Bereich herunterladen",
     "openWith": "Öffnen mit…",
     "permissions": "Berechtigungen…",
+    "properties": "Eigenschaften…",
     "moveTo": "In Ordner verschieben…",
     "copyPath": "Pfad kopieren",
     "delete": "Löschen",
@@ -135,6 +136,22 @@
     "title": "SFTP-Berechtigungen",
     "label": "Oktalmodus für „{{name}}“ (zum Beispiel 644 oder 0755)",
     "invalid": "Geben Sie drei oder vier Ziffern von 0 bis 7 ein, zum Beispiel 644 oder 0755."
+  },
+  "folderProperties": {
+    "title": "Eigenschaften",
+    "name": "Name",
+    "path": "Pfad",
+    "modified": "Änderungsdatum",
+    "permissions": "Berechtigungen",
+    "contains": "Enthält",
+    "totalSize": "Gesamtgröße",
+    "counting": "Wird gezählt…",
+    "cancelled": "Zählung abgebrochen. Die angezeigten Summen sind unvollständig.",
+    "skippedLinks_one": "{{count}} symbolischer Link wurde nicht verfolgt.",
+    "skippedLinks_other": "{{count}} symbolische Links wurden nicht verfolgt.",
+    "skippedUnreadable_one": "{{count}} Element konnte nicht gelesen werden.",
+    "skippedUnreadable_other": "{{count}} Elemente konnten nicht gelesen werden.",
+    "truncated": "Maximale Ordnertiefe erreicht. Die Summen sind möglicherweise unvollständig."
   },
   "filePane": {
     "emptyFolder": "Der Ordner ist leer",

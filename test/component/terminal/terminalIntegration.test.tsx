@@ -518,6 +518,8 @@ test('siteConnectPane auto-opens terminal for SFTP bookmarks with openTerminalOn
         cancelConnect: vi.fn(async () => ({ ok: true as const })),
         disconnect: vi.fn(async () => ({ ok: true as const })),
         list: vi.fn(async () => ({ ok: true as const, entries: [] })),
+        folderStats: vi.fn(async () => ({ ok: true as const })),
+        cancelFolderStats: vi.fn(async () => ({ ok: true as const })),
         mkdir: vi.fn(async () => ({ ok: true as const })),
         createFile: vi.fn(async () => ({ ok: true as const })),
         delete: vi.fn(async () => ({ ok: true as const })),

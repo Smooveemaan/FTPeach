@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Unduh ke panel lainnya",
     "openWith": "Buka dengan…",
     "permissions": "Izin…",
+    "properties": "Properti…",
     "moveTo": "Pindahkan ke folder…",
     "copyPath": "Salin jalur",
     "delete": "Hapus",
@@ -135,6 +136,22 @@
     "title": "Izin SFTP",
     "label": "Mode oktal untuk \"{{name}}\" (misalnya, 644 atau 0755)",
     "invalid": "Masukkan tiga atau empat digit dari 0 sampai 7, misalnya 644 atau 0755."
+  },
+  "folderProperties": {
+    "title": "Properti",
+    "name": "Nama",
+    "path": "Jalur",
+    "modified": "Tanggal diubah",
+    "permissions": "Izin",
+    "contains": "Berisi",
+    "totalSize": "Ukuran total",
+    "counting": "Menghitung…",
+    "cancelled": "Penghitungan dibatalkan. Total yang ditampilkan tidak lengkap.",
+    "skippedLinks_one": "{{count}} tautan simbolik tidak diikuti.",
+    "skippedLinks_other": "{{count}} tautan simbolik tidak diikuti.",
+    "skippedUnreadable_one": "{{count}} item tidak dapat dibaca.",
+    "skippedUnreadable_other": "{{count}} item tidak dapat dibaca.",
+    "truncated": "Kedalaman folder maksimum tercapai. Total mungkin tidak lengkap."
   },
   "filePane": {
     "emptyFolder": "Folder ini kosong",

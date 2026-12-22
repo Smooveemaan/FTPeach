@@ -118,6 +118,7 @@
     "downloadToOtherPane": "הורד לחלונית השנייה",
     "openWith": "פתח באמצעות…",
     "permissions": "הרשאות…",
+    "properties": "מאפיינים…",
     "moveTo": "העבר לתיקייה…",
     "copyPath": "העתק את הנתיב",
     "delete": "מחק",
@@ -137,6 +138,24 @@
     "title": "הרשאות SFTP",
     "label": "מצב אוקטלי עבור \"{{name}}\" (לדוגמה, 644 או 0755)",
     "invalid": "הזן שלוש או ארבע ספרות מ-0 עד 7, לדוגמה 644 או 0755."
+  },
+  "folderProperties": {
+    "title": "מאפיינים",
+    "name": "שם",
+    "path": "נתיב",
+    "modified": "תאריך שינוי",
+    "permissions": "הרשאות",
+    "contains": "מכיל",
+    "totalSize": "גודל כולל",
+    "counting": "סופר…",
+    "cancelled": "הספירה בוטלה. הסכומים המוצגים חלקיים.",
+    "skippedLinks_one": "לא בוצע מעבר דרך קישור סימבולי {{count}}.",
+    "skippedLinks_other": "לא בוצע מעבר דרך {{count}} קישורים סימבוליים.",
+    "skippedUnreadable_one": "לא ניתן היה לקרוא פריט {{count}}.",
+    "skippedUnreadable_other": "לא ניתן היה לקרוא {{count}} פריטים.",
+    "truncated": "הספירה הגיעה לעומק התיקיות המרבי. ייתכן שהסכומים חלקיים.",
+    "skippedLinks_two": "לא בוצע מעבר דרך {{count}} קישורים סימבוליים.",
+    "skippedUnreadable_two": "לא ניתן היה לקרוא {{count}} פריטים."
   },
   "filePane": {
     "emptyFolder": "התיקייה ריקה",

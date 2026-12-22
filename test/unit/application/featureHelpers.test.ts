@@ -212,6 +212,7 @@ test('every dialog counts as open for global shortcuts; the drive menu does not'
     { showExportSettings: true },
     { showImportSettings: true },
     { newFolderTarget: 'a' },
+    { folderPropertiesTarget: { kind: 'local', name: 'Projects', path: '/Projects' } },
     { vaultUnlockRetries: [() => {}] },
   ];
   for (const open of opened) {

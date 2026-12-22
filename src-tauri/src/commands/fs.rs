@@ -130,6 +130,24 @@ pub fn fs_cancel_list(request_key: String) {
 }
 
 #[tauri::command]
+pub async fn fs_folder_stats(
+    app: tauri::AppHandle,
+    approved_paths: tauri::State<'_, crate::local_fs::local_open::ApprovedLocalPaths>,
+    sessions: tauri::State<'_, crate::session::Sessions>,
+    request_id: String,
+    local_path: String,
+) -> CommandResult<crate::application::folder_stats::FolderStats> {
+    let target = PathBuf::from(&local_path);
+    approved_paths.preflight(&target)?;
+    crate::application::folder_stats::count_local(&app, &sessions, &request_id, &target).await
+}
+
+#[tauri::command]
+pub fn fs_cancel_folder_stats(request_id: String) {
+    crate::application::folder_stats::cancel(&request_id);
+}
+
+#[tauri::command]
 pub fn fs_homedir() -> String {
     roots::home()
         .map(|p| p.to_string_lossy().into_owned())
@@ -682,8 +700,28 @@ mod tests {
                     (fs_delete_authorized(directory.to_string_lossy().into_owned(), true).await)
                         .is_err()
                 );
+                let sessions = crate::session::Sessions::default();
+                let stats_err = crate::application::folder_stats::count_local_for_test(
+                    &sessions,
+                    &uuid::Uuid::new_v4().to_string(),
+                    &directory,
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(stats_err.code, ErrorCode::PermissionDenied);
                 assert_eq!(std::fs::read(app.join("secret")).unwrap(), b"keep");
             }
+            // Counting the parent of FTPeach's data dir skips the protected dir without reading its secrets.
+            let sessions = crate::session::Sessions::default();
+            let parent_stats = crate::application::folder_stats::count_local_for_test(
+                &sessions,
+                &uuid::Uuid::new_v4().to_string(),
+                app.parent().unwrap(),
+            )
+            .await
+            .unwrap();
+            assert!(parent_stats.skipped_unreadable >= 1);
+            assert_eq!(parent_stats.files, 0);
             assert!(
                 (fs_delete_authorized(app.parent().unwrap().to_string_lossy().into_owned(), true)
                     .await)

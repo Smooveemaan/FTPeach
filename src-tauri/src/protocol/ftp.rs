@@ -521,13 +521,24 @@ impl ProtocolBackend for FtpBackend {
     }
 
     async fn list(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
-        self.list_entries(path, true).await
+        Ok(self
+            .list_entries(path, listing::ListMode::Browse)
+            .await?
+            .entries)
     }
 
     /// A link stays a file here, so a recursive delete removes the link
     /// instead of emptying the folder it leads to.
     async fn list_for_recursive(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
-        self.list_entries(path, false).await
+        Ok(self
+            .list_entries(path, listing::ListMode::RecursiveTransfer)
+            .await?
+            .entries)
+    }
+
+    async fn list_for_stats(&mut self, path: &str) -> BackendResult<super::StatsListing> {
+        self.list_entries(path, listing::ListMode::FolderStats)
+            .await
     }
 
     async fn mkdir(&mut self, path: &str) -> BackendResult<()> {

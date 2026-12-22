@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Diğer bölmeye indir",
     "openWith": "Birlikte aç…",
     "permissions": "İzinler…",
+    "properties": "Özellikler…",
     "moveTo": "Klasöre taşı…",
     "copyPath": "Yolu kopyala",
     "delete": "Sil",
@@ -135,6 +136,22 @@
     "title": "SFTP izinleri",
     "label": "{{name}} için sekizlik mod (örneğin, 644 veya 0755)",
     "invalid": "0 ile 7 arasında üç veya dört rakam girin, örneğin 644 veya 0755."
+  },
+  "folderProperties": {
+    "title": "Özellikler",
+    "name": "Ad",
+    "path": "Yol",
+    "modified": "Değiştirilme tarihi",
+    "permissions": "İzinler",
+    "contains": "İçerik",
+    "totalSize": "Toplam boyut",
+    "counting": "Sayılıyor…",
+    "cancelled": "Sayım iptal edildi. Gösterilen toplamlar eksiktir.",
+    "skippedLinks_one": "{{count}} sembolik bağlantı izlenmedi.",
+    "skippedLinks_other": "{{count}} sembolik bağlantı izlenmedi.",
+    "skippedUnreadable_one": "{{count}} öğe okunamadı.",
+    "skippedUnreadable_other": "{{count}} öğe okunamadı.",
+    "truncated": "Maksimum klasör derinliğine ulaşıldı. Toplamlar eksik olabilir."
   },
   "filePane": {
     "emptyFolder": "Klasör boş",

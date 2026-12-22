@@ -23,6 +23,15 @@ export interface FileEntry {
   path?: string;
 }
 
+export interface FolderPropertiesTarget {
+  kind: PaneKind;
+  name: string;
+  path: string;
+  connectionId?: string | null | undefined;
+  modifiedAt?: string | number | null | undefined;
+  permissions?: string | null | undefined;
+}
+
 export function isHiddenEntry(entry: Pick<FileEntry, 'name' | 'isHidden'>): boolean {
   return Boolean(entry.isHidden || entry.name.startsWith('.'));
 }

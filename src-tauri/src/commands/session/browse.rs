@@ -225,6 +225,29 @@ fn invalid_path() -> CommandError {
 }
 
 #[tauri::command]
+pub async fn session_folder_stats(
+    app: tauri::AppHandle,
+    sessions: State<'_, Sessions>,
+    request_id: String,
+    connection_id: String,
+    remote_path: String,
+) -> CommandResult<crate::application::folder_stats::FolderStats> {
+    crate::application::folder_stats::count_remote(
+        &app,
+        &sessions,
+        &request_id,
+        &connection_id,
+        &remote_path,
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn session_cancel_folder_stats(request_id: String) {
+    crate::application::folder_stats::cancel(&request_id);
+}
+
+#[tauri::command]
 pub async fn session_mkdir(
     sessions: State<'_, Sessions>,
     connecting: State<'_, ConnectingClients>,

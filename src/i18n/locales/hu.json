@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Letöltés a másik panelre",
     "openWith": "Megnyitás ezzel…",
     "permissions": "Jogosultságok…",
+    "properties": "Tulajdonságok…",
     "moveTo": "Áthelyezés mappába…",
     "copyPath": "Útvonal másolása",
     "delete": "Törlés",
@@ -135,6 +136,22 @@
     "title": "SFTP-jogosultságok",
     "label": "Oktális mód a(z) „{{name}}” elemhez (például 644 vagy 0755)",
     "invalid": "Adjon meg három vagy négy számjegyet 0 és 7 között, például 644 vagy 0755."
+  },
+  "folderProperties": {
+    "title": "Tulajdonságok",
+    "name": "Név",
+    "path": "Útvonal",
+    "modified": "Módosítás dátuma",
+    "permissions": "Jogosultságok",
+    "contains": "Tartalom",
+    "totalSize": "Teljes méret",
+    "counting": "Számlálás…",
+    "cancelled": "A számlálás megszakadt. A megjelenített adatok hiányosak.",
+    "skippedLinks_one": "{{count}} szimbolikus hivatkozás nem lett követve.",
+    "skippedLinks_other": "{{count}} szimbolikus hivatkozás nem lett követve.",
+    "skippedUnreadable_one": "{{count}} elem nem volt olvasható.",
+    "skippedUnreadable_other": "{{count}} elem nem volt olvasható.",
+    "truncated": "Elérte a maximális mappamélységet. Az összesítés hiányos lehet."
   },
   "filePane": {
     "emptyFolder": "A mappa üres",

@@ -9,6 +9,8 @@ import NameConflictDialog from '../components/NameConflictDialog.tsx';
 import PromptDialog from '../components/PromptDialog.tsx';
 import type { PaneId } from '../shared/paneContracts.ts';
 import type { PaneState, usePanes } from '../features/file-browser/index.ts';
+import { useDateFormatter } from '../features/settings/index.ts';
+import type { FolderStatsApi } from '../components/FolderPropertiesDialog.tsx';
 import type { useAppDialogs } from './useAppDialogs.ts';
 import type { RecoveredEditsModel, useOpenWithLifecycle } from '../features/open-with/index.ts';
 import type { OpenWithChange } from '../platform/ipcContracts.ts';
@@ -16,7 +18,17 @@ import { api } from '../platform/api/index.ts';
 import type { NoticeMessage } from '../hooks/useStatusNotice.ts';
 
 const AboutDialog = lazy(() => import('../components/AboutDialog.tsx'));
+const FolderPropertiesDialog = lazy(() => import('../components/FolderPropertiesDialog.tsx'));
 const VaultUnlockDialog = lazy(() => import('../components/VaultUnlockDialog.tsx'));
+
+const FOLDER_STATS_API: FolderStatsApi = {
+  countLocal: (requestId, localPath) => api.fsLocal.folderStats(requestId, localPath),
+  cancelLocal: (requestId) => api.fsLocal.cancelFolderStats(requestId),
+  countRemote: (requestId, connectionId, remotePath) =>
+    api.session.folderStats(requestId, connectionId, remotePath),
+  cancelRemote: (requestId) => api.session.cancelFolderStats(requestId),
+  onProgress: (callback) => api.fsLocal.onFolderStatsProgress(callback),
+};
 const SettingsTransferDialog = lazy(() =>
   import('../features/settings/ui.ts').then(({ SettingsTransferDialog }) => ({
     default: SettingsTransferDialog,
@@ -98,6 +110,8 @@ type DialogControls = Pick<
   | 'setMoveToTarget'
   | 'chmodTarget'
   | 'setChmodTarget'
+  | 'folderPropertiesTarget'
+  | 'setFolderPropertiesTarget'
   | 'driveMenu'
   | 'setDriveMenu'
   | 'confirmState'
@@ -232,6 +246,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
   }, [showSettings]);
 
   const { t } = useTranslation();
+  const formatDate = useDateFormatter();
   const {
     settings,
     dialogs,
@@ -473,6 +488,15 @@ export default function AppDialogs({ model }: AppDialogsProps) {
               if (target) paneActions.chmod(target, mode);
             }}
             onClose={() => dialogs.setChmodTarget(null)}
+          />
+        )}
+        {dialogs.folderPropertiesTarget && (
+          <FolderPropertiesDialog
+            key={`${dialogs.folderPropertiesTarget.kind}:${dialogs.folderPropertiesTarget.connectionId ?? ''}:${dialogs.folderPropertiesTarget.path}`}
+            target={dialogs.folderPropertiesTarget}
+            formatDate={formatDate}
+            statsApi={FOLDER_STATS_API}
+            onClose={() => dialogs.setFolderPropertiesTarget(null)}
           />
         )}
         {dialogs.nameConflict && (

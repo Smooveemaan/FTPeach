@@ -118,6 +118,7 @@
     "downloadToOtherPane": "もう一方のペインにダウンロード",
     "openWith": "アプリで開く…",
     "permissions": "アクセス権…",
+    "properties": "プロパティ…",
     "moveTo": "フォルダーへ移動…",
     "copyPath": "パスをコピー",
     "delete": "削除",
@@ -135,6 +136,22 @@
     "title": "SFTP のアクセス権",
     "label": "「{{name}}」の 8 進数モード（例: 644 または 0755）",
     "invalid": "0～7 の数字を 3 桁または 4 桁で入力してください（例: 644、0755）。"
+  },
+  "folderProperties": {
+    "title": "プロパティ",
+    "name": "名前",
+    "path": "パス",
+    "modified": "更新日時",
+    "permissions": "アクセス権",
+    "contains": "内容",
+    "totalSize": "合計サイズ",
+    "counting": "集計中…",
+    "cancelled": "集計をキャンセルしました。表示されている合計は不完全です。",
+    "skippedLinks_one": "{{count}} 件のシンボリックリンクはたどりませんでした。",
+    "skippedLinks_other": "{{count}} 件のシンボリックリンクはたどりませんでした。",
+    "skippedUnreadable_one": "{{count}} 件の項目を読み取れませんでした。",
+    "skippedUnreadable_other": "{{count}} 件の項目を読み取れませんでした。",
+    "truncated": "フォルダーの最大階層に達しました。合計が不完全な場合があります。"
   },
   "filePane": {
     "emptyFolder": "フォルダーは空です",

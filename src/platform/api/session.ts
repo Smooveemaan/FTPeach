@@ -2,10 +2,16 @@ import {
   checkedResponse,
   commandFailure,
   isFileEntry,
+  isFolderStats,
   isRecord,
   voidOutcome,
 } from '../ipcContracts.ts';
-import type { CommandResult, HostKeyDecision, InvokeFn } from '../ipcContracts.ts';
+import type {
+  CommandResult,
+  FolderStatsResult,
+  HostKeyDecision,
+  InvokeFn,
+} from '../ipcContracts.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import type { ServerSettings } from '../../shared/siteContracts.ts';
 
@@ -95,6 +101,19 @@ export function createSessionApi(invoke: InvokeFn) {
         isFileEntryArray,
         (raw): SessionListResult => ({ ...commandFailure('session_list', raw), entries: [] }),
       ).then((entries) => (Array.isArray(entries) ? { ok: true, entries } : entries)),
+    folderStats: (
+      requestId: string,
+      connectionId: string,
+      remotePath: string,
+    ): Promise<FolderStatsResult> =>
+      checkedResponse(
+        'session_folder_stats',
+        invoke('session_folder_stats', { requestId, connectionId, remotePath }),
+        isFolderStats,
+        (raw): FolderStatsResult => commandFailure('session_folder_stats', raw),
+      ).then((result) => ('ok' in result ? result : { ok: true, stats: result })),
+    cancelFolderStats: (requestId: string) =>
+      voidOutcome(invoke, 'session_cancel_folder_stats', { requestId }),
     mkdir: (connectionId: string, remotePath: string) =>
       voidOutcome(invoke, 'session_mkdir', { connectionId, remotePath }),
     createFile: (connectionId: string, remotePath: string) =>

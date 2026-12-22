@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useReducer, useRef } from 'react';
 import type { ConfirmDefaultFocus } from '../components/ConfirmDialog.tsx';
 import type { MenuItem } from '../components/MenuItems.tsx';
-import type { FileEntry, PaneId } from '../shared/paneContracts.ts';
+import type {
+  FileEntry,
+  FolderPropertiesTarget,
+  NameConflictDecision,
+  PaneId,
+} from '../shared/paneContracts.ts';
 import type { SettingsCategoryId } from '../features/settings/index.ts';
 import type { SiteForm } from '../features/sites/index.ts';
-import type { NameConflictDecision } from '../shared/paneContracts.ts';
 
 interface ConfirmState {
   title: string;
@@ -49,6 +53,7 @@ export interface DialogState {
   newFileTarget: PaneId | null;
   moveToTarget: MoveToTarget | null;
   chmodTarget: ChmodTarget | null;
+  folderPropertiesTarget: FolderPropertiesTarget | null;
   driveMenu: DriveMenu | null;
   confirmState: ConfirmState | null;
   nameConflict: NameConflictState | null;
@@ -75,6 +80,7 @@ export const INITIAL_DIALOG_STATE: DialogState = {
   newFileTarget: null,
   moveToTarget: null,
   chmodTarget: null,
+  folderPropertiesTarget: null,
   driveMenu: null,
   confirmState: null,
   nameConflict: null,

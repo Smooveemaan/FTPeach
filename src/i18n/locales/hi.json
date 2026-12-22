@@ -118,6 +118,7 @@
     "downloadToOtherPane": "अन्य फलक पर डाउनलोड करें",
     "openWith": "इसके साथ खोलें…",
     "permissions": "अनुमतियाँ…",
+    "properties": "गुण…",
     "moveTo": "फ़ोल्डर में ले जाएँ…",
     "copyPath": "पथ कॉपी करें",
     "delete": "हटाएँ",
@@ -135,6 +136,22 @@
     "title": "SFTP अनुमतियाँ",
     "label": "{{name}} के लिए ऑक्टल मोड (उदाहरण के लिए, 644 या 0755)",
     "invalid": "0 से 7 तक के तीन या चार अंक दर्ज करें, जैसे 644 या 0755।"
+  },
+  "folderProperties": {
+    "title": "गुण",
+    "name": "नाम",
+    "path": "पथ",
+    "modified": "संशोधन तिथि",
+    "permissions": "अनुमतियाँ",
+    "contains": "सामग्री",
+    "totalSize": "कुल आकार",
+    "counting": "गिनती जारी है…",
+    "cancelled": "गिनती रद्द कर दी गई। दिखाया गया कुल अधूरा है।",
+    "skippedLinks_one": "{{count}} सिम्बॉलिक लिंक का अनुसरण नहीं किया गया।",
+    "skippedLinks_other": "{{count}} सिम्बॉलिक लिंक का अनुसरण नहीं किया गया।",
+    "skippedUnreadable_one": "{{count}} आइटम पढ़ा नहीं जा सका।",
+    "skippedUnreadable_other": "{{count}} आइटम पढ़े नहीं जा सके।",
+    "truncated": "फ़ोल्डर की अधिकतम गहराई पूरी हो गई। कुल अधूरा हो सकता है।"
   },
   "filePane": {
     "emptyFolder": "फ़ोल्डर खाली है",

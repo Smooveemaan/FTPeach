@@ -39,6 +39,7 @@ function mocks(tab: ReturnType<typeof makeTab>) {
     setNewFileTarget: vi.fn(),
     setMoveToTarget: vi.fn(),
     setChmodTarget: vi.fn(),
+    setFolderPropertiesTarget: vi.fn(),
     setOpenWithTarget: vi.fn(),
     reportError: vi.fn(),
     clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -79,6 +80,7 @@ function actions(
         setNewFileTarget: options.setNewFileTarget,
         setMoveToTarget: options.setMoveToTarget,
         setChmodTarget: options.setChmodTarget,
+        setFolderPropertiesTarget: options.setFolderPropertiesTarget,
         setShowSiteManagerDialog: vi.fn(),
         setShowLocalPathManagerDialog: vi.fn(),
         driveMenu: null,
@@ -222,6 +224,8 @@ test('the menus follow the order of the Explorer menu', () => {
     'filePane.rename',
     '-',
     'paneMenu.refresh',
+    '-',
+    'paneMenu.properties',
   ]);
   // A pane that cannot rename gets no Rename.
   expect(shape(menu('a')(file))).toEqual([
@@ -447,6 +451,57 @@ test('move destinations preserve display order and exclude selected folders', ()
   expect(menu('a')(directory).find((item) => item.label === 'paneMenu.moveTo')!.disabled).toBe(
     true,
   );
+});
+
+test('Properties targets a single local or remote folder and is absent on files or multi-selection', () => {
+  const { tab, options, menu } = setup();
+  const folder: FileEntry = {
+    name: 'project',
+    isDirectory: true,
+    modifiedAt: '2026-09-01T10:00:00Z',
+    permissions: 'drwxr-xr-x',
+  };
+
+  // Single local folder opens Properties with a local target snapshot.
+  const localProps = menu('a')(folder).find((item) => item.label === 'paneMenu.properties');
+  expect(localProps).toBeDefined();
+  expect(localProps!.disabled).toBe(false);
+  localProps!.onClick!();
+  expect(options.setFolderPropertiesTarget).toHaveBeenLastCalledWith({
+    kind: 'local',
+    name: 'project',
+    path: 'C:\\source\\project',
+    connectionId: null,
+    modifiedAt: '2026-09-01T10:00:00Z',
+    permissions: 'drwxr-xr-x',
+  });
+
+  // Single remote SFTP folder places Properties after Permissions in the trailing group.
+  tab.panes.b.form.protocol = 'sftp';
+  const remoteShape = shape(menu('b')(folder));
+  expect(remoteShape.slice(-3)).toEqual(['-', 'paneMenu.permissions', 'paneMenu.properties']);
+  const remoteProps = menu('b')(folder).find((item) => item.label === 'paneMenu.properties')!;
+  expect(remoteProps.disabled).toBe(false);
+  remoteProps.onClick!();
+  expect(options.setFolderPropertiesTarget).toHaveBeenLastCalledWith({
+    kind: 'remote',
+    name: 'project',
+    path: '/target/project',
+    connectionId: 'session',
+    modifiedAt: '2026-09-01T10:00:00Z',
+    permissions: 'drwxr-xr-x',
+  });
+
+  // Disconnected remote folder disables Properties.
+  tab.panes.b.status = 'idle';
+  expect(menu('b')(folder).find((item) => item.label === 'paneMenu.properties')!.disabled).toBe(
+    true,
+  );
+
+  // Plain files and multi-selections do not show folder Properties.
+  expect(menu('a')(file).some((item) => item.label === 'paneMenu.properties')).toBe(false);
+  tab.panes.a.selected = new Set(['project', 'file.txt']);
+  expect(menu('a')(folder).some((item) => item.label === 'paneMenu.properties')).toBe(false);
 });
 
 test('SFTP permissions and open-with retain the entry and its original session', () => {

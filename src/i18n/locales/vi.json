@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Tải xuống vào khung còn lại",
     "openWith": "Mở bằng…",
     "permissions": "Quyền truy cập…",
+    "properties": "Thuộc tính…",
     "moveTo": "Di chuyển vào thư mục…",
     "copyPath": "Sao chép đường dẫn",
     "delete": "Xóa",
@@ -135,6 +136,22 @@
     "title": "Quyền truy cập SFTP",
     "label": "Chế độ bát phân cho “{{name}}” (ví dụ: 644 hoặc 0755)",
     "invalid": "Nhập ba hoặc bốn chữ số từ 0 đến 7, ví dụ 644 hoặc 0755."
+  },
+  "folderProperties": {
+    "title": "Thuộc tính",
+    "name": "Tên",
+    "path": "Đường dẫn",
+    "modified": "Ngày sửa đổi",
+    "permissions": "Quyền truy cập",
+    "contains": "Chứa",
+    "totalSize": "Tổng kích thước",
+    "counting": "Đang đếm…",
+    "cancelled": "Đã hủy việc đếm. Tổng số hiển thị chưa đầy đủ.",
+    "skippedLinks_one": "Đã bỏ qua {{count}} liên kết tượng trưng.",
+    "skippedLinks_other": "Đã bỏ qua {{count}} liên kết tượng trưng.",
+    "skippedUnreadable_one": "Không thể đọc {{count}} mục.",
+    "skippedUnreadable_other": "Không thể đọc {{count}} mục.",
+    "truncated": "Đã đạt độ sâu thư mục tối đa. Tổng số có thể chưa đầy đủ."
   },
   "filePane": {
     "emptyFolder": "Thư mục trống",

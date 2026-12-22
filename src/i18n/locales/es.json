@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Descargar en el otro panel",
     "openWith": "Abrir con…",
     "permissions": "Permisos…",
+    "properties": "Propiedades…",
     "moveTo": "Mover a una carpeta…",
     "copyPath": "Copiar ruta",
     "delete": "Eliminar",
@@ -137,6 +138,24 @@
     "title": "Permisos de SFTP",
     "label": "Modo octal para «{{name}}» (por ejemplo, 644 o 0755)",
     "invalid": "Escribe tres o cuatro dígitos del 0 al 7, por ejemplo 644 o 0755."
+  },
+  "folderProperties": {
+    "title": "Propiedades",
+    "name": "Nombre",
+    "path": "Ruta",
+    "modified": "Fecha de modificación",
+    "permissions": "Permisos",
+    "contains": "Contiene",
+    "totalSize": "Tamaño total",
+    "counting": "Contando…",
+    "cancelled": "Se canceló el recuento. Los totales mostrados están incompletos.",
+    "skippedLinks_one": "No se siguió {{count}} vínculo simbólico.",
+    "skippedLinks_other": "No se siguieron {{count}} vínculos simbólicos.",
+    "skippedUnreadable_one": "No se pudo leer {{count}} elemento.",
+    "skippedUnreadable_other": "No se pudieron leer {{count}} elementos.",
+    "truncated": "Se alcanzó la profundidad máxima de carpetas. Los totales pueden estar incompletos.",
+    "skippedLinks_many": "No se siguieron {{count}} vínculos simbólicos.",
+    "skippedUnreadable_many": "No se pudieron leer {{count}} elementos."
   },
   "filePane": {
     "emptyFolder": "La carpeta está vacía",

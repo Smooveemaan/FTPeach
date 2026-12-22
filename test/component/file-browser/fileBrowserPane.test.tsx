@@ -90,6 +90,7 @@ function makeProps(paneA: PaneState): FileBrowserPaneProps {
         setNewFileTarget: vi.fn(),
         setMoveToTarget: vi.fn(),
         setChmodTarget: vi.fn(),
+        setFolderPropertiesTarget: vi.fn(),
         setShowSiteManagerDialog: vi.fn(),
         setShowLocalPathManagerDialog: vi.fn(),
       },

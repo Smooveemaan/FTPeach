@@ -118,6 +118,7 @@
     "downloadToOtherPane": "下載到另一個窗格",
     "openWith": "開啟方式…",
     "permissions": "權限…",
+    "properties": "內容…",
     "moveTo": "移至資料夾…",
     "copyPath": "複製路徑",
     "delete": "刪除",
@@ -135,6 +136,22 @@
     "title": "SFTP 權限",
     "label": "「{{name}}」的八進位權限（例如 644 或 0755）",
     "invalid": "請輸入三位或四位 0 到 7 之間的數字，例如 644 或 0755。"
+  },
+  "folderProperties": {
+    "title": "內容",
+    "name": "名稱",
+    "path": "路徑",
+    "modified": "修改日期",
+    "permissions": "權限",
+    "contains": "包含",
+    "totalSize": "總大小",
+    "counting": "正在統計…",
+    "cancelled": "統計已取消。顯示的總計不完整。",
+    "skippedLinks_one": "未跟隨 {{count}} 個符號連結。",
+    "skippedLinks_other": "未跟隨 {{count}} 個符號連結。",
+    "skippedUnreadable_one": "無法讀取 {{count}} 個項目。",
+    "skippedUnreadable_other": "無法讀取 {{count}} 個項目。",
+    "truncated": "已達到資料夾深度上限。總計可能不完整。"
   },
   "filePane": {
     "emptyFolder": "資料夾為空",

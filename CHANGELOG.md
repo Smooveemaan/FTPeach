@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On macOS, Computer panes offer a "Date added" column matching Finder.
 - Added a permanent "Ways to help" link in Help > About and a single quiet support prompt in the
   status bar after successful transfers across seven separate days.
+- Right-clicking a local or server folder offers "Properties…" to count subfolders, files, and
+  total size on demand with live progress, cancellation, and symlink protection.
 
 ### Changed
 

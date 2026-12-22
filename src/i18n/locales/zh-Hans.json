@@ -118,6 +118,7 @@
     "downloadToOtherPane": "下载到另一个窗格",
     "openWith": "打开方式…",
     "permissions": "权限…",
+    "properties": "属性…",
     "moveTo": "移至文件夹…",
     "copyPath": "复制路径",
     "delete": "删除",
@@ -135,6 +136,22 @@
     "title": "SFTP 权限",
     "label": "“{{name}}”的八进制权限（例如 644 或 0755）",
     "invalid": "请输入三位或四位 0 到 7 之间的数字，例如 644 或 0755。"
+  },
+  "folderProperties": {
+    "title": "属性",
+    "name": "名称",
+    "path": "路径",
+    "modified": "修改日期",
+    "permissions": "权限",
+    "contains": "包含",
+    "totalSize": "总大小",
+    "counting": "正在统计…",
+    "cancelled": "统计已取消。显示的合计数据不完整。",
+    "skippedLinks_one": "未跟随 {{count}} 个符号链接。",
+    "skippedLinks_other": "未跟随 {{count}} 个符号链接。",
+    "skippedUnreadable_one": "无法读取 {{count}} 个项目。",
+    "skippedUnreadable_other": "无法读取 {{count}} 个项目。",
+    "truncated": "已达到最大文件夹深度。合计数据可能不完整。"
   },
   "filePane": {
     "emptyFolder": "文件夹为空",

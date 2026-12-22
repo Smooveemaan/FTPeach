@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Ladda ner till den andra panelen",
     "openWith": "Öppna med…",
     "permissions": "Behörigheter…",
+    "properties": "Egenskaper…",
     "moveTo": "Flytta till mapp…",
     "copyPath": "Kopiera sökvägen",
     "delete": "Ta bort",
@@ -135,6 +136,22 @@
     "title": "SFTP-behörigheter",
     "label": "Oktalformat för ”{{name}}” (till exempel 644 eller 0755)",
     "invalid": "Ange tre eller fyra siffror från 0 till 7, till exempel 644 eller 0755."
+  },
+  "folderProperties": {
+    "title": "Egenskaper",
+    "name": "Namn",
+    "path": "Sökväg",
+    "modified": "Ändringsdatum",
+    "permissions": "Behörigheter",
+    "contains": "Innehåller",
+    "totalSize": "Total storlek",
+    "counting": "Räknar…",
+    "cancelled": "Räkningen avbröts. De visade summorna är ofullständiga.",
+    "skippedLinks_one": "{{count}} symbolisk länk följdes inte.",
+    "skippedLinks_other": "{{count}} symboliska länkar följdes inte.",
+    "skippedUnreadable_one": "{{count}} objekt kunde inte läsas.",
+    "skippedUnreadable_other": "{{count}} objekt kunde inte läsas.",
+    "truncated": "Maximalt mappdjup har nåtts. Summorna kan vara ofullständiga."
   },
   "filePane": {
     "emptyFolder": "Mappen är tom",

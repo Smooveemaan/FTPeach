@@ -424,6 +424,15 @@ pub struct EntryInfo {
     pub group: Option<String>,
 }
 
+/// Result of listing one remote folder for read-only size/item counting.
+/// Symbolic links are omitted from `entries` and tallied in `skipped_links`
+/// so folder inspection never follows links or aborts when a folder contains one.
+#[derive(Clone, Default)]
+pub struct StatsListing {
+    pub entries: Vec<EntryInfo>,
+    pub skipped_links: u64,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase", tag = "status")]
 pub enum ProgressInfo {
@@ -506,6 +515,13 @@ pub trait ProtocolBackend: Send {
     /// Recursive operations must not follow directory links outside their root.
     async fn list_for_recursive(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
         self.list(path).await
+    }
+    /// Read-only folder stats omit symbolic links rather than following or aborting on them.
+    async fn list_for_stats(&mut self, path: &str) -> BackendResult<StatsListing> {
+        Ok(StatsListing {
+            entries: self.list_for_recursive(path).await?,
+            skipped_links: 0,
+        })
     }
     async fn mkdir(&mut self, path: &str) -> BackendResult<()>;
     async fn create_file(&mut self, path: &str) -> BackendResult<()>;

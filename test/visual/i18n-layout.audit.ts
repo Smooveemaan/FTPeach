@@ -88,6 +88,7 @@ const FIXTURE_DATA = [
   String.raw`^(?:(?:Ctrl|Shift|Alt|Meta)\+)*(?:F\d{1,2}|Backspace|Escape|Enter|Delete|Del|Tab|Space|Home|End|PageUp|PageDown|Insert|[A-Z0-9,.;/=+←→↑↓-])$`,
   String.raw`^\d+\s*px$`,
   String.raw`^v\d+\.\d+\.\d+`,
+  String.raw`^[dl-][rwxstST-]{9}$`,
   String.raw`^(?:FTPeach|FTP|FTPS|SFTP|WebDAV|GitHub|Ko-fi|MIT|Apache-2\.0|UTC|each|v|[A-Z]:\\?|Users|var|www|developer|backups|deploy|editor|archivist|UTF-8|RESET)$`,
   // The language picker shows each language by its own name; the pseudo-locale
   // is none of them, and shows as English, the language the window falls back to.
@@ -751,6 +752,19 @@ const SCREENS: Record<
     run: async ({ page, snap }) => {
       await expect(dialog(page)).toBeVisible();
       await snap('recovered-edits');
+    },
+  },
+  'folder-properties': {
+    run: async ({ page, t, snap }) => {
+      const remote = page.locator('.pane[data-side="b"]');
+      await contextMenu(page, remote.locator(ROW).first());
+      await page
+        .locator('.context-menu .menu-item-label')
+        .getByText(t('paneMenu.properties'), { exact: true })
+        .click();
+      await expect(page.locator('.modal-folder-properties')).toBeVisible();
+      await expect(page.locator('[data-action="folder-properties-close"]')).toBeVisible();
+      await snap('folder-properties');
     },
   },
   'open-with-changed': {

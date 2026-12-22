@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Descarcă în celălalt panou",
     "openWith": "Deschide cu…",
     "permissions": "Permisiuni…",
+    "properties": "Proprietăți…",
     "moveTo": "Mută în folder…",
     "copyPath": "Copiază calea",
     "delete": "Șterge",
@@ -137,6 +138,24 @@
     "title": "Permisiuni SFTP",
     "label": "Mod octal pentru „{{name}}” (de exemplu, 644 sau 0755)",
     "invalid": "Introduceți trei sau patru cifre de la 0 la 7, de exemplu 644 sau 0755."
+  },
+  "folderProperties": {
+    "title": "Proprietăți",
+    "name": "Nume",
+    "path": "Cale",
+    "modified": "Data modificării",
+    "permissions": "Permisiuni",
+    "contains": "Conține",
+    "totalSize": "Dimensiune totală",
+    "counting": "Se numără…",
+    "cancelled": "Numărarea a fost anulată. Totalurile afișate sunt incomplete.",
+    "skippedLinks_one": "{{count}} legătură simbolică nu a fost urmată.",
+    "skippedLinks_other": "{{count}} de legături simbolice nu au fost urmate.",
+    "skippedUnreadable_one": "{{count}} element nu a putut fi citit.",
+    "skippedUnreadable_other": "{{count}} de elemente nu au putut fi citite.",
+    "truncated": "A fost atinsă adâncimea maximă a folderelor. Totalurile pot fi incomplete.",
+    "skippedLinks_few": "{{count}} legături simbolice nu au fost urmate.",
+    "skippedUnreadable_few": "{{count}} elemente nu au putut fi citite."
   },
   "filePane": {
     "emptyFolder": "Folderul este gol",

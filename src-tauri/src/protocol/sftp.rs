@@ -105,6 +105,13 @@ fn parse_longname(longname: &str) -> (Option<String>, Option<String>, Option<Str
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ListMode {
+    Browse,
+    RecursiveTransfer,
+    FolderStats,
+}
+
 pub type SharedPrivateKey = Arc<StdMutex<Option<Arc<russh::keys::PrivateKey>>>>;
 
 pub struct SftpBackend {
@@ -337,7 +344,7 @@ impl SftpBackend {
         })
     }
 
-    async fn list_entries(&self, path: &str, recursive: bool) -> BackendResult<Vec<EntryInfo>> {
+    async fn list_entries(&self, path: &str, mode: ListMode) -> BackendResult<super::StatsListing> {
         let _busy = BusyGuard::enter(&self.busy);
         let target = if path.is_empty() {
             "/".to_string()
@@ -347,14 +354,23 @@ impl SftpBackend {
         self.logger
             .emit(format!("READDIR {target}"), LogKind::Command);
         let raw = self.sftp()?;
-        if recursive {
+        if mode != ListMode::Browse {
             let attrs = raw.lstat(target.clone()).await?.attrs;
             // ProFTPD answers LSTAT for a link with what it leads to; only
             // READLINK gives the link away there.
-            anyhow::ensure!(
-                !attrs.is_symlink() && raw.readlink(target.clone()).await.is_err(),
-                "Recursive operations cannot traverse an SFTP symbolic link: {target}"
-            );
+            let is_link = attrs.is_symlink() || raw.readlink(target.clone()).await.is_ok();
+            if is_link {
+                return Err(match mode {
+                    ListMode::FolderStats => super::fail(
+                        ErrorCode::LinkNotFollowed,
+                        format!("Refusing to traverse an SFTP symbolic link: {target}"),
+                    ),
+                    ListMode::RecursiveTransfer => anyhow::anyhow!(
+                        "Recursive operations cannot traverse an SFTP symbolic link: {target}"
+                    ),
+                    ListMode::Browse => unreachable!(),
+                });
+            }
         }
 
         let handle = match raw.opendir(target.clone()).await {
@@ -411,6 +427,7 @@ impl SftpBackend {
 
         let mut entries = Vec::with_capacity(raw_files.len());
         let mut symlinks: Vec<(usize, String)> = Vec::new();
+        let mut skipped_links = 0u64;
         let parent_prefix = target.trim_end_matches('/');
         for file in raw_files {
             if file.filename == "." || file.filename == ".." {
@@ -428,13 +445,22 @@ impl SftpBackend {
 
             let is_directory = file.attrs.is_dir();
             if file.attrs.is_symlink() {
-                anyhow::ensure!(
-                    !recursive,
-                    "Recursive operations cannot preserve SFTP symbolic links: {}",
-                    file.filename
-                );
-                let child = format!("{parent_prefix}/{}", file.filename);
-                symlinks.push((entries.len(), child));
+                match mode {
+                    ListMode::RecursiveTransfer => {
+                        anyhow::bail!(
+                            "Recursive operations cannot preserve SFTP symbolic links: {}",
+                            file.filename
+                        );
+                    }
+                    ListMode::FolderStats => {
+                        skipped_links += 1;
+                        continue;
+                    }
+                    ListMode::Browse => {
+                        let child = format!("{parent_prefix}/{}", file.filename);
+                        symlinks.push((entries.len(), child));
+                    }
+                }
             }
 
             entries.push(EntryInfo {
@@ -481,7 +507,10 @@ impl SftpBackend {
             serde_json::json!({ "count": entries.len() }),
             LogKind::Response,
         );
-        Ok(entries)
+        Ok(super::StatsListing {
+            entries,
+            skipped_links,
+        })
     }
 
     /// Removes a tree depth-first from an explicit stack, so a deep folder
@@ -596,12 +625,23 @@ impl ProtocolBackend for SftpBackend {
     }
 
     async fn list(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
-        let result = self.list_entries(path, false).await;
+        let result = self
+            .list_entries(path, ListMode::Browse)
+            .await
+            .map(|listing| listing.entries);
         self.lost_if_closed(result).await
     }
 
     async fn list_for_recursive(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
-        let result = self.list_entries(path, true).await;
+        let result = self
+            .list_entries(path, ListMode::RecursiveTransfer)
+            .await
+            .map(|listing| listing.entries);
+        self.lost_if_closed(result).await
+    }
+
+    async fn list_for_stats(&mut self, path: &str) -> BackendResult<super::StatsListing> {
+        let result = self.list_entries(path, ListMode::FolderStats).await;
         self.lost_if_closed(result).await
     }
     async fn mkdir(&mut self, path: &str) -> BackendResult<()> {

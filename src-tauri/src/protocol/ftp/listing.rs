@@ -26,6 +26,13 @@ fn listing_abort_settled(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ListMode {
+    Browse,
+    RecursiveTransfer,
+    FolderStats,
+}
+
 impl FtpBackend {
     /// Runs a listing `command` — LIST or MLSD — for `path`, answering with
     /// the lines the server sent and whether the control connection ended
@@ -109,14 +116,15 @@ impl FtpBackend {
         .ok()
     }
 
-    /// A folder's entries. For a recursive operation (`resolve_links` off)
-    /// a link stays a file and the folder itself must not be a link, so the
-    /// walk cannot leave the tree it was started on.
+    /// A folder's entries. In `RecursiveTransfer` mode links stay files and a
+    /// linked folder is refused so the walk cannot leave its tree. In
+    /// `FolderStats` mode links are omitted and tallied in `skipped_links`.
     pub(super) async fn list_entries(
         &mut self,
         path: &str,
-        resolve_links: bool,
-    ) -> BackendResult<Vec<EntryInfo>> {
+        mode: ListMode,
+    ) -> BackendResult<crate::protocol::StatsListing> {
+        let resolve_links = mode == ListMode::Browse;
         let target = if path.is_empty() {
             "/".to_string()
         } else {
@@ -124,7 +132,7 @@ impl FtpBackend {
         };
         let already_verified = !resolve_links && self.real_folders.lock().unwrap().remove(&target);
         if !resolve_links && !already_verified {
-            self.refuse_linked_folder(&target).await?;
+            self.refuse_linked_folder(&target, mode).await?;
         }
         let (mut entries, links) = match self.read_listing(&target).await {
             Ok(listing) => listing,
@@ -155,6 +163,7 @@ impl FtpBackend {
                 )
                 .await);
         }
+        let mut skipped_links = 0u64;
         if resolve_links && !links.is_empty() {
             let names = links
                 .iter()
@@ -165,6 +174,15 @@ impl FtpBackend {
             for (index, is_folder) in links.into_iter().zip(folders) {
                 entries[index].is_directory = is_folder;
             }
+        } else if mode == ListMode::FolderStats && !links.is_empty() {
+            skipped_links = links.len() as u64;
+            let link_set: std::collections::HashSet<usize> = links.into_iter().collect();
+            let mut index = 0usize;
+            entries.retain(|_| {
+                let keep = !link_set.contains(&index);
+                index += 1;
+                keep
+            });
         }
         if !resolve_links {
             // Each of these was listed as a folder, not a link, so the walk
@@ -186,12 +204,19 @@ impl FtpBackend {
             serde_json::json!({ "count": entries.len() }),
             LogKind::Response,
         );
-        Ok(entries)
+        Ok(crate::protocol::StatsListing {
+            entries,
+            skipped_links,
+        })
     }
 
     /// Fails when `target` is a link in its parent's listing. A parent that
     /// cannot be listed leaves nothing to check against.
-    pub(super) async fn refuse_linked_folder(&mut self, target: &str) -> BackendResult<()> {
+    pub(super) async fn refuse_linked_folder(
+        &mut self,
+        target: &str,
+        mode: ListMode,
+    ) -> BackendResult<()> {
         let trimmed = target.trim_end_matches('/');
         let Some((parent, name)) = trimmed.rsplit_once('/') else {
             return Ok(());
@@ -200,11 +225,18 @@ impl FtpBackend {
             return Ok(());
         }
         let parent = if parent.is_empty() { "/" } else { parent };
-        if let Ok((siblings, links)) = self.read_listing(parent).await {
-            anyhow::ensure!(
-                !links.iter().any(|&index| siblings[index].name == name),
-                "Recursive operations cannot traverse an FTP symbolic link: {target}"
-            );
+        if let Ok((siblings, links)) = self.read_listing(parent).await
+            && links.iter().any(|&index| siblings[index].name == name)
+        {
+            return Err(match mode {
+                ListMode::FolderStats => crate::protocol::fail(
+                    ErrorCode::LinkNotFollowed,
+                    format!("Refusing to traverse an FTP symbolic link: {target}"),
+                ),
+                ListMode::RecursiveTransfer | ListMode::Browse => anyhow::anyhow!(
+                    "Recursive operations cannot traverse an FTP symbolic link: {target}"
+                ),
+            });
         }
         Ok(())
     }
@@ -627,8 +659,13 @@ mod tests {
         assert!(!listing_abort_settled(unexpected(Status::BadCommand)));
     }
 
-    #[tokio::test]
-    async fn shared_real_folders_avoids_duplicate_parent_list_across_workers() {
+    async fn spawn_static_list_server(
+        body_for_path: fn(&str) -> &'static [u8],
+    ) -> (
+        u16,
+        Arc<std::sync::Mutex<Vec<String>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let listed_paths: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
@@ -659,21 +696,25 @@ mod tests {
                         };
                         let _ = writer.write_all(b"150 Opening data\r\n").await;
                         if let Ok((mut data_stream, _)) = data_listener.accept().await {
-                            let body = match arg.as_str() {
-                                "/" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 root\r\n".as_slice(),
-                                "/root" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 sub\r\n".as_slice(),
-                                "/root/sub" => {
-                                    b"-rw-r--r-- 1 u g 5 Nov 05 2018 a.txt\r\n".as_slice()
-                                }
-                                _ => b"".as_slice(),
-                            };
-                            let _ = data_stream.write_all(body).await;
+                            let _ = data_stream.write_all(body_for_path(&arg)).await;
                         }
                         let _ = writer.write_all(b"226 Transfer complete\r\n").await;
                     }
                 });
             }
         });
+        (port, listed_paths, server)
+    }
+
+    #[tokio::test]
+    async fn shared_real_folders_avoids_duplicate_parent_list_across_workers() {
+        let (port, listed_paths, server) = spawn_static_list_server(|path| match path {
+            "/" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 root\r\n",
+            "/root" => b"drwxr-xr-x 1 u g 0 Nov 05 2018 sub\r\n",
+            "/root/sub" => b"-rw-r--r-- 1 u g 5 Nov 05 2018 a.txt\r\n",
+            _ => b"",
+        })
+        .await;
 
         let shared: SharedRealFolders = Arc::default();
         let mut worker_a = FtpBackend::with_shared_real_folders(shared.clone());
@@ -700,6 +741,42 @@ mod tests {
 
         worker_a.disconnect().await.unwrap();
         worker_b.disconnect().await.unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn list_for_stats_omits_symlinks_and_refuses_linked_root() {
+        let (port, _listed_paths, server) = spawn_static_list_server(|path| match path {
+            "/" => concat!(
+                "drwxr-xr-x 1 u g 0 Nov 05 2018 real\r\n",
+                "lrwxrwxrwx 1 u g 4 Nov 05 2018 alias -> real\r\n",
+            )
+            .as_bytes(),
+            "/real" => concat!(
+                "-rw-r--r-- 1 u g 12 Nov 05 2018 notes.txt\r\n",
+                "lrwxrwxrwx 1 u g 1 Nov 05 2018 loop -> /\r\n",
+            )
+            .as_bytes(),
+            _ => b"",
+        })
+        .await;
+
+        let mut backend = FtpBackend::new();
+        backend.connect(&connect_config(port, false)).await.unwrap();
+
+        let stats = backend.list_for_stats("/real").await.unwrap();
+        assert_eq!(stats.skipped_links, 1);
+        assert_eq!(stats.entries.len(), 1);
+        assert_eq!(stats.entries[0].name, "notes.txt");
+        assert_eq!(stats.entries[0].size, 12);
+
+        let err = backend.list_for_stats("/alias").await.err().unwrap();
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&err).code,
+            ErrorCode::LinkNotFollowed
+        );
+
+        backend.disconnect().await.unwrap();
         server.abort();
     }
 }

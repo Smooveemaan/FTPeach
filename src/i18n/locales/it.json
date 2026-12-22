@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Scarica nell'altro riquadro",
     "openWith": "Apri con…",
     "permissions": "Autorizzazioni…",
+    "properties": "Proprietà…",
     "moveTo": "Sposta in una cartella…",
     "copyPath": "Copia percorso",
     "delete": "Elimina",
@@ -137,6 +138,24 @@
     "title": "Autorizzazioni SFTP",
     "label": "Modalità ottale per \"{{name}}\" (ad esempio, 644 o 0755)",
     "invalid": "Inserisci tre o quattro cifre da 0 a 7, ad esempio 644 o 0755."
+  },
+  "folderProperties": {
+    "title": "Proprietà",
+    "name": "Nome",
+    "path": "Percorso",
+    "modified": "Data di modifica",
+    "permissions": "Autorizzazioni",
+    "contains": "Contiene",
+    "totalSize": "Dimensione totale",
+    "counting": "Conteggio…",
+    "cancelled": "Conteggio annullato. I totali mostrati sono incompleti.",
+    "skippedLinks_one": "{{count}} collegamento simbolico non è stato seguito.",
+    "skippedLinks_other": "{{count}} collegamenti simbolici non sono stati seguiti.",
+    "skippedUnreadable_one": "Impossibile leggere {{count}} elemento.",
+    "skippedUnreadable_other": "Impossibile leggere {{count}} elementi.",
+    "truncated": "Raggiunta la profondità massima delle cartelle. I totali potrebbero essere incompleti.",
+    "skippedLinks_many": "{{count}} collegamenti simbolici non sono stati seguiti.",
+    "skippedUnreadable_many": "Impossibile leggere {{count}} elementi."
   },
   "filePane": {
     "emptyFolder": "La cartella è vuota",

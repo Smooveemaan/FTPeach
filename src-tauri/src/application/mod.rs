@@ -1,4 +1,5 @@
 //! Application use cases coordinate sessions, filesystem and transfer primitives.
+pub(crate) mod folder_stats;
 #[cfg(not(feature = "test-utils"))]
 pub(crate) mod recursive_transfer;
 #[cfg(feature = "test-utils")]

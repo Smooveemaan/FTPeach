@@ -3,11 +3,18 @@ import {
   checkedResponse,
   commandFailure,
   isFileEntry,
+  isFolderStats,
+  isFolderStatsProgress,
   isRecord,
   voidOutcome,
 } from '../ipcContracts.ts';
-import type { EventRegistrar, InvokeFn } from '../ipcContracts.ts';
-import type { CommandResult } from '../ipcContracts.ts';
+import type {
+  CommandResult,
+  EventRegistrar,
+  FolderStatsProgress,
+  FolderStatsResult,
+  InvokeFn,
+} from '../ipcContracts.ts';
 import type { FileEntry } from '../../shared/paneContracts.ts';
 import { reportAsyncFailure } from '../../shared/asyncFailure.ts';
 import { hostPlatform } from '../os.ts';
@@ -249,6 +256,19 @@ export function createFilesystemApi(invoke: InvokeFn, onEvent: EventRegistrar) {
         (value): value is boolean => typeof value === 'boolean',
         () => false,
       ),
+    folderStats: (requestId: string, localPath: string): Promise<FolderStatsResult> =>
+      checkedResponse(
+        'fs_folder_stats',
+        invoke('fs_folder_stats', { requestId, localPath }),
+        isFolderStats,
+        (raw): FolderStatsResult => commandFailure('fs_folder_stats', raw),
+      ).then((result) => ('ok' in result ? result : { ok: true, stats: result })),
+    cancelFolderStats: (requestId: string) =>
+      voidOutcome(invoke, 'fs_cancel_folder_stats', { requestId }),
+    onFolderStatsProgress: onEvent<FolderStatsProgress>(
+      'folder-stats:progress',
+      isFolderStatsProgress,
+    ),
     onOsDragDrop,
     setDropAllowed: (allowed: boolean) => setDropAllowed(invoke, allowed),
   };

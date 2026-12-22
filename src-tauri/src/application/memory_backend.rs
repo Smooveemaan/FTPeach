@@ -15,6 +15,16 @@ pub(crate) struct Remote {
     pub(crate) files: Mutex<HashMap<String, Vec<u8>>>,
     /// Directory entries returned by `list` when a test inspects recursive work.
     pub(crate) entries: Mutex<Vec<EntryInfo>>,
+    /// Per-path listings for tests exercising multi-folder walks and stats.
+    pub(crate) tree: Mutex<HashMap<String, crate::protocol::StatsListing>>,
+    /// Per-path listing failures `(code, message)` for folder-stats error tests.
+    pub(crate) list_errors: Mutex<HashMap<String, (ErrorCode, &'static str)>>,
+    /// Paths requested via `list` / `list_for_stats`, in call order.
+    pub(crate) listed_paths: Mutex<Vec<String>>,
+    /// When set, `list` / `list_for_stats` notifies `list_started` and waits forever.
+    pub(crate) stall_list: AtomicBool,
+    /// Woken when a stalled listing begins.
+    pub(crate) list_started: tokio::sync::Notify,
     /// When set, `download` fails immediately with this structured error.
     pub(crate) fail_download: Mutex<Option<(ErrorCode, &'static str)>>,
     /// Woken when an upload or a download starts writing.
@@ -109,8 +119,35 @@ impl ProtocolBackend for MemoryBackend {
     fn log_event(&self, key: &'static str, _: serde_json::Value, _: crate::protocol::LogKind) {
         self.remote.logged.lock().unwrap().push(key.to_string());
     }
-    async fn list(&mut self, _: &str) -> BackendResult<Vec<EntryInfo>> {
-        Ok(self.remote.entries.lock().unwrap().clone())
+    async fn list(&mut self, path: &str) -> BackendResult<Vec<EntryInfo>> {
+        Ok(self.list_for_stats(path).await?.entries)
+    }
+    async fn list_for_stats(&mut self, path: &str) -> BackendResult<crate::protocol::StatsListing> {
+        self.remote
+            .listed_paths
+            .lock()
+            .unwrap()
+            .push(path.to_owned());
+        if self.remote.stall_list.load(SeqCst) {
+            self.remote.list_started.notify_waiters();
+            std::future::pending::<()>().await;
+        }
+        if !self.is_connected() {
+            return Err(crate::protocol::fail(
+                ErrorCode::ConnectionLost,
+                "No active connection to the server",
+            ));
+        }
+        if let Some((code, msg)) = self.remote.list_errors.lock().unwrap().get(path).copied() {
+            return Err(crate::protocol::fail(code, msg));
+        }
+        if let Some(listing) = self.remote.tree.lock().unwrap().get(path).cloned() {
+            return Ok(listing);
+        }
+        Ok(crate::protocol::StatsListing {
+            entries: self.remote.entries.lock().unwrap().clone(),
+            skipped_links: 0,
+        })
     }
     async fn mkdir(&mut self, _: &str) -> BackendResult<()> {
         unreachable!()

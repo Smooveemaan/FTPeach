@@ -371,6 +371,20 @@ export const visualTestApi = {
     selectApplication: () => resolved('C:\\Program Files\\Editor\\editor.exe'),
     pathForFile: () => null,
     isDir: () => resolved(false),
+    folderStats: () =>
+      resolved({
+        ok: true,
+        stats: {
+          folders: 3,
+          files: 18,
+          totalBytes: 4_820_992,
+          skippedLinks: 0,
+          skippedUnreadable: 0,
+          truncated: false,
+        },
+      }),
+    cancelFolderStats: () => resolved(ok),
+    onFolderStatsProgress: () => unsubscribe,
     onOsDragDrop: () => unsubscribe,
     setDropAllowed: () => {},
     validateCopy: () => resolved(ok),
@@ -380,6 +394,19 @@ export const visualTestApi = {
     cancelConnect: () => resolved(ok),
     disconnect: () => resolved(ok),
     list: () => resolved({ ok: true, entries: remoteEntries }),
+    folderStats: () =>
+      resolved({
+        ok: true,
+        stats: {
+          folders: 4,
+          files: 27,
+          totalBytes: 12_582_912,
+          skippedLinks: 1,
+          skippedUnreadable: 0,
+          truncated: false,
+        },
+      }),
+    cancelFolderStats: () => resolved(ok),
     mkdir: () => resolved(ok),
     createFile: () => resolved(ok),
     delete: () => resolved(ok),

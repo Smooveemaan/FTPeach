@@ -118,6 +118,7 @@
     "downloadToOtherPane": "Download til den anden rude",
     "openWith": "Åbn med…",
     "permissions": "Tilladelser…",
+    "properties": "Egenskaber…",
     "moveTo": "Flyt til mappe…",
     "copyPath": "Kopiér sti",
     "delete": "Slet",
@@ -135,6 +136,22 @@
     "title": "SFTP-tilladelser",
     "label": "Oktalformat for »{{name}}« (f.eks. 644 eller 0755)",
     "invalid": "Indtast tre eller fire cifre fra 0 til 7, f.eks. 644 eller 0755."
+  },
+  "folderProperties": {
+    "title": "Egenskaber",
+    "name": "Navn",
+    "path": "Sti",
+    "modified": "Ændringsdato",
+    "permissions": "Tilladelser",
+    "contains": "Indeholder",
+    "totalSize": "Samlet størrelse",
+    "counting": "Optæller…",
+    "cancelled": "Optællingen blev annulleret. De viste totaler er ufuldstændige.",
+    "skippedLinks_one": "{{count}} symbolsk link blev ikke fulgt.",
+    "skippedLinks_other": "{{count}} symbolske links blev ikke fulgt.",
+    "skippedUnreadable_one": "{{count}} element kunne ikke læses.",
+    "skippedUnreadable_other": "{{count}} elementer kunne ikke læses.",
+    "truncated": "Den maksimale mappedybde blev nået. Totalerne kan være ufuldstændige."
   },
   "filePane": {
     "emptyFolder": "Mappen er tom",

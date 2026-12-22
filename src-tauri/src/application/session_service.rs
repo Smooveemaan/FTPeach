@@ -173,6 +173,7 @@ pub(crate) async fn connect(
     let slot = sessions.get_or_create(connection_id);
     let mut guard = slot.lock().await;
     terminals.close_for_connection(connection_id);
+    crate::application::folder_stats::close_connection(connection_id);
     teardown_session(&mut guard, connection_id, Some(TEARDOWN_DEADLINE)).await;
 
     let typed_config = connection_config(store, vault, server, credentials, window)
@@ -318,6 +319,7 @@ pub(crate) async fn disconnect(
 ) {
     connecting.cancel(connection_id);
     terminals.close_for_connection(connection_id);
+    crate::application::folder_stats::close_connection(connection_id);
     crate::application::recursive_transfer::close_connection(connection_id);
     let Some(slot) = sessions.remove(connection_id) else {
         return;

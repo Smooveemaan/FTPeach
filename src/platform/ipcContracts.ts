@@ -206,6 +206,30 @@ export interface ApplicationCandidate {
   isDefault: boolean;
 }
 
+/** Final recursive folder totals returned by `fs_folder_stats` / `session_folder_stats`. */
+export interface FolderStats {
+  folders: number;
+  files: number;
+  totalBytes: number;
+  skippedLinks: number;
+  skippedUnreadable: number;
+  truncated: boolean;
+}
+
+/** Throttled progress emitted on `folder-stats:progress` while counting a folder. */
+export interface FolderStatsProgress {
+  requestId: string;
+  folders: number;
+  files: number;
+  totalBytes: number;
+  skippedLinks: number;
+  skippedUnreadable: number;
+}
+
+export interface FolderStatsResult extends CommandResult {
+  stats?: FolderStats | undefined;
+}
+
 export type InvokeArgs = Record<string, unknown>;
 export type InvokeResult<T = unknown> = T | CommandResult;
 export type InvokeFn = <T = unknown>(
@@ -528,4 +552,31 @@ export function isApplicationCandidate(value: unknown): value is ApplicationCand
 
 export function isApplicationCandidateArray(value: unknown): value is ApplicationCandidate[] {
   return Array.isArray(value) && value.every(isApplicationCandidate);
+}
+
+const isNonNegativeCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+export function isFolderStats(value: unknown): value is FolderStats {
+  return (
+    isCommandRecord(value) &&
+    isNonNegativeCount(value.folders) &&
+    isNonNegativeCount(value.files) &&
+    isNonNegativeCount(value.totalBytes) &&
+    isNonNegativeCount(value.skippedLinks) &&
+    isNonNegativeCount(value.skippedUnreadable) &&
+    typeof value.truncated === 'boolean'
+  );
+}
+
+export function isFolderStatsProgress(value: unknown): value is FolderStatsProgress {
+  return (
+    isCommandRecord(value) &&
+    typeof value.requestId === 'string' &&
+    isNonNegativeCount(value.folders) &&
+    isNonNegativeCount(value.files) &&
+    isNonNegativeCount(value.totalBytes) &&
+    isNonNegativeCount(value.skippedLinks) &&
+    isNonNegativeCount(value.skippedUnreadable)
+  );
 }

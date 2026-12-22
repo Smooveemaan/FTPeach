@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Added a "Compact rows" toggle in the Transfers header context menu and Settings > Transfers to
+  display single-line transfer rows without secondary subtitles while keeping error and status
+  details in tooltips.
 - The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All" and
   "Clear Failed", and finished, failed, or cancelled rows can be removed individually.
 - Error strips in the main window, file panes, and dialogs display the time each error occurred, and

@@ -91,10 +91,16 @@ test.each([0, 2048])('completed transfers show 100%% without a total (%s bytes)'
   expect(container.querySelector('[data-column-cell="progress"]')?.textContent).toContain('100%');
 });
 
-function renderRow(item: TransferRow, columnOrder: ReorderableColumnKey[] = [], onStop = vi.fn()) {
+function renderRow(
+  item: TransferRow,
+  columnOrder: ReorderableColumnKey[] = [],
+  onStop = vi.fn(),
+  compact = false,
+) {
   return render(
     <TransferItemRow
       item={item}
+      compact={compact}
       connectionLabel={(connectionId) => LABELS[connectionId] ?? '?'}
       columnOrder={[
         'file',
@@ -746,19 +752,19 @@ test('finished, failed, and stopped transfer rows show their completion time in 
       ['file', 'status'],
     );
     expect(failed.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 — The server stopped responding.',
+      '\u206801:13:10\u2069 — \u2068The server stopped responding.\u2069',
     );
     expect(failed.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 — The server stopped responding.',
+      '\u206801:13:10\u2069 — \u2068The server stopped responding.\u2069',
     );
     failed.unmount();
 
     const stopped = renderRow({ ...cancelledRow, finishedAt: at }, ['file', 'status']);
     expect(stopped.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 — Cancelled by user',
+      '\u206801:13:10\u2069 — \u2068Cancelled by user\u2069',
     );
     expect(stopped.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 — Cancelled by user',
+      '\u206801:13:10\u2069 — \u2068Cancelled by user\u2069',
     );
     stopped.unmount();
 
@@ -774,6 +780,109 @@ test('finished, failed, and stopped transfer rows show their completion time in 
     ]);
     expect(active.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBeNull();
     active.unmount();
+  } finally {
+    setDateFormatPreference('locale');
+  }
+});
+
+test('compact rows omit .t-sub and preserve error, cancel, waiting and current-file details in tooltips and aria-label', () => {
+  setDateFormatPreference('dd.MM.yyyy HH:mm');
+  const at = new Date(2026, 11, 20, 6, 9, 14).getTime();
+  try {
+    const failed = renderRow(
+      {
+        ...cancelledRow,
+        status: 'error',
+        errorMessage: "You don't have permission for this operation.",
+        finishedAt: at,
+      },
+      ['file', 'status'],
+      vi.fn(),
+      true,
+    );
+    expect(failed.container.querySelector('.t-sub')).toBeNull();
+    expect(failed.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      "\u206806:09:14\u2069 — \u2068You don't have permission for this operation.\u2069",
+    );
+    expect(failed.container.querySelector('.t-name')?.getAttribute('data-tooltip')).toBe(
+      "\u2068/partial.bin\u2069 — \u2068You don't have permission for this operation.\u2069",
+    );
+    expect(failed.container.querySelector('.transfer-item')?.getAttribute('aria-label')).toContain(
+      "You don't have permission for this operation.",
+    );
+    failed.unmount();
+
+    const stopped = renderRow(
+      { ...cancelledRow, finishedAt: at },
+      ['file', 'status'],
+      vi.fn(),
+      true,
+    );
+    expect(stopped.container.querySelector('.t-sub')).toBeNull();
+    expect(stopped.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      '\u206806:09:14\u2069 — \u2068Cancelled by user\u2069',
+    );
+    expect(stopped.container.querySelector('.t-name')?.getAttribute('data-tooltip')).toBe(
+      '\u2068/partial.bin\u2069 — \u2068Cancelled by user\u2069',
+    );
+    stopped.unmount();
+
+    const waiting = renderRow(
+      { ...cancelledRow, status: 'progress', waiting: true, bytes: 0 },
+      ['file', 'status'],
+      vi.fn(),
+      true,
+    );
+    expect(waiting.container.querySelector('.t-sub')).toBeNull();
+    expect(waiting.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      '\u2068Waiting for server response\u2069',
+    );
+    expect(waiting.container.querySelector('.t-name')?.getAttribute('data-tooltip')).toBe(
+      '\u2068/partial.bin\u2069 — \u2068Waiting for server response\u2069',
+    );
+    waiting.unmount();
+
+    const folder = renderRow(
+      {
+        ...cancelledRow,
+        direction: 'recursive',
+        status: 'progress',
+        currentFile: { number: 2, count: 10, path: 'nested/a.txt' },
+        intent: {
+          id: 'walk',
+          source: { kind: 'remote', connectionId: 'session', path: '/folder' },
+          target: { kind: 'local', path: 'D:\\folder' },
+          moving: false,
+          overwrite: false,
+        },
+      },
+      ['file', 'status'],
+      vi.fn(),
+      true,
+    );
+    expect(folder.container.querySelector('.t-sub')).toBeNull();
+    expect(folder.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      '\u20682/10 nested/a.txt\u2069',
+    );
+    expect(folder.container.querySelector('.t-name')?.getAttribute('data-tooltip')).toBe(
+      '\u2068/folder\u2069 — \u20682/10 nested/a.txt\u2069',
+    );
+    folder.unmount();
+
+    const done = renderRow(
+      { ...cancelledRow, status: 'done', finishedAt: at },
+      ['file', 'status'],
+      vi.fn(),
+      true,
+    );
+    expect(done.container.querySelector('.t-sub')).toBeNull();
+    expect(done.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
+      '\u206806:09:14\u2069',
+    );
+    expect(done.container.querySelector('.t-name')?.getAttribute('data-tooltip')).toBe(
+      '/partial.bin',
+    );
+    done.unmount();
   } finally {
     setDateFormatPreference('locale');
   }

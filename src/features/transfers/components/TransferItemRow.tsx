@@ -33,6 +33,7 @@ import {
 
 interface TransferItemRowProps {
   item: TransferRow;
+  compact?: boolean | undefined;
   rowHeight?: number | undefined;
   rowIndex?: number | undefined;
   /** The name a connection's server goes by, including one already closed. */
@@ -67,6 +68,7 @@ function RouteEndpoint({ name }: { name: string }) {
 
 function TransferItemRow({
   item,
+  compact = false,
   rowHeight,
   rowIndex,
   connectionLabel,
@@ -138,13 +140,16 @@ function TransferItemRow({
           : PROGRESS_LABEL_KEY[route]
         : STATUS_LABEL_KEY[item.status],
   );
-  const subTooltip = subText && finishedTime ? `${isolate(finishedTime)} — ${subText}` : subText;
-  const statusTooltip =
-    item.status === 'error' || item.status === 'stopped'
-      ? (subTooltip ?? (finishedTime ? isolate(finishedTime) : undefined))
-      : finishedTime
-        ? isolate(finishedTime)
-        : undefined;
+  const isolatedSub = subText ? isolate(subText) : null;
+  const subTooltip =
+    isolatedSub && finishedTime ? `${isolate(finishedTime)} — ${isolatedSub}` : isolatedSub;
+  const statusTooltip = subTooltip ?? (finishedTime ? isolate(finishedTime) : undefined);
+  const nameTooltip =
+    compact && isolatedSub
+      ? fullPath
+        ? `${isolate(fullPath)} — ${isolatedSub}`
+        : isolatedSub
+      : fullPath;
   const [from, to] = transferRoutePlaces(item, connectionLabel, t);
   const routeText = t('transferQueue.route', { from: isolate(from), to: isolate(to) });
 
@@ -154,7 +159,7 @@ function TransferItemRow({
   const remainText = item.status === 'progress' ? formatDuration(remaining) : null;
 
   const [nameRef, nameTruncated] = useTruncated<HTMLSpanElement>([displayName]);
-  const [subRef, subTruncated] = useTruncated<HTMLSpanElement>([subText]);
+  const [subRef, subTruncated] = useTruncated<HTMLSpanElement>([compact ? null : subText]);
   const [sizeRef, sizeTruncated] = useTruncated<HTMLSpanElement>([sizeText]);
   const [transferredRef, transferredTruncated] = useTruncated<HTMLSpanElement>([transferredText]);
   const [speedRef, speedTruncated] = useTruncated<HTMLDivElement>([speedText]);
@@ -176,11 +181,11 @@ function TransferItemRow({
                 ref={nameRef}
                 className={`t-name${nameTruncated ? ' truncated' : ''}`}
                 dir="auto"
-                data-tooltip={fullPath}
+                data-tooltip={nameTooltip}
               >
                 <bdi>{displayName}</bdi>
               </span>
-              {subText && (
+              {!compact && subText && (
                 <span
                   ref={subRef}
                   className={`t-sub ${item.status === 'error' ? 'err' : ''}${subTruncated ? ' truncated' : ''}`}
@@ -291,7 +296,7 @@ function TransferItemRow({
       role="group"
       tabIndex={-1}
       data-transfer-index={rowIndex}
-      aria-label={`${isolate(item.name)}: ${statusLabel}${percent == null ? '' : `, ${percent}%`}`}
+      aria-label={`${isolate(item.name)}: ${statusLabel}${percent == null ? '' : `, ${percent}%`}${compact && subText ? ` — ${subText}` : ''}`}
     >
       <div className="t-direction">
         {' '}

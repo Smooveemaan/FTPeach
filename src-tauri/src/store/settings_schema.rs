@@ -334,6 +334,8 @@ mod tests {
                 serde_json::json!({"showTransferOverallProgress": false}),
                 serde_json::json!({"showTransferOverallProgress": true, "transferOverallProgressDetails": []}),
                 serde_json::json!({"transferOverallProgressDetails": ["count", "bytes", "speed", "remaining"]}),
+                serde_json::json!({"compactTransferRows": true}),
+                serde_json::json!({"compactTransferRows": false}),
                 serde_json::json!({"openWithUploadAction": "ask"}),
                 serde_json::json!({"openWithUploadAction": "upload"}),
             ] {
@@ -358,6 +360,7 @@ mod tests {
                 serde_json::json!({"openWithUploadAction":"later"}),
                 serde_json::json!({"openWithUploadAction":true}),
                 serde_json::json!({"showTransferOverallProgress":"yes"}),
+                serde_json::json!({"compactTransferRows":"yes"}),
                 serde_json::json!({"transferOverallProgressDetails":["invalid"]}),
                 serde_json::json!({"transferOverallProgressDetails":["count","bytes","speed","remaining","extra"]}),
                 serde_json::json!({"colorScheme":"invalid"}),

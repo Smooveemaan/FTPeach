@@ -13,6 +13,7 @@ export async function measureTransferDataWidth(
   t: Translate,
   speeds: ReadonlyMap<string, number | null>,
   cancelled: () => boolean,
+  compact = false,
 ): Promise<number> {
   if (key === 'status' || key === 'progress') return 0; // Fixed bar / finite localized status set.
   const context = document.createElement('canvas').getContext('2d');
@@ -41,8 +42,9 @@ export async function measureTransferDataWidth(
     const speed = speeds.get(row.id) ?? null;
     let next: number;
     if (key === 'file') {
-      const sub =
-        row.status === 'error'
+      const sub = compact
+        ? ''
+        : row.status === 'error'
           ? row.errorMessage
           : row.status === 'stopped'
             ? t('transferQueue.cancelledByUser')

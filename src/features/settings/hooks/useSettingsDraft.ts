@@ -27,6 +27,7 @@ export type SettingsDraftValues = Pick<
   | 'openWithUploadAction'
   | 'showTransferOverallProgress'
   | 'transferOverallProgressDetails'
+  | 'compactTransferRows'
   | 'ftpActiveMode'
   | 'proxyEnabled'
   | 'proxyType'
@@ -129,6 +130,7 @@ interface SettingsDraft {
   openWithUploadActionValue: SettingsValues['openWithUploadAction'];
   showTransferOverallProgressValue: SettingsValues['showTransferOverallProgress'];
   transferOverallProgressDetailsValue: SettingsValues['transferOverallProgressDetails'];
+  compactTransferRowsValue: SettingsValues['compactTransferRows'];
   ftpActiveModeValue: boolean;
   proxyEnabledValue: boolean;
   proxyTypeValue: SettingsValues['proxyType'];
@@ -270,6 +272,7 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     openWithUploadActionValue: settings.openWithUploadAction,
     showTransferOverallProgressValue: settings.showTransferOverallProgress,
     transferOverallProgressDetailsValue: settings.transferOverallProgressDetails,
+    compactTransferRowsValue: !!settings.compactTransferRows,
     ftpActiveModeValue: !!settings.ftpActiveMode,
     proxyEnabledValue: !!settings.proxyEnabled,
     proxyTypeValue: settings.proxyType || 'socks5',
@@ -354,6 +357,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     openWithUploadAction: draft.openWithUploadActionValue,
     showTransferOverallProgress: draft.showTransferOverallProgressValue,
     transferOverallProgressDetails: draft.transferOverallProgressDetailsValue,
+    compactTransferRows: draft.compactTransferRowsValue,
     ftpActiveMode: draft.ftpActiveModeValue,
     proxyEnabled: draft.proxyEnabledValue,
     proxyType: draft.proxyTypeValue,
@@ -717,6 +721,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setOpenWithUploadActionValue: setter('openWithUploadActionValue'),
     setShowTransferOverallProgressValue: setter('showTransferOverallProgressValue'),
     setTransferOverallProgressDetailsValue: setter('transferOverallProgressDetailsValue'),
+    setCompactTransferRowsValue: setter('compactTransferRowsValue'),
     setFtpActiveModeValue: setter('ftpActiveModeValue'),
     setProxyEnabledValue: setter('proxyEnabledValue'),
     setProxyTypeValue: setter('proxyTypeValue'),

@@ -54,6 +54,8 @@ interface TransfersSettingsProps {
   setShowTransferOverallProgressValue: (value: boolean) => void;
   transferOverallProgressDetailsValue: TransferOverallProgressDetail[];
   setTransferOverallProgressDetailsValue: (value: TransferOverallProgressDetail[]) => void;
+  compactTransferRowsValue: boolean;
+  setCompactTransferRowsValue: (value: boolean) => void;
   preventSleepValue: boolean;
   setPreventSleepValue: (value: boolean) => void;
   openWithAssociationRows: OpenWithAssociationRow[];
@@ -84,6 +86,8 @@ export default function TransfersSettings({
   setShowTransferOverallProgressValue,
   transferOverallProgressDetailsValue,
   setTransferOverallProgressDetailsValue,
+  compactTransferRowsValue,
+  setCompactTransferRowsValue,
   preventSleepValue,
   setPreventSleepValue,
   openWithAssociationRows,
@@ -281,6 +285,17 @@ export default function TransfersSettings({
             </div>
           </div>
         )}
+      </div>
+      <div className="settings-option-group">
+        <label className="secure-toggle settings-toggle">
+          <input
+            type="checkbox"
+            checked={compactTransferRowsValue}
+            onChange={(e) => setCompactTransferRowsValue(e.target.checked)}
+          />
+          {t('settings.compactTransferRowsShow')}
+        </label>
+        <p className="settings-hint">{t('settings.compactTransferRowsHint')}</p>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

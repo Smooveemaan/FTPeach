@@ -233,6 +233,30 @@ test.each([0, 200])(
   },
 );
 
+test('resetSectionHeight fits 3 compact rows (122px) when compactTransferRows is on and 2 normal rows (118px) when off', () => {
+  const { result, rerender } = renderHook(
+    ({ compactTransferRows }) =>
+      useSectionResize({
+        showTransferQueue: true,
+        logEnabled: false,
+        paneOrientation: 'horizontal',
+        windowNarrow: false,
+        compactTransferRows,
+      }),
+    { initialProps: { compactTransferRows: true } },
+  );
+  act(() => {
+    result.current.resetSectionHeight('transfers')();
+  });
+  expect(result.current.transferQueueHeight).toBe(122);
+
+  rerender({ compactTransferRows: false });
+  act(() => {
+    result.current.resetSectionHeight('transfers')();
+  });
+  expect(result.current.transferQueueHeight).toBe(118);
+});
+
 test.each(['ltr', 'rtl'])(
   'column reorder crosses the logical midpoint and Escape restores order in %s',
   (direction) => {

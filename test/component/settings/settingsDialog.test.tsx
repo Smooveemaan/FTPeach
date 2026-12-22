@@ -26,6 +26,7 @@ function renderDialog(overrides: Partial<SettingsDialogProps> = {}) {
     openWithUploadAction: 'ask',
     showTransferOverallProgress: true,
     transferOverallProgressDetails: [],
+    compactTransferRows: false,
     ftpActiveMode: false,
     proxyEnabled: false,
     proxyType: 'socks5',
@@ -1606,6 +1607,30 @@ describe('SettingsDialog unsaved-changes gate', () => {
     expect(props.onPreview).toHaveBeenLastCalledWith({ showTransferOverallProgress: false });
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith({ showTransferOverallProgress: false });
+    unmount();
+  });
+
+  test('compact transfer rows toggle previews live, reverts on Cancel, and saves', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { props, unmount } = renderDialog({ compactTransferRows: false });
+    await user.click(screen.getByRole('button', { name: 'settings.categories.transfers' }));
+
+    const compactToggle = screen.getByLabelText<HTMLInputElement>(
+      'settings.compactTransferRowsShow',
+    );
+    expect(compactToggle.checked).toBe(false);
+
+    await user.click(compactToggle);
+    expect(compactToggle.checked).toBe(true);
+    expect(props.onPreview).toHaveBeenLastCalledWith({ compactTransferRows: true });
+
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    expect(props.onPreview).toHaveBeenLastCalledWith({ compactTransferRows: false });
+    expect(props.onSave).not.toHaveBeenCalled();
+
+    await user.click(compactToggle);
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSave).toHaveBeenCalledWith({ compactTransferRows: true });
     unmount();
   });
 

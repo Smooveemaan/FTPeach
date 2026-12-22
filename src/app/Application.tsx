@@ -112,7 +112,12 @@ export default function Application() {
   const searchInputRefs = useMemo(() => ({ a: searchInputARef, b: searchInputBRef }), []);
 
   // The toggles go to the menu bar with the object; the rest is read here.
-  const workspace = useWorkspaceLayout({ layout, logging, update: updateSettings });
+  const workspace = useWorkspaceLayout({
+    layout,
+    logging,
+    compactTransferRows: settings.transfers.compactTransferRows,
+    update: updateSettings,
+  });
   const {
     windowNarrow,
     effectivePaneOrientation,
@@ -164,6 +169,7 @@ export default function Application() {
     changeTransferHiddenColumns,
     changeShowTransferOverallProgress,
     changeTransferOverallProgressDetails,
+    changeCompactTransferRows,
   } = applicationSettings;
 
   const {
@@ -623,8 +629,10 @@ export default function Application() {
       onHiddenColumnsChange: changeTransferHiddenColumns,
       showOverallProgress: settings.transfers.showTransferOverallProgress,
       overallProgressDetails: settings.transfers.transferOverallProgressDetails,
+      compactRows: settings.transfers.compactTransferRows,
       onShowOverallProgressChange: changeShowTransferOverallProgress,
       onOverallProgressDetailsChange: changeTransferOverallProgressDetails,
+      onCompactRowsChange: changeCompactTransferRows,
       revealFailedToken,
       onFailedRevealed: handleFailedRevealed,
     },

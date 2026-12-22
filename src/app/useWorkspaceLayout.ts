@@ -18,6 +18,7 @@ const PANE_STACK_BREAKPOINT = 750;
 interface WorkspaceLayoutOptions {
   layout: SettingsState['layout'];
   logging: SettingsState['logging'];
+  compactTransferRows?: boolean;
   update: Pick<SettingsUpdaters, 'layout' | 'logging'>;
 }
 
@@ -35,6 +36,7 @@ export interface WorkspaceLayoutModel extends SectionResizeModel {
 export function useWorkspaceLayout({
   layout,
   logging,
+  compactTransferRows = false,
   update,
 }: WorkspaceLayoutOptions): WorkspaceLayoutModel {
   const { showTransferQueue, paneOrientation } = layout;
@@ -57,6 +59,7 @@ export function useWorkspaceLayout({
     logEnabled,
     paneOrientation: effectivePaneOrientation,
     windowNarrow,
+    compactTransferRows,
   });
 
   const toggleLocalPane = () => {

@@ -1155,3 +1155,76 @@ test('header queue controls place Retry all before Clear and Pause/Resume + Stop
     resetTransfersStoreForTests();
   }
 });
+
+test('header context menu toggles compact rows, hides .t-sub, and recalculates virtual row height in wide and narrow modes', () => {
+  resetTransfersStoreForTests();
+  setTransfersStore({
+    err: { ...queueRow('err', 1, 'error'), errorMessage: 'Permission denied' },
+    stop: queueRow('stop', 2, 'stopped'),
+  });
+  const onCompactChange = vi.fn();
+  const { container, rerender, unmount } = render(
+    <TransferQueue {...queueProps} height={240} onCompactRowsChange={onCompactChange} />,
+  );
+  try {
+    expect(container.querySelector('.transfer-queue.compact')).toBeNull();
+    expect(container.querySelectorAll('.t-sub')).toHaveLength(2);
+
+    fireEvent.contextMenu(container.querySelector('.transfer-queue-header')!);
+    const compactItem = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.context-menu button')].find(
+        (el) => el.querySelector('.menu-item-label')?.textContent === 'Compact rows',
+      )!;
+    expect(compactItem().getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(compactItem());
+    expect(onCompactChange).toHaveBeenLastCalledWith(true);
+    expect(container.querySelector('.transfer-queue.compact')).not.toBeNull();
+    expect(container.querySelectorAll('.t-sub')).toHaveLength(0);
+    expect(compactItem().getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(compactItem());
+    expect(onCompactChange).toHaveBeenLastCalledWith(false);
+    expect(container.querySelector('.transfer-queue.compact')).toBeNull();
+    expect(container.querySelectorAll('.t-sub')).toHaveLength(2);
+
+    // Virtualized queues (>200 rows) switch inline rowHeight from 38px -> 24px (wide)
+    // and 32px -> 22px (narrow), and clamp scrollTop when shrinking near the bottom.
+    act(() => {
+      setTransfersStore(
+        Object.fromEntries(
+          Array.from({ length: 500 }, (_, i) => [
+            `v-${i}`,
+            { ...queueRow(`v-${i}`, i, 'error'), errorMessage: 'Disk full' },
+          ]),
+        ),
+      );
+    });
+    rerender(<TransferQueue {...queueProps} height={240} compactRows={false} />);
+    const list = container.querySelector<HTMLElement>('.transfer-list')!;
+    expect(container.querySelector<HTMLElement>('.transfer-item')?.style.height).toBe('38px');
+    fireEvent.scroll(list, { target: { scrollTop: 500 * 38 - 240 } });
+
+    rerender(<TransferQueue {...queueProps} height={240} compactRows />);
+    expect(container.querySelector<HTMLElement>('.transfer-item')?.style.height).toBe('24px');
+    expect(container.querySelectorAll('.t-sub')).toHaveLength(0);
+    expect(list.scrollTop).toBe(500 * 24 - 240);
+    expect(container.querySelector('[data-transfer-index="499"]')).not.toBeNull();
+    expect(container.querySelectorAll('.transfer-item').length).toBeGreaterThanOrEqual(10);
+
+    // Also handles browser pre-clamped DOM scrollTop (where list.scrollTop already shrank to
+    // maxScroll before useLayoutEffect runs, while React's scrollTop state was still at 500 * 38).
+    rerender(<TransferQueue {...queueProps} height={240} compactRows={false} />);
+    fireEvent.scroll(list, { target: { scrollTop: 500 * 38 - 240 } });
+    list.scrollTop = 500 * 24 - 240;
+    rerender(<TransferQueue {...queueProps} height={240} compactRows />);
+    expect(container.querySelector('[data-transfer-index="499"]')).not.toBeNull();
+    expect(container.querySelectorAll('.transfer-item').length).toBeGreaterThanOrEqual(10);
+
+    rerender(<TransferQueue {...queueProps} height={240} narrow compactRows />);
+    expect(container.querySelector<HTMLElement>('.transfer-item')?.style.height).toBe('22px');
+  } finally {
+    unmount();
+    resetTransfersStoreForTests();
+  }
+});

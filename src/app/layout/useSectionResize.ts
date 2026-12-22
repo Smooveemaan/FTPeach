@@ -20,7 +20,11 @@ interface SectionResizeOptions {
   logEnabled: boolean;
   paneOrientation: string;
   windowNarrow: boolean;
+  compactTransferRows?: boolean;
 }
+
+// 51px header + column bar + 3 × 24px compact rows − 1px flush bottom seam.
+const COMPACT_TRANSFER_QUEUE_DEFAULT_HEIGHT = 122;
 
 // One pixel under .pane-titlebar (38px + 1px border) + .pane-path (28px): at
 // fractional DPIs the border snaps below 1 CSS px (66.4px at 125%, 66.67px at
@@ -71,6 +75,7 @@ export function useSectionResize({
   logEnabled,
   paneOrientation,
   windowNarrow,
+  compactTransferRows = false,
 }: SectionResizeOptions): SectionResizeModel {
   const transferLogSplit = useTransferLogSplit();
   const startup = typeof window !== 'undefined' ? window.__FTPEACH_INITIAL_APPEARANCE__ : undefined;
@@ -409,7 +414,9 @@ export function useSectionResize({
     extendOnBannerShrinkRef.current = false;
     const height =
       section === 'transfers'
-        ? SETTINGS_DEFAULTS.transferQueueHeight
+        ? compactTransferRows
+          ? COMPACT_TRANSFER_QUEUE_DEFAULT_HEIGHT
+          : SETTINGS_DEFAULTS.transferQueueHeight
         : SETTINGS_DEFAULTS.logPanelHeight;
     const key = section === 'transfers' ? 'transferQueueHeight' : 'logPanelHeight';
     (section === 'transfers' ? setTransferQueueHeight : setLogPanelHeight)(height);

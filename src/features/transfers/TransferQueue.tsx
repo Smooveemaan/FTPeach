@@ -87,8 +87,10 @@ interface TransferQueueProps {
   onColumnOrderChange?: ((order: string[]) => void) | undefined;
   showOverallProgress?: boolean | undefined;
   overallProgressDetails?: readonly TransferOverallProgressDetail[] | undefined;
+  compactRows?: boolean | undefined;
   onShowOverallProgressChange?: ((show: boolean) => void) | undefined;
   onOverallProgressDetailsChange?: ((details: TransferOverallProgressDetail[]) => void) | undefined;
+  onCompactRowsChange?: ((compact: boolean) => void) | undefined;
   /** Incrementing token requesting that the list scroll to and focus the first failed row. */
   revealFailedToken?: number | undefined;
   /** Called once a revealFailedToken request has been handled so remounts do not replay it. */
@@ -287,8 +289,10 @@ function TransferQueue({
   onHiddenColumnsChange,
   showOverallProgress: controlledShowOverall,
   overallProgressDetails: controlledOverallDetails,
+  compactRows: controlledCompactRows,
   onShowOverallProgressChange,
   onOverallProgressDetailsChange,
+  onCompactRowsChange,
   revealFailedToken,
   onFailedRevealed,
 }: TransferQueueProps) {
@@ -313,6 +317,8 @@ function TransferQueue({
     [],
   );
   const overallDetails = controlledOverallDetails ?? localOverallDetails;
+  const [localCompactRows, setLocalCompactRows] = useState(false);
+  const compactRows = controlledCompactRows ?? localCompactRows;
   const [columnMenu, setColumnMenu] = useState<{ x: number; y: number } | null>(null);
   const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number; aboveY: number } | null>(
     null,
@@ -420,7 +426,7 @@ function TransferQueue({
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(height ?? 300);
-  const rowHeight = narrow ? 32 : 38;
+  const rowHeight = compactRows ? (narrow ? 22 : 24) : narrow ? 32 : 38;
   const [focusRequest, setFocusRequest] = useState<{
     index: number;
     token: number;
@@ -478,14 +484,12 @@ function TransferQueue({
   useEffect(() => () => revealCleanupRef.current?.(), []);
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (
-      list &&
-      virtual &&
-      list.scrollTop > Math.max(0, items.length * rowHeight - viewportHeight)
-    ) {
-      list.scrollTop = Math.max(0, items.length * rowHeight - viewportHeight);
-      setScrollTop(list.scrollTop);
+    if (!list || !virtual) return;
+    const maxScroll = Math.max(0, items.length * rowHeight - viewportHeight);
+    if (list.scrollTop > maxScroll) {
+      list.scrollTop = maxScroll;
     }
+    setScrollTop((previous) => (previous === list.scrollTop ? previous : list.scrollTop));
   }, [items.length, rowHeight, viewportHeight, virtual]);
   const columnOrderFull = useMemo(() => sanitizeColumnOrder(columnOrder), [columnOrder]);
   const visibleReorderableKeys = useMemo(
@@ -570,7 +574,7 @@ function TransferQueue({
     return () => {
       generation.current++;
     };
-  }, [narrow, t]);
+  }, [narrow, compactRows, t]);
 
   const columnWidthsKey = visibleColumnKeys.map((key) => widthOf(key)).join(',');
   useLayoutEffect(() => {
@@ -757,6 +761,7 @@ function TransferQueue({
           t,
           speedTracker.snapshot(),
           cancelled,
+          compactRows,
         ).then((dataWidth) => {
           if (!cancelled() && dataWidth > width)
             onColumnWidthsChange({ ...resizeWidths, [key]: dataWidth });
@@ -831,7 +836,7 @@ function TransferQueue({
 
   return (
     <div
-      className={`transfer-queue ${narrow ? 'narrow' : ''}`}
+      className={`transfer-queue${narrow ? ' narrow' : ''}${compactRows ? ' compact' : ''}`}
       style={rootStyle}
       data-column-reorder-scope
     >
@@ -1058,6 +1063,7 @@ function TransferQueue({
               <TransferItemRow
                 key={item.id}
                 item={item}
+                compact={compactRows}
                 rowHeight={virtual ? rowHeight : undefined}
                 rowIndex={start + index}
                 connectionLabel={connectionLabel}
@@ -1126,6 +1132,17 @@ function TransferQueue({
                 onOverallProgressDetailsChange?.(next);
               },
             })),
+            { separator: true },
+            {
+              label: t('settings.compactTransferRowsLabel'),
+              checked: compactRows,
+              keepOpen: true,
+              onClick: () => {
+                const next = !compactRows;
+                setLocalCompactRows(next);
+                onCompactRowsChange?.(next);
+              },
+            },
           ]}
         />
       )}

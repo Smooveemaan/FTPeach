@@ -152,6 +152,19 @@ describe('measureTransferDataWidth', () => {
       font: expect.stringContaining('monospace'),
     });
 
+    // In compact mode, hidden error/cancelled subtitles are ignored and only displayName is measured.
+    const compactFileWidth = await measureTransferDataWidth(
+      rows,
+      'file',
+      list,
+      label,
+      t,
+      speeds,
+      () => false,
+      true,
+    );
+    expect(compactFileWidth).toBe('a.txt'.length * 8 + 20);
+
     // Route column: 'work' (4*8=32) + 'Production-EU' (13*8=104) + '→' (1*8=8) + 16 = 160.
     const routeWidth = await measureTransferDataWidth(
       rows,

@@ -34,6 +34,7 @@ export interface ApplicationSettingsResult {
   changeTransferColumnOrder: (order: string[]) => void;
   changeShowTransferOverallProgress: (show: boolean) => void;
   changeTransferOverallProgressDetails: (details: TransferOverallProgressDetail[]) => void;
+  changeCompactTransferRows: (compact: boolean) => void;
 }
 
 export function useApplicationSettings(
@@ -160,6 +161,11 @@ export function useApplicationSettings(
     persistSetting({ transferOverallProgressDetails });
   };
 
+  const changeCompactTransferRows = (compactTransferRows: boolean) => {
+    update.transfers({ compactTransferRows });
+    persistSetting({ compactTransferRows });
+  };
+
   return {
     applySettings,
     changeTheme,
@@ -178,5 +184,6 @@ export function useApplicationSettings(
     },
     changeShowTransferOverallProgress,
     changeTransferOverallProgressDetails,
+    changeCompactTransferRows,
   };
 }

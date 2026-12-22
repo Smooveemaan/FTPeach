@@ -53,6 +53,7 @@
   "openWithUploadAction": "ask",
   "showTransferOverallProgress": true,
   "transferOverallProgressDetails": [],
+  "compactTransferRows": false,
   "ftpActiveMode": false,
   "proxyEnabled": false,
   "proxyType": "socks5",

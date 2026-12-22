@@ -43,6 +43,7 @@ export interface SettingsValues {
   openWithUploadAction: OpenWithUploadAction;
   showTransferOverallProgress: boolean;
   transferOverallProgressDetails: TransferOverallProgressDetail[];
+  compactTransferRows: boolean;
   ftpActiveMode: boolean;
   proxyEnabled: boolean;
   proxyType: string;
@@ -148,6 +149,7 @@ export const SETTING_GROUPS = {
     'openWithUploadAction',
     'showTransferOverallProgress',
     'transferOverallProgressDetails',
+    'compactTransferRows',
     'preventSleepDuringTransfers',
     'transferSpeedLimitKBps',
     'openWithAssociations',
@@ -350,6 +352,7 @@ function normalizeValues(settings: AppSettings): SettingsValues {
     openWithUploadAction,
     showTransferOverallProgress: s.showTransferOverallProgress !== false,
     transferOverallProgressDetails,
+    compactTransferRows: !!s.compactTransferRows,
     ftpActiveMode: !!s.ftpActiveMode,
     // Recover from legacy/incomplete settings which allowed the proxy toggle
     // to be persisted without an address and consequently blocked all protocols.

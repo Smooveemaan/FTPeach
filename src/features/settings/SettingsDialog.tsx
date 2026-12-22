@@ -235,6 +235,8 @@ export default function SettingsDialog({
                   setTransferOverallProgressDetailsValue={
                     draft.setTransferOverallProgressDetailsValue
                   }
+                  compactTransferRowsValue={draft.compactTransferRowsValue}
+                  setCompactTransferRowsValue={draft.setCompactTransferRowsValue}
                   preventSleepValue={draft.preventSleepValue}
                   setPreventSleepValue={draft.setPreventSleepValue}
                   openWithAssociationRows={draft.openWithAssociationRows}

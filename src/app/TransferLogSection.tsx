@@ -52,8 +52,10 @@ interface TransferLogSectionProps {
     onColumnOrderChange: TransferQueueProps['onColumnOrderChange'];
     showOverallProgress?: TransferQueueProps['showOverallProgress'];
     overallProgressDetails?: TransferQueueProps['overallProgressDetails'];
+    compactRows?: TransferQueueProps['compactRows'];
     onShowOverallProgressChange?: TransferQueueProps['onShowOverallProgressChange'];
     onOverallProgressDetailsChange?: TransferQueueProps['onOverallProgressDetailsChange'];
+    onCompactRowsChange?: TransferQueueProps['onCompactRowsChange'];
     revealFailedToken?: TransferQueueProps['revealFailedToken'];
     onFailedRevealed?: TransferQueueProps['onFailedRevealed'];
   };

@@ -6,8 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All", and
-  finished, failed, or cancelled transfer rows can be removed individually from the list.
+- The Transfers header shows a compact retry-all count beside Pause/Resume and Stop, the Transfer
+  menu adds "Retry All", and finished, failed, or cancelled rows can be removed individually.
 - Error strips in the main window, file panes, and dialogs display the time each error occurred, and
   finished, failed, or cancelled transfer rows show their completion time in tooltips.
 - Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
@@ -28,9 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - File panes and the Bookmark Manager sort numbered names in natural numeric order (for example,
   `file2` before `file10`), and file panes tie-break equal dates, sizes, or types deterministically
   by name ascending.
-- Moved bulk Pause/Resume and Stop queue controls into the Transfers header when the panel is open
-  (falling back to the top toolbar only while Transfers is hidden) and separated Refresh into its
-  own toolbar button.
+- Bulk Pause/Resume and Stop queue controls also appear in the Transfers header alongside the top
+  toolbar, and Refresh sits as its own toolbar button before them.
 - Disconnected server panes show "No saved bookmarks" when empty and "Bookmarks" above the
   saved-bookmark list instead of referring to recent connections.
 

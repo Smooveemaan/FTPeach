@@ -53,9 +53,15 @@ for (const theme of ['dark', 'light'] as const) {
       ).transferStore;
       store.setTransfersStore({});
     });
-    const clearCompleted = page.locator('button[data-action="transfer-clear-completed"]');
-    const stopAll = page.locator('button[data-action="transfer-stop-all"]');
-    const pauseAll = page.locator('button[data-action="transfer-pause-all"]');
+    const clearCompleted = page.locator(
+      '.transfer-queue-header button[data-action="transfer-clear-completed"]',
+    );
+    const stopAll = page.locator('.transfer-queue-header button[data-action="transfer-stop-all"]');
+    const pauseAll = page.locator(
+      '.transfer-queue-header button[data-action="transfer-pause-all"]',
+    );
+    const toolbarPauseAll = page.locator('.view-toolbar button[data-action="transfer-pause-all"]');
+    const toolbarStopAll = page.locator('.view-toolbar button[data-action="transfer-stop-all"]');
 
     const leftPane = page.locator('.pane[data-side="a"]');
     const backBtn = leftPane.getByRole('button', { name: en.paneToolbar.back, exact: true });
@@ -64,6 +70,8 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(clearCompleted).toBeDisabled();
     await expect(pauseAll).toBeDisabled();
     await expect(stopAll).toBeDisabled();
+    await expect(toolbarPauseAll).toBeDisabled();
+    await expect(toolbarStopAll).toBeDisabled();
     await expect(backBtn).toBeDisabled();
     await expect(homeBtn).toBeEnabled();
 
@@ -76,9 +84,9 @@ for (const theme of ['dark', 'light'] as const) {
     expect(backStyle.color).not.toBe(homeStyle.color);
     expect(backStyle.cursor).toBe('not-allowed');
 
-    // Transfers header controls just transitioned from enabled/armed to disabled;
-    // poll until the 150ms color/border transitions settle to the same tokens.
-    for (const control of [clearCompleted, pauseAll, stopAll]) {
+    // Transfers header and ViewToolbar queue controls just transitioned from
+    // enabled/armed to disabled; poll until the 150ms transitions settle.
+    for (const control of [clearCompleted, pauseAll, stopAll, toolbarPauseAll, toolbarStopAll]) {
       await expect.poll(() => readVisuals(control)).toEqual(backStyle);
     }
 

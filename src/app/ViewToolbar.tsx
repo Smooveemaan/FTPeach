@@ -40,9 +40,7 @@ interface ViewToolbarProps {
   canResumeAllTransfers: boolean;
   pauseAllTransfers: Action;
   resumeAllTransfers: (refreshTargets?: RefreshAction) => unknown;
-  hasRetryableTransfers: boolean;
   stopAllTransfers: Action;
-  retryAllTransfers: (refreshTargets?: RefreshAction) => unknown;
   refreshBothPanes: RefreshAction;
   keyboardShortcuts?: ShortcutOverrides | null | undefined;
   /** `null` until read; the lock shows only once a master password is set. */
@@ -70,9 +68,7 @@ export default function ViewToolbar({
   canResumeAllTransfers,
   pauseAllTransfers,
   resumeAllTransfers,
-  hasRetryableTransfers,
   stopAllTransfers,
-  retryAllTransfers,
   refreshBothPanes,
   keyboardShortcuts,
   vault = null,
@@ -85,9 +81,6 @@ export default function ViewToolbar({
 
   const vaultShown = !!vault?.configured;
   const vaultLabel = vault?.locked ? t('viewToolbar.unlockVault') : t('viewToolbar.lockVault');
-  // Queue playback controls live in the Transfers header while it is open and
-  // appear here for the whole time the panel is hidden so the toolbar stays steady.
-  const showQueueControls = !showTransferQueue;
   const foldOrder = [
     ...(vaultShown ? [{ key: 'vault', width: ITEM_WIDTH }] : []),
     { key: 'refresh', width: ITEM_WIDTH },
@@ -99,12 +92,10 @@ export default function ViewToolbar({
     // the group box and its row gap together.
     { key: 'paneLeft', width: ITEM_WIDTH },
   ];
-  // Pinned: pause/play/retry + stop .btn-group while Transfers is hidden
-  // (26 + 25 + 6 gap), .toolbar-spacer's own 6px flex gap, plus Settings when provided.
-  const baseWidth =
-    (showQueueControls ? ITEM_WIDTH + GROUP_ITEM_WIDTH : 0) + 6 + (openSettings ? ITEM_WIDTH : 0);
+  // Pinned: pause/resume + stop .btn-group (26 + 25 + 6 gap),
+  // .toolbar-spacer's own 6px flex gap, plus Settings when provided.
+  const baseWidth = ITEM_WIDTH + GROUP_ITEM_WIDTH + 6 + (openSettings ? ITEM_WIDTH : 0);
   const { foldedKeys, hasOverflow } = useOverflowFold({ containerRef, baseWidth, foldOrder });
-  const canRetryAllTransfers = !hasActiveTransfers && !hasPausedTransfers && hasRetryableTransfers;
 
   const refreshShortcut = formatBinding(effectiveBinding('refresh', keyboardShortcuts));
   const refreshPanesTooltip = refreshShortcut
@@ -253,64 +244,6 @@ export default function ViewToolbar({
           </button>
         )}
       </div>
-      {showQueueControls && (
-        <div className="btn-group">
-          {canResumeAllTransfers ? (
-            <button
-              type="button"
-              className="btn btn-icon armed"
-              data-action="transfer-resume-all"
-              data-tooltip={t('viewToolbar.resumeAllPaused')}
-              aria-label={t('viewToolbar.resumeAllPaused')}
-              onClick={() => resumeAllTransfers(refreshBothPanes)}
-            >
-              <Icon name="play" />
-            </button>
-          ) : canRetryAllTransfers ? (
-            <button
-              type="button"
-              className="btn btn-icon armed"
-              data-action="transfer-retry-all"
-              data-tooltip={t('viewToolbar.retryAllStopped')}
-              aria-label={t('viewToolbar.retryAllStopped')}
-              onClick={() => retryAllTransfers(refreshBothPanes)}
-            >
-              <Icon name="retry" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`btn btn-icon ${hasActiveTransfers && hasPausableTransfers ? 'armed' : ''}`}
-              data-action="transfer-pause-all"
-              data-tooltip={
-                hasActiveTransfers && !hasPausableTransfers
-                  ? t('viewToolbar.pauseUnsupportedWebdav')
-                  : t('viewToolbar.pauseActive')
-              }
-              aria-label={
-                hasActiveTransfers && !hasPausableTransfers
-                  ? t('viewToolbar.pauseUnsupportedWebdav')
-                  : t('viewToolbar.pauseActive')
-              }
-              onClick={pauseAllTransfers}
-              disabled={!hasActiveTransfers || !hasPausableTransfers}
-            >
-              <Icon name="pause" />
-            </button>
-          )}
-          <button
-            type="button"
-            className={`btn btn-icon ${hasActiveTransfers || hasPausedTransfers ? 'armed' : ''}`}
-            data-action="transfer-stop-all"
-            data-tooltip={t('viewToolbar.stopActive')}
-            aria-label={t('viewToolbar.stopActive')}
-            onClick={stopAllTransfers}
-            disabled={!hasActiveTransfers && !hasPausedTransfers}
-          >
-            <Icon name="stop" />
-          </button>
-        </div>
-      )}
       {!foldedKeys.has('refresh') && (
         <button
           type="button"
@@ -323,6 +256,51 @@ export default function ViewToolbar({
           <Icon name="refresh" />
         </button>
       )}
+      <div className="btn-group">
+        {canResumeAllTransfers ? (
+          <button
+            type="button"
+            className="btn btn-icon armed"
+            data-action="transfer-resume-all"
+            data-tooltip={t('viewToolbar.resumeAllPaused')}
+            aria-label={t('viewToolbar.resumeAllPaused')}
+            onClick={() => resumeAllTransfers(refreshBothPanes)}
+          >
+            <Icon name="play" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`btn btn-icon ${hasActiveTransfers && hasPausableTransfers ? 'armed' : ''}`}
+            data-action="transfer-pause-all"
+            data-tooltip={
+              hasActiveTransfers && !hasPausableTransfers
+                ? t('viewToolbar.pauseUnsupportedWebdav')
+                : t('viewToolbar.pauseActive')
+            }
+            aria-label={
+              hasActiveTransfers && !hasPausableTransfers
+                ? t('viewToolbar.pauseUnsupportedWebdav')
+                : t('viewToolbar.pauseActive')
+            }
+            onClick={pauseAllTransfers}
+            disabled={!hasActiveTransfers || !hasPausableTransfers}
+          >
+            <Icon name="pause" />
+          </button>
+        )}
+        <button
+          type="button"
+          className={`btn btn-icon ${hasActiveTransfers || hasPausedTransfers ? 'armed' : ''}`}
+          data-action="transfer-stop-all"
+          data-tooltip={t('viewToolbar.stopActive')}
+          aria-label={t('viewToolbar.stopActive')}
+          onClick={stopAllTransfers}
+          disabled={!hasActiveTransfers && !hasPausedTransfers}
+        >
+          <Icon name="stop" />
+        </button>
+      </div>
       {vaultShown && !foldedKeys.has('vault') && (
         /* Coloured as in Settings → Security: red locked, green open. */
         <button

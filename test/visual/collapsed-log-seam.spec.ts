@@ -976,18 +976,33 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
         const clear = header.querySelector<HTMLElement>(
           '[data-action="transfer-clear-completed"]',
         )!;
+        const retry = header.querySelector<HTMLElement>('[data-action="retry-all"]');
         const pause = header.querySelector<HTMLElement>('[data-action="transfer-pause-all"]')!;
         const stop = header.querySelector<HTMLElement>('[data-action="transfer-stop-all"]')!;
+        const overall = header.querySelector<HTMLElement>('.transfer-overall');
+        const track = header.querySelector<HTMLElement>('.transfer-overall-track');
+        const pct = header.querySelector<HTMLElement>('.transfer-overall-pct');
         const h = header.getBoundingClientRect();
         const c = clear.getBoundingClientRect();
+        const r = retry?.getBoundingClientRect() ?? null;
         const p = pause.getBoundingClientRect();
         const s = stop.getBoundingClientRect();
+        const overallRect = overall?.getBoundingClientRect() ?? null;
+        const pctRect = pct?.getBoundingClientRect() ?? null;
         return {
           trailingInset: h.right - s.right,
           clearWidth: c.width,
+          retryWidth: r ? r.width : null,
+          retryTouchesPause: r ? Math.abs(r.right - p.left) <= 0.5 : false,
           pauseWidth: p.width,
           stopWidth: s.width,
           stopInsideHeader: s.right <= h.right - 11 && s.left >= h.left,
+          trackHidden: track ? getComputedStyle(track).display === 'none' : false,
+          pctUnclipped:
+            overallRect !== null &&
+            pctRect !== null &&
+            pctRect.right <= overallRect.right + 0.5 &&
+            pctRect.left >= overallRect.left - 0.5,
         };
       });
 
@@ -1001,7 +1016,7 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
     expect(activeMetrics.pauseWidth, `${lang} pause width`).toBe(20);
     expect(activeMetrics.stopWidth, `${lang} stop width`).toBe(19);
 
-    // Active transfer + failed transfer (adds Retry all button beside overall progress).
+    // Active transfer + failed transfer (prepends compact Retry segment inside the transport group).
     await page.evaluate(() => {
       const store = (
         window as unknown as {
@@ -1036,7 +1051,12 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
       `${lang} retry+active inset`,
     ).toBeLessThanOrEqual(1);
     expect(withRetryMetrics.clearWidth).toBe(20);
-    expect(withRetryMetrics.pauseWidth).toBe(20);
+    expect(withRetryMetrics.retryWidth).toBeGreaterThanOrEqual(20);
+    expect(withRetryMetrics.retryTouchesPause).toBe(true);
+    // Pause drops its leading 1px border when Retry precedes it inside .btn-group.
+    expect(withRetryMetrics.pauseWidth).toBe(19);
     expect(withRetryMetrics.stopWidth).toBe(19);
+    expect(withRetryMetrics.trackHidden, `${lang} compact track hidden`).toBe(true);
+    expect(withRetryMetrics.pctUnclipped, `${lang} pct unclipped`).toBe(true);
   }
 });

@@ -736,9 +736,7 @@ export default function Application() {
         canResumeAllTransfers={canResumeAllTransfers}
         pauseAllTransfers={pauseAllTransfers}
         resumeAllTransfers={resumeAllTransfers}
-        hasRetryableTransfers={hasRetryableTransfers}
         stopAllTransfers={stopAllTransfers}
-        retryAllTransfers={retryAllTransfers}
         refreshBothPanes={browser.refreshBothPanes}
         keyboardShortcuts={settings.shortcuts.keyboardShortcuts}
         vault={vault}

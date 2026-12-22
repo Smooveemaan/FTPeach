@@ -905,7 +905,10 @@ test('header Retry all button shows retryable count during and after an active q
       markConnectionDead('dead-conn');
     });
     expect(retryButton()).not.toBeNull();
-    expect(retryButton()?.textContent).toContain('(2)');
+    expect(retryButton()?.textContent?.trim()).toBe('2');
+    expect(retryButton()?.className).toContain('armed');
+    expect(retryButton()?.getAttribute('aria-label')).toBe('Retry all (2)');
+    expect(retryButton()?.getAttribute('data-tooltip')).toBe('Retry all (2)');
 
     fireEvent.click(retryButton()!);
     expect(onRetryAll).toHaveBeenCalledTimes(1);
@@ -914,7 +917,8 @@ test('header Retry all button shows retryable count during and after an active q
     act(() => {
       updateTransferRow('running', (row) => ({ ...row, status: 'done', bytes: 100 }));
     });
-    expect(retryButton()?.textContent).toContain('(2)');
+    expect(retryButton()?.textContent?.trim()).toBe('2');
+    expect(retryButton()?.getAttribute('aria-label')).toBe('Retry all (2)');
 
     fireEvent.click(retryButton()!);
     expect(onRetryAll).toHaveBeenCalledTimes(2);
@@ -1005,13 +1009,18 @@ test('header queue controls place Pause/Resume and Stop after Clear, never switc
     expect(right.lastElementChild).toBe(group);
     expect(pauseBtn()!.nextElementSibling).toBe(stopBtn());
 
-    // Failed/stopped rows show the dedicated Retry all button; slot 1 stays disabled Pause (never Retry).
+    // Failed/stopped rows prepend the compact Retry segment into the transport
+    // group ahead of disabled Pause | Stop without replacing the Pause slot.
     act(() => {
       setTransfersStore({ err1: queueRow('err1', 1, 'error') });
     });
-    const retryAllBtn = container.querySelector('[data-action="retry-all"]');
+    const retryAllBtn = container.querySelector<HTMLButtonElement>('[data-action="retry-all"]');
     expect(retryAllBtn).not.toBeNull();
-    expect(retryAllBtn?.nextElementSibling).toBe(right);
+    expect(retryAllBtn?.closest('.btn-group')).toBe(group);
+    expect(retryAllBtn?.nextElementSibling).toBe(pauseBtn());
+    expect(retryAllBtn?.textContent?.trim()).toBe('1');
+    expect(retryAllBtn?.getAttribute('aria-label')).toBe('Retry all (1)');
+    expect(retryAllBtn?.getAttribute('data-tooltip')).toBe('Retry all (1)');
     expect(pauseBtn()?.disabled).toBe(true);
     expect(resumeBtn()).toBeNull();
     expect(stopBtn()?.disabled).toBe(true);

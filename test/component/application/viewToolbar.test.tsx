@@ -38,9 +38,7 @@ function renderToolbar(vault: { configured: boolean; locked: boolean } | null) {
       canResumeAllTransfers={false}
       pauseAllTransfers={noop}
       resumeAllTransfers={noop}
-      hasRetryableTransfers={false}
       stopAllTransfers={noop}
-      retryAllTransfers={noop}
       refreshBothPanes={noop}
       vault={vault}
       toggleVault={toggleVault}
@@ -89,9 +87,7 @@ test('clicking the settings button opens the settings dialog without blurring fo
       canResumeAllTransfers={false}
       pauseAllTransfers={noop}
       resumeAllTransfers={noop}
-      hasRetryableTransfers={false}
       stopAllTransfers={noop}
-      retryAllTransfers={noop}
       refreshBothPanes={noop}
       openSettings={openSettings}
     />,
@@ -146,20 +142,21 @@ test('toolbar keeps a single Tab stop and moves across enabled buttons with arro
       canResumeAllTransfers={false}
       pauseAllTransfers={noop}
       resumeAllTransfers={noop}
-      hasRetryableTransfers={false}
       stopAllTransfers={noop}
-      retryAllTransfers={noop}
       refreshBothPanes={noop}
       openSettings={noop}
     />,
   );
 
-  // When Transfers is open, Refresh stands alone and queue controls live in the Transfers header.
+  // Refresh stands alone immediately before the pinned Pause/Resume + Stop group.
   const toolbar = screen.getByRole('toolbar', { name: 'menu.view.title' });
   const refresh = toolbar.querySelector<HTMLButtonElement>('[data-action="refresh-panes"]')!;
+  const pause = toolbar.querySelector<HTMLButtonElement>('[data-action="transfer-pause-all"]')!;
+  const stop = toolbar.querySelector<HTMLButtonElement>('[data-action="transfer-stop-all"]')!;
   expect(refresh.parentElement).toBe(toolbar);
-  expect(toolbar.querySelector('[data-action="transfer-pause-all"]')).toBeNull();
-  expect(toolbar.querySelector('[data-action="transfer-stop-all"]')).toBeNull();
+  expect(pause.closest('.btn-group')).not.toBeNull();
+  expect(refresh.nextElementSibling).toBe(pause.closest('.btn-group'));
+  expect(pause.nextElementSibling).toBe(stop);
 
   const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'));
   const enabled = buttons.filter((btn) => !btn.disabled);
@@ -186,12 +183,11 @@ test('toolbar keeps a single Tab stop and moves across enabled buttons with arro
   expect(document.activeElement).toBe(enabled[0]);
 });
 
-test('queue controls hide when Transfers is open and stay pinned in a separate group while hidden', () => {
+test('queue controls stay pinned right of Refresh regardless of Transfers visibility and never switch to Retry', () => {
   const noop = () => undefined;
   const pauseAllTransfers = vi.fn();
   const resumeAllTransfers = vi.fn();
   const stopAllTransfers = vi.fn();
-  const retryAllTransfers = vi.fn();
   const refreshBothPanes = vi.fn();
 
   const baseProps = {
@@ -209,36 +205,18 @@ test('queue controls hide when Transfers is open and stay pinned in a separate g
     pauseAllTransfers,
     resumeAllTransfers,
     stopAllTransfers,
-    retryAllTransfers,
     refreshBothPanes,
   };
 
-  // Transfers open: queue playback controls do not render in ViewToolbar even with retryable/active state.
+  // Transfers open & idle: disabled Pause + Stop sit right of Refresh in their own group.
   const { container, rerender } = render(
     <ViewToolbar
       {...baseProps}
       showTransferQueue
-      hasActiveTransfers
-      hasPausedTransfers={false}
-      hasPausableTransfers
-      canResumeAllTransfers={false}
-      hasRetryableTransfers
-    />,
-  );
-  expect(screen.queryByRole('button', { name: 'viewToolbar.pauseActive' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'viewToolbar.stopActive' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'viewToolbar.retryAllStopped' })).toBeNull();
-
-  // Transfers hidden & idle: disabled Pause + Stop stay mounted in their own group, separate from Refresh.
-  rerender(
-    <ViewToolbar
-      {...baseProps}
-      showTransferQueue={false}
       hasActiveTransfers={false}
       hasPausedTransfers={false}
       hasPausableTransfers={false}
       canResumeAllTransfers={false}
-      hasRetryableTransfers={false}
     />,
   );
   const idlePause = screen.getByRole<HTMLButtonElement>('button', {
@@ -253,36 +231,32 @@ test('queue controls hide when Transfers is open and stay pinned in a separate g
   expect(idlePause.nextElementSibling).toBe(idleStop);
   expect(idleStop.nextElementSibling).toBeNull();
   expect(refreshBtn.closest('.btn-group')).toBeNull();
+  expect(refreshBtn.nextElementSibling).toBe(idlePause.closest('.btn-group'));
+  expect(screen.queryByRole('button', { name: 'viewToolbar.retryAllStopped' })).toBeNull();
 
-  // Stopped/failed transfers put Retry in the first slot while keeping Stop disabled beside it.
+  // Active pausable transfers arm and enable both Pause and Stop even when Transfers is open.
   rerender(
     <ViewToolbar
       {...baseProps}
-      showTransferQueue={false}
-      hasActiveTransfers={false}
+      showTransferQueue
+      hasActiveTransfers
       hasPausedTransfers={false}
-      hasPausableTransfers={false}
+      hasPausableTransfers
       canResumeAllTransfers={false}
-      hasRetryableTransfers
     />,
   );
-
-  const retryBtn = screen.getByRole<HTMLButtonElement>('button', {
-    name: 'viewToolbar.retryAllStopped',
+  const activePause = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'viewToolbar.pauseActive',
   });
-  const stopBtn = screen.getByRole<HTMLButtonElement>('button', {
+  const activeStop = screen.getByRole<HTMLButtonElement>('button', {
     name: 'viewToolbar.stopActive',
   });
-  expect(retryBtn.disabled).toBe(false);
-  expect(stopBtn.disabled).toBe(true);
-  expect(retryBtn.nextElementSibling).toBe(stopBtn);
-
-  fireEvent.click(stopBtn);
-  expect(stopAllTransfers).not.toHaveBeenCalled();
-  expect(retryAllTransfers).not.toHaveBeenCalled();
-
-  fireEvent.click(retryBtn);
-  expect(retryAllTransfers).toHaveBeenCalledWith(refreshBothPanes);
+  expect(activePause.disabled).toBe(false);
+  expect(activeStop.disabled).toBe(false);
+  fireEvent.click(activePause);
+  fireEvent.click(activeStop);
+  expect(pauseAllTransfers).toHaveBeenCalledOnce();
+  expect(stopAllTransfers).toHaveBeenCalledOnce();
 
   // Paused transfers take Resume in the first slot while Stop stays active beside it.
   rerender(
@@ -293,24 +267,23 @@ test('queue controls hide when Transfers is open and stay pinned in a separate g
       hasPausedTransfers
       hasPausableTransfers={false}
       canResumeAllTransfers
-      hasRetryableTransfers
     />,
   );
 
   const resumeBtn = screen.getByRole<HTMLButtonElement>('button', {
     name: 'viewToolbar.resumeAllPaused',
   });
-  const activeStopBtn = screen.getByRole<HTMLButtonElement>('button', {
+  const pausedStopBtn = screen.getByRole<HTMLButtonElement>('button', {
     name: 'viewToolbar.stopActive',
   });
   expect(resumeBtn.disabled).toBe(false);
-  expect(activeStopBtn.disabled).toBe(false);
-  expect(resumeBtn.nextElementSibling).toBe(activeStopBtn);
+  expect(pausedStopBtn.disabled).toBe(false);
+  expect(resumeBtn.nextElementSibling).toBe(pausedStopBtn);
 
   fireEvent.click(resumeBtn);
   expect(resumeAllTransfers).toHaveBeenCalledWith(refreshBothPanes);
 
-  // Non-pausable active transfers keep the WebDAV-unsupported Pause slot disabled instead of showing Retry.
+  // Non-pausable active transfers keep the WebDAV-unsupported Pause slot disabled while Stop stays enabled.
   rerender(
     <ViewToolbar
       {...baseProps}
@@ -319,7 +292,6 @@ test('queue controls hide when Transfers is open and stay pinned in a separate g
       hasPausedTransfers={false}
       hasPausableTransfers={false}
       canResumeAllTransfers={false}
-      hasRetryableTransfers
     />,
   );
 
@@ -332,10 +304,10 @@ test('queue controls hide when Transfers is open and stay pinned in a separate g
   ).toBe(false);
 });
 
-test('overflow folding updates baseWidth at exact pixel boundaries when hiding Transfers', () => {
+test('overflow folding keeps the queue group pinned at exact pixel boundaries', () => {
   const noop = () => undefined;
-  let toolbarWidth = 196;
-  // Natural widths (settings on, no vault): 196px with Transfers open, 253px with Transfers hidden.
+  // Natural width (settings on, no vault): 126 + 6 + 26 + 6 + 51 + 6 + 0 + 6 + 26 = 253px.
+  let toolbarWidth = 253;
   const rectSpy = vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     .mockImplementation(() => ({ width: toolbarWidth }) as DOMRect);
@@ -357,35 +329,30 @@ test('overflow folding updates baseWidth at exact pixel boundaries when hiding T
     canResumeAllTransfers: false,
     pauseAllTransfers: noop,
     resumeAllTransfers: noop,
-    hasRetryableTransfers: false,
     stopAllTransfers: noop,
-    retryAllTransfers: noop,
     refreshBothPanes: noop,
     openSettings: noop,
   };
   try {
-    // 196px fits open Transfers exactly; 195px folds Refresh into overflow.
+    // 253px fits all controls; 252px folds Refresh while keeping Pause/Stop pinned.
     const { container, rerender } = render(<ViewToolbar {...baseProps} showTransferQueue />);
-    expect(container.querySelector('.toolbar-overflow-anchor')).toBeNull();
-    expect(container.querySelector('[data-action="refresh-panes"]')).not.toBeNull();
-
-    toolbarWidth = 195;
-    rerender(<ViewToolbar {...baseProps} showTransferQueue logEnabled />);
-    expect(container.querySelector('.toolbar-overflow-anchor')).not.toBeNull();
-    expect(container.querySelector('[data-action="refresh-panes"]')).toBeNull();
-
-    // 253px fits hidden Transfers (with pinned queue group) exactly; 252px folds Refresh while keeping queue controls pinned.
-    toolbarWidth = 253;
-    rerender(<ViewToolbar {...baseProps} showTransferQueue={false} />);
     expect(container.querySelector('.toolbar-overflow-anchor')).toBeNull();
     expect(container.querySelector('[data-action="refresh-panes"]')).not.toBeNull();
     expect(container.querySelector('[data-action="transfer-pause-all"]')).not.toBeNull();
     expect(container.querySelector('[data-action="transfer-stop-all"]')).not.toBeNull();
 
     toolbarWidth = 252;
-    rerender(<ViewToolbar {...baseProps} showTransferQueue={false} logEnabled />);
+    rerender(<ViewToolbar {...baseProps} showTransferQueue logEnabled />);
     expect(container.querySelector('.toolbar-overflow-anchor')).not.toBeNull();
     expect(container.querySelector('[data-action="refresh-panes"]')).toBeNull();
+    expect(container.querySelector('[data-action="transfer-pause-all"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="transfer-stop-all"]')).not.toBeNull();
+
+    // Hiding Transfers does not shift the toolbar width or fold threshold.
+    toolbarWidth = 253;
+    rerender(<ViewToolbar {...baseProps} showTransferQueue={false} />);
+    expect(container.querySelector('.toolbar-overflow-anchor')).toBeNull();
+    expect(container.querySelector('[data-action="refresh-panes"]')).not.toBeNull();
     expect(container.querySelector('[data-action="transfer-pause-all"]')).not.toBeNull();
     expect(container.querySelector('[data-action="transfer-stop-all"]')).not.toBeNull();
   } finally {

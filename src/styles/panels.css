@@ -75,45 +75,14 @@
 
 /* ---------- Transfer queue header ---------- */
 
-/* Rigid icon-only cluster (Clear + Pause/Resume|Stop) stays pinned to --chrome-inset
-   directly above the row actions column; Retry all shrinks as a sibling before it. */
+/* Rigid action cluster (Clear + [Retry N |] Pause/Resume | Stop) stays pinned
+   to --chrome-inset directly above the row actions column. */
 .transfer-queue-header-right {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
   margin-inline-start: auto;
-}
-.btn.transfer-retry-all-btn {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  margin-inline-start: auto;
-  height: 20px;
-  padding-block: 0;
-  padding-inline: 5px 8px;
-  gap: 4px;
-  border-radius: 3px;
-  border-color: var(--border);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-  font-variant-numeric: tabular-nums;
-}
-.btn.transfer-retry-all-btn > svg {
-  flex: 0 0 auto;
-}
-.btn.transfer-retry-all-btn + .transfer-queue-header-right {
-  margin-inline-start: 0;
-}
-.btn.transfer-retry-all-btn:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline-offset: -1px;
-}
-.transfer-retry-all-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- Transfer row actions ---------- */
@@ -482,11 +451,6 @@
 .transfer-queue.narrow .transfer-queue-header-right {
   gap: 4px;
 }
-.transfer-queue.narrow .btn.transfer-retry-all-btn {
-  margin-inline-end: -2px;
-  padding-inline: 4px 6px;
-  font-size: 10.5px;
-}
 
 /* Higher specificity than .btn-icon (connection.css) so standalone and grouped
    section header buttons always stay identically sized across Vite HMR reloads. */
@@ -504,6 +468,23 @@
 .btn-group > button.btn-icon.header-icon-btn + button.btn-icon.header-icon-btn {
   width: 19px;
   min-width: 19px;
+}
+.btn-group > button.btn-icon.header-icon-btn.transfer-retry-all-btn {
+  width: auto;
+  min-width: 20px;
+  padding-inline: 5px 6px;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+.transfer-queue.narrow .btn-group > button.btn-icon.header-icon-btn.transfer-retry-all-btn {
+  padding-inline: 4px 5px;
+  gap: 2px;
+  font-size: 10.5px;
 }
 .btn-group > button.btn-icon.header-icon-btn:first-child {
   border-start-start-radius: 3px;

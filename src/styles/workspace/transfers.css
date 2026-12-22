@@ -377,6 +377,13 @@ body.column-resize-active .transfer-item.is-alt:hover {
 @container (max-width: 240px) {
   .transfer-overall:not([data-indeterminate='true']) .transfer-overall-track { display: none; }
 }
+@container (max-width: 300px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn)
+    .transfer-overall:not([data-indeterminate='true'])
+    .transfer-overall-track {
+    display: none;
+  }
+}
 .p-pct {
   flex: 0 0 auto;
   width: 30px;

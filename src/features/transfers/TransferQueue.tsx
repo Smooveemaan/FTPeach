@@ -819,20 +819,6 @@ function TransferQueue({
             subscribeSpeedChanges={speedTracker.subscribeAny}
           />
         )}
-        {retryableCount > 0 && onRetryAll && (
-          <button
-            type="button"
-            className="btn transfer-retry-all-btn"
-            data-action="retry-all"
-            data-tooltip={t('viewToolbar.retryAllStopped')}
-            onClick={onRetryAll}
-          >
-            <Icon name="retry" size={11} />
-            <span className="transfer-retry-all-label">
-              {t('transferQueue.retryAll', { count: retryableCount })}
-            </span>
-          </button>
-        )}
         <div className="transfer-queue-header-right">
           {/* Matches the log panel's own icon-only treatment (see
               LogPanel.tsx) in both narrow and full layouts now, rather than
@@ -849,6 +835,21 @@ function TransferQueue({
             <Icon name="broom" size={12} />
           </button>
           <div className="btn-group">
+            {retryableCount > 0 && onRetryAll && (
+              <button
+                type="button"
+                className="btn btn-icon header-icon-btn transfer-retry-all-btn armed"
+                data-action="retry-all"
+                data-tooltip={t('transferQueue.retryAll', { count: retryableCount })}
+                aria-label={t('transferQueue.retryAll', { count: retryableCount })}
+                onClick={onRetryAll}
+              >
+                <Icon name="retry" size={11} />
+                <span className="transfer-retry-all-count" aria-hidden="true">
+                  {retryableCount}
+                </span>
+              </button>
+            )}
             {summary.canResumeAllTransfers ? (
               <button
                 type="button"

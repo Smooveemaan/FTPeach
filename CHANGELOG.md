@@ -6,47 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Added a "Compact rows" toggle in the Transfers header context menu and Settings > Transfers to
-  display single-line transfer rows without secondary subtitles while keeping error and status
-  details in tooltips.
-- The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All" and
-  "Clear Failed", and finished, failed, or cancelled rows can be removed individually.
-- Error strips in the main window, file panes, and dialogs display the time each error occurred, and
-  finished, failed, or cancelled transfer rows show their completion time in tooltips.
-- Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
-  and Settings > Interface so folders and files can be sorted together when turned off.
+- "Compact rows" in Settings > Transfers or the Transfers header context menu shows single-line
+  transfer rows with full details in tooltips.
+- The Transfers header and Transfer menu let you retry all failed or cancelled transfers at once,
+  and finished, failed, or cancelled rows can be removed one by one.
+- Right-clicking a local or server folder offers "Properties…" to count its subfolders, files, and
+  total size, with live progress and a Cancel button.
+- Turn off "Folders always on top" in Settings > Interface or a file pane's column header menu to
+  sort folders and files together.
 - On macOS, Computer panes offer a "Date added" column matching Finder.
-- Added a permanent "Ways to help" link in Help > About and a single quiet support prompt in the
-  status bar after successful transfers across seven separate days.
-- Right-clicking a local or server folder offers "Properties…" to count subfolders, files, and
-  total size on demand with live progress, cancellation, and symlink protection.
 
 ### Changed
 
-- Failed transfers aggregate into a single error strip with "Show in Transfers" (and "Retry All"
-  when the Transfers panel is hidden) instead of stacking one error per file; transfer timeouts
-  name the file without connection-setup advice, waiting transfers show "Waiting…" instead of
-  `0 B/s` before bytes move, and the protocol log records keep-alive losses, browse
-  auto-reconnects, and transfer connection reconnects and errors.
-- File panes and the Bookmark Manager sort numbered names in natural numeric order (for example,
-  `file2` before `file10`), and file panes tie-break equal dates, sizes, or types deterministically
-  by name ascending.
-- Bulk Pause/Resume and Stop queue controls also appear in the Transfers header alongside the top
-  toolbar, and Refresh sits as its own toolbar button before them.
-- "Clear Completed" in Transfers and the Transfer menu removes only finished and cancelled rows,
-  leaving failed rows visible until retried or cleared via "Clear Failed" (in the Transfer menu or
-  the Transfers header broom menu when failed rows exist) or individual removal.
-- Section headers (Transfers, Log, Terminal) and bottom error/notice strips share full-height
-  flush action cells grouped by hairline dividers.
-- Disconnected server panes show "No saved bookmarks" when empty and "Bookmarks" above the
-  saved-bookmark list instead of referring to recent connections.
+- The log records connection drops and automatic reconnects for browsing and transfers.
+- FTPeach asks about file and folder conflicts together before transfers start, and folders offer
+  "Merge without replacing", "Create a copy", and "Apply to all remaining conflicts".
+- Failed transfers combine into one error strip with "Show in Transfers" (and "Retry All" when the
+  Transfers panel is hidden) instead of stacking one error per file.
+- Pause, Resume, and Stop buttons also appear in the Transfers header.
+- "Clear Completed" removes only finished and cancelled rows; clear failed rows separately with
+  "Clear Failed" in the Transfers header or Transfer menu.
+- Transfers show "Waiting…" instead of `0 B/s` while waiting for the server, and transfer timeouts
+  name the affected file.
+- Error strips show when each error occurred, and finished, failed, or cancelled transfers show
+  their completion time in tooltips.
+- Each file pane shows its own summary bar with item counts, file sizes, and selection totals
+  instead of counts in the status bar.
+- File panes and Manage Bookmarks sort numbered names naturally (`file2` before `file10`), and
+  items with the same date, size, or type sort by name.
 
 ### Fixed
 
-- On Windows, the title bar keeps dragging the window after a double click maximizes or restores
-  it.
-- Disabled buttons and dropdowns keep their border and fill, dimming only their icon or label
-  in both dark and light themes.
+- A single failed transfer no longer disconnects the server pane, and a dropped browsing connection
+  reconnects automatically when you browse or retry.
+- Interrupted uploads clean up their temporary server files even if the browsing connection drops,
+  and remove any remaining ones on the next connection.
+- On Windows, dragging the title bar works after double-clicking it to maximize or restore.
 
 ## [0.8.4] - 2026-12-17
 

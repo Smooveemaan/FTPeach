@@ -367,7 +367,8 @@
       "copySelectedLeft": "← चयनित कॉपी करें",
       "retryAll": "सभी फिर से आज़माएँ",
       "clearCompleted": "पूर्ण हो चुके स्थानांतरण हटाएँ",
-      "clearFailed": "विफल स्थानांतरण हटाएँ"
+      "clearFailed": "विफल स्थानांतरण हटाएँ",
+      "clearAll": "सभी हटाएँ"
     },
     "bookmarks": {
       "title": "बुकमार्क"
@@ -822,6 +823,7 @@
     "pause": "रोकें",
     "retry": "पुनः प्रयास करें",
     "retryAll": "सभी फिर से आज़माएँ ({{count}})",
+    "clearTransfers": "स्थानांतरण हटाएँ",
     "stop": "बंद करें",
     "remove": "सूची से हटाएँ",
     "pauseUnsupportedCopy": "सर्वरों के बीच कॉपी करते समय रोकना समर्थित नहीं है",

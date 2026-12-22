@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Copy Selected",
       "retryAll": "Retry All",
       "clearCompleted": "Clear Completed",
-      "clearFailed": "Clear Failed"
+      "clearFailed": "Clear Failed",
+      "clearAll": "Clear All"
     },
     "bookmarks": {
       "title": "Bookmarks"
@@ -822,6 +823,7 @@
     "pause": "Pause",
     "retry": "Retry",
     "retryAll": "Retry all ({{count}})",
+    "clearTransfers": "Clear transfers",
     "stop": "Stop",
     "remove": "Remove from list",
     "pauseUnsupportedCopy": "Pause is not supported when copying between servers",

@@ -374,7 +374,8 @@
       "copySelectedLeft": "← Copia selezione",
       "retryAll": "Riprova tutti",
       "clearCompleted": "Rimuovi completati",
-      "clearFailed": "Rimuovi non riusciti"
+      "clearFailed": "Rimuovi non riusciti",
+      "clearAll": "Rimuovi tutti"
     },
     "bookmarks": {
       "title": "Segnalibri"
@@ -831,6 +832,7 @@
     "pause": "Metti in pausa",
     "retry": "Riprova",
     "retryAll": "Riprova tutti ({{count}})",
+    "clearTransfers": "Rimuovi trasferimenti",
     "stop": "Interrompi",
     "remove": "Rimuovi dall'elenco",
     "pauseUnsupportedCopy": "Non è possibile mettere in pausa la copia tra server",

@@ -367,7 +367,8 @@
       "copySelectedLeft": "← 複製所選內容",
       "retryAll": "全部重試",
       "clearCompleted": "清除已完成的傳輸",
-      "clearFailed": "清除失敗的傳輸"
+      "clearFailed": "清除失敗的傳輸",
+      "clearAll": "清除全部"
     },
     "bookmarks": {
       "title": "書籤"
@@ -822,6 +823,7 @@
     "pause": "暫停",
     "retry": "重試",
     "retryAll": "全部重試（{{count}}）",
+    "clearTransfers": "清除傳輸",
     "stop": "停止",
     "remove": "從清單中移除",
     "pauseUnsupportedCopy": "在伺服器之間複製時無法暫停",

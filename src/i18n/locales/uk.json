@@ -381,7 +381,8 @@
       "copySelectedLeft": "← Копіювати виділене",
       "retryAll": "Повторити всі",
       "clearCompleted": "Очистити завершені",
-      "clearFailed": "Очистити невдалі"
+      "clearFailed": "Очистити невдалі",
+      "clearAll": "Очистити всі"
     },
     "bookmarks": {
       "title": "Закладки"
@@ -840,6 +841,7 @@
     "pause": "Призупинити",
     "retry": "Повторити",
     "retryAll": "Повторити всі ({{count}})",
+    "clearTransfers": "Очистити передавання",
     "stop": "Зупинити",
     "remove": "Прибрати зі списку",
     "pauseUnsupportedCopy": "Пауза недоступна під час копіювання між серверами",

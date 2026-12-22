@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Kijelöltek másolása",
       "retryAll": "Összes újrapróbálása",
       "clearCompleted": "Befejezettek törlése",
-      "clearFailed": "Sikertelenek törlése"
+      "clearFailed": "Sikertelenek törlése",
+      "clearAll": "Összes törlése"
     },
     "bookmarks": {
       "title": "Könyvjelzők"
@@ -822,6 +823,7 @@
     "pause": "Szüneteltetés",
     "retry": "Újrapróbálás",
     "retryAll": "Összes újrapróbálása ({{count}})",
+    "clearTransfers": "Átvitelek törlése",
     "stop": "Leállítás",
     "remove": "Eltávolítás a listából",
     "pauseUnsupportedCopy": "Szerverek közötti másolásnál nem lehet szüneteltetni",

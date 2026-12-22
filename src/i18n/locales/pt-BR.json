@@ -374,7 +374,8 @@
       "copySelectedLeft": "← Copiar seleção",
       "retryAll": "Tentar novamente todas",
       "clearCompleted": "Limpar concluídas",
-      "clearFailed": "Limpar transferências com falha"
+      "clearFailed": "Limpar transferências com falha",
+      "clearAll": "Limpar todas"
     },
     "bookmarks": {
       "title": "Favoritos"
@@ -831,6 +832,7 @@
     "pause": "Pausar",
     "retry": "Tentar novamente",
     "retryAll": "Tentar novamente todas ({{count}})",
+    "clearTransfers": "Limpar transferências",
     "stop": "Parar",
     "remove": "Remover da lista",
     "pauseUnsupportedCopy": "Não é possível pausar ao copiar entre servidores",

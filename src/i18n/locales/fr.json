@@ -374,7 +374,8 @@
       "copySelectedLeft": "← Copier la sélection",
       "retryAll": "Tout réessayer",
       "clearCompleted": "Effacer les transferts terminés",
-      "clearFailed": "Effacer les transferts en échec"
+      "clearFailed": "Effacer les transferts en échec",
+      "clearAll": "Tout effacer"
     },
     "bookmarks": {
       "title": "Signets"
@@ -831,6 +832,7 @@
     "pause": "Mettre en pause",
     "retry": "Réessayer",
     "retryAll": "Tout réessayer ({{count}})",
+    "clearTransfers": "Effacer les transferts",
     "stop": "Arrêter",
     "remove": "Retirer de la liste",
     "pauseUnsupportedCopy": "La pause n'est pas prise en charge lors d'une copie entre serveurs",

@@ -26,8 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Failed transfers combine into one error strip with "Show in Transfers" (and "Retry All" when the
   Transfers panel is hidden) instead of stacking one error per file.
 - Pause, Resume, and Stop buttons also appear in the Transfers header.
-- "Clear Completed" removes only finished and cancelled rows; clear failed rows separately with
-  "Clear Failed" in the Transfers header or Transfer menu.
+- "Clear Completed" removes only finished and cancelled rows; use "Clear Failed" or "Clear All" in
+  the Transfers header or Transfer menu to clear failed rows or all finished rows together.
 - Transfers show "Waiting…" instead of `0 B/s` while waiting for the server, and transfer timeouts
   name the affected file.
 - Error strips show when each error occurred, and finished, failed, or cancelled transfers show

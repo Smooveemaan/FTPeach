@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Seçilenleri Kopyala",
       "retryAll": "Tümünü Yeniden Dene",
       "clearCompleted": "Tamamlananları Temizle",
-      "clearFailed": "Başarısız Olanları Temizle"
+      "clearFailed": "Başarısız Olanları Temizle",
+      "clearAll": "Tümünü Temizle"
     },
     "bookmarks": {
       "title": "Yer İmleri"
@@ -822,6 +823,7 @@
     "pause": "Duraklat",
     "retry": "Tekrar dene",
     "retryAll": "Tümünü yeniden dene ({{count}})",
+    "clearTransfers": "Aktarımları temizle",
     "stop": "Durdur",
     "remove": "Listeden kaldır",
     "pauseUnsupportedCopy": "Sunucular arası kopyalamada duraklatma desteklenmiyor",

@@ -374,7 +374,8 @@
       "copySelectedLeft": "← Copiază selecția",
       "retryAll": "Reîncearcă tot",
       "clearCompleted": "Elimină transferurile finalizate",
-      "clearFailed": "Elimină transferurile eșuate"
+      "clearFailed": "Elimină transferurile eșuate",
+      "clearAll": "Elimină tot"
     },
     "bookmarks": {
       "title": "Marcaje"
@@ -831,6 +832,7 @@
     "pause": "Pune pe pauză",
     "retry": "Reîncearcă",
     "retryAll": "Reîncearcă tot ({{count}})",
+    "clearTransfers": "Elimină transferurile",
     "stop": "Oprește",
     "remove": "Elimină din listă",
     "pauseUnsupportedCopy": "Pauza nu este disponibilă la copierea între servere",

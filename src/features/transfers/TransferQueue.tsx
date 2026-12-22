@@ -74,6 +74,7 @@ interface TransferQueueProps {
   onRemove?: ((id: string) => void) | undefined;
   onClearCompleted: () => void;
   onClearFailed?: (() => void) | undefined;
+  onClearAll?: (() => void) | undefined;
   /** Open connections' names. Closed ones come from `rememberConnectionLabels`. */
   connectionLabels?: ReadonlyMap<string, string> | undefined;
   height?: number | undefined;
@@ -277,6 +278,7 @@ function TransferQueue({
   onRemove,
   onClearCompleted,
   onClearFailed,
+  onClearAll,
   connectionLabels,
   height,
   narrow,
@@ -884,13 +886,13 @@ function TransferQueue({
               className={`btn strip-btn strip-btn-icon header-icon-btn ${clearMenuOpen ? 'active' : ''}`}
               data-action="transfer-clear-completed"
               data-tooltip={
-                !hasCompleted && hasFailed && onClearFailed
-                  ? t('menu.transfer.clearFailed')
+                hasFailed && onClearFailed
+                  ? t('transferQueue.clearTransfers')
                   : t('menu.transfer.clearCompleted')
               }
               aria-label={
-                !hasCompleted && hasFailed && onClearFailed
-                  ? t('menu.transfer.clearFailed')
+                hasFailed && onClearFailed
+                  ? t('transferQueue.clearTransfers')
                   : t('menu.transfer.clearCompleted')
               }
               aria-haspopup={hasFailed && onClearFailed ? 'menu' : undefined}
@@ -1101,6 +1103,18 @@ function TransferQueue({
               disabled: !hasFailed,
               onClick: onClearFailed,
             },
+            ...(onClearAll
+              ? [
+                  { separator: true as const },
+                  {
+                    id: 'clear-all',
+                    label: t('menu.transfer.clearAll'),
+                    danger: true,
+                    disabled: !hasCompleted && !hasFailed,
+                    onClick: onClearAll,
+                  },
+                ]
+              : []),
           ]}
         />
       )}

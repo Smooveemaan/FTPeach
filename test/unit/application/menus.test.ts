@@ -81,6 +81,7 @@ function harness() {
       clearCompletedTransfers: record('clear'),
       hasFailedTransfers: false,
       clearFailedTransfers: record('clearFailed'),
+      clearAllTransfers: record('clearAll'),
       hasRetryableTransfers: false,
       retryAllTransfers: async (refresh) => {
         record('retryAll')();
@@ -403,4 +404,32 @@ test('Transfer menu exposes Clear Failed in both MenuBar and native macOS menu m
     callbacks: native.callbacks,
   });
   assert.deepEqual(h.calls, [['clearFailed']]);
+});
+
+test('Transfer menu exposes Clear All in both MenuBar and native macOS menu model', () => {
+  const h = harness();
+  assert.equal(h.item('menu.transfer.clearAll').disabled, true);
+
+  h.ctx.transfers.hasCompletedTransfers = true;
+  assert.equal(h.item('menu.transfer.clearAll').disabled, false);
+
+  h.ctx.transfers.hasCompletedTransfers = false;
+  h.ctx.transfers.hasFailedTransfers = true;
+  const clearAllItem = h.item('menu.transfer.clearAll');
+  assert.equal(clearAllItem.disabled, false);
+  clearAllItem.onClick!();
+  assert.deepEqual(h.calls, [['clearAll']]);
+
+  h.calls.length = 0;
+  const native = buildNativeAppMenuModel(buildMenus(h.ctx), false);
+  const transferMenu = native.model.menus.find((entry) => entry.id === 'transfer');
+  const nativeClearAll = transferMenu?.items.find((entry) => entry.id === 'app-menu:clear-all');
+  assert.ok(nativeClearAll);
+  assert.equal(nativeClearAll.label, i18n.t('menu.transfer.clearAll'));
+  assert.equal(nativeClearAll.disabled, undefined);
+  dispatchNativeAppMenuAction('clear-all', {
+    modalOpen: false,
+    callbacks: native.callbacks,
+  });
+  assert.deepEqual(h.calls, [['clearAll']]);
 });

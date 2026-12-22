@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Salin yang Dipilih",
       "retryAll": "Coba Lagi Semua",
       "clearCompleted": "Bersihkan yang Selesai",
-      "clearFailed": "Bersihkan yang Gagal"
+      "clearFailed": "Bersihkan yang Gagal",
+      "clearAll": "Bersihkan Semua"
     },
     "bookmarks": {
       "title": "Bookmark"
@@ -822,6 +823,7 @@
     "pause": "Jeda",
     "retry": "Coba lagi",
     "retryAll": "Coba lagi semua ({{count}})",
+    "clearTransfers": "Bersihkan transfer",
     "stop": "Hentikan",
     "remove": "Hapus dari daftar",
     "pauseUnsupportedCopy": "Jeda tidak didukung saat menyalin antarserver",

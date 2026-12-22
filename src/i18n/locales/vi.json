@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Sao chép phần đã chọn",
       "retryAll": "Thử lại tất cả",
       "clearCompleted": "Xóa các mục đã hoàn tất",
-      "clearFailed": "Xóa các mục thất bại"
+      "clearFailed": "Xóa các mục thất bại",
+      "clearAll": "Xóa tất cả"
     },
     "bookmarks": {
       "title": "Dấu trang"
@@ -822,6 +823,7 @@
     "pause": "Tạm dừng",
     "retry": "Thử lại",
     "retryAll": "Thử lại tất cả ({{count}})",
+    "clearTransfers": "Xóa lượt truyền",
     "stop": "Dừng",
     "remove": "Gỡ khỏi danh sách",
     "pauseUnsupportedCopy": "Không hỗ trợ tạm dừng khi sao chép giữa các máy chủ",

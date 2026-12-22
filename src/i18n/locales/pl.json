@@ -381,7 +381,8 @@
       "copySelectedLeft": "← Kopiuj zaznaczone",
       "retryAll": "Ponów wszystkie",
       "clearCompleted": "Wyczyść zakończone",
-      "clearFailed": "Wyczyść nieudane"
+      "clearFailed": "Wyczyść nieudane",
+      "clearAll": "Wyczyść wszystkie"
     },
     "bookmarks": {
       "title": "Zakładki"
@@ -840,6 +841,7 @@
     "pause": "Wstrzymaj",
     "retry": "Spróbuj ponownie",
     "retryAll": "Ponów wszystkie ({{count}})",
+    "clearTransfers": "Wyczyść transfery",
     "stop": "Zatrzymaj",
     "remove": "Usuń z listy",
     "pauseUnsupportedCopy": "Podczas kopiowania między serwerami nie można wstrzymać transferu",

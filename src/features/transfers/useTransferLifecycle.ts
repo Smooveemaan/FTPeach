@@ -129,6 +129,7 @@ export interface TransferLifecycleModel {
   removeTransfer: (id: string) => void;
   clearCompletedTransfers: () => void;
   clearFailedTransfers: () => void;
+  clearAllTransfers: () => void;
   /** Marks the aggregated failed-transfers banner dismissed until a newer failure arrives. */
   dismissFailedErrors: () => void;
 }
@@ -1149,6 +1150,18 @@ export function useTransferLifecycle(
       ),
     );
   };
+  const clearAllTransfers = () => {
+    setTransfersStore((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).filter(
+          ([, transfer]) =>
+            transfer.status !== 'done' &&
+            transfer.status !== 'stopped' &&
+            transfer.status !== 'error',
+        ),
+      ),
+    );
+  };
 
   return {
     runLocalCopy,
@@ -1167,6 +1180,7 @@ export function useTransferLifecycle(
     removeTransfer,
     clearCompletedTransfers,
     clearFailedTransfers,
+    clearAllTransfers,
     dismissFailedErrors,
   };
 }

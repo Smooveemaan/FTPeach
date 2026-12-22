@@ -374,7 +374,8 @@
       "copySelectedLeft": "← העתק את הנבחר",
       "retryAll": "נסה שוב הכול",
       "clearCompleted": "נקה העברות שהושלמו",
-      "clearFailed": "נקה העברות שנכשלו"
+      "clearFailed": "נקה העברות שנכשלו",
+      "clearAll": "נקה הכול"
     },
     "bookmarks": {
       "title": "סימניות"
@@ -831,6 +832,7 @@
     "pause": "השהה",
     "retry": "נסה שוב",
     "retryAll": "נסה שוב הכול ({{count}})",
+    "clearTransfers": "נקה העברות",
     "stop": "עצור",
     "remove": "הסר מהרשימה",
     "pauseUnsupportedCopy": "השהיה אינה נתמכת בעת העתקה בין שרתים",

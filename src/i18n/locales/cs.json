@@ -381,7 +381,8 @@
       "copySelectedLeft": "← Kopírovat výběr",
       "retryAll": "Zopakovat vše",
       "clearCompleted": "Vymazat dokončené",
-      "clearFailed": "Vymazat neúspěšné"
+      "clearFailed": "Vymazat neúspěšné",
+      "clearAll": "Vymazat vše"
     },
     "bookmarks": {
       "title": "Záložky"
@@ -840,6 +841,7 @@
     "pause": "Pozastavit",
     "retry": "Zkusit znovu",
     "retryAll": "Zopakovat vše ({{count}})",
+    "clearTransfers": "Vymazat přenosy",
     "stop": "Zastavit",
     "remove": "Odebrat ze seznamu",
     "pauseUnsupportedCopy": "Při kopírování mezi servery nelze přenos pozastavit",

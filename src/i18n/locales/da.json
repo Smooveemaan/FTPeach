@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Kopiér markering",
       "retryAll": "Prøv alle igen",
       "clearCompleted": "Ryd fuldførte",
-      "clearFailed": "Ryd mislykkede"
+      "clearFailed": "Ryd mislykkede",
+      "clearAll": "Ryd alle"
     },
     "bookmarks": {
       "title": "Bogmærker"
@@ -822,6 +823,7 @@
     "pause": "Sæt på pause",
     "retry": "Prøv igen",
     "retryAll": "Prøv alle igen ({{count}})",
+    "clearTransfers": "Ryd overførsler",
     "stop": "Stop",
     "remove": "Fjern fra listen",
     "pauseUnsupportedCopy": "Pause understøttes ikke ved kopiering mellem servere",

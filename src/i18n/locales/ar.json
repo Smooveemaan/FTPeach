@@ -395,7 +395,8 @@
       "copySelectedLeft": "← نسخ المحدد",
       "retryAll": "إعادة محاولة الكل",
       "clearCompleted": "مسح المكتملة",
-      "clearFailed": "مسح الفاشلة"
+      "clearFailed": "مسح الفاشلة",
+      "clearAll": "مسح الكل"
     },
     "bookmarks": {
       "title": "الإشارات المرجعية"
@@ -858,6 +859,7 @@
     "pause": "إيقاف مؤقت",
     "retry": "إعادة المحاولة",
     "retryAll": "إعادة محاولة الكل ({{count}})",
+    "clearTransfers": "مسح عمليات النقل",
     "stop": "إيقاف",
     "remove": "إزالة من القائمة",
     "pauseUnsupportedCopy": "لا يتم دعم ميزة «الإيقاف المؤقت» عند النسخ بين الخوادم",

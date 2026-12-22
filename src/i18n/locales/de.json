@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Auswahl kopieren",
       "retryAll": "Alle wiederholen",
       "clearCompleted": "Abgeschlossene entfernen",
-      "clearFailed": "Fehlgeschlagene entfernen"
+      "clearFailed": "Fehlgeschlagene entfernen",
+      "clearAll": "Alle entfernen"
     },
     "bookmarks": {
       "title": "Lesezeichen"
@@ -822,6 +823,7 @@
     "pause": "Pausieren",
     "retry": "Wiederholen",
     "retryAll": "Alle wiederholen ({{count}})",
+    "clearTransfers": "Übertragungen entfernen",
     "stop": "Stoppen",
     "remove": "Aus der Liste entfernen",
     "pauseUnsupportedCopy": "Beim Kopieren zwischen Servern ist Pausieren nicht möglich",

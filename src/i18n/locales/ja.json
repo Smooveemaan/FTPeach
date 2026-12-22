@@ -367,7 +367,8 @@
       "copySelectedLeft": "← 選択項目をコピー",
       "retryAll": "すべて再試行",
       "clearCompleted": "完了した転送をクリア",
-      "clearFailed": "失敗した転送をクリア"
+      "clearFailed": "失敗した転送をクリア",
+      "clearAll": "すべてクリア"
     },
     "bookmarks": {
       "title": "ブックマーク"
@@ -822,6 +823,7 @@
     "pause": "一時停止",
     "retry": "再試行",
     "retryAll": "すべて再試行（{{count}}）",
+    "clearTransfers": "転送をクリア",
     "stop": "停止",
     "remove": "リストから削除",
     "pauseUnsupportedCopy": "サーバー間のコピーは一時停止できません",

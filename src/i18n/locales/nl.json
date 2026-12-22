@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Selectie kopiëren",
       "retryAll": "Alles opnieuw proberen",
       "clearCompleted": "Voltooide wissen",
-      "clearFailed": "Mislukte wissen"
+      "clearFailed": "Mislukte wissen",
+      "clearAll": "Alles wissen"
     },
     "bookmarks": {
       "title": "Bladwijzers"
@@ -822,6 +823,7 @@
     "pause": "Pauzeren",
     "retry": "Opnieuw proberen",
     "retryAll": "Alles opnieuw proberen ({{count}})",
+    "clearTransfers": "Overdrachten wissen",
     "stop": "Stoppen",
     "remove": "Uit lijst verwijderen",
     "pauseUnsupportedCopy": "Pauzeren wordt niet ondersteund bij het kopiëren tussen servers",

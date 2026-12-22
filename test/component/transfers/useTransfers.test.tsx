@@ -2250,6 +2250,73 @@ test('clearCompletedTransfers removes done and stopped rows while preserving err
         withdrawn.some((entry) => entry.owner === 'transfers:failed'),
         true,
       );
+
+      // Re-add an error row alongside done, stopped, and live/paused states; Clear All removes
+      // every finished row (done, stopped, error) while leaving active and paused transfers intact.
+      withdrawn.length = 0;
+      await act(async () => {
+        await getApi().runUpload('c1', 'sftp', 'C:\\local\\bad2.txt', 'bad2.txt', '/remote');
+      });
+      setSnapshot((prev) => ({
+        ...prev,
+        progressRow: {
+          id: 'progressRow',
+          name: 'active.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\active.txt',
+          remoteTarget: '/remote/active.txt',
+          status: 'progress',
+          bytes: 3,
+          total: 10,
+          startedAt: 6,
+        },
+        queuedRow: {
+          id: 'queuedRow',
+          name: 'wait.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\wait.txt',
+          remoteTarget: '/remote/wait.txt',
+          status: 'queued',
+          bytes: 0,
+          total: 10,
+          startedAt: 7,
+        },
+        cancellingRow: {
+          id: 'cancellingRow',
+          name: 'stopping.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\stopping.txt',
+          remoteTarget: '/remote/stopping.txt',
+          status: 'cancelling',
+          bytes: 1,
+          total: 10,
+          startedAt: 8,
+        },
+      }));
+      assert.equal(getApi().hasCompletedTransfers, true);
+      assert.equal(getApi().hasFailedTransfers, true);
+
+      await act(async () => {
+        getApi().clearAllTransfers();
+      });
+      assert.deepEqual(
+        Object.values(getSnapshot())
+          .map((row) => row.status)
+          .sort(),
+        ['cancelling', 'paused', 'progress', 'queued'],
+      );
+      assert.equal(getApi().hasCompletedTransfers, false);
+      assert.equal(getApi().hasFailedTransfers, false);
+      assert.equal(
+        withdrawn.some((entry) => entry.owner === 'transfers:failed'),
+        true,
+      );
     },
     {
       withdrawErrorMessage: (message, owner) => {

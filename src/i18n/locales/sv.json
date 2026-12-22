@@ -367,7 +367,8 @@
       "copySelectedLeft": "← Kopiera det markerade",
       "retryAll": "Försök igen med alla",
       "clearCompleted": "Rensa avslutade",
-      "clearFailed": "Rensa misslyckade"
+      "clearFailed": "Rensa misslyckade",
+      "clearAll": "Rensa alla"
     },
     "bookmarks": {
       "title": "Bokmärken"
@@ -822,6 +823,7 @@
     "pause": "Pausa",
     "retry": "Försök igen",
     "retryAll": "Försök igen med alla ({{count}})",
+    "clearTransfers": "Rensa överföringar",
     "stop": "Stoppa",
     "remove": "Ta bort från listan",
     "pauseUnsupportedCopy": "Paus stöds inte vid kopiering mellan servrar",

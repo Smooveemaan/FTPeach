@@ -4,10 +4,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-22
+
 ### Added
 
-- "Compact rows" in Settings > Transfers or the Transfers header context menu shows single-line
-  transfer rows with full details in tooltips.
+- "Compact rows in Transfers" in Settings > Transfers (or "Compact rows" in the Transfers header
+  context menu) shows single-line transfer rows with full details in tooltips.
 - The Transfers header and Transfer menu let you retry all failed or cancelled transfers at once,
   and finished, failed, or cancelled rows can be removed one by one.
 - Right-clicking a local or server folder offers "Properties…" to count its subfolders, files, and
@@ -26,8 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Failed transfers combine into one error strip with "Show in Transfers" (and "Retry All" when the
   Transfers panel is hidden) instead of stacking one error per file.
 - Pause, Resume, and Stop buttons also appear in the Transfers header.
-- "Clear Completed" removes only finished and cancelled rows; use "Clear Failed" or "Clear All" in
-  the Transfers header or Transfer menu to clear failed rows or all finished rows together.
+- "Clear Completed" removes only completed and cancelled rows; use "Clear Failed" or "Clear All" in
+  the Transfers header or Transfer menu to clear failed rows or all completed, cancelled, and
+  failed rows together.
 - Transfers show "Waiting…" instead of `0 B/s` while waiting for the server, and transfer timeouts
   name the affected file.
 - Error strips show when each error occurred, and finished, failed, or cancelled transfers show

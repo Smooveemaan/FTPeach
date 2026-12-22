@@ -52,6 +52,9 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.8.5" date="2026-12-22">
+      <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.5</url>
+    </release>
     <release version="0.8.4" date="2026-12-17">
       <url type="details">https://github.com/Smooveemaan/FTPeach/releases/tag/v0.8.4</url>
     </release>

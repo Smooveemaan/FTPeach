@@ -864,4 +864,102 @@ describe('FilePane interactions', () => {
     fireEvent.click(toggle());
     expect(onFoldersFirstChange).toHaveBeenLastCalledWith(true);
   });
+
+  test('displays live, finished, approximate, and failed folder sizes in the Size column and sorts by finished size', () => {
+    const folderEntries: FileEntry[] = [
+      { name: 'Small', isDirectory: true },
+      { name: 'Large', isDirectory: true },
+      { name: 'Counting', isDirectory: true },
+      { name: 'Broken', isDirectory: true },
+      { name: 'note.txt', isDirectory: false, size: 1024 },
+    ];
+    const folderSizes = new Map<string, fileListModel.FolderSizeEntry>([
+      [
+        'Small',
+        {
+          status: 'done',
+          stats: {
+            folders: 0,
+            files: 2,
+            totalBytes: 512,
+            skippedLinks: 1,
+            skippedUnreadable: 0,
+            truncated: false,
+          },
+        },
+      ],
+      [
+        'Large',
+        {
+          status: 'done',
+          stats: {
+            folders: 3,
+            files: 10,
+            totalBytes: 4096,
+            skippedLinks: 0,
+            skippedUnreadable: 0,
+            truncated: false,
+          },
+        },
+      ],
+      ['Counting', { status: 'counting', bytes: 2048, hasProgress: true }],
+      ['Broken', { status: 'error', message: 'Access denied' }],
+    ]);
+
+    const view = renderPane({ entries: folderEntries, folderSizes, foldersFirst: true });
+    const sizeCell = (name: string) =>
+      view.container.querySelector(
+        `.pane-list .row[data-name="${name}"] [data-column-cell="size"]`,
+      )!;
+
+    expect(sizeCell('Large').textContent).toBe('4.0 KB');
+    expect(sizeCell('Large').getAttribute('data-tooltip')).toContain('filePane.summaryWithSize');
+    expect(sizeCell('Small').textContent).toBe('~512 B');
+    expect(sizeCell('Small').classList.contains('is-approx')).toBe(true);
+    expect(sizeCell('Small').getAttribute('data-tooltip')).toContain(
+      'folderProperties.skippedLinks',
+    );
+    expect(sizeCell('Counting').classList.contains('is-counting')).toBe(true);
+    expect(sizeCell('Counting').querySelector('.folder-size-spinner')).not.toBeNull();
+    expect(sizeCell('Counting').textContent).toBe('2.0 KB');
+    expect(sizeCell('Counting').getAttribute('data-tooltip')).toBe('folderProperties.counting');
+    expect(sizeCell('Broken').classList.contains('is-error')).toBe(true);
+    expect(sizeCell('Broken').textContent).toBe('—');
+    expect(sizeCell('Broken').getAttribute('data-tooltip')).toBe('Access denied');
+
+    // Click Size header twice for descending order: Large (4 KB), Small (512 B), then Broken & Counting (-1).
+    const sizeHeader = view.container.querySelector(
+      '.row-header .col-header[data-column-key="size"]',
+    )!;
+    fireEvent.click(sizeHeader);
+    fireEvent.click(sizeHeader);
+    const rowNames = () =>
+      Array.from(view.container.querySelectorAll('.pane-list .row')).map((el) =>
+        el.getAttribute('data-name'),
+      );
+    expect(rowNames()).toEqual(['Large', 'Small', 'Broken', 'Counting', 'note.txt']);
+
+    // Live progress ticks on Counting must not re-order rows while counting.
+    const nextSizes = new Map(folderSizes);
+    nextSizes.set('Counting', { status: 'counting', bytes: 99_999, hasProgress: true });
+    view.rerender(<FilePane {...view.props} folderSizes={nextSizes} />);
+    expect(sizeCell('Counting').textContent).toBe('98 KB');
+    expect(rowNames()).toEqual(['Large', 'Small', 'Broken', 'Counting', 'note.txt']);
+
+    // Settling Counting to done re-orders it cleanly into its sorted size position.
+    const doneSizes = new Map(nextSizes);
+    doneSizes.set('Counting', {
+      status: 'done',
+      stats: {
+        folders: 1,
+        files: 2,
+        totalBytes: 99_999,
+        skippedLinks: 0,
+        skippedUnreadable: 0,
+        truncated: false,
+      },
+    });
+    view.rerender(<FilePane {...view.props} folderSizes={doneSizes} />);
+    expect(rowNames()).toEqual(['Counting', 'Large', 'Small', 'Broken', 'note.txt']);
+  });
 });

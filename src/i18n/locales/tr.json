@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Diğer bölmeye indir",
     "openWith": "Birlikte aç…",
     "permissions": "İzinler…",
+    "calculateSize": "Boyutu hesapla",
+    "cancelCalculateSize": "Boyut hesaplamayı durdur",
     "properties": "Özellikler…",
     "moveTo": "Klasöre taşı…",
     "copyPath": "Yolu kopyala",

@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Stáhnout do druhého panelu",
     "openWith": "Otevřít pomocí…",
     "permissions": "Oprávnění…",
+    "calculateSize": "Spočítat velikost",
+    "cancelCalculateSize": "Zastavit výpočet velikosti",
     "properties": "Vlastnosti…",
     "moveTo": "Přesunout do složky…",
     "copyPath": "Kopírovat cestu",

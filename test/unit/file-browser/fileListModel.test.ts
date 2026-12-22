@@ -7,11 +7,14 @@ import {
   DEFAULT_FILE_SORT,
   filterAndSortEntries,
   fileIconName,
+  formatFolderSizeText,
+  formatFolderSizeTooltip,
   formatPaneSummary,
   nextFileSortState,
   shouldVirtualize,
   summarizeFolderEntries,
 } from '../../../src/features/file-browser/components/fileListModel.ts';
+import type { FolderSizeEntry } from '../../../src/features/file-browser/components/fileListModel.ts';
 import { isolate } from '../../../src/shared/bidi.ts';
 
 test('file pane model maps known extensions and keeps a neutral fallback', () => {
@@ -572,5 +575,152 @@ test('pane summary reflects selection, folder-only selection and active filters'
       t: summaryT,
     }),
     `filePane.summarySelectedWithSize(selected=1,total=2,size=${isolate('1.5 KB')})`,
+  );
+});
+
+test('calculated folder sizes format, sort in Size column, and aggregate honestly in pane summary', () => {
+  const exactStats = {
+    folders: 2,
+    files: 5,
+    totalBytes: 2048,
+    skippedLinks: 0,
+    skippedUnreadable: 0,
+    truncated: false,
+  };
+  const approxStats = {
+    folders: 1,
+    files: 3,
+    totalBytes: 1024,
+    skippedLinks: 1,
+    skippedUnreadable: 2,
+    truncated: true,
+  };
+
+  assert.equal(formatFolderSizeText(undefined), '');
+  assert.equal(formatFolderSizeText({ status: 'counting', bytes: 0, hasProgress: false }), '…');
+  assert.equal(
+    formatFolderSizeText({ status: 'counting', bytes: 512, hasProgress: true }),
+    '512 B',
+  );
+  assert.equal(formatFolderSizeText({ status: 'done', stats: exactStats }), '2.0 KB');
+  assert.equal(formatFolderSizeText({ status: 'done', stats: approxStats }), '~1.0 KB');
+  assert.equal(formatFolderSizeText({ status: 'error', message: 'Access denied' }), '—');
+
+  assert.equal(
+    formatFolderSizeTooltip({ status: 'counting', bytes: 0, hasProgress: false }, summaryT),
+    'folderProperties.counting',
+  );
+  assert.equal(
+    formatFolderSizeTooltip({ status: 'error', message: 'Access denied' }, summaryT),
+    'Access denied',
+  );
+  const approxTooltip = formatFolderSizeTooltip({ status: 'done', stats: approxStats }, summaryT);
+  assert.ok(approxTooltip?.includes(' · folderProperties.skippedLinks(count=1)'));
+  assert.ok(approxTooltip?.includes(' · folderProperties.skippedUnreadable(count=2)'));
+  assert.ok(approxTooltip?.includes(' · folderProperties.truncated'));
+
+  const emptyDirStats = {
+    folders: 0,
+    files: 0,
+    totalBytes: 0,
+    skippedLinks: 0,
+    skippedUnreadable: 0,
+    truncated: false,
+  };
+  const entries = [
+    { name: 'small-dir', isDirectory: true },
+    { name: 'big-dir', isDirectory: true },
+    { name: 'empty-dir', isDirectory: true },
+    { name: 'counting-dir', isDirectory: true },
+    { name: 'unknown-dir', isDirectory: true },
+    { name: 'mid.bin', isDirectory: false, size: 1500 },
+  ];
+  const folderSizes = new Map<string, FolderSizeEntry>([
+    ['small-dir', { status: 'done', stats: approxStats }],
+    ['big-dir', { status: 'done', stats: exactStats }],
+    ['empty-dir', { status: 'done', stats: emptyDirStats }],
+    ['counting-dir', { status: 'counting', bytes: 99999, hasProgress: true }],
+  ]);
+
+  // foldersFirst=true keeps folders above files and sorts finished folders by size (counting stays at -1).
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'size',
+      sortDir: 'desc',
+      foldersFirst: true,
+      folderSizes,
+      t: summaryT,
+    }).map((e) => e.name),
+    ['big-dir', 'small-dir', 'empty-dir', 'counting-dir', 'unknown-dir', 'mid.bin'],
+  );
+  // Ascending places uncalculated (-1) before calculated 0 B folders and larger finished folders.
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'size',
+      sortDir: 'asc',
+      foldersFirst: true,
+      folderSizes,
+      t: summaryT,
+    }).map((e) => e.name),
+    ['counting-dir', 'unknown-dir', 'empty-dir', 'small-dir', 'big-dir', 'mid.bin'],
+  );
+  // foldersFirst=false interleaves finished folders with files by byte size.
+  assert.deepEqual(
+    filterAndSortEntries(entries, {
+      sortKey: 'size',
+      sortDir: 'desc',
+      foldersFirst: false,
+      folderSizes,
+      t: summaryT,
+    }).map((e) => e.name),
+    ['big-dir', 'mid.bin', 'small-dir', 'empty-dir', 'counting-dir', 'unknown-dir'],
+  );
+
+  // Selection summary prefixes ~ when any selected finished folder is approximate,
+  // omits ~ for exact totals, and withholds folder bytes when any selected folder is unknown.
+  const folderSummary = summarizeFolderEntries(entries);
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['small-dir', 'big-dir']),
+      filterText: '',
+      folderSizes,
+      t: summaryT,
+    }),
+    `filePane.summarySelectedWithSize(selected=2,total=6,size=${isolate('~3.0 KB')})`,
+  );
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['big-dir', 'empty-dir']),
+      filterText: '',
+      folderSizes,
+      t: summaryT,
+    }),
+    `filePane.summarySelectedWithSize(selected=2,total=6,size=${isolate('2.0 KB')})`,
+  );
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['big-dir', 'unknown-dir']),
+      filterText: '',
+      folderSizes,
+      t: summaryT,
+    }),
+    'filePane.summarySelected(selected=2,total=6)',
+  );
+  assert.equal(
+    formatPaneSummary({
+      folderSummary,
+      visibleEntries: entries,
+      selectedNames: new Set(['big-dir', 'mid.bin']),
+      filterText: '',
+      folderSizes,
+      t: summaryT,
+    }),
+    `filePane.summarySelectedWithSize(selected=2,total=6,size=${isolate('3.5 KB')})`,
   );
 });

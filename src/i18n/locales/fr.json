@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Télécharger dans l'autre volet",
     "openWith": "Ouvrir avec…",
     "permissions": "Autorisations…",
+    "calculateSize": "Calculer la taille",
+    "cancelCalculateSize": "Arrêter le calcul de la taille",
     "properties": "Propriétés…",
     "moveTo": "Déplacer vers un dossier…",
     "copyPath": "Copier le chemin d'accès",

@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Download til den anden rude",
     "openWith": "Åbn med…",
     "permissions": "Tilladelser…",
+    "calculateSize": "Beregn størrelse",
+    "cancelCalculateSize": "Stop beregning af størrelse",
     "properties": "Egenskaber…",
     "moveTo": "Flyt til mappe…",
     "copyPath": "Kopiér sti",

@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Tải xuống vào khung còn lại",
     "openWith": "Mở bằng…",
     "permissions": "Quyền truy cập…",
+    "calculateSize": "Tính kích thước",
+    "cancelCalculateSize": "Dừng tính kích thước",
     "properties": "Thuộc tính…",
     "moveTo": "Di chuyển vào thư mục…",
     "copyPath": "Sao chép đường dẫn",

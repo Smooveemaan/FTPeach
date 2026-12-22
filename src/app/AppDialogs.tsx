@@ -8,6 +8,7 @@ import MoveToFolderDialog from '../components/MoveToFolderDialog.tsx';
 import NameConflictDialog from '../components/NameConflictDialog.tsx';
 import PromptDialog from '../components/PromptDialog.tsx';
 import type { PaneId } from '../shared/paneContracts.ts';
+import { folderSizeStore } from '../features/file-browser/index.ts';
 import type { PaneState, usePanes } from '../features/file-browser/index.ts';
 import { useDateFormatter } from '../features/settings/index.ts';
 import type { FolderStatsApi } from '../components/FolderPropertiesDialog.tsx';
@@ -496,6 +497,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
             target={dialogs.folderPropertiesTarget}
             formatDate={formatDate}
             statsApi={FOLDER_STATS_API}
+            onStatsResolved={(target, stats) => folderSizeStore.recordResolved(target, stats)}
             onClose={() => dialogs.setFolderPropertiesTarget(null)}
           />
         )}

@@ -59,6 +59,16 @@ cancelling or closing a slow count leaves the pane ready to browse immediately.
 <!-- verified-by: pr test/component/shared/folderPropertiesDialog.test.tsx::streams live local progress, finishes with exact bytes, and swaps Cancel to Close -->
 <!-- verified-by: pr test/component/shared/folderPropertiesDialog.test.tsx::Cancel stops counting, keeps partial totals visible, and ignores late progress -->
 
+To show folder sizes directly in the **Size** column (for example, to compare
+several folders or sort by size), select one or more folders, right-click, and
+choose **Calculate size**. Calculated sizes update in place, prefix approximate
+totals with `~` when symbolic links, unreadable items, or depth limits prevent a
+complete count, and reset when you refresh or leave the folder. While a folder
+is being counted, its menu offers **Stop calculating size**.
+
+<!-- verified-by: pr test/component/file-browser/paneActions.test.ts::Calculate size targets folders in single or multi-selection and switches to cancel while counting -->
+<!-- verified-by: pr test/component/file-browser/filePane.test.tsx::displays live, finished, approximate, and failed folder sizes in the Size column and sorts by finished size -->
+
 ## Selecting files
 
 Click a file to select it. `Ctrl+click` / `⌘+click` adds or removes individual

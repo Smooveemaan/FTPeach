@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Завантажити в іншу панель",
     "openWith": "Відкрити за допомогою…",
     "permissions": "Права доступу…",
+    "calculateSize": "Порахувати розмір",
+    "cancelCalculateSize": "Зупинити підрахунок розміру",
     "properties": "Властивості…",
     "moveTo": "Перемістити до папки…",
     "copyPath": "Скопіювати шлях",

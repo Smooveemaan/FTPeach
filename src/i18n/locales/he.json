@@ -118,6 +118,8 @@
     "downloadToOtherPane": "הורד לחלונית השנייה",
     "openWith": "פתח באמצעות…",
     "permissions": "הרשאות…",
+    "calculateSize": "חשב גודל",
+    "cancelCalculateSize": "עצור חישוב גודל",
     "properties": "מאפיינים…",
     "moveTo": "העבר לתיקייה…",
     "copyPath": "העתק את הנתיב",

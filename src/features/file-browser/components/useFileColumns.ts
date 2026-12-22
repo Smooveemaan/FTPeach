@@ -6,8 +6,14 @@ import { getInterfaceScale } from '../../../platform/interfaceScale.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { DateFormatter } from '../../settings/index.ts';
 import { useDateFormatter } from '../../settings/index.ts';
-import type { ColumnKey, SortKey, Translate } from './fileListModel.ts';
-import { COLUMN_DEFS, MIN_COLUMN_WIDTH, NAME_DEFAULT_WIDTH, isColumnKey } from './fileListModel.ts';
+import type { ColumnKey, FolderSizeEntry, SortKey, Translate } from './fileListModel.ts';
+import {
+  COLUMN_DEFS,
+  MIN_COLUMN_WIDTH,
+  NAME_DEFAULT_WIDTH,
+  formatFolderSizeText,
+  isColumnKey,
+} from './fileListModel.ts';
 
 type ColumnWidths = Record<string, number>;
 
@@ -21,6 +27,7 @@ interface FileColumnsOptions {
   sortDir: 'asc' | 'desc';
   nameAscExplicit: boolean;
   rows: readonly FileEntry[];
+  folderSizes?: ReadonlyMap<string, FolderSizeEntry> | undefined;
   columnLabels: Record<ColumnKey, string>;
   iconTrackWidth?: number | undefined;
   t: Translate;
@@ -80,11 +87,19 @@ function selectLongestCandidates(
   key: SortKey,
   t: Translate,
   formatDate: DateFormatter,
+  folderSizes?: ReadonlyMap<string, FolderSizeEntry>,
 ): string[] {
+  const renderCell = (entry: FileEntry): string => {
+    if (key === 'name') return entry.name;
+    if (key === 'size' && entry.isDirectory) {
+      return formatFolderSizeText(folderSizes?.get(entry.name));
+    }
+    return COLUMN_DEFS[key].render(entry, t, formatDate);
+  };
   if (rows.length <= AUTO_FIT_CANDIDATE_LIMIT) {
     const out: string[] = [];
     for (const entry of rows) {
-      const text = key === 'name' ? entry.name : COLUMN_DEFS[key].render(entry, t, formatDate);
+      const text = renderCell(entry);
       if (text) out.push(text);
     }
     return out;
@@ -128,11 +143,13 @@ function selectLongestCandidates(
 
   const seenRaw = new Set<string | number>();
   for (const entry of rows) {
+    if (key === 'size' && entry.isDirectory) {
+      consider(formatFolderSizeText(folderSizes?.get(entry.name)));
+      continue;
+    }
     const raw =
       key === 'size'
-        ? entry.isDirectory
-          ? -1
-          : (entry.size ?? 0)
+        ? (entry.size ?? 0)
         : key === 'permissions'
           ? (entry.permissions ?? '')
           : key === 'owner'
@@ -179,6 +196,7 @@ export default function useFileColumns({
   sortDir,
   nameAscExplicit,
   rows: sorted,
+  folderSizes,
   columnLabels: COLUMN_LABELS,
   iconTrackWidth = 20,
   t,
@@ -369,7 +387,7 @@ export default function useFileColumns({
       ? getComputedStyle(sampleCell).letterSpacing
       : headerCs.letterSpacing;
 
-    const candidates = selectLongestCandidates(sorted, key, t, formatDate);
+    const candidates = selectLongestCandidates(sorted, key, t, formatDate, folderSizes);
     for (const text of candidates) {
       const w = measureTextWidth(text, cellFont, cellLetterSpacing);
       if (w > maxWidth) maxWidth = w;

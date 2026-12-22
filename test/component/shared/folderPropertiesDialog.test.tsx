@@ -70,6 +70,7 @@ describe('FolderPropertiesDialog', () => {
   test('streams live local progress, finishes with exact bytes, and swaps Cancel to Close', async () => {
     const h = createHarness();
     const onClose = vi.fn();
+    const onStatsResolved = vi.fn();
     const target: FolderPropertiesTarget = {
       kind: 'local',
       name: 'Projects',
@@ -83,6 +84,7 @@ describe('FolderPropertiesDialog', () => {
         target={target}
         formatDate={() => '2026-09-01 10:00'}
         statsApi={h.statsApi}
+        onStatsResolved={onStatsResolved}
         onClose={onClose}
       />,
     );
@@ -140,6 +142,14 @@ describe('FolderPropertiesDialog', () => {
       '1,572,864 B',
     );
     expect(screen.getByText('2026-09-01 10:00')).toBeTruthy();
+    expect(onStatsResolved).toHaveBeenCalledExactlyOnceWith(target, {
+      folders: 4,
+      files: 12,
+      totalBytes: 1_572_864,
+      skippedLinks: 0,
+      skippedUnreadable: 0,
+      truncated: false,
+    });
 
     const closeBtn = document.querySelector<HTMLButtonElement>(
       '[data-action="folder-properties-close"]',

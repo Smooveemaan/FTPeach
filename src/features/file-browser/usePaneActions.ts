@@ -100,6 +100,13 @@ interface PaneActionsOptions {
     FileClipboardModel,
     'copyToClipboard' | 'cutToClipboard' | 'canPaste' | 'pasteClipboard'
   >;
+  folderSizes?:
+    | {
+        calculate: (id: PaneId, names: readonly string[]) => unknown;
+        cancel: (id: PaneId, names: readonly string[]) => unknown;
+        isAnyCounting: (id: PaneId, names: readonly string[]) => boolean;
+      }
+    | undefined;
   isFlatpak?: boolean;
 }
 
@@ -141,6 +148,7 @@ export function usePaneActions({
   shell,
   clipboard = systemClipboard,
   fileClipboard,
+  folderSizes,
   isFlatpak = false,
 }: PaneActionsOptions): PaneActionsModel {
   const {
@@ -357,6 +365,28 @@ export function usePaneActions({
           label: t('paneMenu.permissions'),
           onClick: () =>
             setChmodTarget({ id, entry, mode: permissionStringToOctal(entry.permissions) }),
+        });
+      }
+      let targetFolders: string[];
+      if (actsOnSelection) {
+        const dirNames = new Set<string>();
+        for (const candidate of pane.entries) {
+          if (candidate.isDirectory) dirNames.add(candidate.name);
+        }
+        if (entry.isDirectory) dirNames.add(entry.name);
+        targetFolders = names.filter((name) => dirNames.has(name));
+      } else {
+        targetFolders = entry.isDirectory ? [entry.name] : [];
+      }
+      if (targetFolders.length > 0 && folderSizes) {
+        const counting = folderSizes.isAnyCounting(id, targetFolders);
+        properties.push({
+          label: t(counting ? 'paneMenu.cancelCalculateSize' : 'paneMenu.calculateSize'),
+          disabled: disabledForRemote || (pane.kind === 'remote' && !pane.connectionId),
+          onClick: () =>
+            counting
+              ? folderSizes.cancel(id, targetFolders)
+              : folderSizes.calculate(id, targetFolders),
         });
       }
       if (entry.isDirectory && !actsOnSelection) {

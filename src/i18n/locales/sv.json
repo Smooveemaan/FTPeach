@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Ladda ner till den andra panelen",
     "openWith": "Öppna med…",
     "permissions": "Behörigheter…",
+    "calculateSize": "Beräkna storlek",
+    "cancelCalculateSize": "Stoppa storleksberäkning",
     "properties": "Egenskaper…",
     "moveTo": "Flytta till mapp…",
     "copyPath": "Kopiera sökvägen",

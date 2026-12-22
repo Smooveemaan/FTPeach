@@ -29,6 +29,7 @@ interface FolderPropertiesDialogProps {
   target: FolderPropertiesTarget;
   formatDate: (value: string | number | null | undefined) => string;
   statsApi: FolderStatsApi;
+  onStatsResolved?: ((target: FolderPropertiesTarget, stats: FolderStats) => void) | undefined;
   onClose: () => void;
 }
 
@@ -55,6 +56,7 @@ export default function FolderPropertiesDialog({
   target,
   formatDate,
   statsApi,
+  onStatsResolved,
   onClose,
 }: FolderPropertiesDialogProps) {
   const { t, i18n } = useTranslation();
@@ -62,6 +64,8 @@ export default function FolderPropertiesDialog({
   const [stats, setStats] = useState<FolderStats>(EMPTY_STATS);
   const [hasProgress, setHasProgress] = useState(false);
   const [error, setError] = useState<FriendlyErrorInput>(null);
+  const onStatsResolvedRef = useRef(onStatsResolved);
+  onStatsResolvedRef.current = onStatsResolved;
 
   const requestIdRef = useRef<string | null>(null);
   const settledRef = useRef(false);
@@ -114,6 +118,7 @@ export default function FolderPropertiesDialog({
           setStats(result.stats);
           setHasProgress(true);
           setPhase('done');
+          onStatsResolvedRef.current?.(target, result.stats);
         } else if (result.errorCode === 'cancelled') {
           setPhase('cancelled');
         } else {

@@ -104,6 +104,7 @@
     "paneConnectEmptyState.manageBookmarksCta",
     "paneConnectEmptyState.noSavedConnectionsBody",
     "paneConnectEmptyState.noSavedConnectionsTitle",
+    "paneMenu.cancelCalculateSize",
     "paneMenu.deleteSelected",
     "paneMenu.deleteSelectedPermanently",
     "paneMenu.openWithSubmenu.default",

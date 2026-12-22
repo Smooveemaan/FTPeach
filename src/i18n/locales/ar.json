@@ -118,6 +118,8 @@
     "downloadToOtherPane": "تنزيل إلى الجزء الآخر",
     "openWith": "فتح باستخدام…",
     "permissions": "الأذونات…",
+    "calculateSize": "حساب الحجم",
+    "cancelCalculateSize": "إيقاف حساب الحجم",
     "properties": "الخصائص…",
     "moveTo": "نقل إلى مجلد…",
     "copyPath": "نسخ المسار",

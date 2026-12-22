@@ -118,6 +118,8 @@
     "downloadToOtherPane": "अन्य फलक पर डाउनलोड करें",
     "openWith": "इसके साथ खोलें…",
     "permissions": "अनुमतियाँ…",
+    "calculateSize": "आकार की गणना करें",
+    "cancelCalculateSize": "आकार की गणना रोकें",
     "properties": "गुण…",
     "moveTo": "फ़ोल्डर में ले जाएँ…",
     "copyPath": "पथ कॉपी करें",

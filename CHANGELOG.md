@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and finished, failed, or cancelled rows can be removed one by one.
 - Right-clicking a local or server folder offers "Properties…" to count its subfolders, files, and
   total size, with live progress and a Cancel button.
+- Right-clicking one or more folders offers "Calculate size" to show their sizes directly in the
+  Size column and sort by size.
 - Turn off "Folders always on top" in Settings > Interface or a file pane's column header menu to
   sort folders and files together.
 - On macOS, Computer panes offer a "Date added" column matching Finder.

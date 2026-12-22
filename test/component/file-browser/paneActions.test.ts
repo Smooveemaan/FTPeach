@@ -49,6 +49,11 @@ function mocks(tab: ReturnType<typeof makeTab>) {
       canPaste: vi.fn(() => true),
       pasteClipboard: vi.fn(),
     },
+    folderSizes: {
+      calculate: vi.fn(),
+      cancel: vi.fn(),
+      isAnyCounting: vi.fn(() => false),
+    },
   };
 }
 
@@ -92,6 +97,7 @@ function actions(
     },
     clipboard,
     fileClipboard: options.fileClipboard,
+    folderSizes: options.folderSizes,
   });
 }
 const file: FileEntry = { name: 'file.txt', isDirectory: false, size: 42 };
@@ -225,6 +231,7 @@ test('the menus follow the order of the Explorer menu', () => {
     '-',
     'paneMenu.refresh',
     '-',
+    'paneMenu.calculateSize',
     'paneMenu.properties',
   ]);
   // A pane that cannot rename gets no Rename.
@@ -476,10 +483,15 @@ test('Properties targets a single local or remote folder and is absent on files 
     permissions: 'drwxr-xr-x',
   });
 
-  // Single remote SFTP folder places Properties after Permissions in the trailing group.
+  // Single remote SFTP folder places Calculate size and Properties after Permissions in the trailing group.
   tab.panes.b.form.protocol = 'sftp';
   const remoteShape = shape(menu('b')(folder));
-  expect(remoteShape.slice(-3)).toEqual(['-', 'paneMenu.permissions', 'paneMenu.properties']);
+  expect(remoteShape.slice(-4)).toEqual([
+    '-',
+    'paneMenu.permissions',
+    'paneMenu.calculateSize',
+    'paneMenu.properties',
+  ]);
   const remoteProps = menu('b')(folder).find((item) => item.label === 'paneMenu.properties')!;
   expect(remoteProps.disabled).toBe(false);
   remoteProps.onClick!();
@@ -502,6 +514,50 @@ test('Properties targets a single local or remote folder and is absent on files 
   expect(menu('a')(file).some((item) => item.label === 'paneMenu.properties')).toBe(false);
   tab.panes.a.selected = new Set(['project', 'file.txt']);
   expect(menu('a')(folder).some((item) => item.label === 'paneMenu.properties')).toBe(false);
+});
+
+test('Calculate size targets folders in single or multi-selection and switches to cancel while counting', () => {
+  const { tab, options, menu } = setup();
+  const alpha: FileEntry = { name: 'alpha', isDirectory: true };
+  const beta: FileEntry = { name: 'beta', isDirectory: true };
+  tab.panes.a.entries = [alpha, beta, file];
+
+  // Single folder triggers calculate for that folder.
+  const singleItem = menu('a')(alpha).find((item) => item.label === 'paneMenu.calculateSize')!;
+  expect(singleItem.disabled).toBe(false);
+  singleItem.onClick!();
+  expect(options.folderSizes.calculate).toHaveBeenLastCalledWith('a', ['alpha']);
+
+  // Multi-selection containing folders and a file calculates only the folders, even when right-clicking the file.
+  tab.panes.a.selected = new Set(['alpha', 'beta', 'file.txt']);
+  const multiItem = menu('a')(file).find((item) => item.label === 'paneMenu.calculateSize')!;
+  expect(multiItem.disabled).toBe(false);
+  multiItem.onClick!();
+  expect(options.folderSizes.calculate).toHaveBeenLastCalledWith('a', ['alpha', 'beta']);
+
+  // Plain file or file-only multi-selection hides Calculate size.
+  tab.panes.a.selected = new Set();
+  expect(menu('a')(file).some((item) => item.label === 'paneMenu.calculateSize')).toBe(false);
+  tab.panes.a.entries = [file, { name: 'other.txt', isDirectory: false }];
+  tab.panes.a.selected = new Set(['file.txt', 'other.txt']);
+  expect(menu('a')(file).some((item) => item.label === 'paneMenu.calculateSize')).toBe(false);
+
+  // Disconnected remote folder disables Calculate size.
+  tab.panes.b.status = 'idle';
+  expect(menu('b')(alpha).find((item) => item.label === 'paneMenu.calculateSize')!.disabled).toBe(
+    true,
+  );
+
+  // Active calculation switches the label to Stop calculating size and invokes cancel.
+  tab.panes.a.entries = [alpha, beta];
+  tab.panes.a.selected = new Set(['alpha', 'beta']);
+  options.folderSizes.isAnyCounting.mockReturnValue(true);
+  const cancelItem = menu('a')(alpha).find(
+    (item) => item.label === 'paneMenu.cancelCalculateSize',
+  )!;
+  expect(cancelItem).toBeDefined();
+  cancelItem.onClick!();
+  expect(options.folderSizes.cancel).toHaveBeenLastCalledWith('a', ['alpha', 'beta']);
 });
 
 test('SFTP permissions and open-with retain the entry and its original session', () => {

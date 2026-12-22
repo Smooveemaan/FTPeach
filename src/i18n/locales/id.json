@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Unduh ke panel lainnya",
     "openWith": "Buka dengan…",
     "permissions": "Izin…",
+    "calculateSize": "Hitung ukuran",
+    "cancelCalculateSize": "Hentikan penghitungan ukuran",
     "properties": "Properti…",
     "moveTo": "Pindahkan ke folder…",
     "copyPath": "Salin jalur",

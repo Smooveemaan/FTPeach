@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Letöltés a másik panelre",
     "openWith": "Megnyitás ezzel…",
     "permissions": "Jogosultságok…",
+    "calculateSize": "Méret kiszámítása",
+    "cancelCalculateSize": "Méret számításának leállítása",
     "properties": "Tulajdonságok…",
     "moveTo": "Áthelyezés mappába…",
     "copyPath": "Útvonal másolása",

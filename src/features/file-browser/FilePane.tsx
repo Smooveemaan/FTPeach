@@ -36,7 +36,7 @@ import {
   shouldVirtualize,
   summarizeFolderEntries,
 } from './components/fileListModel.ts';
-import type { ColumnKey } from './components/fileListModel.ts';
+import type { ColumnKey, FolderSizeEntry } from './components/fileListModel.ts';
 import useFilePaneKeyboard from './components/useFilePaneKeyboard.ts';
 import useFilePaneSorting from './components/useFilePaneSorting.ts';
 import type { ShortcutOverrides } from '../../shortcuts/resolve.ts';
@@ -116,6 +116,7 @@ export interface FilePaneProps {
   ) => MenuItem[];
   availableColumns: readonly ColumnKey[];
   visibleColumns: readonly ColumnKey[];
+  folderSizes?: ReadonlyMap<string, FolderSizeEntry> | undefined;
   onVisibleColumnsChange?: ((columns: string[]) => void) | undefined;
   columnWidths: Record<string, number>;
   onColumnWidthsChange?: ((widths: Record<string, number>) => void) | undefined;
@@ -182,6 +183,7 @@ function FilePane({
   getContextMenuItems,
   availableColumns,
   visibleColumns,
+  folderSizes,
   onVisibleColumnsChange,
   columnWidths,
   onColumnWidthsChange,
@@ -374,7 +376,7 @@ function FilePane({
     sortedEntries: sorted,
     sortedFolderNames,
     toggleSort,
-  } = useFilePaneSorting({ entries, filterText, foldersFirst, t });
+  } = useFilePaneSorting({ entries, filterText, foldersFirst, folderSizes, t });
   const { iconSize, iconTrackWidth } = fileListIconMetrics(fileListScale);
   const {
     activeColumns,
@@ -400,6 +402,7 @@ function FilePane({
     sortDir,
     nameAscExplicit,
     rows: sorted,
+    folderSizes,
     columnLabels,
     iconTrackWidth,
     t,
@@ -589,6 +592,7 @@ function FilePane({
         iconSize={iconSize}
         iconTrackWidth={iconTrackWidth}
         activeColumns={activeColumns}
+        folderSize={entry.isDirectory ? folderSizes?.get(entry.name) : undefined}
         t={t}
         onRowMouseDown={handleRowMouseDown}
         onRowClick={handleRowClickWithDoubleDetect}
@@ -616,9 +620,10 @@ function FilePane({
             visibleEntries: sorted,
             selectedNames,
             filterText,
+            folderSizes,
             t,
           }),
-    [disconnected, folderSummary, sorted, selectedNames, filterText, t],
+    [disconnected, folderSummary, sorted, selectedNames, filterText, folderSizes, t],
   );
 
   return (

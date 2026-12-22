@@ -118,6 +118,8 @@
     "downloadToOtherPane": "下载到另一个窗格",
     "openWith": "打开方式…",
     "permissions": "权限…",
+    "calculateSize": "计算大小",
+    "cancelCalculateSize": "停止计算大小",
     "properties": "属性…",
     "moveTo": "移至文件夹…",
     "copyPath": "复制路径",

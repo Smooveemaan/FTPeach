@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Download to other pane",
     "openWith": "Open with…",
     "permissions": "Permissions…",
+    "calculateSize": "Calculate size",
+    "cancelCalculateSize": "Stop calculating size",
     "properties": "Properties…",
     "moveTo": "Move to folder…",
     "copyPath": "Copy path",

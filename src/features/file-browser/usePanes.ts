@@ -16,6 +16,7 @@ import {
   transferTouchesConnection,
 } from '../transfers/index.ts';
 import { terminalStore } from '../terminal/index.ts';
+import { folderSizeStore } from './folderSizeStore.ts';
 import type { PathCrumb } from './components/PathBar.tsx';
 import type { ClosedTab } from './panes/closedTabs.ts';
 import {
@@ -402,6 +403,7 @@ export function usePanes({
         delete requestIdsRef.current[tabId];
       }
       delete syncAnchorsRef.current[tabId];
+      folderSizeStore.clearTab(tabId);
       // The queue outlives the tab, so settle its transfers the same way a pane
       // disconnect does before tearing the sessions down: cancelled on purpose
       // rather than racing the teardown into a spurious connection-lost error,

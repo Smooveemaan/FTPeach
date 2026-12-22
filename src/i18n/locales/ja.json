@@ -118,6 +118,8 @@
     "downloadToOtherPane": "もう一方のペインにダウンロード",
     "openWith": "アプリで開く…",
     "permissions": "アクセス権…",
+    "calculateSize": "サイズを計算",
+    "cancelCalculateSize": "サイズ計算を停止",
     "properties": "プロパティ…",
     "moveTo": "フォルダーへ移動…",
     "copyPath": "パスをコピー",

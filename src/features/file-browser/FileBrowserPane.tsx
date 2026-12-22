@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hostPlatform } from '../../platform/os.ts';
@@ -23,6 +23,7 @@ import type { ColumnKey } from './components/fileListModel.ts';
 import type { FileClipboardModel } from './useFileClipboard.ts';
 import type { FileBrowserShell } from './usePaneActions.ts';
 import { usePaneActions } from './usePaneActions.ts';
+import { folderSizeSlotKey, folderSizeStore, usePaneFolderSizes } from './folderSizeStore.ts';
 import type { PanesModel } from './usePanes.ts';
 import { terminalStore, useTerminalSession } from '../terminal/index.ts';
 import { TerminalPanel } from '../terminal/ui.ts';
@@ -120,6 +121,49 @@ function FileBrowserPane({
   const fileListScale = settings.interface?.fileListScale ?? FILE_LIST_SCALE_DEFAULT;
   const foldersFirst = settings.interface?.foldersFirst ?? true;
   const isFlatpak = useIsFlatpak();
+  const formatDate = useDateFormatter();
+  const { panes, activeTabId, updatePane } = browser;
+  const pane = panes[id];
+  const disconnected = pane.kind === 'remote' && pane.status !== 'connected';
+  const persistedColumns = (pane.kind === 'local' ? layout.localColumns : layout.remoteColumns)[id];
+  const visibleColumns = useMemo(() => persistedColumns.filter(isColumnKey), [persistedColumns]);
+  const slotKey = folderSizeSlotKey(activeTabId, id);
+  const slotMeta = useMemo(
+    () => ({
+      kind: pane.kind,
+      connectionId: pane.kind === 'remote' ? pane.connectionId : null,
+      path: pane.path,
+      disconnected,
+      refreshedAt: pane.refreshedAt,
+    }),
+    [pane.kind, pane.connectionId, pane.path, disconnected, pane.refreshedAt],
+  );
+  useEffect(() => {
+    folderSizeStore.syncSlot(slotKey, slotMeta);
+  }, [slotKey, slotMeta]);
+  const folderSizes = usePaneFolderSizes(slotKey, slotMeta);
+  const ensureSizeColumn = useCallback(() => {
+    if (visibleColumns.includes('size')) return;
+    const changeColumns =
+      pane.kind === 'local' ? columns.changeLocalColumns : columns.changeRemoteColumns;
+    changeColumns(id)(['size', ...visibleColumns]);
+  }, [columns.changeLocalColumns, columns.changeRemoteColumns, id, pane.kind, visibleColumns]);
+  const folderSizeActions = useMemo(
+    () => ({
+      calculate: (paneId: PaneId, names: readonly string[]) => {
+        ensureSizeColumn();
+        folderSizeStore.calculate(slotKey, slotMeta, names, (error) =>
+          browser.reportPaneError(paneId, error, 'operation', activeTabId),
+        );
+      },
+      cancel: (_paneId: PaneId, names: readonly string[]) => {
+        folderSizeStore.cancel(slotKey, names);
+      },
+      isAnyCounting: (_paneId: PaneId, names: readonly string[]) =>
+        folderSizeStore.isAnyCounting(slotKey, names),
+    }),
+    [activeTabId, browser, ensureSizeColumn, slotKey, slotMeta],
+  );
   const actions = usePaneActions({
     t,
     keyboardShortcuts,
@@ -127,10 +171,9 @@ function FileBrowserPane({
     sites: sites.connectableSites,
     shell,
     fileClipboard: clipboard,
+    folderSizes: folderSizeActions,
     isFlatpak,
   });
-  const formatDate = useDateFormatter();
-  const { panes, activeTabId, updatePane } = browser;
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     return subscribeDevError(id === 'a' ? 'pane-a' : 'pane-b', (message) =>
@@ -140,7 +183,6 @@ function FileBrowserPane({
       }),
     );
   }, [id, updatePane]);
-  const pane = panes[id];
   const otherId = otherPaneId(id);
   const otherPane = panes[otherId];
   const availableColumns =
@@ -149,15 +191,9 @@ function FileBrowserPane({
         ? MACOS_LOCAL_COLUMNS
         : LOCAL_COLUMNS
       : REMOTE_COLUMNS;
-  // The persisted list is plain strings — settings written by another build can
-  // name a column this one does not have — so it is narrowed here, once, rather
-  // than trusted all the way down to COLUMN_DEFS.
-  const persistedColumns = (pane.kind === 'local' ? layout.localColumns : layout.remoteColumns)[id];
-  const visibleColumns = useMemo(() => persistedColumns.filter(isColumnKey), [persistedColumns]);
   const columnWidths = (
     pane.kind === 'local' ? layout.localColumnWidths : layout.remoteColumnWidths
   )[id];
-  const disconnected = pane.kind === 'remote' && pane.status !== 'connected';
   const ownTerminalSession = useTerminalSession(
     pane.kind === 'remote' && pane.status === 'connected' ? pane.connectionId : null,
   );
@@ -316,6 +352,7 @@ function FileBrowserPane({
       fileListScale={fileListScale}
       availableColumns={availableColumns}
       visibleColumns={visibleColumns}
+      folderSizes={folderSizes}
       onVisibleColumnsChange={(pane.kind === 'local'
         ? columns.changeLocalColumns
         : columns.changeRemoteColumns)(id)}

@@ -118,6 +118,8 @@
     "downloadToOtherPane": "다른 창으로 다운로드",
     "openWith": "다른 앱으로 열기…",
     "permissions": "권한…",
+    "calculateSize": "크기 계산",
+    "cancelCalculateSize": "크기 계산 중지",
     "properties": "속성…",
     "moveTo": "폴더로 이동…",
     "copyPath": "경로 복사",

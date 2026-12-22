@@ -810,6 +810,39 @@ body.drag-move-active .pane[data-disconnected="true"] .pane-list * {
   mask-image: var(--truncate-fade);
   -webkit-mask-image: var(--truncate-fade);
 }
+.row .col-size {
+  font-variant-numeric: tabular-nums;
+}
+.row .col-size.is-counting {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-faint);
+}
+.row .col-size.is-error {
+  color: var(--text-faint);
+}
+.folder-size-spinner {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--border);
+  border-top-color: var(--accent-primary);
+  border-radius: 50%;
+  animation: folder-size-spin 0.8s linear infinite;
+}
+@keyframes folder-size-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folder-size-spinner {
+    animation: none;
+    border-color: var(--accent-primary);
+    opacity: 0.7;
+  }
+}
 .row .col-permissions,
 .row .col-owner,
 .row .col-group { color: var(--text-faint); }

@@ -1,32 +1,68 @@
 import { hostPlatform } from '../../../platform/os.ts';
 import { memo } from 'react';
 import Icon from '../../../components/Icon.tsx';
-import { COLUMN_DEFS, fileIconName } from './fileListModel.ts';
+import {
+  COLUMN_DEFS,
+  fileIconName,
+  formatFolderSizeText,
+  formatFolderSizeTooltip,
+  isFolderSizeApproximate,
+} from './fileListModel.ts';
 import { isolate } from '../../../shared/bidi.ts';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { isHiddenEntry } from '../../../shared/paneContracts.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { PaneId } from '../panes/paneModel.ts';
-import type { ColumnKey, Translate } from './fileListModel.ts';
+import type { ColumnKey, FolderSizeEntry, Translate } from './fileListModel.ts';
 import { useTruncated } from '../../../hooks/useTruncated.ts';
 import { useDateFormatter } from '../../settings/index.ts';
 
 interface FileColumnCellProps {
   columnKey: ColumnKey;
   entry: FileEntry;
+  folderSize?: FolderSizeEntry | undefined;
   fileListScale: number;
   t: Translate;
 }
 
-function FileColumnCell({ columnKey, entry, fileListScale, t }: FileColumnCellProps) {
+function FileColumnCell({ columnKey, entry, folderSize, fileListScale, t }: FileColumnCellProps) {
   const formatDate = useDateFormatter();
-  const content = COLUMN_DEFS[columnKey].render(entry, t, formatDate);
-  const [ref, truncated] = useTruncated<HTMLSpanElement>([content, fileListScale]);
+  const isFolderSizeCell = columnKey === 'size' && entry.isDirectory && folderSize !== undefined;
+  const content = isFolderSizeCell
+    ? formatFolderSizeText(folderSize)
+    : COLUMN_DEFS[columnKey].render(entry, t, formatDate);
+  const tooltip = isFolderSizeCell ? formatFolderSizeTooltip(folderSize, t) : undefined;
+  const [ref, truncated] = useTruncated<HTMLSpanElement>([
+    content,
+    fileListScale,
+    folderSize?.status,
+  ]);
+  if (isFolderSizeCell && folderSize.status === 'counting') {
+    return (
+      <span
+        ref={ref}
+        data-column-cell={columnKey}
+        className={`col-${columnKey} is-counting${truncated ? ' truncated' : ''}`}
+        data-tooltip={tooltip}
+      >
+        <span className="folder-size-spinner" aria-hidden="true" />
+        <bdi>{content}</bdi>
+      </span>
+    );
+  }
+  const extraClass = isFolderSizeCell
+    ? folderSize.status === 'error'
+      ? ' is-error'
+      : folderSize.status === 'done' && isFolderSizeApproximate(folderSize.stats)
+        ? ' is-approx'
+        : ''
+    : '';
   return (
     <span
       ref={ref}
       data-column-cell={columnKey}
-      className={`col-${columnKey}${truncated ? ' truncated' : ''}`}
+      className={`col-${columnKey}${extraClass}${truncated ? ' truncated' : ''}`}
+      data-tooltip={tooltip}
     >
       <bdi>{content}</bdi>
     </span>
@@ -47,6 +83,7 @@ interface FileRowProps {
   iconSize?: number | undefined;
   iconTrackWidth?: number | undefined;
   activeColumns: readonly ColumnKey[];
+  folderSize?: FolderSizeEntry | undefined;
   t: Translate;
   onRowMouseDown?: ((entry: FileEntry, event: ReactMouseEvent<HTMLDivElement>) => void) | undefined;
   onRowClick?: ((index: number, event: ReactMouseEvent<HTMLDivElement>) => void) | undefined;
@@ -72,6 +109,7 @@ function FileRow({
   iconSize = 13,
   iconTrackWidth = 20,
   activeColumns,
+  folderSize,
   t,
   onRowMouseDown,
   onRowClick,
@@ -136,6 +174,7 @@ function FileRow({
           key={key}
           columnKey={key}
           entry={entry}
+          folderSize={key === 'size' ? folderSize : undefined}
           fileListScale={fileListScale}
           t={t}
         />

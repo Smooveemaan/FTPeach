@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Λήψη στο άλλο πλαίσιο",
     "openWith": "Άνοιγμα με…",
     "permissions": "Δικαιώματα…",
+    "calculateSize": "Υπολογισμός μεγέθους",
+    "cancelCalculateSize": "Διακοπή υπολογισμού μεγέθους",
     "properties": "Ιδιότητες…",
     "moveTo": "Μετακίνηση σε φάκελο…",
     "copyPath": "Αντιγραφή διαδρομής",

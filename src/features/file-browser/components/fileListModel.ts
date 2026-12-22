@@ -1,11 +1,61 @@
 import { isolate } from '../../../shared/bidi.ts';
 import { formatBytes } from '../../../shared/format.ts';
 import { compareNaturalNames, naturalCollator } from '../../../shared/naturalSort.ts';
+import type { FolderStats } from '../../../platform/ipcContracts.ts';
 import type { DateFormatter } from '../../settings/index.ts';
 import type { FileEntry } from '../../../shared/paneContracts.ts';
 import type { Translate } from '../../../shared/translate.ts';
 
 export type { Translate } from '../../../shared/translate.ts';
+
+export type FolderSizeEntry =
+  | { status: 'counting'; bytes: number; hasProgress: boolean }
+  | { status: 'done'; stats: FolderStats }
+  | { status: 'error'; message: string };
+
+export function isFolderSizeApproximate(stats: FolderStats): boolean {
+  return stats.skippedLinks > 0 || stats.skippedUnreadable > 0 || stats.truncated;
+}
+
+export function formatFolderSizeText(state: FolderSizeEntry | undefined): string {
+  if (!state) return '';
+  if (state.status === 'counting') {
+    return state.hasProgress && state.bytes > 0 ? formatBytes(state.bytes) : '…';
+  }
+  if (state.status === 'error') return '—';
+  const formatted = formatBytes(state.stats.totalBytes);
+  return isFolderSizeApproximate(state.stats) ? `~${formatted}` : formatted;
+}
+
+export function formatFolderSizeTooltip(
+  state: FolderSizeEntry | undefined,
+  t: Translate,
+): string | undefined {
+  if (!state) return undefined;
+  if (state.status === 'counting') return t('folderProperties.counting');
+  if (state.status === 'error') return state.message || t('errors.internal');
+  const { stats } = state;
+  const contains = t('filePane.summaryFoldersAndFiles', {
+    folders: t('filePane.summaryFolders', { count: stats.folders }),
+    files: t('filePane.summaryFiles', { count: stats.files }),
+  });
+  const lines = [
+    t('filePane.summaryWithSize', {
+      items: contains,
+      size: isolate(formatBytes(stats.totalBytes)),
+    }),
+  ];
+  if (stats.skippedLinks > 0) {
+    lines.push(t('folderProperties.skippedLinks', { count: stats.skippedLinks }));
+  }
+  if (stats.skippedUnreadable > 0) {
+    lines.push(t('folderProperties.skippedUnreadable', { count: stats.skippedUnreadable }));
+  }
+  if (stats.truncated) {
+    lines.push(t('folderProperties.truncated'));
+  }
+  return lines.join(' · ');
+}
 /**
  * The optional columns this build knows how to render and sort — the literal
  * keys of {@link COLUMN_DEFS}, not `string`.
@@ -140,12 +190,14 @@ export function filterAndSortEntries(
     sortKey = 'name',
     sortDir = 'asc',
     foldersFirst = true,
+    folderSizes,
     t,
   }: {
     filterText?: string;
     sortKey?: SortKey;
     sortDir?: 'asc' | 'desc';
     foldersFirst?: boolean;
+    folderSizes?: ReadonlyMap<string, FolderSizeEntry> | undefined;
     t: Translate;
   },
 ): FileEntry[] {
@@ -166,7 +218,16 @@ export function filterAndSortEntries(
   // Column renderers can parse dates or translate labels. Cache their sort key once per entry
   // instead of recomputing it for every comparison performed by Array.sort.
   const { sortValue } = COLUMN_DEFS[sortKey];
-  const decorated = filtered.map((entry) => ({ entry, value: sortValue(entry, t) }));
+  const decorated = filtered.map((entry) => {
+    if (sortKey === 'size' && entry.isDirectory) {
+      const calculated = folderSizes?.get(entry.name);
+      return {
+        entry,
+        value: calculated?.status === 'done' ? calculated.stats.totalBytes : -1,
+      };
+    }
+    return { entry, value: sortValue(entry, t) };
+  });
   const collator = naturalCollator();
 
   decorated.sort((a, b) => {
@@ -210,12 +271,14 @@ export function formatPaneSummary({
   visibleEntries,
   selectedNames,
   filterText,
+  folderSizes,
   t,
 }: {
   folderSummary: FolderEntriesSummary;
   visibleEntries: readonly FileEntry[];
   selectedNames: ReadonlySet<string>;
   filterText: string;
+  folderSizes?: ReadonlyMap<string, FolderSizeEntry> | undefined;
   t: Translate;
 }): string | null {
   const totalCount = folderSummary.folders + folderSummary.files;
@@ -224,26 +287,46 @@ export function formatPaneSummary({
   if (selectedNames.size > 0) {
     let selectedCount = 0;
     let selectedFiles = 0;
-    let selectedBytes = 0;
-    let hasSelectedSize = false;
+    let selectedFileBytes = 0;
+    let hasSelectedFileSize = false;
+    let selectedCalculatedFolders = 0;
+    let selectedUncalculatedFolders = 0;
+    let selectedFolderBytes = 0;
+    let hasApproximateFolder = false;
     for (const entry of visibleEntries) {
       if (!selectedNames.has(entry.name)) continue;
       selectedCount += 1;
       if (!entry.isDirectory) {
         selectedFiles += 1;
         if (entry.size != null && Number.isFinite(entry.size)) {
-          selectedBytes += entry.size;
-          hasSelectedSize = true;
+          selectedFileBytes += entry.size;
+          hasSelectedFileSize = true;
+        }
+      } else {
+        const calculated = folderSizes?.get(entry.name);
+        if (calculated?.status === 'done') {
+          selectedCalculatedFolders += 1;
+          selectedFolderBytes += calculated.stats.totalBytes;
+          if (isFolderSizeApproximate(calculated.stats)) hasApproximateFolder = true;
+        } else {
+          selectedUncalculatedFolders += 1;
         }
       }
     }
     if (selectedCount > 0) {
       const total = isFiltered ? visibleEntries.length : totalCount;
-      return selectedFiles > 0 && hasSelectedSize
+      // Include calculated folder bytes only when every selected folder is known,
+      // avoiding a partial folder sum that would understate the selection.
+      const allSelectedFoldersKnown =
+        selectedCalculatedFolders > 0 && selectedUncalculatedFolders === 0;
+      const showSize = (selectedFiles > 0 && hasSelectedFileSize) || allSelectedFoldersKnown;
+      const selectedBytes = selectedFileBytes + (allSelectedFoldersKnown ? selectedFolderBytes : 0);
+      const formattedSelectedSize = `${allSelectedFoldersKnown && hasApproximateFolder ? '~' : ''}${formatBytes(selectedBytes)}`;
+      return showSize
         ? t('filePane.summarySelectedWithSize', {
             selected: selectedCount,
             total,
-            size: isolate(formatBytes(selectedBytes)),
+            size: isolate(formattedSelectedSize),
           })
         : t('filePane.summarySelected', { selected: selectedCount, total });
     }

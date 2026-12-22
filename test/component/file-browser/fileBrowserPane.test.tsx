@@ -1,7 +1,8 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
 import FileBrowserPane from '../../../src/features/file-browser/FileBrowserPane.tsx';
+import { folderSizeStore } from '../../../src/features/file-browser/folderSizeStore.ts';
 import * as platform from '../../../src/platform/os.ts';
 import type { FileBrowserPaneProps } from '../../../src/features/file-browser/FileBrowserPane.tsx';
 import type { FilePaneProps } from '../../../src/features/file-browser/FilePane.tsx';
@@ -267,6 +268,76 @@ describe('FileBrowserPane Date added column availability', () => {
       }
     } finally {
       os.mockRestore();
+    }
+  });
+});
+
+describe('FileBrowserPane folder size calculation', () => {
+  test('Calculate size shows the Size column when hidden and starts folder size calculation', () => {
+    const calculateSpy = vi.spyOn(folderSizeStore, 'calculate').mockImplementation(() => {});
+    try {
+      const changeLocalColumns = vi.fn();
+      const props = makeProps(makePane());
+      props.settings.layout.localColumns.a = ['modifiedAt'];
+      props.columns.changeLocalColumns = () => changeLocalColumns;
+      render(<FileBrowserPane {...props} />);
+
+      const items = lastFilePaneProps?.getContextMenuItems?.(
+        { name: 'Alpha', isDirectory: true },
+        { permanent: false, folderOrder: ['Alpha'] },
+      );
+      const calcItem = items?.find((item) => item.label === 'paneMenu.calculateSize');
+      expect(calcItem).toBeDefined();
+      calcItem!.onClick!();
+
+      expect(changeLocalColumns).toHaveBeenCalledWith(['size', 'modifiedAt']);
+      expect(calculateSpy).toHaveBeenCalledWith(
+        'tab-1:a',
+        expect.objectContaining({ kind: 'local', path: 'C:\\' }),
+        ['Alpha'],
+        expect.any(Function),
+      );
+    } finally {
+      calculateSpy.mockRestore();
+      folderSizeStore.resetForTests();
+    }
+  });
+
+  test('keeps slot metadata across selection re-renders for Properties sync and hides stale sizes immediately on refresh', () => {
+    try {
+      const pane1 = makePane({ path: 'C:\\work', refreshedAt: 1 });
+      const { rerender } = render(<FileBrowserPane {...makeProps(pane1)} />);
+
+      // Re-rendering on a selection change must keep the slot registered for Properties resolution.
+      const paneSelected = makePane({
+        path: 'C:\\work',
+        refreshedAt: 1,
+        selected: new Set(['Alpha']),
+      });
+      rerender(<FileBrowserPane {...makeProps(paneSelected)} />);
+
+      const stats = {
+        folders: 2,
+        files: 4,
+        totalBytes: 8192,
+        skippedLinks: 0,
+        skippedUnreadable: 0,
+        truncated: false,
+      };
+      act(() => {
+        folderSizeStore.recordResolved(
+          { kind: 'local', name: 'Alpha', path: 'C:\\work\\Alpha', connectionId: null },
+          stats,
+        );
+      });
+      expect(lastFilePaneProps?.folderSizes?.get('Alpha')).toEqual({ status: 'done', stats });
+
+      // Refreshing bumps refreshedAt and clears the rendered folderSizes on the same render commit.
+      const paneRefreshed = makePane({ path: 'C:\\work', refreshedAt: 2 });
+      rerender(<FileBrowserPane {...makeProps(paneRefreshed)} />);
+      expect(lastFilePaneProps?.folderSizes?.size ?? 0).toBe(0);
+    } finally {
+      folderSizeStore.resetForTests();
     }
   });
 });

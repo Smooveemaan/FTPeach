@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Descarcă în celălalt panou",
     "openWith": "Deschide cu…",
     "permissions": "Permisiuni…",
+    "calculateSize": "Calculează dimensiunea",
+    "cancelCalculateSize": "Oprește calcularea dimensiunii",
     "properties": "Proprietăți…",
     "moveTo": "Mută în folder…",
     "copyPath": "Copiază calea",

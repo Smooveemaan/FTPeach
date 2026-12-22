@@ -118,6 +118,8 @@
     "downloadToOtherPane": "Downloaden naar het andere paneel",
     "openWith": "Openen met…",
     "permissions": "Rechten…",
+    "calculateSize": "Grootte berekenen",
+    "cancelCalculateSize": "Grootte berekenen stoppen",
     "properties": "Eigenschappen…",
     "moveTo": "Verplaatsen naar map…",
     "copyPath": "Pad kopiëren",

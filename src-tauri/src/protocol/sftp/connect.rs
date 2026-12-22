@@ -43,9 +43,9 @@ impl SftpBackend {
         };
 
         let connect_fut = async {
+            // Keep russh's default 32 KiB maximum_packet_size (RFC 4253; russh logs an error above 65535).
             let ssh_config = Arc::new(client::Config {
                 window_size: 4 * 1024 * 1024,
-                maximum_packet_size: 131_072,
                 ..client::Config::default()
             });
             let tcp = crate::protocol::transport::connect(&host, port, proxy.as_ref())

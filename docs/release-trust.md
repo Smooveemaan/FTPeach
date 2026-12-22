@@ -139,11 +139,11 @@ and logs remain in the private repository.
 
 A `master` push whose last commit contains the exact standalone line
 `Release-Check: true` starts the full public and closed checks. Their success
-continues directly into `release.yml`: `build-macos` (`macos-15`), `build-linux`
+continues directly into `release.yml`: `build-macos` (`macos-26`), `build-linux`
 (`ubuntu-22.04`) and `build-windows` (`windows-2025`, including Microsoft Store
 MSIX) build, sign and attest all target packages into a single unified
 `release-candidate` artifact, followed in parallel by `acceptance`
-(`windows-2025`), `acceptance-macos` (`macos-15`) and `acceptance-linux`
+(`windows-2025`), `acceptance-macos` (`macos-26`) and `acceptance-linux`
 (`ubuntu-22.04`).
 
 Once automatic acceptance succeeds, `tag-and-draft` automatically pauses in
@@ -159,7 +159,7 @@ the GitHub API response),
 and leaves the draft ready for publication. After the owner publishes the draft,
 `release-published.yml` verifies the public assets, `latest.json`, Ed25519
 updater signatures and Pages on `ubuntu-24.04`, and runs real public-feed
-updates on `windows-2025` (`installed`, `portable`), plus `macos-15` and
+updates on `windows-2025` (`installed`, `portable`), plus `macos-26` and
 `ubuntu-22.04` (`appimage`, `deb`) whenever the previous published release is
 multi-platform (`>= 0.7.0`).
 

@@ -133,7 +133,7 @@ Bug reports and ideas accepted into FTPeach are credited in [CHANGELOG.md](CHANG
   <img alt="FTPeach top contributors chart showing accepted bug reports and ideas from CHANGELOG.md." src="assets/contributors-dark.svg">
 </picture>
 
-Profiles: [@endlessnights](https://github.com/endlessnights) · [@FilipePSSouza](https://github.com/FilipePSSouza) · [@goldkeyber112](https://github.com/goldkeyber112)
+Profiles: [@korenivsky](https://github.com/korenivsky) · [@endlessnights](https://github.com/endlessnights) · [@FilipePSSouza](https://github.com/FilipePSSouza) · [@goldkeyber112](https://github.com/goldkeyber112)
 <!-- /generated:contributors-leaderboard -->
 
 ## License

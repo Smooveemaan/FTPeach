@@ -11,14 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Compact rows in Transfers" in Settings > Transfers (or "Compact rows" in the Transfers header
   context menu) shows single-line transfer rows with full details in tooltips.
 - The Transfers header and Transfer menu let you retry all failed or cancelled transfers at once,
-  and finished, failed, or cancelled rows can be removed one by one.
+  and finished, failed, or cancelled rows can be removed one by one (thanks @korenivsky).
 - Right-clicking a local or server folder offers "Properties…" to count its subfolders, files, and
   total size, with live progress and a Cancel button.
 - Right-clicking one or more folders offers "Calculate size" to show their sizes directly in the
   Size column and sort by size.
 - Turn off "Folders always on top" in Settings > Interface or a file pane's column header menu to
   sort folders and files together.
-- On macOS, Computer panes offer a "Date added" column matching Finder.
+- On macOS, Computer panes offer a "Date added" column matching Finder (thanks @korenivsky).
 
 ### Changed
 
@@ -36,16 +36,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Error strips show when each error occurred, and finished, failed, or cancelled transfers show
   their completion time in tooltips.
 - Each file pane shows its own summary bar with item counts, file sizes, and selection totals
-  instead of counts in the status bar.
+  instead of counts in the status bar (thanks @korenivsky).
 - File panes and Manage Bookmarks sort numbered names naturally (`file2` before `file10`), and
   items with the same date, size, or type sort by name.
 
 ### Fixed
 
 - A single failed transfer no longer disconnects the server pane, and a dropped browsing connection
-  reconnects automatically when you browse or retry.
+  reconnects automatically when you browse or retry (thanks @korenivsky).
 - Interrupted uploads clean up their temporary server files even if the browsing connection drops,
-  and remove any remaining ones on the next connection.
+  and remove any remaining ones on the next connection (thanks @korenivsky).
 - On Windows, dragging the title bar works after double-clicking it to maximize or restore.
 
 ## [0.8.4] - 2026-12-17

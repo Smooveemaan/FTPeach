@@ -86,6 +86,8 @@ mod macos_impl {
         fn objc_getClass(name: *const c_char) -> *const c_void;
         fn sel_registerName(name: *const c_char) -> *const c_void;
         fn objc_msgSend();
+        #[cfg(all(test, target_arch = "x86_64"))]
+        fn objc_msgSend_stret();
         fn objc_msgSendSuper();
         fn objc_allocateClassPair(
             superclass: *const c_void,
@@ -2464,8 +2466,14 @@ mod macos_impl {
                 );
                 assert!(!event.is_null());
                 prepare_drag_images(items, view, event, &[]).unwrap();
+                #[cfg(target_arch = "x86_64")]
+                let frame_msg_send = objc_msgSend_stret as *const ();
+                #[cfg(not(target_arch = "x86_64"))]
+                let frame_msg_send = objc_msgSend as *const ();
+                // `NSRect` is 32 bytes; on x86_64 SysV ABI returns it via a hidden sret
+                // pointer, which requires `objc_msgSend_stret`.
                 let frame: unsafe extern "C" fn(*const c_void, *const c_void) -> NSRect =
-                    std::mem::transmute(objc_msgSend as *const ());
+                    std::mem::transmute(frame_msg_send);
                 let frame = frame(item, sel_registerName(c"draggingFrame".as_ptr()));
                 assert_eq!((frame.origin.x, frame.origin.y), (80.0, 120.0));
                 assert_eq!((frame.size.width, frame.size.height), (32.0, 32.0));

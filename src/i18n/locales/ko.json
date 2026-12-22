@@ -361,7 +361,8 @@
       "copySelectedRight": "선택 항목 복사 →",
       "copySelectedLeft": "← 선택 항목 복사",
       "retryAll": "모두 다시 시도",
-      "clearCompleted": "완료된 항목 지우기"
+      "clearCompleted": "완료된 항목 지우기",
+      "clearFailed": "실패한 항목 지우기"
     },
     "bookmarks": {
       "title": "북마크"

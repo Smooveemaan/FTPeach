@@ -84,10 +84,35 @@ for (const theme of ['dark', 'light'] as const) {
     expect(backStyle.color).not.toBe(homeStyle.color);
     expect(backStyle.cursor).toBe('not-allowed');
 
-    // Transfers header and ViewToolbar queue controls just transitioned from
-    // enabled/armed to disabled; poll until the 150ms transitions settle.
-    for (const control of [clearCompleted, pauseAll, stopAll, toolbarPauseAll, toolbarStopAll]) {
+    // ViewToolbar queue controls share the bordered disabled chrome with pane
+    // toolbar icons; flush section-header cells dim only their icon with no
+    // top/bottom border or opaque tile fill.
+    for (const control of [toolbarPauseAll, toolbarStopAll]) {
       await expect.poll(() => readVisuals(control)).toEqual(backStyle);
+    }
+    for (const control of [clearCompleted, pauseAll, stopAll]) {
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return {
+              opacity: Number(style.opacity),
+              backgroundColor: style.backgroundColor,
+              borderTopWidth: style.borderTopWidth,
+              borderBottomWidth: style.borderBottomWidth,
+              color: style.color,
+              cursor: style.cursor,
+            };
+          }),
+        )
+        .toEqual({
+          opacity: 1,
+          backgroundColor: 'rgba(0, 0, 0, 0)',
+          borderTopWidth: '0px',
+          borderBottomWidth: '0px',
+          color: backStyle.color,
+          cursor: 'not-allowed',
+        });
     }
 
     // Active-disabled toggle button preserves active chrome while dimming its icon.

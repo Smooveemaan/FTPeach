@@ -138,8 +138,13 @@ function TransferItemRow({
           : PROGRESS_LABEL_KEY[route]
         : STATUS_LABEL_KEY[item.status],
   );
-  const subTooltip = subText && finishedTime ? `${isolate(finishedTime)} · ${subText}` : subText;
-  const statusTooltip = finishedTime ? `${statusLabel} · ${isolate(finishedTime)}` : undefined;
+  const subTooltip = subText && finishedTime ? `${isolate(finishedTime)} — ${subText}` : subText;
+  const statusTooltip =
+    item.status === 'error' || item.status === 'stopped'
+      ? (subTooltip ?? (finishedTime ? isolate(finishedTime) : undefined))
+      : finishedTime
+        ? isolate(finishedTime)
+        : undefined;
   const [from, to] = transferRoutePlaces(item, connectionLabel, t);
   const routeText = t('transferQueue.route', { from: isolate(from), to: isolate(to) });
 

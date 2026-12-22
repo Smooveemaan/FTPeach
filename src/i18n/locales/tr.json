@@ -361,7 +361,8 @@
       "copySelectedRight": "Seçilenleri Kopyala →",
       "copySelectedLeft": "← Seçilenleri Kopyala",
       "retryAll": "Tümünü Yeniden Dene",
-      "clearCompleted": "Tamamlananları Temizle"
+      "clearCompleted": "Tamamlananları Temizle",
+      "clearFailed": "Başarısız Olanları Temizle"
     },
     "bookmarks": {
       "title": "Yer İmleri"

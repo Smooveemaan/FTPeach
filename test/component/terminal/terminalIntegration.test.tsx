@@ -348,7 +348,7 @@ test('TerminalPanel renders shellRefused notice and exit reconnect button in hea
   const actionGroups = Array.from(
     view.container.querySelectorAll('.terminal-panel-actions > *'),
   ).map((el) =>
-    el.classList.contains('btn-group')
+    el.classList.contains('strip-group')
       ? Array.from(el.querySelectorAll('[data-action]')).map((b) => b.getAttribute('data-action'))
       : [el.getAttribute('data-action')],
   );

@@ -369,7 +369,11 @@ test('random lifecycle updates keep indexes and counters equal to a full scan', 
     );
     assert.equal(
       summary.hasCompletedTransfers,
-      rows.some((row) => ['error', 'done', 'stopped'].includes(row.status)),
+      rows.some((row) => ['done', 'stopped'].includes(row.status)),
+    );
+    assert.equal(
+      summary.hasFailedTransfers,
+      rows.some((row) => row.status === 'error'),
     );
     for (const row of rows) {
       assert.equal(transferForAttempt(row.attemptId || row.id), row);
@@ -507,7 +511,8 @@ test('transfer summary ignores byte-only detail and exposes command capabilities
   assert.equal(summary.activeTransfersCount, 1);
   assert.equal(summary.hasPausableTransfers, false, 'a WebDAV upload cannot pause');
   assert.equal(summary.hasPausedTransfers, true);
-  assert.equal(summary.hasCompletedTransfers, true);
+  assert.equal(summary.hasCompletedTransfers, false);
+  assert.equal(summary.hasFailedTransfers, true);
   assert.equal(summary.canResumeAllTransfers, true);
   assert.equal(summary.hasRetryableTransfers, true);
   assert.equal(summary.retryableTransfersCount, 1);
@@ -542,6 +547,7 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
   assert.deepEqual(summaryOf({}), {
     transfersEmpty: true,
     hasCompletedTransfers: false,
+    hasFailedTransfers: false,
     hasActiveTransfers: false,
     activeTransfersCount: 0,
     hasPausableTransfers: false,

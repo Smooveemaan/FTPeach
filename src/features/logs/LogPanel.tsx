@@ -402,43 +402,44 @@ export default function LogPanel({
         className={`section-panel-header log-panel-header${searchFieldShown ? ' search-open' : ''}`}
       >
         <span className="log-panel-title">{t('menu.view.log')}</span>
-        <span className="toolbar-divider" />
-        <div className="btn-group">
-          <button
-            type="button"
-            className={`btn btn-icon header-icon-btn ${kindMenu !== null ? 'active' : ''}`}
-            data-tooltip={t('logPanel.filterKinds')}
-            aria-label={t('logPanel.filterKinds')}
-            aria-haspopup="menu"
-            aria-expanded={kindMenu !== null}
-            // The open menu closes on any press outside it; this button's press
-            // is left to its click, which closes the menu instead of reopening it.
-            onMouseDown={(event) => {
-              if (kindMenu) event.stopPropagation();
-            }}
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              // The button sits at the header's start, so the menu lines up with
-              // its start edge and opens back over the log.
-              const x = document.documentElement.dir === 'rtl' ? rect.right : rect.left;
-              setKindMenu((open) =>
-                open ? null : { x, y: rect.bottom + 2, aboveY: rect.top - 2 },
-              );
-            }}
-          >
-            <Icon name="funnel" size={12} />
-          </button>
-          <button
-            type="button"
-            className={`btn btn-icon header-icon-btn log-panel-search-toggle ${searchFieldShown ? 'active' : ''}`}
-            data-tooltip={t('logPanel.searchPlaceholder')}
-            aria-label={t('logPanel.searchPlaceholder')}
-            aria-expanded={searchFieldShown}
-            aria-pressed={searchFieldShown}
-            onClick={() => (searchFieldShown ? closeSearch() : setSearchOpen(true))}
-          >
-            <Icon name="search" size={12} />
-          </button>
+        <div className="strip-actions is-leading">
+          <div className="strip-group">
+            <button
+              type="button"
+              className={`btn strip-btn strip-btn-icon header-icon-btn ${kindMenu !== null ? 'active' : ''}`}
+              data-tooltip={t('logPanel.filterKinds')}
+              aria-label={t('logPanel.filterKinds')}
+              aria-haspopup="menu"
+              aria-expanded={kindMenu !== null}
+              // The open menu closes on any press outside it; this button's press
+              // is left to its click, which closes the menu instead of reopening it.
+              onMouseDown={(event) => {
+                if (kindMenu) event.stopPropagation();
+              }}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                // The button sits at the header's start, so the menu lines up with
+                // its start edge and opens back over the log.
+                const x = document.documentElement.dir === 'rtl' ? rect.right : rect.left;
+                setKindMenu((open) =>
+                  open ? null : { x, y: rect.bottom + 2, aboveY: rect.top - 2 },
+                );
+              }}
+            >
+              <Icon name="funnel" size={12} />
+            </button>
+            <button
+              type="button"
+              className={`btn strip-btn strip-btn-icon header-icon-btn log-panel-search-toggle ${searchFieldShown ? 'active' : ''}`}
+              data-tooltip={t('logPanel.searchPlaceholder')}
+              aria-label={t('logPanel.searchPlaceholder')}
+              aria-expanded={searchFieldShown}
+              aria-pressed={searchFieldShown}
+              onClick={() => (searchFieldShown ? closeSearch() : setSearchOpen(true))}
+            >
+              <Icon name="search" size={12} />
+            </button>
+          </div>
         </div>
         {searchFieldShown && (
           <div
@@ -502,11 +503,11 @@ export default function LogPanel({
           </button>
         )}
         {!(narrow && searchFieldShown) && (
-          <span className="log-panel-actions">
-            <div className="btn-group">
+          <span className="strip-actions is-trailing log-panel-actions">
+            <div className="strip-group">
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
                 data-tooltip={t('logPanel.copyToClipboard')}
                 aria-label={t('logPanel.copyToClipboard')}
                 onClick={handler(handleCopy)}
@@ -516,7 +517,7 @@ export default function LogPanel({
               </button>
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
                 data-tooltip={t('logPanel.saveToFile')}
                 aria-label={t('logPanel.saveToFile')}
                 onClick={handler(handleSave)}
@@ -524,9 +525,11 @@ export default function LogPanel({
               >
                 <Icon name="save" size={12} />
               </button>
+            </div>
+            <div className="strip-group">
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
                 data-tooltip={t('logPanel.clearLog')}
                 aria-label={t('logPanel.clearLog')}
                 onClick={onClear}

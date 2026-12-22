@@ -361,7 +361,8 @@
       "copySelectedRight": "Selectie kopiëren →",
       "copySelectedLeft": "← Selectie kopiëren",
       "retryAll": "Alles opnieuw proberen",
-      "clearCompleted": "Voltooide wissen"
+      "clearCompleted": "Voltooide wissen",
+      "clearFailed": "Mislukte wissen"
     },
     "bookmarks": {
       "title": "Bladwijzers"

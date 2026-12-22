@@ -361,7 +361,8 @@
       "copySelectedRight": "คัดลอกที่เลือก →",
       "copySelectedLeft": "← คัดลอกที่เลือก",
       "retryAll": "ลองใหม่ทั้งหมด",
-      "clearCompleted": "ล้างรายการที่เสร็จสิ้น"
+      "clearCompleted": "ล้างรายการที่เสร็จสิ้น",
+      "clearFailed": "ล้างรายการที่ล้มเหลว"
     },
     "bookmarks": {
       "title": "บุ๊กมาร์ก"

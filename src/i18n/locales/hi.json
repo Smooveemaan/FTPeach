@@ -361,7 +361,8 @@
       "copySelectedRight": "चयनित कॉपी करें →",
       "copySelectedLeft": "← चयनित कॉपी करें",
       "retryAll": "सभी फिर से आज़माएँ",
-      "clearCompleted": "पूर्ण हो चुके स्थानांतरण हटाएँ"
+      "clearCompleted": "पूर्ण हो चुके स्थानांतरण हटाएँ",
+      "clearFailed": "विफल स्थानांतरण हटाएँ"
     },
     "bookmarks": {
       "title": "बुकमार्क"

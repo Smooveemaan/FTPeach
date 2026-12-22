@@ -1,14 +1,14 @@
 {
   "main": {
-    "raw": 968364,
-    "gzip": 289600
+    "raw": 1073309,
+    "gzip": 316353
   },
   "securityConfirmation": {
-    "raw": 529750,
-    "gzip": 150778
+    "raw": 569563,
+    "gzip": 158733
   },
   "deferred": {
-    "raw": 1986977,
-    "gzip": 573589
+    "raw": 2475637,
+    "gzip": 927192
   }
 }

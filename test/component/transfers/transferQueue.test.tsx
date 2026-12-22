@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import TransferQueue from '../../../src/features/transfers/TransferQueue.tsx';
 import { useTransferSummary } from '../../../src/features/transfers/useTransferSummary.ts';
@@ -905,10 +905,14 @@ test('header Retry all button shows retryable count during and after an active q
       markConnectionDead('dead-conn');
     });
     expect(retryButton()).not.toBeNull();
-    expect(retryButton()?.textContent?.trim()).toBe('2');
-    expect(retryButton()?.className).toContain('armed');
+    expect(retryButton()?.querySelector('.transfer-retry-all-label')?.textContent).toBe(
+      'Retry all (2)',
+    );
+    expect(retryButton()?.className).toContain('transfer-retry-all-btn');
     expect(retryButton()?.getAttribute('aria-label')).toBe('Retry all (2)');
-    expect(retryButton()?.getAttribute('data-tooltip')).toBe('Retry all (2)');
+    expect(retryButton()?.getAttribute('data-tooltip')).toBe(
+      'Retry all failed and stopped transfers',
+    );
 
     fireEvent.click(retryButton()!);
     expect(onRetryAll).toHaveBeenCalledTimes(1);
@@ -917,7 +921,9 @@ test('header Retry all button shows retryable count during and after an active q
     act(() => {
       updateTransferRow('running', (row) => ({ ...row, status: 'done', bytes: 100 }));
     });
-    expect(retryButton()?.textContent?.trim()).toBe('2');
+    expect(retryButton()?.querySelector('.transfer-retry-all-label')?.textContent).toBe(
+      'Retry all (2)',
+    );
     expect(retryButton()?.getAttribute('aria-label')).toBe('Retry all (2)');
 
     fireEvent.click(retryButton()!);
@@ -965,6 +971,9 @@ test('revealFailedToken focuses and reveals the first failed transfer row and no
       />,
     );
     expect(document.activeElement?.getAttribute('data-transfer-index')).toBe('1');
+    expect(document.activeElement?.classList.contains('is-reveal-highlight')).toBe(true);
+    fireEvent.animationEnd(document.activeElement!);
+    expect(document.activeElement?.classList.contains('is-reveal-highlight')).toBe(false);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(onFailedRevealed).toHaveBeenCalledTimes(1);
   } finally {
@@ -974,15 +983,19 @@ test('revealFailedToken focuses and reveals the first failed transfer row and no
   }
 });
 
-test('header queue controls place Pause/Resume and Stop after Clear, never switch to Retry, and stay usable when collapsed or narrow', () => {
+test('header queue controls place Retry all before Clear and Pause/Resume + Stop, and clear menu offers Clear Failed only when failed rows exist', () => {
   resetTransfersStoreForTests();
   const onPauseAll = vi.fn();
   const onResumeAll = vi.fn();
   const onStopAll = vi.fn();
   const onRetryAll = vi.fn();
+  const onClearCompleted = vi.fn();
+  const onClearFailed = vi.fn();
   const { container, rerender, unmount } = render(
     <TransferQueue
       {...queueProps}
+      onClearCompleted={onClearCompleted}
+      onClearFailed={onClearFailed}
       onPauseAll={onPauseAll}
       onResumeAll={onResumeAll}
       onStopAll={onStopAll}
@@ -999,31 +1012,97 @@ test('header queue controls place Pause/Resume and Stop after Clear, never switc
   const clearBtn = () =>
     container.querySelector<HTMLButtonElement>('[data-action="transfer-clear-completed"]');
   try {
-    // Idle queue: Pause and Stop are mounted in a .btn-group trailing Clear and disabled.
+    // Idle queue: Clear and Pause/Stop sit in separate .strip-group cells and are disabled.
     expect(pauseBtn()?.disabled).toBe(true);
     expect(stopBtn()?.disabled).toBe(true);
     expect(resumeBtn()).toBeNull();
     const right = container.querySelector('.transfer-queue-header-right')!;
-    const group = pauseBtn()!.closest('.btn-group')!;
-    expect(clearBtn()!.nextElementSibling).toBe(group);
-    expect(right.lastElementChild).toBe(group);
+    const clearGroup = clearBtn()!.closest('.strip-group')!;
+    const playbackGroup = pauseBtn()!.closest('.strip-group')!;
+    expect(clearGroup.nextElementSibling).toBe(playbackGroup);
+    expect(right.lastElementChild).toBe(playbackGroup);
     expect(pauseBtn()!.nextElementSibling).toBe(stopBtn());
 
-    // Failed/stopped rows prepend the compact Retry segment into the transport
-    // group ahead of disabled Pause | Stop without replacing the Pause slot.
+    // Failed rows prepend Retry all in its own .strip-group before Clear without shifting
+    // Clear or Pause/Stop; clicking the broom opens a menu with disabled Clear Completed
+    // and enabled Clear Failed.
     act(() => {
       setTransfersStore({ err1: queueRow('err1', 1, 'error') });
     });
     const retryAllBtn = container.querySelector<HTMLButtonElement>('[data-action="retry-all"]');
     expect(retryAllBtn).not.toBeNull();
-    expect(retryAllBtn?.closest('.btn-group')).toBe(group);
-    expect(retryAllBtn?.nextElementSibling).toBe(pauseBtn());
-    expect(retryAllBtn?.textContent?.trim()).toBe('1');
+    const retryGroup = retryAllBtn!.closest('.strip-group')!;
+    expect(retryGroup.parentElement).toBe(right);
+    expect(retryGroup.nextElementSibling).toBe(clearGroup);
+    expect(retryAllBtn?.className).toContain('strip-btn');
+    expect(retryAllBtn?.querySelector('.transfer-retry-all-label')?.textContent).toBe(
+      'Retry all (1)',
+    );
     expect(retryAllBtn?.getAttribute('aria-label')).toBe('Retry all (1)');
-    expect(retryAllBtn?.getAttribute('data-tooltip')).toBe('Retry all (1)');
+    expect(retryAllBtn?.getAttribute('data-tooltip')).toBe(
+      'Retry all failed and stopped transfers',
+    );
+    expect(clearBtn()?.disabled).toBe(false);
+    expect(playbackGroup.children).toHaveLength(2);
     expect(pauseBtn()?.disabled).toBe(true);
     expect(resumeBtn()).toBeNull();
     expect(stopBtn()?.disabled).toBe(true);
+    fireEvent.click(retryAllBtn!);
+    expect(onRetryAll).toHaveBeenCalledTimes(1);
+
+    // Broom opens the clear menu when failed rows exist rather than silently clearing.
+    fireEvent.click(clearBtn()!);
+    expect(onClearCompleted).not.toHaveBeenCalled();
+    const clearCompletedItem = screen.getByRole('menuitem', {
+      name: 'Clear Completed',
+    }) as HTMLButtonElement;
+    const clearFailedItem = screen.getByRole('menuitem', {
+      name: 'Clear Failed',
+    }) as HTMLButtonElement;
+    expect(clearCompletedItem.disabled).toBe(true);
+    expect(clearFailedItem.disabled).toBe(false);
+    fireEvent.click(clearFailedItem);
+    expect(onClearFailed).toHaveBeenCalledTimes(1);
+
+    // When both failed and completed rows exist, both menu items are enabled.
+    act(() => {
+      setTransfersStore({
+        err1: queueRow('err1', 1, 'error'),
+        done1: queueRow('done1', 2, 'done'),
+      });
+    });
+    expect(
+      container.querySelector('[data-action="retry-all"] .transfer-retry-all-label')?.textContent,
+    ).toBe('Retry all (1)');
+    fireEvent.click(clearBtn()!);
+    const clearCompletedEnabled = screen.getByRole('menuitem', {
+      name: 'Clear Completed',
+    }) as HTMLButtonElement;
+    expect(clearCompletedEnabled.disabled).toBe(false);
+    fireEvent.click(clearCompletedEnabled);
+    expect(onClearCompleted).toHaveBeenCalledTimes(1);
+
+    // If failed rows disappear externally while the clear menu is open, the menu resets
+    // and never pops back open spontaneously on a later failure.
+    fireEvent.click(clearBtn()!);
+    expect(screen.getByRole('menuitem', { name: 'Clear Failed' })).not.toBeNull();
+    act(() => {
+      setTransfersStore({ done1: queueRow('done1', 2, 'done') });
+    });
+    expect(screen.queryByRole('menuitem', { name: 'Clear Failed' })).toBeNull();
+    act(() => {
+      setTransfersStore({ err2: queueRow('err2', 3, 'error') });
+    });
+    expect(screen.queryByRole('menuitem', { name: 'Clear Failed' })).toBeNull();
+
+    // When only completed/stopped rows exist (no errors), broom clears directly in 1 click.
+    act(() => {
+      setTransfersStore({ done1: queueRow('done1', 2, 'done') });
+    });
+    expect(clearBtn()?.getAttribute('aria-haspopup')).toBeNull();
+    fireEvent.click(clearBtn()!);
+    expect(onClearCompleted).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('menuitem', { name: 'Clear Failed' })).toBeNull();
 
     // Active pausable transfer arms and enables both Pause and Stop.
     act(() => {
@@ -1055,6 +1134,8 @@ test('header queue controls place Pause/Resume and Stop after Clear, never switc
     rerender(
       <TransferQueue
         {...queueProps}
+        onClearCompleted={onClearCompleted}
+        onClearFailed={onClearFailed}
         onPauseAll={onPauseAll}
         onResumeAll={onResumeAll}
         onStopAll={onStopAll}

@@ -375,7 +375,8 @@
       "copySelectedRight": "Kopírovat výběr →",
       "copySelectedLeft": "← Kopírovat výběr",
       "retryAll": "Zopakovat vše",
-      "clearCompleted": "Vymazat dokončené"
+      "clearCompleted": "Vymazat dokončené",
+      "clearFailed": "Vymazat neúspěšné"
     },
     "bookmarks": {
       "title": "Záložky"

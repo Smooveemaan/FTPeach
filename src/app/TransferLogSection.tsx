@@ -41,6 +41,7 @@ interface TransferLogSectionProps {
     onStopAll?: TransferQueueProps['onStopAll'];
     onRemove?: TransferQueueProps['onRemove'];
     onClearCompleted: TransferQueueProps['onClearCompleted'];
+    onClearFailed?: TransferQueueProps['onClearFailed'];
     connectionLabels: TransferQueueProps['connectionLabels'];
     columnWidths: TransferQueueProps['columnWidths'];
     onColumnWidthsChange: TransferQueueProps['onColumnWidthsChange'];

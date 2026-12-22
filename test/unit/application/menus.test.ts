@@ -79,6 +79,8 @@ function harness() {
     transfers: {
       hasCompletedTransfers: false,
       clearCompletedTransfers: record('clear'),
+      hasFailedTransfers: false,
+      clearFailedTransfers: record('clearFailed'),
       hasRetryableTransfers: false,
       retryAllTransfers: async (refresh) => {
         record('retryAll')();
@@ -187,6 +189,12 @@ test('availability tracks modal, selection, connected panes and the last visible
   h.ctx.browser.tabs.push(makeTab('second'));
   assert.equal(h.item('menu.file.closeTab').disabled, false);
   assert.equal(h.item('menu.file.reopenClosedTab').disabled, true);
+  assert.equal(h.item('menu.transfer.clearCompleted').disabled, true);
+  assert.equal(h.item('menu.transfer.clearFailed').disabled, true);
+  h.ctx.transfers.hasCompletedTransfers = true;
+  h.ctx.transfers.hasFailedTransfers = true;
+  assert.equal(h.item('menu.transfer.clearCompleted').disabled, false);
+  assert.equal(h.item('menu.transfer.clearFailed').disabled, false);
   h.ctx.browser.canReopenClosedTab = true;
   assert.equal(h.item('menu.file.reopenClosedTab').disabled, false);
   h.ctx.modalOpen = true;
@@ -369,4 +377,30 @@ test('Transfer menu exposes Retry All in both MenuBar and native macOS menu mode
     callbacks: native.callbacks,
   });
   assert.deepEqual(h.calls, [['retryAll'], ['refreshBoth']]);
+});
+
+test('Transfer menu exposes Clear Failed in both MenuBar and native macOS menu model', () => {
+  const h = harness();
+  assert.equal(h.item('menu.transfer.clearFailed').disabled, true);
+
+  h.ctx.transfers.hasFailedTransfers = true;
+  const clearFailedItem = h.item('menu.transfer.clearFailed');
+  assert.equal(clearFailedItem.disabled, false);
+  clearFailedItem.onClick!();
+  assert.deepEqual(h.calls, [['clearFailed']]);
+
+  h.calls.length = 0;
+  const native = buildNativeAppMenuModel(buildMenus(h.ctx), false);
+  const transferMenu = native.model.menus.find((entry) => entry.id === 'transfer');
+  const nativeClearFailed = transferMenu?.items.find(
+    (entry) => entry.id === 'app-menu:clear-failed',
+  );
+  assert.ok(nativeClearFailed);
+  assert.equal(nativeClearFailed.label, i18n.t('menu.transfer.clearFailed'));
+  assert.equal(nativeClearFailed.disabled, undefined);
+  dispatchNativeAppMenuAction('clear-failed', {
+    modalOpen: false,
+    callbacks: native.callbacks,
+  });
+  assert.deepEqual(h.calls, [['clearFailed']]);
 });

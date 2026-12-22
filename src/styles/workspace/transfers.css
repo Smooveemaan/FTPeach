@@ -107,7 +107,7 @@
   inset-inline-end: 0;
   z-index: 2;
   text-align: center;
-  padding-inline: 8px var(--chrome-inset);
+  padding-inline: 0 var(--chrome-inset);
   background: var(--bg-panel);
   border-inline-start: 1px solid var(--border-soft);
 }
@@ -145,6 +145,27 @@ body.column-reorder-active
 }
 .transfer-item:hover {
   --transfer-row-bg: color-mix(in srgb, var(--bg-raised) 65%, var(--bg-panel));
+}
+.transfer-item.is-reveal-highlight,
+.transfer-item.is-reveal-highlight .transfer-actions {
+  animation: transfer-row-reveal 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes transfer-row-reveal {
+  0% {
+    background: color-mix(in srgb, var(--status-error) 20%, var(--transfer-row-bg));
+  }
+  25% {
+    background: color-mix(in srgb, var(--status-error) 20%, var(--transfer-row-bg));
+  }
+  100% {
+    background: var(--transfer-row-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transfer-item.is-reveal-highlight,
+  .transfer-item.is-reveal-highlight .transfer-actions {
+    animation-duration: 1ms;
+  }
 }
 /* A column drag or resize is in progress — suppress incidental hover so
    nothing but the dragged column itself lights up while the pointer sweeps
@@ -321,7 +342,7 @@ body.column-resize-active .transfer-item.is-alt:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   font-size: 11px;
@@ -336,6 +357,7 @@ body.column-resize-active .transfer-item.is-alt:hover {
   /* Matches the default table bar width: 150px progress column minus 8px end
      padding, 7px gap, and 30px .p-pct label. */
   flex: 0 1 105px;
+  width: 105px;
   min-width: 48px;
   max-width: 105px;
   /* Sans-serif UI digits sit slightly below geometric line-box center; nudge
@@ -377,7 +399,40 @@ body.column-resize-active .transfer-item.is-alt:hover {
 @container (max-width: 240px) {
   .transfer-overall:not([data-indeterminate='true']) .transfer-overall-track { display: none; }
 }
-@container (max-width: 300px) {
+@container (min-width: 541px) and (max-width: 750px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-speed {
+    display: none;
+  }
+}
+@container (min-width: 541px) and (max-width: 690px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-remain {
+    display: none;
+  }
+}
+@container (min-width: 541px) and (max-width: 610px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-bytes {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-speed {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-remain {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-bytes {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-stat.is-count {
+    display: none;
+  }
   .transfer-queue-header:has(.transfer-retry-all-btn)
     .transfer-overall:not([data-indeterminate='true'])
     .transfer-overall-track {
@@ -496,7 +551,7 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-inline: 8px var(--chrome-inset);
+  padding-inline: 0 var(--chrome-inset);
   background: var(--transfer-row-bg);
   border-inline-start: 1px solid var(--border-soft);
   box-shadow: inset 0 -1px 0 0 var(--border-soft);
@@ -531,6 +586,11 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 .transfer-queue.narrow .transfer-overall-track {
   min-width: 36px;
 }
+@container (max-width: 340px) {
+  .transfer-queue .transfer-queue-header:has(.transfer-retry-all-btn) .transfer-overall-track {
+    min-width: 32px;
+  }
+}
 .transfer-queue.narrow {
   --transfer-col-gap: 6px;
 }
@@ -543,17 +603,11 @@ body.column-resize-active .transfer-col-header .transfer-resizable-header[data-r
 .transfer-queue.narrow .transfer-col-header .transfer-resizable-header {
   padding-block: 3px;
 }
-.transfer-queue.narrow .transfer-col-header > .col-actions {
-  padding-inline: 5px var(--chrome-inset);
-}
 .transfer-queue.narrow .transfer-item {
   padding-block: 0;
   padding-inline: var(--chrome-inset) 0;
   min-height: 28px;
   font-size: 10.5px;
-}
-.transfer-queue.narrow .transfer-actions {
-  padding-inline: 5px var(--chrome-inset);
 }
 .transfer-queue.narrow .t-name {
   font-size: 10.5px;

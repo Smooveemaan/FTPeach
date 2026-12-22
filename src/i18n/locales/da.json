@@ -361,7 +361,8 @@
       "copySelectedRight": "Kopiér markering →",
       "copySelectedLeft": "← Kopiér markering",
       "retryAll": "Prøv alle igen",
-      "clearCompleted": "Ryd fuldførte"
+      "clearCompleted": "Ryd fuldførte",
+      "clearFailed": "Ryd mislykkede"
     },
     "bookmarks": {
       "title": "Bogmærker"

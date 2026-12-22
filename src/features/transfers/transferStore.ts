@@ -115,6 +115,7 @@ const counts = {
   pausable: 0,
   completed: 0,
   done: 0,
+  errored: 0,
   failed: 0,
   retryable: 0,
 };
@@ -140,6 +141,7 @@ let succeededTransitions = 0;
 export interface TransferSummary {
   transfersEmpty: boolean;
   hasCompletedTransfers: boolean;
+  hasFailedTransfers: boolean;
   hasActiveTransfers: boolean;
   activeTransfersCount: number;
   hasPausableTransfers: boolean;
@@ -170,6 +172,7 @@ function makeSummary(): TransferSummary {
   return {
     transfersEmpty: counts.total === 0,
     hasCompletedTransfers: counts.completed > 0,
+    hasFailedTransfers: counts.errored > 0,
     hasActiveTransfers: counts.active > 0 || hasActiveOpenBatch(),
     activeTransfersCount: counts.active,
     hasPausableTransfers: counts.pausable > 0,
@@ -207,8 +210,9 @@ function countRow(row: TransferRow, delta: number): void {
   if (row.status === 'paused') counts.paused += delta;
   if (['queued', 'progress'].includes(row.status) && canPauseTransfer(row))
     counts.pausable += delta;
-  if (['done', 'error', 'stopped'].includes(row.status)) counts.completed += delta;
+  if (row.status === 'done' || row.status === 'stopped') counts.completed += delta;
   if (row.status === 'done') counts.done += delta;
+  if (row.status === 'error') counts.errored += delta;
   if (row.status === 'error' || row.status === 'stopped') counts.failed += delta;
   if (['error', 'stopped'].includes(row.status) && canRetryTransfer(row)) counts.retryable += delta;
 }

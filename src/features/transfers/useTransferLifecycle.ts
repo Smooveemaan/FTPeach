@@ -126,6 +126,7 @@ export interface TransferLifecycleModel {
   retryAllTransfers: (refreshTargets?: RefreshCallback) => Promise<void>;
   removeTransfer: (id: string) => void;
   clearCompletedTransfers: () => void;
+  clearFailedTransfers: () => void;
   /** Marks the aggregated failed-transfers banner dismissed until a newer failure arrives. */
   dismissFailedErrors: () => void;
 }
@@ -1107,11 +1108,15 @@ export function useTransferLifecycle(
     setTransfersStore((previous) =>
       Object.fromEntries(
         Object.entries(previous).filter(
-          ([, transfer]) =>
-            transfer.status !== 'done' &&
-            transfer.status !== 'error' &&
-            transfer.status !== 'stopped',
+          ([, transfer]) => transfer.status !== 'done' && transfer.status !== 'stopped',
         ),
+      ),
+    );
+  };
+  const clearFailedTransfers = () => {
+    setTransfersStore((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).filter(([, transfer]) => transfer.status !== 'error'),
       ),
     );
   };
@@ -1132,6 +1137,7 @@ export function useTransferLifecycle(
     retryAllTransfers,
     removeTransfer,
     clearCompletedTransfers,
+    clearFailedTransfers,
     dismissFailedErrors,
   };
 }

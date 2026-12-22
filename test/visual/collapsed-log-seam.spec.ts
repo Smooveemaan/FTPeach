@@ -957,7 +957,7 @@ test('reset layout fits exactly two transfers flush on a 1px seam with equal log
   }
 });
 
-test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped at the 12px inset', async ({
+test('narrow side-by-side Transfers header keeps flush Clear and Pause/Stop unclipped at the trailing edge', async ({
   page,
 }) => {
   for (const lang of ['en', 'de'] as const) {
@@ -973,16 +973,19 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
     const measureHeaderControls = () =>
       page.evaluate(() => {
         const header = document.querySelector<HTMLElement>('.transfer-queue-header')!;
+        const right = header.querySelector<HTMLElement>('.transfer-queue-header-right')!;
         const clear = header.querySelector<HTMLElement>(
           '[data-action="transfer-clear-completed"]',
         )!;
         const retry = header.querySelector<HTMLElement>('[data-action="retry-all"]');
+        const retryLabel = retry?.querySelector<HTMLElement>('.transfer-retry-all-label') ?? null;
         const pause = header.querySelector<HTMLElement>('[data-action="transfer-pause-all"]')!;
         const stop = header.querySelector<HTMLElement>('[data-action="transfer-stop-all"]')!;
         const overall = header.querySelector<HTMLElement>('.transfer-overall');
         const track = header.querySelector<HTMLElement>('.transfer-overall-track');
         const pct = header.querySelector<HTMLElement>('.transfer-overall-pct');
         const h = header.getBoundingClientRect();
+        const rightRect = right.getBoundingClientRect();
         const c = clear.getBoundingClientRect();
         const r = retry?.getBoundingClientRect() ?? null;
         const p = pause.getBoundingClientRect();
@@ -990,13 +993,15 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
         const overallRect = overall?.getBoundingClientRect() ?? null;
         const pctRect = pct?.getBoundingClientRect() ?? null;
         return {
-          trailingInset: h.right - s.right,
+          trailingInset: h.right - rightRect.right,
           clearWidth: c.width,
           retryWidth: r ? r.width : null,
-          retryTouchesPause: r ? Math.abs(r.right - p.left) <= 0.5 : false,
+          retryBeforeClear:
+            r !== null && overallRect !== null && r.left >= overallRect.right && r.right <= c.left,
+          retryCompact: retryLabel !== null && getComputedStyle(retryLabel).display === 'none',
           pauseWidth: p.width,
           stopWidth: s.width,
-          stopInsideHeader: s.right <= h.right - 11 && s.left >= h.left,
+          stopInsideHeader: s.right <= h.right + 0.5 && s.left >= h.left,
           trackHidden: track ? getComputedStyle(track).display === 'none' : false,
           pctUnclipped:
             overallRect !== null &&
@@ -1009,14 +1014,16 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
     // Active transfer + overall progress only.
     const activeMetrics = await measureHeaderControls();
     expect(activeMetrics.stopInsideHeader, `${lang} active`).toBe(true);
-    expect(Math.abs(activeMetrics.trailingInset - 12), `${lang} active inset`).toBeLessThanOrEqual(
-      1,
-    );
-    expect(activeMetrics.clearWidth, `${lang} clear width`).toBe(20);
-    expect(activeMetrics.pauseWidth, `${lang} pause width`).toBe(20);
-    expect(activeMetrics.stopWidth, `${lang} stop width`).toBe(19);
+    expect(
+      Math.abs(activeMetrics.trailingInset - 12),
+      `${lang} active chrome inset`,
+    ).toBeLessThanOrEqual(1);
+    expect(activeMetrics.clearWidth, `${lang} clear width`).toBe(28);
+    expect(activeMetrics.pauseWidth, `${lang} pause width`).toBe(28);
+    expect(activeMetrics.stopWidth, `${lang} stop width`).toBe(28);
 
-    // Active transfer + failed transfer (prepends compact Retry segment inside the transport group).
+    // Active transfer + failed transfer (prepends compact Retry cell before
+    // Clear + Pause | Stop without shifting their trailing alignment).
     await page.evaluate(() => {
       const store = (
         window as unknown as {
@@ -1048,15 +1055,110 @@ test('narrow side-by-side Transfers header keeps Clear and Pause/Stop unclipped 
     expect(withRetryMetrics.stopInsideHeader, `${lang} retry+active`).toBe(true);
     expect(
       Math.abs(withRetryMetrics.trailingInset - 12),
-      `${lang} retry+active inset`,
+      `${lang} retry+active chrome inset`,
     ).toBeLessThanOrEqual(1);
-    expect(withRetryMetrics.clearWidth).toBe(20);
-    expect(withRetryMetrics.retryWidth).toBeGreaterThanOrEqual(20);
-    expect(withRetryMetrics.retryTouchesPause).toBe(true);
-    // Pause drops its leading 1px border when Retry precedes it inside .btn-group.
-    expect(withRetryMetrics.pauseWidth).toBe(19);
-    expect(withRetryMetrics.stopWidth).toBe(19);
+    expect(withRetryMetrics.clearWidth).toBe(28);
+    expect(withRetryMetrics.retryWidth).toBe(28);
+    expect(withRetryMetrics.retryBeforeClear, `${lang} retry sits between overall and Clear`).toBe(
+      true,
+    );
+    expect(withRetryMetrics.retryCompact, `${lang} retry folds to square 28x28 icon cell`).toBe(
+      true,
+    );
+    // Pause and Stop keep their fixed geometry untouched when Retry appears before Clear.
+    expect(withRetryMetrics.pauseWidth).toBe(28);
+    expect(withRetryMetrics.stopWidth).toBe(28);
     expect(withRetryMetrics.trackHidden, `${lang} compact track hidden`).toBe(true);
     expect(withRetryMetrics.pctUnclipped, `${lang} pct unclipped`).toBe(true);
   }
+
+  // Long locale right above the fold thresholds (content box > 540px active, > 440px idle)
+  // keeps Retry labeled without clipping overall percentage or Clear + Pause | Stop.
+  await page.setViewportSize({ width: 568, height: 720 });
+  await page.goto('/test/visual/visual.html?lang=pt-BR');
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        transferStore: {
+          setTransfersStore: (_updater: (_prev: Record<string, unknown>) => unknown) => void;
+        };
+      }
+    ).transferStore;
+    store.setTransfersStore((prev) => ({
+      ...prev,
+      failedRow: {
+        id: 'failedRow',
+        name: 'archive.tar.gz',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/archive.tar.gz',
+        remoteTarget: '/archive.tar.gz',
+        status: 'error',
+        bytes: 0,
+        total: 1024,
+        startedAt: Date.now(),
+      },
+    }));
+  });
+  await expect(page.locator('.transfer-queue-header [data-action="retry-all"]')).toBeVisible();
+
+  const measureFullHeader = () =>
+    page.evaluate(() => {
+      const header = document.querySelector<HTMLElement>('.transfer-queue-header')!;
+      const right = header.querySelector<HTMLElement>('.transfer-queue-header-right')!;
+      const clear = header.querySelector<HTMLElement>('[data-action="transfer-clear-completed"]')!;
+      const retry = header.querySelector<HTMLElement>('[data-action="retry-all"]')!;
+      const retryLabel = retry.querySelector<HTMLElement>('.transfer-retry-all-label')!;
+      const overall = header.querySelector<HTMLElement>('.transfer-overall');
+      const pct = header.querySelector<HTMLElement>('.transfer-overall-pct');
+      const h = header.getBoundingClientRect();
+      const rightRect = right.getBoundingClientRect();
+      const c = clear.getBoundingClientRect();
+      const r = retry.getBoundingClientRect();
+      const overallRect = overall?.getBoundingClientRect() ?? null;
+      const pctRect = pct?.getBoundingClientRect() ?? null;
+      return {
+        trailingInset: h.right - rightRect.right,
+        labelVisible: getComputedStyle(retryLabel).display !== 'none',
+        labelUnclipped: retryLabel.scrollWidth <= retryLabel.clientWidth + 1,
+        retryFitsBeforeClear: r.right <= c.left,
+        pctUnclipped:
+          overallRect === null ||
+          (pctRect !== null &&
+            pctRect.right <= overallRect.right + 0.5 &&
+            pctRect.left >= overallRect.left - 0.5),
+      };
+    });
+
+  const ptActive = await measureFullHeader();
+  expect(ptActive.labelVisible, 'pt-BR active above 540px keeps label').toBe(true);
+  expect(ptActive.labelUnclipped, 'pt-BR active label is not ellipsized').toBe(true);
+  expect(ptActive.retryFitsBeforeClear, 'pt-BR active retry clears right buttons').toBe(true);
+  expect(ptActive.pctUnclipped, 'pt-BR active pct unclipped').toBe(true);
+  expect(Math.abs(ptActive.trailingInset - 12), 'pt-BR active chrome inset').toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 468, height: 720 });
+  await page.evaluate(() => {
+    const store = (
+      window as unknown as {
+        transferStore: {
+          setTransfersStore: (_updater: (_prev: Record<string, unknown>) => unknown) => void;
+        };
+      }
+    ).transferStore;
+    store.setTransfersStore((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([, row]) => (row as { status?: string }).status === 'error'),
+      ),
+    );
+  });
+  await expect(page.locator('.transfer-overall')).toHaveCount(0);
+  const ptIdle = await measureFullHeader();
+  expect(ptIdle.labelVisible, 'pt-BR idle above 440px keeps label').toBe(true);
+  expect(ptIdle.labelUnclipped, 'pt-BR idle label is not ellipsized').toBe(true);
+  expect(ptIdle.retryFitsBeforeClear, 'pt-BR idle retry clears right buttons').toBe(true);
+  expect(Math.abs(ptIdle.trailingInset - 12), 'pt-BR idle chrome inset').toBeLessThanOrEqual(1);
 });

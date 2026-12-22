@@ -368,7 +368,8 @@
       "copySelectedRight": "העתק את הנבחר →",
       "copySelectedLeft": "← העתק את הנבחר",
       "retryAll": "נסה שוב הכול",
-      "clearCompleted": "נקה העברות שהושלמו"
+      "clearCompleted": "נקה העברות שהושלמו",
+      "clearFailed": "נקה העברות שנכשלו"
     },
     "bookmarks": {
       "title": "סימניות"

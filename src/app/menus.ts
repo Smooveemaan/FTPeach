@@ -103,6 +103,8 @@ export interface ApplicationCommandContext {
     TransfersModel,
     | 'hasCompletedTransfers'
     | 'clearCompletedTransfers'
+    | 'hasFailedTransfers'
+    | 'clearFailedTransfers'
     | 'hasRetryableTransfers'
     | 'retryAllTransfers'
   >;
@@ -519,6 +521,12 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
           label: t('menu.transfer.clearCompleted'),
           disabled: !transfers.hasCompletedTransfers,
           onClick: transfers.clearCompletedTransfers,
+        },
+        {
+          id: 'clear-failed',
+          label: t('menu.transfer.clearFailed'),
+          disabled: !transfers.hasFailedTransfers,
+          onClick: transfers.clearFailedTransfers,
         },
       ],
     },

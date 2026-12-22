@@ -73,35 +73,19 @@
   color: var(--accent-primary);
 }
 
-/* ---------- Transfer queue header ---------- */
-
-/* Rigid action cluster (Clear + [Retry N |] Pause/Resume | Stop) stays pinned
-   to --chrome-inset directly above the row actions column. */
-.transfer-queue-header-right {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-}
-
 /* ---------- Transfer row actions ---------- */
 
 /* Fixed two-slot grid keeps Stop anchored to the trailing slot even when
    Pause/Retry is absent or disabled, so controls never shift under the pointer. */
 .transfer-action-slots {
   display: grid;
-  grid-template-columns: 20px 20px;
-  gap: 2px;
+  grid-template-columns: 28px 28px;
+  gap: 0;
   align-items: center;
   justify-items: center;
 }
 .transfer-action-slots:empty {
   display: none;
-}
-.transfer-queue.narrow .transfer-action-slots {
-  grid-template-columns: 17px 17px;
-  gap: 2px;
 }
 .transfer-action-slots > .retry-btn,
 .transfer-action-slots > .pause-btn {
@@ -196,8 +180,8 @@
   align-items: center;
   justify-content: space-between;
   /* The bottom divider lives on the body below so the header stays an even 28px
-     box (4px around 20px buttons) and clips cleanly when collapsed without
-     doubling the status bar or resizer border underneath. */
+     box with flush full-height action cells and clips cleanly when collapsed
+     without doubling the status bar or resizer border underneath. */
   height: 28px;
   padding: 0 var(--chrome-inset);
   font-size: 11px;
@@ -206,16 +190,16 @@
   text-transform: uppercase;
   color: var(--text-secondary);
   background: var(--bg-panel-alt);
+  /* Mix from --border onto --bg-panel-alt so vertical header hairlines stay
+     visible even in palettes where --border-soft matches --bg-panel-alt. */
+  --strip-divider-color: color-mix(in srgb, var(--border) 24%, var(--bg-panel-alt));
 }
 .section-panel-header:is(:dir(rtl), :lang(ar)) {
   letter-spacing: normal;
 }
 
-/* Title, kind filter, search and connection pill from the line's start, the
-   buttons at its end. The same gap as those buttons keep between themselves
-   (.log-panel-actions), so the line reads as one evenly spaced row. The pill
-   shrinks first, then the search field; too narrow for all of them, the
-   header clips rather than spilling over. */
+/* Title, leading controls/status and trailing full-height cells across
+   Transfers, Log and Terminal headers. */
 .log-panel-header,
 .terminal-panel-header,
 .transfer-queue-header {
@@ -233,22 +217,10 @@
   flex: 0 0 auto;
 }
 /* The gap above is the whole spacing here — the divider's own inline margin
-   would put it further from the title and the filter than the buttons at the
-   header's end are from each other. */
-.log-panel-header .toolbar-divider,
+   would put it further from the title than neighboring elements sit. */
 .terminal-panel-header .toolbar-divider,
 .transfer-queue-header .toolbar-divider {
   margin-inline: 0;
-}
-/* As close together as the pane toolbar's buttons, where the transfer
-   queue's single button gets 10px. */
-.log-panel-actions,
-.terminal-panel-actions {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
 }
 
 /* Shown only while a connection tag filter is active (see .log-line-conn-tag
@@ -346,10 +318,6 @@
   content-visibility: auto;
 }
 
-.log-panel-header.search-open .btn-group > button.btn-icon.header-icon-btn.log-panel-search-toggle {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
 .log-panel-search {
   position: relative;
   flex: 0 1 200px;
@@ -357,16 +325,13 @@
   align-items: center;
   gap: 4px;
   min-width: 60px;
-  height: 20px;
-  padding: 0 5px 0 6px;
-  border: 1px solid var(--control-border-active);
-  border-inline-start: none;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  border-start-end-radius: 3px;
-  border-end-end-radius: 3px;
+  height: 100%;
+  padding: 0 6px 0 8px;
+  border: none;
+  border-inline-end: 1px solid var(--strip-divider-color, var(--border-soft));
+  border-radius: 0;
   /* Cancels .log-panel-header's 6px gap so the field sits flush against the
-     search toggle's single inline-end border, matching .pane-filter. */
+     search toggle's single inline-end border. */
   margin-inline-start: -6px;
   background: var(--bg-base);
   color: var(--text-faint);
@@ -376,10 +341,17 @@
   cursor: text;
   transition: var(--control-transition);
 }
-.log-panel-header.search-open:has(.log-panel-search:focus-within) .log-panel-search-toggle,
+.log-panel-search:last-child {
+  border-inline-end: none;
+}
 .log-panel-search:focus-within {
-  border-color: var(--control-border-active);
+  border-inline-end-color: var(--control-border-active);
   z-index: 2;
+}
+.log-panel-header
+  > .strip-actions.is-leading:has(+ .log-panel-search:focus-within)
+  > .strip-group:last-child {
+  border-inline-end-color: var(--control-border-active);
 }
 .log-panel-search input {
   flex: 1 1 auto;
@@ -402,7 +374,7 @@
 .log-panel.narrow .log-panel-search {
   flex: 1 1 auto;
   min-width: 48px;
-  height: 20px;
+  height: 100%;
 }
 .log-panel.narrow .log-panel-search input {
   font-size: 10px;
@@ -448,54 +420,35 @@
   font-size: 10px;
   gap: 6px;
 }
-.transfer-queue.narrow .transfer-queue-header-right {
-  gap: 4px;
+.log-panel.narrow .log-panel-header.search-open:has(> .log-panel-search:last-child) {
+  padding-inline-end: 0;
 }
 
-/* Higher specificity than .btn-icon (connection.css) so standalone and grouped
-   section header buttons always stay identically sized across Vite HMR reloads. */
-.btn.btn-icon.header-icon-btn {
-  flex: 0 0 auto;
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0;
-  border-radius: 3px;
+/* Transfers-specific container-query fold for Retry all inside the shared
+   .strip-actions / .strip-group / .strip-btn header primitive. */
+.btn.strip-btn.transfer-retry-all-btn {
+  min-width: 28px;
+  overflow: hidden;
 }
-.btn-group > button.btn-icon.header-icon-btn {
-  border-radius: 0;
+@container (max-width: 540px) {
+  .transfer-queue-header:has(.transfer-overall) .btn.strip-btn.transfer-retry-all-btn {
+    width: 28px;
+    padding: 0;
+    gap: 0;
+  }
+  .transfer-queue-header:has(.transfer-overall) .transfer-retry-all-label {
+    display: none;
+  }
 }
-.btn-group > button.btn-icon.header-icon-btn + button.btn-icon.header-icon-btn {
-  width: 19px;
-  min-width: 19px;
-}
-.btn-group > button.btn-icon.header-icon-btn.transfer-retry-all-btn {
-  width: auto;
-  min-width: 20px;
-  padding-inline: 5px 6px;
-  gap: 3px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  font-variant-numeric: tabular-nums;
-}
-.transfer-queue.narrow .btn-group > button.btn-icon.header-icon-btn.transfer-retry-all-btn {
-  padding-inline: 4px 5px;
-  gap: 2px;
-  font-size: 10.5px;
-}
-.btn-group > button.btn-icon.header-icon-btn:first-child {
-  border-start-start-radius: 3px;
-  border-end-start-radius: 3px;
-}
-.btn-group > button.btn-icon.header-icon-btn:last-child {
-  border-start-end-radius: 3px;
-  border-end-end-radius: 3px;
-}
-.btn.btn-icon.header-icon-btn:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline-offset: -1px;
+@container (max-width: 440px) {
+  .btn.strip-btn.transfer-retry-all-btn {
+    width: 28px;
+    padding: 0;
+    gap: 0;
+  }
+  .transfer-retry-all-label {
+    display: none;
+  }
 }
 .log-panel.narrow .log-panel-body {
   padding: 0 var(--chrome-inset) 4px;

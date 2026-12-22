@@ -334,13 +334,17 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
     const actionsEl = el.querySelector<HTMLElement>('.status-strip-error-actions')!;
     const scrollRect = scrollEl.getBoundingClientRect();
     const actionsRect = actionsEl.getBoundingClientRect();
-    const lineHeight = parseFloat(getComputedStyle(scrollEl).lineHeight);
+    const scrollStyle = getComputedStyle(scrollEl);
+    const lineHeight = parseFloat(scrollStyle.lineHeight);
+    const padY = (parseFloat(scrollStyle.getPropertyValue('--strip-pad-y')) || 0) * 2;
     return {
-      scrollOverflow: getComputedStyle(scrollEl).overflowY,
+      scrollOverflow: scrollStyle.overflowY,
       textOverflow: getComputedStyle(textEl).overflowY,
       scrollOverflows: scrollEl.scrollHeight > scrollEl.clientHeight,
       scrollClientHeight: scrollEl.clientHeight,
       lineHeight,
+      padY,
+      multiline: el.getAttribute('data-multiline'),
       actionsInsideClientWidth: actionsRect.right <= scrollRect.left + scrollEl.clientWidth + 1,
       actionsBottom: actionsRect.bottom,
       initialHeight: el.getBoundingClientRect().height,
@@ -350,8 +354,9 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
   expect(layout.textOverflow).not.toBe('auto');
   expect(layout.scrollOverflows).toBe(true);
   expect(layout.actionsInsideClientWidth).toBe(true);
-  // Viewport holds exactly 4 lines so line 5 never peeks at the bottom.
-  expect(layout.scrollClientHeight).toBe(layout.lineHeight * 4);
+  expect(layout.multiline).toBe('true');
+  // Unobstructed text viewport holds exactly 4 lines between sticky 4px masks so line 5 never peeks.
+  expect(layout.scrollClientHeight - layout.padY).toBe(layout.lineHeight * 4);
 
   // Drag top resizer upward to expand without resizing dialog or shifting footer.
   const resizer = alert.locator('.status-strip-resizer');

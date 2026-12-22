@@ -361,7 +361,8 @@
       "copySelectedRight": "Salin yang Dipilih →",
       "copySelectedLeft": "← Salin yang Dipilih",
       "retryAll": "Coba Lagi Semua",
-      "clearCompleted": "Bersihkan yang Selesai"
+      "clearCompleted": "Bersihkan yang Selesai",
+      "clearFailed": "Bersihkan yang Gagal"
     },
     "bookmarks": {
       "title": "Bookmark"

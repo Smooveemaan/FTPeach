@@ -389,7 +389,8 @@
       "copySelectedRight": "نسخ المحدد →",
       "copySelectedLeft": "← نسخ المحدد",
       "retryAll": "إعادة محاولة الكل",
-      "clearCompleted": "مسح المكتملة"
+      "clearCompleted": "مسح المكتملة",
+      "clearFailed": "مسح الفاشلة"
     },
     "bookmarks": {
       "title": "الإشارات المرجعية"

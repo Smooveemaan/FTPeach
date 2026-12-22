@@ -361,7 +361,8 @@
       "copySelectedRight": "Sao chép phần đã chọn →",
       "copySelectedLeft": "← Sao chép phần đã chọn",
       "retryAll": "Thử lại tất cả",
-      "clearCompleted": "Xóa các mục đã hoàn tất"
+      "clearCompleted": "Xóa các mục đã hoàn tất",
+      "clearFailed": "Xóa các mục thất bại"
     },
     "bookmarks": {
       "title": "Dấu trang"

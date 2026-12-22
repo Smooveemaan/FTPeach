@@ -80,7 +80,7 @@ export const COLUMN_DEFAULT_WIDTHS: Record<TransferColumnKey, number> = {
   speed: 110,
   remaining: 86,
   status: 118,
-  actions: 44,
+  actions: 56,
 };
 export const COLUMN_MIN_WIDTHS: Record<ResizableColumnKey, number> = {
   file: 140,

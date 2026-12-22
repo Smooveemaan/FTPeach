@@ -368,7 +368,8 @@
       "copySelectedRight": "Copiar selección →",
       "copySelectedLeft": "← Copiar selección",
       "retryAll": "Reintentar todas",
-      "clearCompleted": "Quitar completadas"
+      "clearCompleted": "Quitar completadas",
+      "clearFailed": "Quitar fallidas"
     },
     "bookmarks": {
       "title": "Marcadores"

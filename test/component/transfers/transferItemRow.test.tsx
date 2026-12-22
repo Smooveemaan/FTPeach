@@ -746,25 +746,25 @@ test('finished, failed, and stopped transfer rows show their completion time in 
       ['file', 'status'],
     );
     expect(failed.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
-      'Error · \u206801:13:10\u2069',
+      '\u206801:13:10\u2069 — The server stopped responding.',
     );
     expect(failed.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 · The server stopped responding.',
+      '\u206801:13:10\u2069 — The server stopped responding.',
     );
     failed.unmount();
 
     const stopped = renderRow({ ...cancelledRow, finishedAt: at }, ['file', 'status']);
     expect(stopped.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
-      'Cancelled · \u206801:13:10\u2069',
+      '\u206801:13:10\u2069 — Cancelled by user',
     );
     expect(stopped.container.querySelector('.t-sub')?.getAttribute('data-tooltip')).toBe(
-      '\u206801:13:10\u2069 · Cancelled by user',
+      '\u206801:13:10\u2069 — Cancelled by user',
     );
     stopped.unmount();
 
     const done = renderRow({ ...cancelledRow, status: 'done', finishedAt: at }, ['file', 'status']);
     expect(done.container.querySelector('.t-status')?.getAttribute('data-tooltip')).toBe(
-      'Done · \u206801:13:10\u2069',
+      '\u206801:13:10\u2069',
     );
     done.unmount();
 

@@ -368,7 +368,8 @@
       "copySelectedRight": "Copiar seleção →",
       "copySelectedLeft": "← Copiar seleção",
       "retryAll": "Tentar novamente todas",
-      "clearCompleted": "Limpar concluídas"
+      "clearCompleted": "Limpar concluídas",
+      "clearFailed": "Limpar transferências com falha"
     },
     "bookmarks": {
       "title": "Favoritos"

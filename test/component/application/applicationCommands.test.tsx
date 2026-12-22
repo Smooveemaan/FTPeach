@@ -127,6 +127,8 @@ function mount(h: Harness) {
     transfers: {
       hasCompletedTransfers: false,
       clearCompletedTransfers: menuOnly,
+      hasFailedTransfers: false,
+      clearFailedTransfers: menuOnly,
       hasRetryableTransfers: false,
       retryAllTransfers: async () => {},
     },

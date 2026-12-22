@@ -2102,6 +2102,134 @@ test('summary flags (hasActiveTransfers/hasPausedTransfers/hasRetryableTransfers
   });
 });
 
+test('clearCompletedTransfers removes done and stopped rows while preserving errors until clearFailedTransfers', async () => {
+  const withdrawn: Array<{ message: string; owner: string | undefined }> = [];
+  await withHarness(
+    async ({ getApi, getSnapshot, mockApi, setSnapshot }) => {
+      mockApi.transfer.upload = async () => ({ ok: false, error: 'Permission denied' });
+      await act(async () => {
+        await getApi().runUpload('c1', 'sftp', 'C:\\local\\bad.txt', 'bad.txt', '/remote');
+      });
+
+      setSnapshot((prev) => ({
+        ...prev,
+        doneRow: {
+          id: 'doneRow',
+          name: 'good.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\good.txt',
+          remoteTarget: '/remote/good.txt',
+          status: 'done',
+          bytes: 10,
+          total: 10,
+          startedAt: 1,
+        },
+        stoppedRow: {
+          id: 'stoppedRow',
+          name: 'stop.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\stop.txt',
+          remoteTarget: '/remote/stop.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 2,
+        },
+        pausedRow: {
+          id: 'pausedRow',
+          name: 'pause.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\pause.txt',
+          remoteTarget: '/remote/pause.txt',
+          status: 'paused',
+          bytes: 5,
+          total: 10,
+          startedAt: 3,
+        },
+      }));
+
+      assert.equal(getApi().hasCompletedTransfers, true);
+      assert.equal(getApi().hasFailedTransfers, true);
+
+      // Clear Completed removes done and stopped rows, leaving error and paused intact.
+      await act(async () => {
+        getApi().clearCompletedTransfers();
+      });
+      assert.deepEqual(
+        Object.values(getSnapshot())
+          .map((row) => row.status)
+          .sort(),
+        ['error', 'paused'],
+      );
+      assert.equal(getApi().hasCompletedTransfers, false);
+      assert.equal(getApi().hasFailedTransfers, true);
+      assert.equal(
+        withdrawn.some((entry) => entry.owner === 'transfers:failed'),
+        false,
+      );
+
+      // Re-add done and stopped rows so Clear Failed proves it removes only error rows.
+      setSnapshot((prev) => ({
+        ...prev,
+        doneRow: {
+          id: 'doneRow',
+          name: 'good.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\good.txt',
+          remoteTarget: '/remote/good.txt',
+          status: 'done',
+          bytes: 10,
+          total: 10,
+          startedAt: 4,
+        },
+        stoppedRow: {
+          id: 'stoppedRow',
+          name: 'stop.txt',
+          direction: 'up',
+          protocol: 'sftp',
+          connectionId: 'c1',
+          localFile: 'C:\\local\\stop.txt',
+          remoteTarget: '/remote/stop.txt',
+          status: 'stopped',
+          bytes: 0,
+          total: 10,
+          startedAt: 5,
+        },
+      }));
+      assert.equal(getApi().hasCompletedTransfers, true);
+
+      await act(async () => {
+        getApi().clearFailedTransfers();
+      });
+      assert.deepEqual(
+        Object.values(getSnapshot())
+          .map((row) => row.status)
+          .sort(),
+        ['done', 'paused', 'stopped'],
+      );
+      assert.equal(getApi().hasCompletedTransfers, true);
+      assert.equal(getApi().hasFailedTransfers, false);
+      assert.equal(
+        withdrawn.some((entry) => entry.owner === 'transfers:failed'),
+        true,
+      );
+    },
+    {
+      withdrawErrorMessage: (message, owner) => {
+        withdrawn.push({ message, owner });
+      },
+    },
+  );
+});
+
 test('buffered progress and error events cannot settle a cancelling attempt before its command returns', async () => {
   await withHarness(async ({ getApi, getSnapshot, emitProgress, mockApi }) => {
     const { id, runPromise } = await startStuckUpload(getApi, getSnapshot, 'c1', 'sftp');

@@ -361,7 +361,8 @@
       "copySelectedRight": "選択項目をコピー →",
       "copySelectedLeft": "← 選択項目をコピー",
       "retryAll": "すべて再試行",
-      "clearCompleted": "完了した転送をクリア"
+      "clearCompleted": "完了した転送をクリア",
+      "clearFailed": "失敗した転送をクリア"
     },
     "bookmarks": {
       "title": "ブックマーク"

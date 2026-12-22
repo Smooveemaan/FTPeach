@@ -368,7 +368,8 @@
       "copySelectedRight": "Copiază selecția →",
       "copySelectedLeft": "← Copiază selecția",
       "retryAll": "Reîncearcă tot",
-      "clearCompleted": "Elimină transferurile finalizate"
+      "clearCompleted": "Elimină transferurile finalizate",
+      "clearFailed": "Elimină transferurile eșuate"
     },
     "bookmarks": {
       "title": "Marcaje"

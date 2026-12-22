@@ -375,7 +375,8 @@
       "copySelectedRight": "Скопировать выделенное →",
       "copySelectedLeft": "← Скопировать выделенное",
       "retryAll": "Повторить все",
-      "clearCompleted": "Очистить завершённые"
+      "clearCompleted": "Очистить завершённые",
+      "clearFailed": "Очистить неудавшиеся"
     },
     "bookmarks": {
       "title": "Закладки"

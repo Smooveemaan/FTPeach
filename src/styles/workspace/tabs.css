@@ -306,6 +306,13 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 
 .status-strip-error {
   --strip-line-height: 16px;
+  --strip-pad-y: 4px;
+  /* Status strips sit on darker --bg-base rather than --bg-panel-alt; blend
+     hairlines slightly toward the strip surface so dividers match the quiet
+     contrast of Transfers/Log/Terminal headers instead of standing out. */
+  --strip-divider-color: color-mix(in srgb, var(--border-soft) 72%, var(--bg-base));
+  --strip-hover-bg: color-mix(in srgb, var(--bg-raised) 50%, var(--bg-base));
+  --strip-active-bg: color-mix(in srgb, var(--bg-raised) 68%, var(--bg-base));
   position: relative;
   z-index: 1;
   display: flex;
@@ -362,10 +369,11 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   transition-delay: 0s;
 }
 
-/* Outer vertical breathing room sits outside the scroll viewport so the next
-   line below the 4-line cap can never peek into the bottom padding. Anchor the
-   scroll viewport to the bottom edge so shrinking from an expanded error to a
-   shorter one keeps the sticky action buttons completely stationary. */
+/* Anchor the scroll viewport to the bottom edge so shrinking from an expanded
+   error to a shorter one keeps the sticky 28px flush action strip stationary.
+   The 4px top/bottom text masks live inside .status-strip-error-text-slot so
+   action cells span the full 28px strip height while line 5 never peeks below
+   the 4-line cap. */
 .status-strip-error-body {
   position: relative;
   z-index: 1;
@@ -374,7 +382,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding-block: 4px;
+  padding-block: 0;
 }
 .status-strip-error.is-opening .status-strip-error-body,
 .status-strip-error.is-closing .status-strip-error-body {
@@ -384,7 +392,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .status-strip-error-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: calc(var(--strip-line-height) * 4);
+  max-height: calc(var(--strip-line-height) * 4 + var(--strip-pad-y) * 2);
   overflow-y: auto;
   overscroll-behavior: contain;
   font-family: var(--font-mono);
@@ -405,15 +413,25 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 .status-strip-error-inner:has(.status-strip-error-action-btn) {
   flex-wrap: wrap;
-  row-gap: 4px;
+  row-gap: 0;
 }
 .status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-text-slot {
   flex: 1 1 160px;
 }
 .status-strip-error-inner:has(.status-strip-error-action-btn) .status-strip-error-actions {
   margin-inline-start: auto;
-  flex-wrap: wrap;
+  max-width: 100%;
+  flex-wrap: nowrap;
   justify-content: flex-end;
+}
+.status-strip-error-actions > .strip-group:has(> .status-strip-error-action-btn) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.btn.strip-btn.status-strip-error-action-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 .modal .status-strip-error-inner {
   padding-inline: var(--modal-inset);
@@ -422,14 +440,31 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .status-strip-error-text-slot {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 20px;
+  min-height: 28px;
   display: flex;
-  align-items: center;
-  overflow: hidden;
+  flex-direction: column;
+  justify-content: center;
+  overflow-x: clip;
+}
+.status-strip-error-text-slot::before,
+.status-strip-error-text-slot::after {
+  content: '';
+  display: block;
+  flex: 0 0 var(--strip-pad-y);
+  position: sticky;
+  z-index: 1;
+  background: var(--bg-base);
+  pointer-events: none;
+}
+.status-strip-error-text-slot::before {
+  top: 0;
+}
+.status-strip-error-text-slot::after {
+  bottom: 0;
 }
 
 .status-strip-error-text {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
@@ -457,25 +492,37 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .status-strip-error-actions {
   position: sticky;
   bottom: 0;
-  flex: 0 0 auto;
+  z-index: 2;
+  height: auto;
+  min-height: 28px;
   align-self: flex-end;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  background: var(--bg-base);
+}
+.status-strip-error-actions > .strip-group {
+  height: 28px;
+}
+/* On multiline/wrapped strips (> 28px tall), close the top of the docked 28px
+   action groups with a 1px border so vertical dividers never end in empty
+   space and button hover fills never paint over the top hairline; single-line
+   strips sit flush against the strip's top border. */
+.status-strip-error[data-multiline='true'] .status-strip-error-actions > .strip-group {
+  border-top: 1px solid var(--strip-divider-color);
 }
 
-.status-strip-error-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  margin-inline-end: 4px;
+.status-strip-error-pager .btn.strip-btn-icon {
+  width: 24px;
+  min-width: 24px;
 }
-.status-strip-error-pager .btn-icon svg:dir(rtl) {
+.status-strip-error-pager .strip-btn svg:dir(rtl) {
   transform: scaleX(-1);
 }
 
 .status-strip-error-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 24px;
+  padding-inline: 2px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;
@@ -493,45 +540,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   .status-strip-resizer::after {
     transition: none;
   }
-}
-
-.btn.btn-icon.status-strip-error-btn {
-  position: relative;
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-faint);
-}
-.btn.status-strip-error-action-btn {
-  height: 20px;
-  padding-block: 0;
-  padding-inline: 7px;
-  gap: 4px;
-  border-radius: 3px;
-  border-color: var(--border);
-  font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-}
-.btn.status-strip-error-action-btn:has(> svg) {
-  padding-inline: 5px 7px;
-}
-.btn.status-strip-error-action-btn:focus-visible:where(html[data-keyboard-navigation] *) {
-  outline-offset: -1px;
-}
-.btn.btn-icon.status-strip-error-btn::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-}
-.btn.btn-icon.status-strip-error-btn.is-close:hover:not(:disabled),
-.btn.btn-icon.status-strip-error-btn.is-close:active:not(:disabled) {
-  background: transparent;
-  border-color: transparent;
-  color: var(--status-error);
 }
 
 

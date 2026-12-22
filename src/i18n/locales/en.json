@@ -361,7 +361,8 @@
       "copySelectedRight": "Copy Selected →",
       "copySelectedLeft": "← Copy Selected",
       "retryAll": "Retry All",
-      "clearCompleted": "Clear Completed"
+      "clearCompleted": "Clear Completed",
+      "clearFailed": "Clear Failed"
     },
     "bookmarks": {
       "title": "Bookmarks"

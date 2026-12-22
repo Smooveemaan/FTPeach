@@ -6,8 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The Transfers header shows a compact retry-all count beside Pause/Resume and Stop, the Transfer
-  menu adds "Retry All", and finished, failed, or cancelled rows can be removed individually.
+- The Transfers header shows a "Retry all (N)" button, the Transfer menu adds "Retry All" and
+  "Clear Failed", and finished, failed, or cancelled rows can be removed individually.
 - Error strips in the main window, file panes, and dialogs display the time each error occurred, and
   finished, failed, or cancelled transfer rows show their completion time in tooltips.
 - Added a "Folders always on top" toggle (enabled by default) in the file pane column header menu
@@ -20,16 +20,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Failed transfers aggregate into a single error strip with "Show in Transfers" and "Retry All"
-  instead of stacking one error per file; transfer timeouts name the file without connection-setup
-  advice, waiting transfers show "Waiting…" instead of `0 B/s` before bytes move, and the protocol
-  log records keep-alive losses, browse auto-reconnects, and transfer connection reconnects and
-  errors.
+- Failed transfers aggregate into a single error strip with "Show in Transfers" (and "Retry All"
+  when the Transfers panel is hidden) instead of stacking one error per file; transfer timeouts
+  name the file without connection-setup advice, waiting transfers show "Waiting…" instead of
+  `0 B/s` before bytes move, and the protocol log records keep-alive losses, browse
+  auto-reconnects, and transfer connection reconnects and errors.
 - File panes and the Bookmark Manager sort numbered names in natural numeric order (for example,
   `file2` before `file10`), and file panes tie-break equal dates, sizes, or types deterministically
   by name ascending.
 - Bulk Pause/Resume and Stop queue controls also appear in the Transfers header alongside the top
   toolbar, and Refresh sits as its own toolbar button before them.
+- "Clear Completed" in Transfers and the Transfer menu removes only finished and cancelled rows,
+  leaving failed rows visible until retried or cleared via "Clear Failed" (in the Transfer menu or
+  the Transfers header broom menu when failed rows exist) or individual removal.
+- Section headers (Transfers, Log, Terminal) and bottom error/notice strips share full-height
+  flush action cells grouped by hairline dividers.
 - Disconnected server panes show "No saved bookmarks" when empty and "Bookmarks" above the
   saved-bookmark list instead of referring to recent connections.
 

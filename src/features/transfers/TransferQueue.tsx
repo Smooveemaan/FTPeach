@@ -73,6 +73,7 @@ interface TransferQueueProps {
   onStopAll?: (() => void) | undefined;
   onRemove?: ((id: string) => void) | undefined;
   onClearCompleted: () => void;
+  onClearFailed?: (() => void) | undefined;
   /** Open connections' names. Closed ones come from `rememberConnectionLabels`. */
   connectionLabels?: ReadonlyMap<string, string> | undefined;
   height?: number | undefined;
@@ -273,6 +274,7 @@ function TransferQueue({
   onStopAll,
   onRemove,
   onClearCompleted,
+  onClearFailed,
   connectionLabels,
   height,
   narrow,
@@ -315,10 +317,16 @@ function TransferQueue({
   const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number; aboveY: number } | null>(
     null,
   );
+  const [clearMenu, setClearMenu] = useState<{ x: number; y: number; aboveY: number } | null>(null);
   const hasProgress = getProgressTransferIds().size > 0;
   const summary = getTransferSummarySnapshot();
   const hasCompleted = summary.hasCompletedTransfers;
+  const hasFailed = summary.hasFailedTransfers;
   const retryableCount = summary.retryableTransfersCount;
+  if (clearMenu !== null && (!hasFailed || !onClearFailed)) {
+    setClearMenu(null);
+  }
+  const clearMenuOpen = clearMenu !== null && hasFailed && !!onClearFailed;
   const [speedTracker] = useState(createSpeedTracker);
   const sortKeyRef = useRef(sort.key);
   useLayoutEffect(() => {
@@ -413,8 +421,13 @@ function TransferQueue({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(height ?? 300);
   const rowHeight = narrow ? 32 : 38;
-  const [focusRequest, setFocusRequest] = useState<{ index: number; token: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    index: number;
+    token: number;
+    highlight?: boolean;
+  } | null>(null);
   const lastFocusedTokenRef = useRef(0);
+  const revealCleanupRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
@@ -444,7 +457,25 @@ function TransferQueue({
     if (!virtual && typeof row.scrollIntoView === 'function') {
       row.scrollIntoView({ block: 'nearest' });
     }
+    if (focusRequest.highlight) {
+      revealCleanupRef.current?.();
+      row.classList.remove('is-reveal-highlight');
+      void row.offsetWidth;
+      row.classList.add('is-reveal-highlight');
+      const onEnd = (event: AnimationEvent) => {
+        if (event.target !== row) return;
+        row.classList.remove('is-reveal-highlight');
+        row.removeEventListener('animationend', onEnd);
+        revealCleanupRef.current = null;
+      };
+      row.addEventListener('animationend', onEnd);
+      revealCleanupRef.current = () => {
+        row.classList.remove('is-reveal-highlight');
+        row.removeEventListener('animationend', onEnd);
+      };
+    }
   }, [focusRequest, virtual]);
+  useEffect(() => () => revealCleanupRef.current?.(), []);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (
@@ -505,9 +536,9 @@ function TransferQueue({
   const flexibleFile = visibleReorderableKeys.includes('file') && !effectiveColumnWidths.file;
   const lastReorderableKey = visibleReorderableKeys[visibleReorderableKeys.length - 1];
   const flexibleKey = flexibleFile ? 'file' : lastReorderableKey;
-  // The actions track carries its own leading/trailing inset (8px + 12px desktop,
-  // 5px + 12px narrow) so sticky alignment needs zero negative margins.
-  const actionsTrackWidth = widthOf('actions') + (narrow ? 17 : 20);
+  // Matches the trailing Pause/Stop header group (1px seam + 56px cells + 12px inset = 69px)
+  // so the vertical actions divider and row icons align directly under the header controls.
+  const actionsTrackWidth = widthOf('actions') + 13;
   const columnGap = narrow ? 6 : 10;
   const leadingTracks = [
     `${widthOf('direction')}px`,
@@ -791,7 +822,11 @@ function TransferQueue({
       list.scrollTop = nextScrollTop;
       setScrollTop(nextScrollTop);
     }
-    setFocusRequest((previous) => ({ index: failedIndex, token: (previous?.token ?? 0) + 1 }));
+    setFocusRequest((previous) => ({
+      index: failedIndex,
+      token: (previous?.token ?? 0) + 1,
+      highlight: true,
+    }));
   }, [isCollapsed, items, onFailedRevealed, revealFailedToken, rowHeight, virtual]);
 
   return (
@@ -807,6 +842,7 @@ function TransferQueue({
           event.preventDefault();
           event.stopPropagation();
           setColumnMenu(null);
+          setClearMenu(null);
           const rect = event.currentTarget.getBoundingClientRect();
           setHeaderMenu({ x: event.clientX, y: rect.bottom, aboveY: rect.top });
         }}
@@ -819,41 +855,67 @@ function TransferQueue({
             subscribeSpeedChanges={speedTracker.subscribeAny}
           />
         )}
-        <div className="transfer-queue-header-right">
-          {/* Matches the log panel's own icon-only treatment (see
-              LogPanel.tsx) in both narrow and full layouts now, rather than
-              switching to a text label once there's room to spare. */}
-          <button
-            type="button"
-            className="btn btn-icon header-icon-btn"
-            data-action="transfer-clear-completed"
-            data-tooltip={t('menu.transfer.clearCompleted')}
-            aria-label={t('menu.transfer.clearCompleted')}
-            onClick={onClearCompleted}
-            disabled={!hasCompleted}
-          >
-            <Icon name="broom" size={12} />
-          </button>
-          <div className="btn-group">
-            {retryableCount > 0 && onRetryAll && (
+        <div className="strip-actions is-trailing transfer-queue-header-right">
+          {retryableCount > 0 && onRetryAll && (
+            <div className="strip-group">
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn transfer-retry-all-btn armed"
+                className="btn strip-btn strip-btn-accent transfer-retry-all-btn"
                 data-action="retry-all"
-                data-tooltip={t('transferQueue.retryAll', { count: retryableCount })}
+                data-tooltip={t('viewToolbar.retryAllStopped')}
                 aria-label={t('transferQueue.retryAll', { count: retryableCount })}
                 onClick={onRetryAll}
               >
-                <Icon name="retry" size={11} />
-                <span className="transfer-retry-all-count" aria-hidden="true">
-                  {retryableCount}
+                <Icon name="retry" size={12} />
+                <span className="strip-btn-label transfer-retry-all-label">
+                  {t('transferQueue.retryAll', { count: retryableCount })}
                 </span>
               </button>
-            )}
+            </div>
+          )}
+          <div className="strip-group">
+            <button
+              type="button"
+              className={`btn strip-btn strip-btn-icon header-icon-btn ${clearMenuOpen ? 'active' : ''}`}
+              data-action="transfer-clear-completed"
+              data-tooltip={
+                !hasCompleted && hasFailed && onClearFailed
+                  ? t('menu.transfer.clearFailed')
+                  : t('menu.transfer.clearCompleted')
+              }
+              aria-label={
+                !hasCompleted && hasFailed && onClearFailed
+                  ? t('menu.transfer.clearFailed')
+                  : t('menu.transfer.clearCompleted')
+              }
+              aria-haspopup={hasFailed && onClearFailed ? 'menu' : undefined}
+              aria-expanded={hasFailed && onClearFailed ? clearMenuOpen : undefined}
+              onMouseDown={(event) => {
+                if (clearMenuOpen) event.stopPropagation();
+              }}
+              onClick={(event) => {
+                if (hasFailed && onClearFailed) {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setHeaderMenu(null);
+                  setColumnMenu(null);
+                  const x = document.documentElement.dir === 'rtl' ? rect.right : rect.left;
+                  setClearMenu((open) =>
+                    open ? null : { x, y: rect.bottom + 2, aboveY: rect.top - 2 },
+                  );
+                  return;
+                }
+                onClearCompleted();
+              }}
+              disabled={!hasCompleted && !(hasFailed && onClearFailed)}
+            >
+              <Icon name="broom" size={12} />
+            </button>
+          </div>
+          <div className="strip-group">
             {summary.canResumeAllTransfers ? (
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn armed"
+                className="btn strip-btn strip-btn-icon header-icon-btn armed"
                 data-action="transfer-resume-all"
                 data-tooltip={t('viewToolbar.resumeAllPaused')}
                 aria-label={t('viewToolbar.resumeAllPaused')}
@@ -864,7 +926,7 @@ function TransferQueue({
             ) : (
               <button
                 type="button"
-                className={`btn btn-icon header-icon-btn ${
+                className={`btn strip-btn strip-btn-icon header-icon-btn ${
                   summary.hasActiveTransfers && summary.hasPausableTransfers ? 'armed' : ''
                 }`}
                 data-action="transfer-pause-all"
@@ -886,7 +948,7 @@ function TransferQueue({
             )}
             <button
               type="button"
-              className={`btn btn-icon header-icon-btn ${
+              className={`btn strip-btn strip-btn-icon header-icon-btn ${
                 summary.hasActiveTransfers || summary.hasPausedTransfers ? 'armed' : ''
               }`}
               data-action="transfer-stop-all"
@@ -907,6 +969,7 @@ function TransferQueue({
             event.preventDefault();
             event.stopPropagation();
             setHeaderMenu(null);
+            setClearMenu(null);
             setColumnMenu({ x: event.clientX, y: event.clientY });
           }}
           ref={colHeaderRef}
@@ -1013,6 +1076,28 @@ function TransferQueue({
           <div aria-hidden="true" style={{ height: (items.length - end) * rowHeight }} />
         )}
       </div>
+      {clearMenu && hasFailed && onClearFailed && (
+        <ContextMenu
+          {...clearMenu}
+          minWidth={172}
+          onClose={() => setClearMenu(null)}
+          items={[
+            {
+              id: 'clear-completed',
+              label: t('menu.transfer.clearCompleted'),
+              disabled: !hasCompleted,
+              onClick: onClearCompleted,
+            },
+            {
+              id: 'clear-failed',
+              label: t('menu.transfer.clearFailed'),
+              danger: true,
+              disabled: !hasFailed,
+              onClick: onClearFailed,
+            },
+          ]}
+        />
+      )}
       {headerMenu && (
         <ContextMenu
           {...headerMenu}

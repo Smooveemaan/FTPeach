@@ -361,7 +361,8 @@
       "copySelectedRight": "Αντιγραφή επιλεγμένων →",
       "copySelectedLeft": "← Αντιγραφή επιλεγμένων",
       "retryAll": "Επανάληψη όλων",
-      "clearCompleted": "Εκκαθάριση ολοκληρωμένων"
+      "clearCompleted": "Εκκαθάριση ολοκληρωμένων",
+      "clearFailed": "Εκκαθάριση αποτυχημένων"
     },
     "bookmarks": {
       "title": "Σελιδοδείκτες"

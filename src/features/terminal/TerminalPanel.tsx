@@ -135,23 +135,25 @@ function TerminalPanel({
             </span>
           </>
         )}
-        <span className="terminal-panel-actions">
+        <span className="strip-actions is-trailing terminal-panel-actions">
           {(status === 'exited' || status === 'error') && (
-            <button
-              type="button"
-              className="btn btn-icon header-icon-btn"
-              data-action="terminal-reconnect"
-              data-tooltip={t('terminal.reconnect')}
-              aria-label={t('terminal.reconnect')}
-              onClick={handler(() => store.reconnect(connectionId))}
-            >
-              <Icon name="refresh" size={12} />
-            </button>
+            <div className="strip-group">
+              <button
+                type="button"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
+                data-action="terminal-reconnect"
+                data-tooltip={t('terminal.reconnect')}
+                aria-label={t('terminal.reconnect')}
+                onClick={handler(() => store.reconnect(connectionId))}
+              >
+                <Icon name="refresh" size={12} />
+              </button>
+            </div>
           )}
-          <div className="btn-group">
+          <div className="strip-group">
             <button
               type="button"
-              className="btn btn-icon header-icon-btn"
+              className="btn strip-btn strip-btn-icon header-icon-btn"
               data-action="terminal-copy"
               data-tooltip={t('terminal.contextMenu.copy')}
               aria-label={t('terminal.contextMenu.copy')}
@@ -162,7 +164,7 @@ function TerminalPanel({
             </button>
             <button
               type="button"
-              className="btn btn-icon header-icon-btn"
+              className="btn strip-btn strip-btn-icon header-icon-btn"
               data-action="terminal-paste"
               data-tooltip={t('terminal.contextMenu.paste')}
               aria-label={t('terminal.contextMenu.paste')}
@@ -172,11 +174,11 @@ function TerminalPanel({
               <Icon name="clipboard" size={12} />
             </button>
           </div>
-          <div className="btn-group">
+          <div className="strip-group">
             {moveMeta && (
               <button
                 type="button"
-                className="btn btn-icon header-icon-btn"
+                className="btn strip-btn strip-btn-icon header-icon-btn"
                 data-action="terminal-move-pane"
                 data-tooltip={moveLabel}
                 aria-label={moveLabel}
@@ -189,7 +191,7 @@ function TerminalPanel({
               <>
                 <button
                   type="button"
-                  className="btn btn-icon header-icon-btn"
+                  className="btn strip-btn strip-btn-icon header-icon-btn"
                   data-action="terminal-collapse"
                   data-tooltip={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
                   aria-label={isCollapsed ? t('terminal.expand') : t('terminal.collapse')}
@@ -199,7 +201,7 @@ function TerminalPanel({
                 </button>
                 <button
                   type="button"
-                  className="btn btn-icon header-icon-btn"
+                  className="btn strip-btn strip-btn-icon header-icon-btn"
                   data-action="terminal-maximize"
                   data-tooltip={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
                   aria-label={isMaximized ? t('terminal.restore') : t('terminal.maximize')}
@@ -211,7 +213,7 @@ function TerminalPanel({
             )}
             <button
               type="button"
-              className="btn btn-icon header-icon-btn"
+              className="btn strip-btn strip-btn-icon strip-btn-danger header-icon-btn"
               data-action="terminal-close"
               data-tooltip={t('terminal.close')}
               aria-label={t('terminal.close')}

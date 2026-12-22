@@ -375,7 +375,8 @@
       "copySelectedRight": "Kopiuj zaznaczone →",
       "copySelectedLeft": "← Kopiuj zaznaczone",
       "retryAll": "Ponów wszystkie",
-      "clearCompleted": "Wyczyść zakończone"
+      "clearCompleted": "Wyczyść zakończone",
+      "clearFailed": "Wyczyść nieudane"
     },
     "bookmarks": {
       "title": "Zakładki"

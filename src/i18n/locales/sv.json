@@ -361,7 +361,8 @@
       "copySelectedRight": "Kopiera det markerade →",
       "copySelectedLeft": "← Kopiera det markerade",
       "retryAll": "Försök igen med alla",
-      "clearCompleted": "Rensa avslutade"
+      "clearCompleted": "Rensa avslutade",
+      "clearFailed": "Rensa misslyckade"
     },
     "bookmarks": {
       "title": "Bokmärken"

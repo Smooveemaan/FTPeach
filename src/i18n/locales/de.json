@@ -361,7 +361,8 @@
       "copySelectedRight": "Auswahl kopieren →",
       "copySelectedLeft": "← Auswahl kopieren",
       "retryAll": "Alle wiederholen",
-      "clearCompleted": "Abgeschlossene entfernen"
+      "clearCompleted": "Abgeschlossene entfernen",
+      "clearFailed": "Fehlgeschlagene entfernen"
     },
     "bookmarks": {
       "title": "Lesezeichen"

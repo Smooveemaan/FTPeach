@@ -361,7 +361,8 @@
       "copySelectedRight": "Kijelöltek másolása →",
       "copySelectedLeft": "← Kijelöltek másolása",
       "retryAll": "Összes újrapróbálása",
-      "clearCompleted": "Befejezettek törlése"
+      "clearCompleted": "Befejezettek törlése",
+      "clearFailed": "Sikertelenek törlése"
     },
     "bookmarks": {
       "title": "Könyvjelzők"

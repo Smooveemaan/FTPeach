@@ -375,7 +375,8 @@
       "copySelectedRight": "Копіювати виділене →",
       "copySelectedLeft": "← Копіювати виділене",
       "retryAll": "Повторити всі",
-      "clearCompleted": "Очистити завершені"
+      "clearCompleted": "Очистити завершені",
+      "clearFailed": "Очистити невдалі"
     },
     "bookmarks": {
       "title": "Закладки"

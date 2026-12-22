@@ -243,6 +243,7 @@ export default function Application() {
     retryAllTransfers,
     removeTransfer,
     clearCompletedTransfers,
+    clearFailedTransfers,
     dismissFailedErrors,
     hasActiveTransfers,
     hasPausableTransfers,
@@ -611,6 +612,7 @@ export default function Application() {
       onStopAll: stopAllTransfers,
       onRemove: removeTransfer,
       onClearCompleted: clearCompletedTransfers,
+      onClearFailed: clearFailedTransfers,
       connectionLabels: routeConnectionLabels,
       columnWidths: layout.transferColumnWidths,
       onColumnWidthsChange: changeTransferColumnWidths,
@@ -752,7 +754,11 @@ export default function Application() {
             formatErrorTime={formatLogTime.clock}
             onDismissError={handleDismissError}
             onShowFailedTransfers={handleShowFailedTransfers}
-            onRetryAllTransfers={hasRetryableTransfers ? handleRetryAllTransfers : undefined}
+            onRetryAllTransfers={
+              hasRetryableTransfers && !layout.showTransferQueue
+                ? handleRetryAllTransfers
+                : undefined
+            }
             legacyPasswordNotice={legacyPasswordNotice}
             onDismissLegacyPasswordNotice={() => setLegacyPasswordNotice(false)}
             plaintextSecretNotice={plaintextSecretNotice}

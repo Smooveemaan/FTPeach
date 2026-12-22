@@ -48,6 +48,7 @@ test('expanding a 50-line app error overlays upward without crushing LOG, TRANSF
       const stripEl = document.querySelector<HTMLElement>('.app-error-bar')!;
       const scrollEl = stripEl.querySelector<HTMLElement>('.status-strip-error-scroll')!;
       const stripStyle = getComputedStyle(stripEl);
+      const scrollStyle = getComputedStyle(scrollEl);
       return {
         panes: box('.panes'),
         transfers: box('.transfer-queue'),
@@ -56,17 +57,20 @@ test('expanding a 50-line app error overlays upward without crushing LOG, TRANSF
         status: box('.status-bar'),
         strip: box('.app-error-bar'),
         expandedAttr: stripEl.getAttribute('data-expanded'),
+        multilineAttr: stripEl.getAttribute('data-multiline'),
         borderTopColor: stripStyle.borderTopColor,
         borderTopWidth: stripStyle.borderTopWidth,
         scrollClientHeight: scrollEl.clientHeight,
-        lineHeight: parseFloat(getComputedStyle(scrollEl).lineHeight),
-        overscrollY: getComputedStyle(scrollEl).getPropertyValue('overscroll-behavior-y'),
+        lineHeight: parseFloat(scrollStyle.lineHeight),
+        padY: (parseFloat(scrollStyle.getPropertyValue('--strip-pad-y')) || 0) * 2,
+        overscrollY: scrollStyle.getPropertyValue('overscroll-behavior-y'),
       };
     });
 
   const before = await measure();
   expect(before.expandedAttr).toBeNull();
-  expect(before.scrollClientHeight).toBe(before.lineHeight * 4);
+  expect(before.multilineAttr).toBe('true');
+  expect(before.scrollClientHeight - before.padY).toBe(before.lineHeight * 4);
   if (testInfo.project.name === 'chromium-desktop') {
     expect(before.overscrollY).toBe('contain');
   }
@@ -83,7 +87,7 @@ test('expanding a 50-line app error overlays upward without crushing LOG, TRANSF
 
   const expanded = await measure();
   expect(expanded.strip.height).toBeGreaterThan(before.strip.height + 140);
-  expect(expanded.scrollClientHeight % expanded.lineHeight).toBe(0);
+  expect((expanded.scrollClientHeight - expanded.padY) % expanded.lineHeight).toBe(0);
   // Top border stays visually identical between narrow and expanded states.
   expect(expanded.borderTopWidth).toBe(before.borderTopWidth);
   expect(expanded.borderTopColor).toBe(before.borderTopColor);
@@ -137,8 +141,9 @@ test('expanding a 50-line app error overlays upward without crushing LOG, TRANSF
   expect(shrinkButtons.maxTopDelta).toBeLessThanOrEqual(1.5);
   expect(shrinkButtons.maxBottomDelta).toBeLessThanOrEqual(1.5);
 
-  // Narrow error must use the exact same top border as the expanded error.
+  // Narrow error must use the exact same top border as the expanded error and drop multiline chrome.
   const narrow = await measure();
+  expect(narrow.multilineAttr).toBeNull();
   expect(narrow.borderTopWidth).toBe(expanded.borderTopWidth);
   expect(narrow.borderTopColor).toBe(expanded.borderTopColor);
 
@@ -276,4 +281,61 @@ test('closing an error keeps LOG and TRANSFERS top edges anchored after dragging
   expect(
     Math.abs(restoredAfterError.transfers.top - ceilingBeforeError.transfers.top),
   ).toBeLessThanOrEqual(2);
+});
+
+test('failed-transfer error strip shows Retry All only while the Transfers panel is hidden', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1080, height: 740 });
+  await page.goto('/test/visual/visual.html?lang=en');
+  await expect(page.locator('.transfer-item').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.evaluate(() => {
+    window.api.transfer.upload = async () => ({
+      ok: false,
+      error: "You don't have permission for this operation.",
+      errorCode: 'permissionDenied',
+    });
+    const store = (
+      window as unknown as {
+        transferStore: { setTransfersStore: (_items: Record<string, unknown>) => void };
+      }
+    ).transferStore;
+    store.setTransfersStore({
+      err1: {
+        id: 'err1',
+        name: 'video.mp4',
+        direction: 'up',
+        protocol: 'sftp',
+        connectionId: 'visual-remote',
+        localFile: 'C:/video.mp4',
+        remoteTarget: '/video.mp4',
+        status: 'error',
+        error: "You don't have permission for this operation.",
+        bytes: 0,
+        total: 1024,
+        startedAt: Date.now(),
+      },
+    });
+  });
+
+  await page.locator('.transfer-queue-header [data-action="retry-all"]').click();
+  const alert = page.locator('.app-error-bar[role="alert"]');
+  await expect(alert).toBeVisible();
+  await expect(alert.locator('[data-action="show-failed-transfers"]')).toBeVisible();
+  await expect(alert.locator('[data-action="retry-all-failed"]')).toHaveCount(0);
+
+  // Hiding the Transfers panel exposes Retry All in the error strip so retry stays one click away.
+  const toggleQueue = page
+    .locator(`[data-tooltip="${en.viewToolbar.toggleTransferQueue}"]`)
+    .first();
+  await toggleQueue.click();
+  await expect(page.locator('.transfer-queue')).toHaveCount(0);
+  await expect(alert.locator('[data-action="retry-all-failed"]')).toBeVisible();
+
+  // Re-opening via Show in Transfers hides the duplicate banner Retry All again.
+  await alert.locator('[data-action="show-failed-transfers"]').click();
+  await expect(page.locator('.transfer-queue')).toBeVisible();
+  await expect(alert.locator('[data-action="retry-all-failed"]')).toHaveCount(0);
 });

@@ -471,10 +471,11 @@ test('the speed meter adds up the running transfers and drops to 0 when they sta
   time = 5000;
   assert.equal(measure([upload(3000), download(0)]), 0);
 
-  // A transfer that left and came back starts measuring from scratch.
+  // A waiting transfer that never moved bytes stays null, and a transfer that
+  // left and came back starts measuring from scratch.
   time = 6000;
-  assert.equal(measure([download(0)]), 0);
-  assert.equal(measure([upload(3000), download(0)]), 0);
+  assert.equal(measure([download(0)]), null);
+  assert.equal(measure([upload(3000), download(0)]), null);
   time = 7000;
   assert.equal(measure([upload(4000)]), null);
 });

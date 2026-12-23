@@ -49,7 +49,7 @@ body {
 }
 h1 {
   margin-top: 22px; font: 650 78px/1 'Albert Sans', sans-serif;
-  letter-spacing: -0.048em; white-space: nowrap;
+  letter-spacing: -0.025em; white-space: nowrap;
 }
 .sub {
   margin-top: 12px; font-size: 22px; line-height: 1.35; color: #a8a29a;

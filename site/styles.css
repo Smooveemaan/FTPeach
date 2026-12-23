@@ -501,7 +501,7 @@ section[id] {
 .hero h1 {
   font-size: clamp(44px, 7.2vw, 108px);
   font-weight: 650;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.025em;
   line-height: 0.98;
   text-wrap: balance;
 }
@@ -1069,7 +1069,7 @@ section[id] {
 .palette-preview {
   position: relative;
   isolation: isolate;
-  aspect-ratio: 1180 / 469;
+  aspect-ratio: 1180 / 476;
   border-radius: 12px;
   overflow: hidden;
   background: var(--bg);

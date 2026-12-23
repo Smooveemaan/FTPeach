@@ -141,7 +141,7 @@
 .guide-content h1 {
   margin: 0 0 20px;
   font: 650 clamp(36px, 4.6vw, 56px) / 1.04 var(--font-display);
-  letter-spacing: -0.04em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 /* The opening paragraph says what the page is for, one size up. */
@@ -564,7 +564,7 @@
   max-width: 14ch;
   font-size: clamp(40px, 6vw, 84px);
   font-weight: 650;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.025em;
   line-height: 0.98;
   text-wrap: balance;
 }
@@ -893,24 +893,20 @@
   color: light-dark(#9a5308, #f0b865);
 }
 .release-group ul {
+  display: grid;
+  gap: 11px;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 0 0 0 18px;
+  list-style: disc;
 }
 .release-group li {
-  padding: 11px 0;
-  border-top: 1px solid color-mix(in oklab, var(--edge) 65%, transparent);
   font-size: 16px;
   line-height: 1.62;
   color: var(--ink);
   text-wrap: pretty;
 }
-.release-group li:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.release-group li:last-child {
-  padding-bottom: 0;
+.release-group li::marker {
+  color: var(--muted);
 }
 .release-group li > p {
   margin: 0 0 8px;

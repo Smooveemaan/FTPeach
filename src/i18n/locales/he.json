@@ -381,7 +381,7 @@
       "title": "סימניות"
     },
     "help": {
-      "supportProject": "תמיכה ב-FTPeach",
+      "supportProject": "תרום",
       "title": "עזרה",
       "userGuide": "מדריך למשתמש",
       "documentation": "תיעוד",
@@ -904,7 +904,7 @@
     "legalInformation": "מידע משפטי",
     "sourceCode": "קוד מקור",
     "reportIssue": "דיווח על בעיה",
-    "waysToHelp": "דרכים לעזור",
+    "waysToHelp": "תרומה",
     "checkForUpdates": "בדוק אם יש עדכונים",
     "updateDownloaded": "העדכון v{{version}} הורד — ניתן להתקין אותו עכשיו."
   },

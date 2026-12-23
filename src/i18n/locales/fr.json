@@ -381,7 +381,7 @@
       "title": "Signets"
     },
     "help": {
-      "supportProject": "Soutenir FTPeach",
+      "supportProject": "Faire un don",
       "title": "Aide",
       "userGuide": "Guide d'utilisation",
       "documentation": "Documentation",
@@ -904,7 +904,7 @@
     "legalInformation": "Informations légales",
     "sourceCode": "Code source",
     "reportIssue": "Signaler un problème",
-    "waysToHelp": "Comment aider",
+    "waysToHelp": "Faire un don",
     "checkForUpdates": "Vérifier les mises à jour",
     "updateDownloaded": "La mise à jour v{{version}} a été téléchargée — vous pouvez l'installer dès maintenant."
   },

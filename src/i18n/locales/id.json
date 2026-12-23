@@ -374,7 +374,7 @@
       "title": "Bookmark"
     },
     "help": {
-      "supportProject": "Dukung FTPeach",
+      "supportProject": "Donasi",
       "title": "Bantuan",
       "userGuide": "Panduan Pengguna",
       "documentation": "Dokumentasi",
@@ -893,7 +893,7 @@
     "legalInformation": "Informasi hukum",
     "sourceCode": "Kode sumber",
     "reportIssue": "Laporkan masalah",
-    "waysToHelp": "Cara membantu",
+    "waysToHelp": "Donasi",
     "checkForUpdates": "Periksa Pembaruan",
     "updateDownloaded": "Pembaruan v{{version}} telah diunduh — Anda dapat menginstalnya sekarang."
   },

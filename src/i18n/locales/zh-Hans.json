@@ -374,7 +374,7 @@
       "title": "书签"
     },
     "help": {
-      "supportProject": "支持 FTPeach",
+      "supportProject": "捐赠",
       "title": "帮助",
       "userGuide": "用户指南",
       "documentation": "文档",
@@ -893,7 +893,7 @@
     "legalInformation": "法律信息",
     "sourceCode": "源代码",
     "reportIssue": "报告问题",
-    "waysToHelp": "支持方式",
+    "waysToHelp": "捐赠",
     "checkForUpdates": "检查更新",
     "updateDownloaded": "已下载更新 v{{version}}——现在即可安装。"
   },

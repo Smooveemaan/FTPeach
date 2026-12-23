@@ -381,7 +381,7 @@
       "title": "Marcaje"
     },
     "help": {
-      "supportProject": "Susține FTPeach",
+      "supportProject": "Donează",
       "title": "Ajutor",
       "userGuide": "Ghid de utilizare",
       "documentation": "Documentație",
@@ -904,7 +904,7 @@
     "legalInformation": "Informații juridice",
     "sourceCode": "Cod sursă",
     "reportIssue": "Raportează o problemă",
-    "waysToHelp": "Modalități de sprijin",
+    "waysToHelp": "Donează",
     "checkForUpdates": "Caută actualizări",
     "updateDownloaded": "S-a descărcat actualizarea v{{version}} — o puteți instala acum."
   },

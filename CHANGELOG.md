@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Server pane labels its quick list "Recent Bookmarks".
 - Narrow error strips stack their action buttons below the message sooner and use a softer top
   border.
+- The Help menu, About dialog, and status bar use "Donate" instead of "Support FTPeach" and
+  "Ways to help".
 
 ## [0.8.5] - 2026-12-22
 

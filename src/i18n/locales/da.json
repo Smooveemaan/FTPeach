@@ -374,7 +374,7 @@
       "title": "Bogmærker"
     },
     "help": {
-      "supportProject": "Støt FTPeach",
+      "supportProject": "Donér",
       "title": "Hjælp",
       "userGuide": "Brugervejledning",
       "documentation": "Dokumentation",
@@ -893,7 +893,7 @@
     "legalInformation": "Juridiske oplysninger",
     "sourceCode": "Kildekode",
     "reportIssue": "Rapportér et problem",
-    "waysToHelp": "Sådan kan du hjælpe",
+    "waysToHelp": "Donér",
     "checkForUpdates": "Se efter opdateringer",
     "updateDownloaded": "Opdatering v{{version}} er hentet – du kan installere den nu."
   },

@@ -374,7 +374,7 @@
       "title": "Dấu trang"
     },
     "help": {
-      "supportProject": "Ủng hộ FTPeach",
+      "supportProject": "Quyên góp",
       "title": "Trợ giúp",
       "userGuide": "Hướng dẫn sử dụng",
       "documentation": "Tài liệu hướng dẫn",
@@ -893,7 +893,7 @@
     "legalInformation": "Thông tin pháp lý",
     "sourceCode": "Mã nguồn",
     "reportIssue": "Báo cáo sự cố",
-    "waysToHelp": "Cách ủng hộ",
+    "waysToHelp": "Quyên góp",
     "checkForUpdates": "Kiểm tra các bản cập nhật",
     "updateDownloaded": "Đã tải xuống bản cập nhật v{{version}} — bạn có thể cài đặt ngay."
   },

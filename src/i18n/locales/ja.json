@@ -374,7 +374,7 @@
       "title": "ブックマーク"
     },
     "help": {
-      "supportProject": "FTPeach を支援",
+      "supportProject": "寄付",
       "title": "ヘルプ",
       "userGuide": "ユーザーガイド",
       "documentation": "ドキュメント",
@@ -893,7 +893,7 @@
     "legalInformation": "法的情報",
     "sourceCode": "ソースコード",
     "reportIssue": "問題を報告",
-    "waysToHelp": "支援の方法",
+    "waysToHelp": "寄付",
     "checkForUpdates": "アップデートを確認",
     "updateDownloaded": "アップデート v{{version}} をダウンロードしました。今すぐインストールできます。"
   },

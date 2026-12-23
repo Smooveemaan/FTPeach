@@ -374,7 +374,7 @@
       "title": "Bookmarks"
     },
     "help": {
-      "supportProject": "Support FTPeach",
+      "supportProject": "Donate",
       "title": "Help",
       "userGuide": "User Guide",
       "documentation": "Documentation",
@@ -893,7 +893,7 @@
     "legalInformation": "Legal information",
     "sourceCode": "Source code",
     "reportIssue": "Report issue",
-    "waysToHelp": "Ways to help",
+    "waysToHelp": "Donate",
     "checkForUpdates": "Check for Updates",
     "updateDownloaded": "Update v{{version}} has been downloaded — you can install it now."
   },

@@ -374,7 +374,7 @@
       "title": "북마크"
     },
     "help": {
-      "supportProject": "FTPeach 후원",
+      "supportProject": "후원",
       "title": "도움말",
       "userGuide": "사용자 가이드",
       "documentation": "문서",
@@ -893,7 +893,7 @@
     "legalInformation": "법적 정보",
     "sourceCode": "소스 코드",
     "reportIssue": "문제 신고",
-    "waysToHelp": "후원 방법",
+    "waysToHelp": "후원",
     "checkForUpdates": "업데이트 확인",
     "updateDownloaded": "v{{version}} 업데이트를 다운로드했습니다. 지금 설치할 수 있습니다."
   },

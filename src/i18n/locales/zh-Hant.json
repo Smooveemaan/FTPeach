@@ -374,7 +374,7 @@
       "title": "書籤"
     },
     "help": {
-      "supportProject": "支持 FTPeach",
+      "supportProject": "贊助",
       "title": "說明",
       "userGuide": "使用指南",
       "documentation": "說明文件",
@@ -893,7 +893,7 @@
     "legalInformation": "法律資訊",
     "sourceCode": "原始碼",
     "reportIssue": "回報問題",
-    "waysToHelp": "支持方式",
+    "waysToHelp": "贊助",
     "checkForUpdates": "檢查更新",
     "updateDownloaded": "已下載更新 v{{version}}——現在即可安裝。"
   },

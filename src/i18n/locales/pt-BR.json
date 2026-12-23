@@ -381,7 +381,7 @@
       "title": "Favoritos"
     },
     "help": {
-      "supportProject": "Apoiar o FTPeach",
+      "supportProject": "Doar",
       "title": "Ajuda",
       "userGuide": "Guia do usuário",
       "documentation": "Documentação",
@@ -904,7 +904,7 @@
     "legalInformation": "Informações legais",
     "sourceCode": "Código-fonte",
     "reportIssue": "Relatar um problema",
-    "waysToHelp": "Como ajudar",
+    "waysToHelp": "Doar",
     "checkForUpdates": "Verificar se há atualizações",
     "updateDownloaded": "A atualização v{{version}} foi baixada — você pode instalá-la agora."
   },

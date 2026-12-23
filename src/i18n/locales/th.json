@@ -374,7 +374,7 @@
       "title": "บุ๊กมาร์ก"
     },
     "help": {
-      "supportProject": "สนับสนุน FTPeach",
+      "supportProject": "บริจาค",
       "title": "ความช่วยเหลือ",
       "userGuide": "คู่มือผู้ใช้",
       "documentation": "เอกสาร",
@@ -893,7 +893,7 @@
     "legalInformation": "ข้อมูลทางกฎหมาย",
     "sourceCode": "ซอร์สโค้ด",
     "reportIssue": "รายงานปัญหา",
-    "waysToHelp": "วิธีสนับสนุน",
+    "waysToHelp": "บริจาค",
     "checkForUpdates": "ตรวจสอบการอัปเดต",
     "updateDownloaded": "ดาวน์โหลดอัปเดต v{{version}} แล้ว — ติดตั้งได้ทันที"
   },

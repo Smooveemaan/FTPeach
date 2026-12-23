@@ -374,7 +374,7 @@
       "title": "बुकमार्क"
     },
     "help": {
-      "supportProject": "FTPeach का समर्थन करें",
+      "supportProject": "दान करें",
       "title": "सहायता",
       "userGuide": "उपयोगकर्ता मार्गदर्शिका",
       "documentation": "दस्तावेज़ीकरण",
@@ -893,7 +893,7 @@
     "legalInformation": "कानूनी जानकारी",
     "sourceCode": "स्रोत कोड",
     "reportIssue": "समस्या की रिपोर्ट करें",
-    "waysToHelp": "मदद के तरीके",
+    "waysToHelp": "दान करें",
     "checkForUpdates": "अपडेट की जाँच करें",
     "updateDownloaded": "अपडेट v{{version}} डाउनलोड हो गया है — अब आप इसे इंस्टॉल कर सकते हैं।"
   },

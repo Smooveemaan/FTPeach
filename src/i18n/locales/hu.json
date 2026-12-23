@@ -374,7 +374,7 @@
       "title": "Könyvjelzők"
     },
     "help": {
-      "supportProject": "Az FTPeach támogatása",
+      "supportProject": "Adományozás",
       "title": "Súgó",
       "userGuide": "Felhasználói kézikönyv",
       "documentation": "Dokumentáció",
@@ -893,7 +893,7 @@
     "legalInformation": "Jogi információk",
     "sourceCode": "Forráskód",
     "reportIssue": "Hiba bejelentése",
-    "waysToHelp": "Támogatási lehetőségek",
+    "waysToHelp": "Adományozás",
     "checkForUpdates": "Frissítések keresése",
     "updateDownloaded": "A v{{version}} frissítés letöltődött – most már telepítheti."
   },

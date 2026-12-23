@@ -374,7 +374,7 @@
       "title": "Lesezeichen"
     },
     "help": {
-      "supportProject": "FTPeach unterstützen",
+      "supportProject": "Spenden",
       "title": "Hilfe",
       "userGuide": "Benutzerhandbuch",
       "documentation": "Dokumentation",
@@ -893,7 +893,7 @@
     "legalInformation": "Rechtliche Hinweise",
     "sourceCode": "Quellcode",
     "reportIssue": "Problem melden",
-    "waysToHelp": "Möglichkeiten zu helfen",
+    "waysToHelp": "Spenden",
     "checkForUpdates": "Nach Updates suchen",
     "updateDownloaded": "Das Update v{{version}} wurde heruntergeladen – Sie können es jetzt installieren."
   },

@@ -388,7 +388,7 @@
       "title": "Záložky"
     },
     "help": {
-      "supportProject": "Podpořit FTPeach",
+      "supportProject": "Přispět",
       "title": "Nápověda",
       "userGuide": "Uživatelská příručka",
       "documentation": "Dokumentace",
@@ -915,7 +915,7 @@
     "legalInformation": "Právní informace",
     "sourceCode": "Zdrojový kód",
     "reportIssue": "Nahlásit problém",
-    "waysToHelp": "Jak pomoci",
+    "waysToHelp": "Přispět",
     "checkForUpdates": "Zkontrolovat dostupnost aktualizací",
     "updateDownloaded": "Byla stažena aktualizace v{{version}}. Nyní ji můžete nainstalovat."
   },

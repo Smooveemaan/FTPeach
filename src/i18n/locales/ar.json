@@ -402,7 +402,7 @@
       "title": "الإشارات المرجعية"
     },
     "help": {
-      "supportProject": "دعم FTPeach",
+      "supportProject": "تبرع",
       "title": "مساعدة",
       "userGuide": "دليل المستخدم",
       "documentation": "الوثائق",
@@ -937,7 +937,7 @@
     "legalInformation": "معلومات قانونية",
     "sourceCode": "الشفرة المصدرية",
     "reportIssue": "الإبلاغ عن مشكلة",
-    "waysToHelp": "طرق المساعدة",
+    "waysToHelp": "تبرع",
     "checkForUpdates": "التحقق من وجود تحديثات",
     "updateDownloaded": "تم تنزيل التحديث v{{version}} — يمكنك تثبيته الآن."
   },

@@ -374,7 +374,7 @@
       "title": "Yer İmleri"
     },
     "help": {
-      "supportProject": "FTPeach'i Destekle",
+      "supportProject": "Bağış Yap",
       "title": "Yardım",
       "userGuide": "Kullanıcı Kılavuzu",
       "documentation": "Belgeler",
@@ -893,7 +893,7 @@
     "legalInformation": "Yasal bilgiler",
     "sourceCode": "Kaynak kodu",
     "reportIssue": "Sorun bildir",
-    "waysToHelp": "Destek yolları",
+    "waysToHelp": "Bağış yap",
     "checkForUpdates": "Güncellemeleri Kontrol Et",
     "updateDownloaded": "v{{version}} güncellemesi indirildi — şimdi yükleyebilirsiniz."
   },

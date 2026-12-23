@@ -281,7 +281,7 @@ using the current version and try again when the network is available.
 
 ## Support FTPeach
 
-Use **Help > Support FTPeach** or **Ways to help** in **Help > About** to open the
+Use **Help > Donate** or **Donate** in **Help > About** to open the
 project's support page. After you have completed transfers on seven separate days,
 FTPeach also shows a single quiet link in the status bar once the transfer queue is
 idle; opening the link or closing it dismisses it permanently.

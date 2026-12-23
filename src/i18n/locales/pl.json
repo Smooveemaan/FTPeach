@@ -388,7 +388,7 @@
       "title": "Zakładki"
     },
     "help": {
-      "supportProject": "Wesprzyj FTPeach",
+      "supportProject": "Przekaż darowiznę",
       "title": "Pomoc",
       "userGuide": "Podręcznik użytkownika",
       "documentation": "Dokumentacja",
@@ -915,7 +915,7 @@
     "legalInformation": "Informacje prawne",
     "sourceCode": "Kod źródłowy",
     "reportIssue": "Zgłoś problem",
-    "waysToHelp": "Jak pomóc",
+    "waysToHelp": "Przekaż darowiznę",
     "checkForUpdates": "Sprawdź dostępność aktualizacji",
     "updateDownloaded": "Pobrano aktualizację w wersji {{version}} — można ją teraz zainstalować."
   },

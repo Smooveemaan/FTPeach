@@ -388,7 +388,7 @@
       "title": "Закладки"
     },
     "help": {
-      "supportProject": "Підтримати FTPeach",
+      "supportProject": "Пожертвувати",
       "title": "Довідка",
       "userGuide": "Посібник користувача",
       "documentation": "Документація",
@@ -915,7 +915,7 @@
     "legalInformation": "Правова інформація",
     "sourceCode": "Вихідний код",
     "reportIssue": "Повідомити про проблему",
-    "waysToHelp": "Як підтримати",
+    "waysToHelp": "Пожертвувати",
     "checkForUpdates": "Перевірити наявність оновлень",
     "updateDownloaded": "Оновлення v{{version}} завантажено — його можна встановити зараз."
   },

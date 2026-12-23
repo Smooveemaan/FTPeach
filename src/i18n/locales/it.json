@@ -381,7 +381,7 @@
       "title": "Segnalibri"
     },
     "help": {
-      "supportProject": "Sostieni FTPeach",
+      "supportProject": "Dona",
       "title": "Aiuto",
       "userGuide": "Guida utente",
       "documentation": "Documentazione",
@@ -904,7 +904,7 @@
     "legalInformation": "Informazioni legali",
     "sourceCode": "Codice sorgente",
     "reportIssue": "Segnala un problema",
-    "waysToHelp": "Come aiutare",
+    "waysToHelp": "Dona",
     "checkForUpdates": "Verifica la disponibilità di aggiornamenti",
     "updateDownloaded": "L'aggiornamento v{{version}} è stato scaricato: ora puoi installarlo."
   },

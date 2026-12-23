@@ -374,7 +374,7 @@
       "title": "Bladwijzers"
     },
     "help": {
-      "supportProject": "FTPeach steunen",
+      "supportProject": "Doneren",
       "title": "Help",
       "userGuide": "Gebruikershandleiding",
       "documentation": "Documentatie",
@@ -893,7 +893,7 @@
     "legalInformation": "Juridische informatie",
     "sourceCode": "Broncode",
     "reportIssue": "Probleem melden",
-    "waysToHelp": "Manieren om te helpen",
+    "waysToHelp": "Doneren",
     "checkForUpdates": "Controleren op updates",
     "updateDownloaded": "De update v{{version}} is gedownload — je kunt deze nu installeren."
   },

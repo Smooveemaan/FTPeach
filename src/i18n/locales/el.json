@@ -374,7 +374,7 @@
       "title": "Σελιδοδείκτες"
     },
     "help": {
-      "supportProject": "Υποστήριξη του FTPeach",
+      "supportProject": "Δωρεά",
       "title": "Βοήθεια",
       "userGuide": "Οδηγός χρήσης",
       "documentation": "Τεκμηρίωση",
@@ -893,7 +893,7 @@
     "legalInformation": "Νομικές πληροφορίες",
     "sourceCode": "Πηγαίος κώδικας",
     "reportIssue": "Αναφορά προβλήματος",
-    "waysToHelp": "Τρόποι υποστήριξης",
+    "waysToHelp": "Δωρεά",
     "checkForUpdates": "Έλεγχος για ενημερώσεις",
     "updateDownloaded": "Η ενημέρωση v{{version}} έχει ληφθεί — μπορείτε να την εγκαταστήσετε τώρα."
   },

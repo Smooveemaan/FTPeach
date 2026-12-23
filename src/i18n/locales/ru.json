@@ -392,7 +392,7 @@
       "userGuide": "Руководство пользователя",
       "documentation": "Документация",
       "reportIssue": "Сообщить о проблеме",
-      "supportProject": "Поддержать FTPeach",
+      "supportProject": "Пожертвовать",
       "checkUpdates": "Проверить наличие обновлений",
       "about": "О программе"
     }
@@ -915,7 +915,7 @@
     "legalInformation": "Правовая информация",
     "sourceCode": "Исходный код",
     "reportIssue": "Сообщить о проблеме",
-    "waysToHelp": "Как поддержать",
+    "waysToHelp": "Пожертвовать",
     "checkForUpdates": "Проверить наличие обновлений",
     "updateDownloaded": "Обновление v{{version}} скачано — его можно установить сейчас."
   },

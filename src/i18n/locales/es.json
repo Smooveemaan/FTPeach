@@ -381,7 +381,7 @@
       "title": "Marcadores"
     },
     "help": {
-      "supportProject": "Apoyar FTPeach",
+      "supportProject": "Donar",
       "title": "Ayuda",
       "userGuide": "Guía del usuario",
       "documentation": "Documentación",
@@ -904,7 +904,7 @@
     "legalInformation": "Información legal",
     "sourceCode": "Código fuente",
     "reportIssue": "Informar de un problema",
-    "waysToHelp": "Cómo ayudar",
+    "waysToHelp": "Donar",
     "checkForUpdates": "Comprobar si hay actualizaciones",
     "updateDownloaded": "Se ha descargado la actualización v{{version}}; ya puedes instalarla."
   },

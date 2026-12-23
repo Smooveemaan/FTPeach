@@ -83,7 +83,7 @@ test('quiet support prompt waits until transfers finish, yields when narrow, and
   expect(wideCut).toBeLessThanOrEqual(0);
 
   // Narrow window yields the support prompt instead of clipping the bar, then restores it when widened.
-  await page.setViewportSize({ width: 480, height: 520 });
+  await page.setViewportSize({ width: 360, height: 520 });
   await expect(prompt).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(prompt).toBeVisible();

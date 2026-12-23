@@ -13,7 +13,8 @@ mod tabs;
 mod trusted_applications;
 
 pub(crate) use sites::{
-    ImportFailed, ImportedSecret, SitesImported, is_local_scope_entry, validate_site_input,
+    ImportFailed, ImportedSecret, SitesImported, is_local_scope_entry,
+    validate_import_folder_hierarchy, validate_site_input,
 };
 
 use anyhow::{Context, Result};

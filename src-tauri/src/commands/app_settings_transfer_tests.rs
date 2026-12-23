@@ -1393,3 +1393,83 @@ fn settings_export_strips_local_support_prompt_state() {
     assert!(!exported.contains_key("supportPromptDays"));
     assert!(!exported.contains_key("supportPromptDismissed"));
 }
+
+#[tokio::test]
+async fn nested_folder_import_preserves_hierarchy_in_reverse_order_and_deduplicates_by_path() {
+    let dir = std::env::temp_dir().join(format!("ftpeach-nested-import-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(dir.clone());
+    // Child folders intentionally precede their parents, and two branches share "Prod".
+    let entries = || {
+        vec![
+            serde_json::json!({"id":"f-client-prod","kind":"folder","name":"Prod","parentId":"f-clients"}),
+            serde_json::json!({"id":"f-internal-prod","kind":"folder","name":"Prod","parentId":"f-internal"}),
+            serde_json::json!({"id":"f-orphan","kind":"folder","name":"Orphan","parentId":"missing-parent"}),
+            serde_json::json!({"id":"f-clients","kind":"folder","name":"Clients","parentId":null}),
+            serde_json::json!({"id":"f-internal","kind":"folder","name":"Internal","parentId":null}),
+            serde_json::json!({
+                "id":"s-1","kind":"site","name":"Client App","protocol":"ftp",
+                "host":"client.example.test","parentId":"f-client-prod"
+            }),
+            serde_json::json!({
+                "id":"s-2","kind":"site","name":"Internal App","protocol":"ftp",
+                "host":"internal.example.test","parentId":"f-internal-prod"
+            }),
+        ]
+    };
+
+    let first = import_sites(&store, entries()).await;
+    assert_eq!((first.added, first.skipped), (7, 0));
+
+    let listed = store.list_sites().await.unwrap();
+    let by_id: HashMap<&str, &JsonMap> = listed
+        .iter()
+        .map(|e| (e["id"].as_str().unwrap(), e))
+        .collect();
+    let s1 = listed.iter().find(|e| e["name"] == "Client App").unwrap();
+    let s2 = listed.iter().find(|e| e["name"] == "Internal App").unwrap();
+    let p1 = by_id[s1["parentId"].as_str().unwrap()];
+    let p2 = by_id[s2["parentId"].as_str().unwrap()];
+    assert_eq!(p1["name"], "Prod");
+    assert_eq!(p2["name"], "Prod");
+    assert_ne!(
+        p1["id"], p2["id"],
+        "same-named folders in different branches must stay distinct"
+    );
+    assert_eq!(by_id[p1["parentId"].as_str().unwrap()]["name"], "Clients");
+    assert_eq!(by_id[p2["parentId"].as_str().unwrap()]["name"], "Internal");
+    let orphan = listed.iter().find(|e| e["name"] == "Orphan").unwrap();
+    assert_eq!(orphan["parentId"], serde_json::Value::Null);
+
+    // Re-importing skips every folder and bookmark without duplicating branches.
+    let second = import_sites(&store, entries()).await;
+    assert_eq!((second.added, second.skipped), (0, 7));
+
+    let _ = tokio::fs::remove_dir_all(dir).await;
+}
+
+#[test]
+fn import_stage_rejects_folder_cycles_and_excessive_nesting() {
+    let cyclic = document(serde_json::json!({
+        "sites": [
+            {"id":"a","kind":"folder","name":"A","parentId":"b"},
+            {"id":"b","kind":"folder","name":"B","parentId":"a"}
+        ]
+    }));
+    let err = stage(cyclic, &options(), "main").err().unwrap();
+    assert!(err.iter().any(|issue| issue.contains("cycle")), "{err:?}");
+
+    let too_deep = document(serde_json::json!({
+        "sites": [
+            {"id":"f1","kind":"folder","name":"1","parentId":null},
+            {"id":"f2","kind":"folder","name":"2","parentId":"f1"},
+            {"id":"f3","kind":"folder","name":"3","parentId":"f2"},
+            {"id":"f4","kind":"folder","name":"4","parentId":"f3"},
+            {"id":"f5","kind":"folder","name":"5","parentId":"f4"}
+        ]
+    }));
+    let err = stage(too_deep, &options(), "main").err().unwrap();
+    assert!(
+        err.iter().any(|issue| issue.contains("4 levels deep")),
+        "{err:?}"
+    );
+}

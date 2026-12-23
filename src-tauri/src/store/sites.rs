@@ -1,6 +1,6 @@
-//! Saved sites, folders, and their layout (single-level nesting — see
-//! save_folder's own comment). Owns the secret migration to/from the
-//! Stronghold vault, since that migration only ever touches sites.json.
+//! Saved sites, folders (up to `MAX_FOLDER_DEPTH` levels deep), and their
+//! layout. Owns the secret migration to/from the Stronghold vault, since that
+//! migration only ever touches sites.json.
 
 use super::{JsonMap, Store};
 use crate::domain::{
@@ -26,6 +26,7 @@ pub struct SaveSiteOutcome {
 }
 
 const MAX_SITE_STRING_LEN: usize = 4096;
+pub(crate) const MAX_FOLDER_DEPTH: usize = 4;
 
 fn validate_name(name: &str, empty_message: &str, too_long_message: &str) -> Result<()> {
     let trimmed = name.trim();
@@ -270,46 +271,233 @@ pub(crate) fn is_local_scope_entry(entry: &JsonMap) -> bool {
     }
 }
 
-fn validate_parent<'a>(
-    entries: impl IntoIterator<Item = &'a JsonMap> + Clone,
-    entry_id: &str,
-    entry_kind: Option<&str>,
-    parent_id: Option<&str>,
-) -> Result<()> {
-    let Some(parent_id) = parent_id else {
-        return Ok(());
-    };
-    if entry_kind == Some("folder") {
-        anyhow::bail!(CommandError::new(
-            ErrorCode::InvalidInput,
-            "Folders cannot be nested",
-        ));
+fn entry_id(entry: &JsonMap) -> Option<&str> {
+    entry
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn entry_kind(entry: &JsonMap) -> Option<&str> {
+    entry.get("kind").and_then(Value::as_str)
+}
+
+fn entry_parent_id(entry: &JsonMap) -> Option<&str> {
+    entry
+        .get("parentId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+fn normalize_folder_name(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+/// Depth of the folder subtree rooted at `root_id`, counting `root_id` itself
+/// (1 when it has no child folders). Guards against corrupted cycles on disk.
+fn folder_subtree_levels(entries: &[JsonMap], root_id: &str) -> usize {
+    fn walk<'a>(
+        entries: &'a [JsonMap],
+        folder_id: &'a str,
+        visited: &mut std::collections::HashSet<&'a str>,
+    ) -> usize {
+        let mut deepest_child = 0;
+        for entry in entries {
+            if entry_kind(entry) != Some("folder") || entry_parent_id(entry) != Some(folder_id) {
+                continue;
+            }
+            let Some(child_id) = entry_id(entry) else {
+                continue;
+            };
+            if visited.insert(child_id) {
+                deepest_child = deepest_child.max(walk(entries, child_id, visited));
+                visited.remove(child_id);
+            }
+        }
+        1 + deepest_child
     }
-    if parent_id == entry_id {
+
+    let mut visited = std::collections::HashSet::from([root_id]);
+    walk(entries, root_id, &mut visited)
+}
+
+fn walk_parent_chain<'a, F>(target_id: &'a str, parent_id: &'a str, mut lookup: F) -> Result<usize>
+where
+    F: FnMut(&str) -> Option<(Option<&'a str>, Option<&'a str>)>,
+{
+    if parent_id == target_id {
         anyhow::bail!(CommandError::new(
             ErrorCode::InvalidInput,
             "An entry cannot be its own parent",
         ));
     }
-    match entries
-        .into_iter()
-        .find(|e| e.get("id").and_then(Value::as_str) == Some(parent_id))
-    {
-        None => anyhow::bail!(CommandError::new(
-            ErrorCode::NotFound,
-            format!("Parent folder not found: {parent_id}"),
-        )),
-        Some(parent) if parent.get("kind").and_then(Value::as_str) != Some("folder") => {
+    let mut visited = std::collections::HashSet::from([target_id]);
+    let mut ancestor_depth = 0usize;
+    let mut cursor = Some(parent_id);
+    while let Some(cur_id) = cursor {
+        if cur_id == target_id {
             anyhow::bail!(CommandError::new(
                 ErrorCode::InvalidInput,
-                format!("Parent entry is not a folder: {parent_id}"),
-            ))
+                "A folder cannot be moved inside itself or its descendant",
+            ));
         }
-        Some(_) => Ok(()),
+        if !visited.insert(cur_id) {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                "Folder hierarchy contains a cycle",
+            ));
+        }
+        let Some((cur_kind, next_parent)) = lookup(cur_id) else {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::NotFound,
+                format!("Parent folder not found: {cur_id}"),
+            ));
+        };
+        if cur_kind != Some("folder") {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                format!("Parent entry is not a folder: {cur_id}"),
+            ));
+        }
+        ancestor_depth += 1;
+        cursor = next_parent;
     }
+    Ok(ancestor_depth)
+}
+
+fn validate_parent(
+    entries: &[JsonMap],
+    target_id: &str,
+    target_kind: Option<&str>,
+    parent_id: Option<&str>,
+) -> Result<()> {
+    let Some(parent_id) = parent_id else {
+        return Ok(());
+    };
+    let ancestor_depth = walk_parent_chain(target_id, parent_id, |cur_id| {
+        entries
+            .iter()
+            .find(|e| entry_id(e) == Some(cur_id))
+            .map(|e| (entry_kind(e), entry_parent_id(e)))
+    })?;
+
+    if target_kind == Some("folder") {
+        let subtree_levels = folder_subtree_levels(entries, target_id);
+        if ancestor_depth + subtree_levels > MAX_FOLDER_DEPTH {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                format!("Folders cannot be nested more than {MAX_FOLDER_DEPTH} levels deep"),
+            ));
+        }
+    } else if ancestor_depth > MAX_FOLDER_DEPTH {
+        anyhow::bail!(CommandError::new(
+            ErrorCode::InvalidInput,
+            format!("Folders cannot be nested more than {MAX_FOLDER_DEPTH} levels deep"),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_unique_folder_name(
+    entries: &[JsonMap],
+    folder_id: &str,
+    parent_id: Option<&str>,
+    name: &str,
+) -> Result<()> {
+    let needle = normalize_folder_name(name);
+    let duplicate = entries.iter().any(|entry| {
+        entry_kind(entry) == Some("folder")
+            && entry_id(entry) != Some(folder_id)
+            && entry_parent_id(entry) == parent_id
+            && entry
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|other| normalize_folder_name(other) == needle)
+    });
+    if duplicate {
+        anyhow::bail!(CommandError::new(
+            ErrorCode::InvalidInput,
+            "A folder with this name already exists here",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_layout_hierarchy(
+    by_id: &HashMap<String, JsonMap>,
+    layout: &[SiteLayoutEntry],
+) -> Result<()> {
+    let planned_parent: HashMap<&str, Option<&str>> = layout
+        .iter()
+        .map(|item| {
+            (
+                item.id.as_str(),
+                item.parent_id.as_deref().filter(|s| !s.is_empty()),
+            )
+        })
+        .collect();
+
+    for item in layout {
+        let record = &by_id[&item.id];
+        let is_folder = entry_kind(record) == Some("folder");
+        let Some(pid) = planned_parent[item.id.as_str()] else {
+            continue;
+        };
+        let ancestor_depth = walk_parent_chain(item.id.as_str(), pid, |cur_id| {
+            by_id
+                .get(cur_id)
+                .map(|e| (entry_kind(e), planned_parent.get(cur_id).copied().flatten()))
+        })?;
+        let max_ancestors = if is_folder {
+            MAX_FOLDER_DEPTH - 1
+        } else {
+            MAX_FOLDER_DEPTH
+        };
+        if ancestor_depth > max_ancestors {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                format!("Folders cannot be nested more than {MAX_FOLDER_DEPTH} levels deep"),
+            ));
+        }
+    }
+
+    // Prevent introducing duplicate sibling folder names in the new layout,
+    // while tolerating untouched pre-existing duplicates from older versions.
+    let mut sibling_folders: HashMap<(Option<&str>, String), Vec<&str>> = HashMap::new();
+    for item in layout {
+        let record = &by_id[&item.id];
+        if entry_kind(record) != Some("folder") {
+            continue;
+        }
+        let name = record.get("name").and_then(Value::as_str).unwrap_or("");
+        sibling_folders
+            .entry((
+                planned_parent[item.id.as_str()],
+                normalize_folder_name(name),
+            ))
+            .or_default()
+            .push(item.id.as_str());
+    }
+    for ((new_parent, _), ids) in sibling_folders {
+        if ids.len() < 2 {
+            continue;
+        }
+        let introduced_by_move = ids
+            .iter()
+            .any(|id| entry_parent_id(&by_id[*id]) != new_parent);
+        if introduced_by_move {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                "A folder with this name already exists here",
+            ));
+        }
+    }
+    Ok(())
 }
 
 mod mutations;
 mod queries;
 mod transfer;
-pub(crate) use transfer::{ImportFailed, ImportedSecret, SitesImported};
+pub(crate) use transfer::{
+    ImportFailed, ImportedSecret, SitesImported, validate_import_folder_hierarchy,
+};

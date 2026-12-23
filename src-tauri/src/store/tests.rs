@@ -760,58 +760,73 @@ async fn apply_layout_validates_parents_and_rejects_incomplete_or_unknown_ids() 
 
     assert!(
         store
-            .apply_layout(vec![
-                entry("folder-1", None),
-                entry("site-1", Some("missing")),
-                entry("site-2", None),
-            ])
+            .apply_layout(
+                vec![
+                    entry("folder-1", None),
+                    entry("site-1", Some("missing")),
+                    entry("site-2", None),
+                ],
+                None,
+            )
             .await
             .is_err()
     );
     assert!(
         store
-            .apply_layout(vec![
-                entry("folder-1", None),
-                entry("site-1", Some("site-2")),
-                entry("site-2", None),
-            ])
+            .apply_layout(
+                vec![
+                    entry("folder-1", None),
+                    entry("site-1", Some("site-2")),
+                    entry("site-2", None),
+                ],
+                None,
+            )
             .await
             .is_err()
     );
     assert!(
         store
-            .apply_layout(vec![
-                entry("folder-1", Some("folder-1")),
-                entry("site-1", None),
-                entry("site-2", None),
-            ])
+            .apply_layout(
+                vec![
+                    entry("folder-1", Some("folder-1")),
+                    entry("site-1", None),
+                    entry("site-2", None),
+                ],
+                None,
+            )
             .await
             .is_err()
     );
 
     assert!(
         store
-            .apply_layout(vec![entry("folder-1", None), entry("site-1", None)])
+            .apply_layout(vec![entry("folder-1", None), entry("site-1", None)], None)
             .await
             .is_err()
     );
     assert!(
         store
-            .apply_layout(vec![
-                entry("folder-1", None),
-                entry("site-1", None),
-                entry("site-1", None),
-            ])
+            .apply_layout(
+                vec![
+                    entry("folder-1", None),
+                    entry("site-1", None),
+                    entry("site-1", None),
+                ],
+                None,
+            )
             .await
             .is_err()
     );
     assert!(
         store
-            .apply_layout(vec![
-                entry("folder-1", None),
-                entry("site-1", None),
-                entry("unknown", None),
-            ])
+            .apply_layout(
+                vec![
+                    entry("folder-1", None),
+                    entry("site-1", None),
+                    entry("unknown", None),
+                ],
+                None,
+            )
             .await
             .is_err()
     );
@@ -828,11 +843,14 @@ async fn apply_layout_validates_parents_and_rejects_incomplete_or_unknown_ids() 
     // A valid layout reparents site-1 into folder-1 and reorders the
     // remaining entries in one atomic write.
     store
-        .apply_layout(vec![
-            entry("site-2", None),
-            entry("folder-1", None),
-            entry("site-1", Some("folder-1")),
-        ])
+        .apply_layout(
+            vec![
+                entry("site-2", None),
+                entry("folder-1", None),
+                entry("site-1", Some("folder-1")),
+            ],
+            Some("bookmarks"),
+        )
         .await
         .unwrap();
 
@@ -1047,20 +1065,240 @@ async fn save_folder_rejects_missing_or_blank_name() {
 }
 
 #[tokio::test]
-async fn save_folder_ignores_a_renderer_supplied_parent() {
+async fn save_folder_validates_nesting_depth_cycles_and_sibling_uniqueness() {
     let dir = std::env::temp_dir().join(format!("ftpeach-store-test-{}", uuid::Uuid::new_v4()));
     let store = Store::new_at(dir.clone());
-    let mut folder = JsonMap::new();
-    folder.insert("name".into(), Value::String("Nested".into()));
-    folder.insert("parentId".into(), Value::String("parent-folder".into()));
+    let mk_folder = |name: &str, parent_id: Option<&str>| -> JsonMap {
+        let mut f = JsonMap::new();
+        f.insert("name".into(), Value::String(name.into()));
+        if let Some(pid) = parent_id {
+            f.insert("parentId".into(), Value::String(pid.into()));
+        }
+        f
+    };
 
-    let id = store.save_folder(folder).await.unwrap();
-    let sites = store.list_sites().await.unwrap();
-    let saved = sites
+    // Missing parent is rejected.
+    assert!(
+        store
+            .save_folder(mk_folder("Orphan", Some("nonexistent")))
+            .await
+            .is_err()
+    );
+
+    // Build 4 nested levels (depth 1..4) — all accepted.
+    let l1 = store.save_folder(mk_folder("L1", None)).await.unwrap();
+    let l2 = store.save_folder(mk_folder("L2", Some(&l1))).await.unwrap();
+    let l3 = store.save_folder(mk_folder("L3", Some(&l2))).await.unwrap();
+    let l4 = store.save_folder(mk_folder("L4", Some(&l3))).await.unwrap();
+
+    // Depth 5 folder is rejected.
+    assert!(store.save_folder(mk_folder("L5", Some(&l4))).await.is_err());
+
+    // A bookmark inside the depth-4 folder is allowed.
+    let mut site = JsonMap::new();
+    site.insert("name".into(), Value::String("Deep".into()));
+    site.insert("protocol".into(), Value::String("ftp".into()));
+    site.insert("host".into(), Value::String("deep.example.test".into()));
+    site.insert("parentId".into(), Value::String(l4.clone()));
+    store.save_site(site).await.unwrap();
+
+    // Sibling duplicate (case/trim-insensitive) is rejected, while the same
+    // name in a different parent is allowed.
+    assert!(store.save_folder(mk_folder("  l1  ", None)).await.is_err());
+    let same_name_nested = store.save_folder(mk_folder("L1", Some(&l1))).await.unwrap();
+    assert_ne!(same_name_nested, l1);
+
+    // Cycle: moving L1 under L2 or L4 is rejected.
+    let mut cycle = mk_folder("L1", Some(&l2));
+    cycle.insert("id".into(), Value::String(l1.clone()));
+    assert!(store.save_folder(cycle).await.is_err());
+
+    // Moving a 2-level branch (B1 -> B2) under L2 (depth 2 -> total 4) succeeds,
+    // but moving it under L3 (depth 3 -> total 5) is rejected.
+    let b1 = store.save_folder(mk_folder("B1", None)).await.unwrap();
+    let _b2 = store.save_folder(mk_folder("B2", Some(&b1))).await.unwrap();
+    let mut too_deep = mk_folder("B1", Some(&l3));
+    too_deep.insert("id".into(), Value::String(b1.clone()));
+    assert!(store.save_folder(too_deep).await.is_err());
+
+    let mut fits = mk_folder("B1", Some(&l2));
+    fits.insert("id".into(), Value::String(b1.clone()));
+    store.save_folder(fits).await.unwrap();
+
+    // Renaming B1 without passing parentId preserves its existing parent (L2).
+    let mut rename_only = JsonMap::new();
+    rename_only.insert("id".into(), Value::String(b1.clone()));
+    rename_only.insert("name".into(), Value::String("B1 Renamed".into()));
+    store.save_folder(rename_only).await.unwrap();
+
+    let entries = store.list_sites().await.unwrap();
+    let saved_b1 = entries
         .iter()
-        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
+        .find(|e| e.get("id").and_then(Value::as_str) == Some(b1.as_str()))
         .unwrap();
-    assert_eq!(saved.get("parentId"), Some(&Value::Null));
+    assert_eq!(
+        saved_b1.get("parentId").and_then(Value::as_str),
+        Some(l2.as_str())
+    );
+    assert_eq!(
+        saved_b1.get("name").and_then(Value::as_str),
+        Some("B1 Renamed")
+    );
+
+    let _ = tokio::fs::remove_dir_all(dir).await;
+}
+
+#[tokio::test]
+async fn delete_folder_promotes_subfolders_and_resolves_name_collisions() {
+    let dir = std::env::temp_dir().join(format!("ftpeach-store-test-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(dir.clone());
+    let mk_folder = |name: &str, parent_id: Option<&str>| -> JsonMap {
+        let mut f = JsonMap::new();
+        f.insert("name".into(), Value::String(name.into()));
+        if let Some(pid) = parent_id {
+            f.insert("parentId".into(), Value::String(pid.into()));
+        }
+        f
+    };
+
+    // Root already has "Prod" and "Prod (2)", plus "Clients".
+    let root_prod = store.save_folder(mk_folder("Prod", None)).await.unwrap();
+    let _root_prod2 = store
+        .save_folder(mk_folder("Prod (2)", None))
+        .await
+        .unwrap();
+    let clients = store.save_folder(mk_folder("Clients", None)).await.unwrap();
+    // Inside Clients: a colliding "Prod", a self-named "Clients", and a non-colliding "Staging".
+    let nested_prod = store
+        .save_folder(mk_folder("Prod", Some(&clients)))
+        .await
+        .unwrap();
+    let nested_clients = store
+        .save_folder(mk_folder("Clients", Some(&clients)))
+        .await
+        .unwrap();
+    let nested_staging = store
+        .save_folder(mk_folder("Staging", Some(&clients)))
+        .await
+        .unwrap();
+
+    store.delete_folder(&clients).await.unwrap();
+
+    let entries = store.list_sites().await.unwrap();
+    let find = |id: &str| {
+        entries
+            .iter()
+            .find(|e| e.get("id").and_then(Value::as_str) == Some(id))
+            .unwrap()
+    };
+    assert!(
+        entries
+            .iter()
+            .all(|e| e.get("id").and_then(Value::as_str) != Some(clients.as_str()))
+    );
+    assert_eq!(find(&root_prod)["name"], "Prod");
+    assert_eq!(find(&nested_prod)["parentId"], Value::Null);
+    assert_eq!(find(&nested_prod)["name"], "Prod (3)");
+    // Deleted parent frees its own name in root, so inner "Clients" keeps "Clients".
+    assert_eq!(find(&nested_clients)["parentId"], Value::Null);
+    assert_eq!(find(&nested_clients)["name"], "Clients");
+    assert_eq!(find(&nested_staging)["parentId"], Value::Null);
+    assert_eq!(find(&nested_staging)["name"], "Staging");
+
+    let _ = tokio::fs::remove_dir_all(dir).await;
+}
+
+#[tokio::test]
+async fn apply_layout_supports_nested_folders_rejects_cycles_depth_and_collisions() {
+    let (dir, store) = store_with_sites(
+        r#"[
+            {"id":"a","kind":"folder","name":"A","parentId":null},
+            {"id":"b","kind":"folder","name":"B","parentId":"a"},
+            {"id":"c","kind":"folder","name":"C","parentId":"b"},
+            {"id":"d","kind":"folder","name":"D","parentId":null},
+            {"id":"e","kind":"folder","name":"E","parentId":"d"},
+            {"id":"dup","kind":"folder","name":"B","parentId":"d"}
+        ]"#,
+    )
+    .await;
+    let entry = |id: &str, parent_id: Option<&str>| SiteLayoutEntry {
+        id: id.to_string(),
+        parent_id: parent_id.map(str::to_string),
+    };
+
+    // Cycle a -> b -> a rejected.
+    assert!(
+        store
+            .apply_layout(
+                vec![
+                    entry("a", Some("b")),
+                    entry("b", Some("a")),
+                    entry("c", Some("b")),
+                    entry("d", None),
+                    entry("e", Some("d")),
+                    entry("dup", Some("d")),
+                ],
+                Some("bookmarks"),
+            )
+            .await
+            .is_err()
+    );
+
+    // Moving d (which owns child e) under c (depth 3) creates depth 5 -> rejected.
+    assert!(
+        store
+            .apply_layout(
+                vec![
+                    entry("a", None),
+                    entry("b", Some("a")),
+                    entry("c", Some("b")),
+                    entry("d", Some("c")),
+                    entry("e", Some("d")),
+                    entry("dup", Some("d")),
+                ],
+                Some("bookmarks"),
+            )
+            .await
+            .is_err()
+    );
+
+    // Moving dup ("B") into a (which already contains "B") creates sibling collision -> rejected.
+    assert!(
+        store
+            .apply_layout(
+                vec![
+                    entry("a", None),
+                    entry("b", Some("a")),
+                    entry("c", Some("b")),
+                    entry("d", None),
+                    entry("e", Some("d")),
+                    entry("dup", Some("a")),
+                ],
+                Some("bookmarks"),
+            )
+            .await
+            .is_err()
+    );
+
+    // Valid nested move: d under b (depth 2) puts d at depth 3 and e/dup at depth 4.
+    store
+        .apply_layout(
+            vec![
+                entry("a", None),
+                entry("b", Some("a")),
+                entry("c", Some("b")),
+                entry("d", Some("b")),
+                entry("e", Some("d")),
+                entry("dup", Some("d")),
+            ],
+            Some("bookmarks"),
+        )
+        .await
+        .unwrap();
+
+    let entries = store.list_sites().await.unwrap();
+    let d_entry = entries.iter().find(|e| e["id"] == "d").unwrap();
+    assert_eq!(d_entry["parentId"], "b");
 
     let _ = tokio::fs::remove_dir_all(dir).await;
 }

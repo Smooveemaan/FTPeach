@@ -173,9 +173,10 @@ pub async fn sites_apply_layout(
     store: State<'_, Store>,
     prefetch: State<'_, StartupPrefetch>,
     layout: Vec<SiteLayoutEntry>,
+    manager_scope: Option<String>,
 ) -> CommandResult<()> {
     prefetch.invalidate_sites();
-    Ok(store.apply_layout(layout).await?)
+    Ok(store.apply_layout(layout, manager_scope.as_deref()).await?)
 }
 
 #[cfg(test)]

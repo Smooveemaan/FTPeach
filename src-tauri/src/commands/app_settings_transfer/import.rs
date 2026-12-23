@@ -91,6 +91,12 @@ pub(crate) fn validate_import_site(record: &JsonMap, index: usize) -> Result<(),
         if name.trim().is_empty() || name.len() > 4096 {
             return Err(format!("sites[{index}].name: invalid folder name"));
         }
+        if record
+            .get("parentId")
+            .is_some_and(|value| !value.is_null() && !value.is_string())
+        {
+            return Err(format!("sites[{index}].parentId: must be a string or null"));
+        }
         return Ok(());
     }
     if record.get("kind").and_then(serde_json::Value::as_str) == Some("local") {
@@ -234,6 +240,9 @@ pub(super) fn stage(
                 }
                 _ => issues.push(format!("sites[{index}]: expected an object")),
             }
+        }
+        if let Err(hierarchy_issues) = crate::store::validate_import_folder_hierarchy(&sites) {
+            issues.extend(hierarchy_issues);
         }
     }
     if !issues.is_empty() {

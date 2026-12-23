@@ -97,15 +97,154 @@ fn normalize_identity_part(value: &str) -> String {
     value.trim().to_lowercase()
 }
 
-/// "Same folder" key: name + `managerScope` (folders are never nested —
-/// see [`Store::save_folder`]).
-fn folder_identity_key(record: &JsonMap) -> String {
-    let scope = record
-        .get("managerScope")
-        .and_then(Value::as_str)
-        .filter(|s| *s == "localPaths")
-        .unwrap_or("bookmarks");
-    format!("folder|{scope}|{}", normalize_identity_part(&name(record)))
+fn is_local_paths_folder(record: &JsonMap) -> bool {
+    record.get("managerScope").and_then(Value::as_str) == Some("localPaths")
+}
+
+/// Validates folder parent links across an imported `sites` array: rejects
+/// cycles and nesting deeper than [`MAX_FOLDER_DEPTH`]. Orphaned or
+/// cross-scope `parentId` values are tolerated and dropped to root on import.
+pub(crate) fn validate_import_folder_hierarchy(sites: &[JsonMap]) -> Result<(), Vec<String>> {
+    let mut by_id: HashMap<&str, (bool, Option<&str>)> = HashMap::new();
+    for record in sites {
+        if kind(record) != Some("folder") {
+            continue;
+        }
+        if let Some(id) = entry_id(record) {
+            by_id.insert(id, (is_local_paths_folder(record), entry_parent_id(record)));
+        }
+    }
+
+    let mut issues = Vec::new();
+    for (index, record) in sites.iter().enumerate() {
+        if kind(record) != Some("folder") {
+            continue;
+        }
+        let is_local = is_local_paths_folder(record);
+        let self_id = entry_id(record);
+        let Some(mut cursor) = entry_parent_id(record) else {
+            continue;
+        };
+        let mut visited = std::collections::HashSet::new();
+        if let Some(id) = self_id {
+            visited.insert(id);
+        }
+        let mut depth = 1usize;
+        loop {
+            if Some(cursor) == self_id {
+                issues.push(format!(
+                    "sites[{index}].parentId: folder hierarchy contains a cycle"
+                ));
+                break;
+            }
+            let Some(&(parent_is_local, next_parent)) = by_id.get(cursor) else {
+                // Orphaned parentId: will be reset to root during import.
+                break;
+            };
+            if parent_is_local != is_local {
+                // Cross-scope parentId: will be reset to root during import.
+                break;
+            }
+            if !visited.insert(cursor) {
+                issues.push(format!(
+                    "sites[{index}].parentId: folder hierarchy contains a cycle"
+                ));
+                break;
+            }
+            depth += 1;
+            if depth > MAX_FOLDER_DEPTH {
+                issues.push(format!(
+                    "sites[{index}].parentId: folders cannot be nested more than {MAX_FOLDER_DEPTH} levels deep"
+                ));
+                break;
+            }
+            match next_parent {
+                Some(next) => cursor = next,
+                None => break,
+            }
+        }
+    }
+
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues)
+    }
+}
+
+/// Full normalized folder path identity `(is_local_paths, [root, ..., name])`
+/// for every existing folder in `entries`, so same-named folders in different
+/// branches stay distinct while legacy root folders match flat imports.
+fn collect_known_folders(
+    entries: &[JsonMap],
+    is_local: bool,
+    out: &mut HashMap<(bool, Vec<String>), String>,
+) {
+    let by_id: HashMap<&str, &JsonMap> = entries
+        .iter()
+        .filter(|e| kind(e) == Some("folder"))
+        .filter_map(|e| Some((entry_id(e)?, e)))
+        .collect();
+    for (&id, &entry) in &by_id {
+        let mut segments = Vec::new();
+        let mut visited = std::collections::HashSet::new();
+        let mut cursor = Some((id, entry));
+        while let Some((cur_id, cur)) = cursor {
+            if !visited.insert(cur_id) {
+                break;
+            }
+            segments.push(normalize_identity_part(&name(cur)));
+            cursor = entry_parent_id(cur).and_then(|pid| by_id.get(pid).map(|&e| (pid, e)));
+        }
+        segments.reverse();
+        out.entry((is_local, segments))
+            .or_insert_with(|| id.to_owned());
+    }
+}
+
+/// Orders imported folders so every in-file same-scope parent appears before
+/// its children while preserving sibling order.
+fn topological_folders(sites: &[JsonMap]) -> Vec<&JsonMap> {
+    let folders: Vec<&JsonMap> = sites.iter().filter(|r| kind(r) == Some("folder")).collect();
+    let index_by_id: HashMap<&str, (usize, bool)> = folders
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, r)| Some((entry_id(r)?, (idx, is_local_paths_folder(r)))))
+        .collect();
+    let parent_idx: Vec<Option<usize>> = folders
+        .iter()
+        .enumerate()
+        .map(|(idx, r)| {
+            let pid = entry_parent_id(r)?;
+            let &(p_idx, p_local) = index_by_id.get(pid)?;
+            (p_idx != idx && p_local == is_local_paths_folder(r)).then_some(p_idx)
+        })
+        .collect();
+
+    let mut placed = vec![false; folders.len()];
+    let mut ordered = Vec::with_capacity(folders.len());
+    loop {
+        let mut progressed = false;
+        for (idx, folder) in folders.iter().enumerate() {
+            if placed[idx] {
+                continue;
+            }
+            if parent_idx[idx].is_none_or(|p| placed[p]) {
+                placed[idx] = true;
+                ordered.push(*folder);
+                progressed = true;
+            }
+        }
+        if !progressed {
+            for (idx, folder) in folders.iter().enumerate() {
+                if !placed[idx] {
+                    ordered.push(*folder);
+                }
+            }
+            break;
+        }
+    }
+    ordered
 }
 
 /// "Same bookmark" for skipping duplicates. Mirrors `connectionIdentity` in
@@ -222,22 +361,24 @@ impl Store {
             return Err(crate::ipc::vault_locked().into());
         }
 
+        if let Err(issues) = validate_import_folder_hierarchy(sites) {
+            return Err(anyhow::Error::new(CommandError::new(
+                ErrorCode::InvalidInput,
+                issues.join("; "),
+            ))
+            .into());
+        }
+
         let mut bookmarks = bookmarks_before.clone();
         let mut local = local_before.clone();
         let mut outcome = SitesImported::default();
         let mut planned = Vec::new();
-        // old id -> (new id, is a localPaths-scope folder) — the scope gates
-        // reparenting below (a folder never holds both kinds, see `save_folder`).
-        let mut folder_ids: HashMap<String, (String, bool)> = HashMap::new();
-        let mut known_folders: HashMap<String, String> = bookmarks
-            .iter()
-            .chain(&local)
-            .filter(|entry| kind(entry) == Some("folder"))
-            .filter_map(|entry| {
-                let id = entry.get("id").and_then(Value::as_str)?;
-                Some((folder_identity_key(entry), id.to_owned()))
-            })
-            .collect();
+        // old id -> (new id, is a localPaths-scope folder, normalized path) —
+        // the scope gates reparenting below (a folder never holds both kinds).
+        let mut folder_ids: HashMap<String, (String, bool, Vec<String>)> = HashMap::new();
+        let mut known_folders: HashMap<(bool, Vec<String>), String> = HashMap::new();
+        collect_known_folders(&bookmarks, false, &mut known_folders);
+        collect_known_folders(&local, true, &mut known_folders);
         let mut known_sites: std::collections::HashSet<String> = bookmarks
             .iter()
             .chain(&local)
@@ -245,11 +386,16 @@ impl Store {
             .map(site_identity_key)
             .collect();
 
-        for record in sites.iter().filter(|record| kind(record) == Some("folder")) {
-            let old_id = record.get("id").and_then(Value::as_str);
-            let is_local_paths =
-                record.get("managerScope").and_then(Value::as_str) == Some("localPaths");
-            let key = folder_identity_key(record);
+        for record in topological_folders(sites) {
+            let old_id = entry_id(record);
+            let is_local_paths = is_local_paths_folder(record);
+            let (parent_id, mut path) = entry_parent_id(record)
+                .and_then(|pid| folder_ids.get(pid))
+                .filter(|(_, parent_is_local, _)| *parent_is_local == is_local_paths)
+                .map(|(new_pid, _, parent_path)| (Some(new_pid.clone()), parent_path.clone()))
+                .unwrap_or((None, Vec::new()));
+            path.push(normalize_identity_part(&name(record)));
+            let key = (is_local_paths, path.clone());
             let id = match known_folders.get(&key) {
                 Some(existing) => {
                     outcome.skipped += 1;
@@ -257,7 +403,7 @@ impl Store {
                 }
                 None => {
                     let id = uuid::Uuid::new_v4().to_string();
-                    let folder = folder_record(record, &id);
+                    let folder = folder_record(record, &id, parent_id);
                     if is_local_paths {
                         local.push(folder);
                     } else {
@@ -269,7 +415,7 @@ impl Store {
                 }
             };
             if let Some(old_id) = old_id {
-                folder_ids.insert(old_id.to_owned(), (id, is_local_paths));
+                folder_ids.insert(old_id.to_owned(), (id, is_local_paths, path));
             }
         }
 
@@ -319,8 +465,8 @@ impl Store {
                 .get("parentId")
                 .and_then(Value::as_str)
                 .and_then(|id| folder_ids.get(id))
-                .filter(|(_, folder_is_local_paths)| *folder_is_local_paths == is_local)
-                .map(|(new_id, _)| new_id.clone());
+                .filter(|(_, folder_is_local_paths, _)| *folder_is_local_paths == is_local)
+                .map(|(new_id, _, _)| new_id.clone());
             let id = uuid::Uuid::new_v4().to_string();
             let mut entry = site_record(record, &id, parent, None)?;
             if is_local {

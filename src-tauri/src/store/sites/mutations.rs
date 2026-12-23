@@ -52,7 +52,7 @@ impl Store {
                 "Cannot replace a folder with a site",
             ));
         }
-        validate_parent(sites.iter(), &id, None, parent_id.as_deref())?;
+        validate_parent(&sites, &id, None, parent_id.as_deref())?;
 
         let password = input.get("password").and_then(|v| v.as_str()).unwrap_or("");
         let key_passphrase = input
@@ -168,6 +168,12 @@ impl Store {
             .unwrap_or("")
             .trim();
         validate_name(name, "Folder name is required", "Folder name is too long")?;
+        let has_parent_field = input.contains_key("parentId");
+        let parsed_parent_id = if has_parent_field {
+            parse_parent_id(input.get("parentId"))?
+        } else {
+            None
+        };
 
         self.ensure_storage_split().await?;
         let is_local_paths =
@@ -201,7 +207,16 @@ impl Store {
             ));
         }
 
-        let record = folder_record(&input, &id);
+        // Preserve existing parentId when updating a folder without specifying parentId.
+        let parent_id = if has_parent_field {
+            parsed_parent_id
+        } else {
+            idx.and_then(|i| entry_parent_id(&entries[i]).map(str::to_owned))
+        };
+        validate_parent(&entries, &id, Some("folder"), parent_id.as_deref())?;
+        validate_unique_folder_name(&entries, &id, parent_id.as_deref(), name)?;
+
+        let record = folder_record(&input, &id, parent_id);
         match idx {
             Some(i) => entries[i] = record,
             None => entries.push(record),
@@ -231,14 +246,42 @@ impl Store {
                     "Use the site delete command to remove a site",
                 ));
             }
-            let grandparent = entries
-                .iter()
-                .find(|e| e.get("id").and_then(|v| v.as_str()) == Some(id))
-                .and_then(|f| f.get("parentId").cloned())
+            let grandparent_id = entry_parent_id(entry).map(str::to_owned);
+            let grandparent_value = grandparent_id
+                .clone()
+                .map(Value::String)
                 .unwrap_or(Value::Null);
+            let mut taken_names: std::collections::HashSet<String> = entries
+                .iter()
+                .filter(|e| {
+                    entry_kind(e) == Some("folder")
+                        && entry_id(e) != Some(id)
+                        && entry_parent_id(e) == grandparent_id.as_deref()
+                })
+                .filter_map(|e| e.get("name").and_then(Value::as_str))
+                .map(normalize_folder_name)
+                .collect();
+
             for e in entries.iter_mut() {
-                if e.get("parentId").and_then(|v| v.as_str()) == Some(id) {
-                    e.insert("parentId".into(), grandparent.clone());
+                if entry_parent_id(e) != Some(id) {
+                    continue;
+                }
+                e.insert("parentId".into(), grandparent_value.clone());
+                if entry_kind(e) == Some("folder") {
+                    let base = e
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .to_owned();
+                    let norm = base.to_lowercase();
+                    if taken_names.contains(&norm) {
+                        let resolved = unique_promoted_folder_name(&base, &taken_names);
+                        taken_names.insert(resolved.to_lowercase());
+                        e.insert("name".into(), Value::String(resolved));
+                    } else {
+                        taken_names.insert(norm);
+                    }
                 }
             }
             entries.retain(|e| e.get("id").and_then(|v| v.as_str()) != Some(id));
@@ -250,7 +293,22 @@ impl Store {
     }
 
     /// Which manager file `layout`'s ids exactly cover.
-    async fn layout_target_file(&self, layout: &[SiteLayoutEntry]) -> Result<PathBuf> {
+    async fn layout_target_file(
+        &self,
+        layout: &[SiteLayoutEntry],
+        manager_scope: Option<&str>,
+    ) -> Result<PathBuf> {
+        match manager_scope {
+            Some("bookmarks") => return Ok(self.sites_file()),
+            Some("localPaths") => return Ok(self.local_paths_file()),
+            Some(other) => {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    format!("Unsupported manager scope: {other}"),
+                ));
+            }
+            None => {}
+        }
         let ids: std::collections::HashSet<&str> = layout.iter().map(|e| e.id.as_str()).collect();
         for path in [self.sites_file(), self.local_paths_file()] {
             let current: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
@@ -268,9 +326,13 @@ impl Store {
         Ok(self.sites_file())
     }
 
-    pub async fn apply_layout(&self, layout: Vec<SiteLayoutEntry>) -> Result<()> {
+    pub async fn apply_layout(
+        &self,
+        layout: Vec<SiteLayoutEntry>,
+        manager_scope: Option<&str>,
+    ) -> Result<()> {
         self.ensure_storage_split().await?;
-        let path = self.layout_target_file(&layout).await?;
+        let path = self.layout_target_file(&layout, manager_scope).await?;
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
         let (current, previous): (Vec<JsonMap>, _) = self
@@ -306,35 +368,38 @@ impl Store {
             }
         }
 
-        for item in &layout {
-            let entry_kind = by_id
-                .get(&item.id)
-                .and_then(|e| e.get("kind").and_then(Value::as_str));
-            validate_parent(
-                by_id.values(),
-                &item.id,
-                entry_kind,
-                item.parent_id.as_deref(),
-            )?;
-        }
+        validate_layout_hierarchy(&by_id, &layout)?;
 
         let mut reordered = Vec::with_capacity(layout.len());
         for item in layout {
             let mut record = by_id
                 .remove(&item.id)
                 .expect("every layout id was validated against by_id above");
-            let is_folder = record.get("kind").and_then(Value::as_str) == Some("folder");
-            let parent_value = if is_folder {
-                Value::Null
-            } else {
-                item.parent_id.map(Value::String).unwrap_or(Value::Null)
-            };
+            let parent_value = item
+                .parent_id
+                .filter(|s| !s.is_empty())
+                .map(Value::String)
+                .unwrap_or(Value::Null);
             record.insert("parentId".into(), parent_value);
             reordered.push(record);
         }
 
         self.write_json_with_previous(&path, &reordered, previous)
             .await
+    }
+}
+
+fn unique_promoted_folder_name(base: &str, taken: &std::collections::HashSet<String>) -> String {
+    let mut n = 2usize;
+    loop {
+        let suffix = format!(" ({n})");
+        let max_base = MAX_SITE_STRING_LEN.saturating_sub(suffix.chars().count());
+        let prefix: String = base.chars().take(max_base).collect();
+        let candidate = format!("{}{suffix}", prefix.trim_end());
+        if !taken.contains(&candidate.to_lowercase()) {
+            return candidate;
+        }
+        n += 1;
     }
 }
 
@@ -394,15 +459,20 @@ pub(super) fn site_record(
 }
 
 /// What `save_folder` stores for `input` under `id`.
-pub(super) fn folder_record(input: &JsonMap, id: &str) -> JsonMap {
+pub(super) fn folder_record(input: &JsonMap, id: &str, parent_id: Option<String>) -> JsonMap {
     let mut record = JsonMap::new();
     record.insert("id".into(), Value::String(id.to_owned()));
     record.insert("kind".into(), Value::String("folder".into()));
+    let name = input
+        .get("name")
+        .and_then(Value::as_str)
+        .map(|s| Value::String(s.trim().to_owned()))
+        .unwrap_or(Value::Null);
+    record.insert("name".into(), name);
     record.insert(
-        "name".into(),
-        input.get("name").cloned().unwrap_or(Value::Null),
+        "parentId".into(),
+        parent_id.map(Value::String).unwrap_or(Value::Null),
     );
-    record.insert("parentId".into(), Value::Null);
     if let Some(scope) = input.get("managerScope").and_then(Value::as_str)
         && matches!(scope, "bookmarks" | "localPaths")
     {

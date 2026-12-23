@@ -22,7 +22,7 @@ describe('PaneConnectEmptyState', () => {
     expect(onOpenSiteManager).toHaveBeenCalledTimes(1);
   });
 
-  test('shows Bookmarks heading and connects when clicking a saved bookmark row', () => {
+  test('shows Recent Bookmarks heading and connects when clicking a saved bookmark row', () => {
     const sites: ManagedSite[] = [
       { id: 'recent', name: 'Staging', protocol: 'sftp', host: 'staging.example.com', port: 22 },
       { id: 'older', name: 'Prod', protocol: 'ftp', host: 'prod.example.com', port: 21 },
@@ -38,7 +38,7 @@ describe('PaneConnectEmptyState', () => {
       />,
     );
 
-    expect(screen.getByText('Bookmarks')).toBeTruthy();
+    expect(screen.getByText('Recent Bookmarks')).toBeTruthy();
     fireEvent.click(screen.getByText('Staging'));
     expect(onSiteConnect).toHaveBeenCalledWith(sites[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Manage Bookmarks' }));

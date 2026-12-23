@@ -169,6 +169,7 @@ test('site manager dialog reducer supports atomic modal transitions and function
     saving: false,
     pendingDelete: null,
     addingFolder: false,
+    addingFolderParentId: null,
     newFolderName: '',
     renamingFolderId: null,
     renameFolderName: '',

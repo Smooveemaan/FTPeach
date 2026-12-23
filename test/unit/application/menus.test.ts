@@ -433,3 +433,85 @@ test('Transfer menu exposes Clear All in both MenuBar and native macOS menu mode
   });
   assert.deepEqual(h.calls, [['clearAll']]);
 });
+
+test('Bookmarks menu renders cascading folders, empty placeholder, overflow cap and connects on click', () => {
+  const h = harness();
+  const connected: string[] = [];
+  const longName = `${'🚀'.repeat(130)}end`;
+  h.ctx.bookmarks = {
+    entries: [
+      { id: 'f1', kind: 'folder', name: 'Clients', parentId: null },
+      { id: 'f2', kind: 'folder', name: 'EU', parentId: 'f1' },
+      { id: 'empty', kind: 'folder', name: 'Empty', parentId: null },
+      { id: 's1', kind: 'site', name: longName, host: 'eu.test', parentId: 'f2' },
+      { id: 'r1', kind: 'site', name: 'Root Server', host: 'root.test', parentId: null },
+      { id: 'local-1', kind: 'local', name: 'Ignored Local', localPath: 'C:\\Work' },
+    ],
+    onConnect: (site) => connected.push(site.id),
+  };
+
+  const menus = buildMenus(h.ctx);
+  const bookmarksMenu = menus.find((m) => m.id === 'bookmarks')!;
+  const clientsFolder = bookmarksMenu.items.find((i) => i.id === 'bookmark-folder-f1')!;
+  assert.equal(clientsFolder.label, 'Clients');
+  const euFolder = clientsFolder.submenu?.find((i) => i.id === 'bookmark-folder-f2')!;
+  const deepSite = euFolder.submenu?.find((i) => i.id === 'bookmark-s1')!;
+  assert.equal(typeof deepSite.label, 'string');
+  assert.equal([...(deepSite.label as string)].length, 120);
+  assert.ok((deepSite.label as string).endsWith('…'));
+  deepSite.onClick!();
+  assert.deepEqual(connected, ['s1']);
+
+  const emptyFolder = bookmarksMenu.items.find((i) => i.id === 'bookmark-folder-empty')!;
+  assert.equal(emptyFolder.submenu?.length, 1);
+  assert.equal(emptyFolder.submenu?.[0]?.disabled, true);
+  assert.equal(emptyFolder.submenu?.[0]?.label, i18n.t('siteManagerDialog.emptyFolderMenu'));
+
+  // Local paths never leak into the remote Bookmarks menu.
+  assert.equal(
+    bookmarksMenu.items.find((i) => i.id === 'bookmark-local-1'),
+    undefined,
+  );
+
+  // Modal state disables nested bookmark items recursively.
+  h.ctx.modalOpen = true;
+  const disabledMenu = buildMenus(h.ctx).find((m) => m.id === 'bookmarks')!;
+  const disabledClients = disabledMenu.items.find((i) => i.id === 'bookmark-folder-f1')!;
+  assert.equal(disabledClients.disabled, true);
+  assert.equal(disabledClients.submenu?.[0]?.submenu?.[0]?.disabled, true);
+  h.ctx.modalOpen = false;
+
+  // More than 200 bookmark nodes caps the menu and adds "More in Manage Bookmarks…".
+  h.ctx.bookmarks.entries = Array.from({ length: 205 }, (_, i) => ({
+    id: `s-${i}`,
+    kind: 'site',
+    name: `Site ${i}`,
+    host: `s${i}.test`,
+    parentId: null,
+  }));
+  const capped = buildMenus(h.ctx).find((m) => m.id === 'bookmarks')!;
+  const overflow = capped.items.find((i) => i.id === 'bookmarks-more');
+  assert.ok(overflow);
+  assert.equal(overflow.label, i18n.t('siteManagerDialog.moreInManageBookmarks'));
+  overflow.onClick!();
+  assert.deepEqual(h.calls.at(-1), ['sites', true]);
+
+  // A non-empty folder landing at the 200-node boundary is omitted rather than
+  // falsely rendered as "(Empty folder)".
+  h.ctx.bookmarks.entries = [
+    ...Array.from({ length: 199 }, (_, i) => ({
+      id: `f-${i}`,
+      kind: 'folder' as const,
+      name: `Empty ${i}`,
+      parentId: null,
+    })),
+    { id: 'f-boundary', kind: 'folder', name: 'Boundary', parentId: null },
+    { id: 's-boundary', kind: 'site', name: 'Child', host: 'b.test', parentId: 'f-boundary' },
+  ];
+  const boundaryMenu = buildMenus(h.ctx).find((m) => m.id === 'bookmarks')!;
+  assert.equal(
+    boundaryMenu.items.find((i) => i.id === 'bookmark-folder-f-boundary'),
+    undefined,
+  );
+  assert.ok(boundaryMenu.items.find((i) => i.id === 'bookmarks-more'));
+});

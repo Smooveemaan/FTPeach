@@ -10,11 +10,12 @@ import {
   validateSiteForm,
 } from './siteForm.ts';
 import type { SiteFormErrors } from './siteForm.ts';
-import { findProbableDuplicate } from './siteManagerModel.ts';
-import type { SiteManagerDialogState } from './useSiteManagerDialogState.ts';
+import { findProbableDuplicate, folderDepth, normalizeFolderName } from './siteManagerModel.ts';
+import type { SiteDeleteTarget, SiteManagerDialogState } from './useSiteManagerDialogState.ts';
 
 type DialogController = SiteManagerDialogState & {
   setAddingFolder: Dispatch<SetStateAction<boolean>>;
+  setAddingFolderParentId: Dispatch<SetStateAction<string | null>>;
   setEditingId: Dispatch<SetStateAction<string | null>>;
   setError: Dispatch<SetStateAction<string>>;
   setForm: Dispatch<SetStateAction<SiteManagerDialogState['form']>>;
@@ -40,6 +41,9 @@ interface UseSiteManagerMutationsOptions {
   onVaultUnlockRequired: (retry: () => void) => void;
   setLocalEntries: Dispatch<SetStateAction<ManagedSite[]>>;
   onFolderDeleted: (id: string) => void;
+  onSiteSaved?: (savedId: string | undefined, resolvedParentId: string | null) => void;
+  onFolderCreated?: (folderId: string | undefined) => void;
+  onEntryDeleted?: (target: SiteDeleteTarget) => void;
 }
 
 const causeMessage = (cause: unknown): string =>
@@ -50,7 +54,12 @@ export interface SiteManagerMutationsModel {
   commitRenameFolder: (folder: ManagedSite) => Promise<void>;
   commitRenameSite: (site: ManagedSite) => Promise<void>;
   handleDelete: () => void;
-  handleSubmit: (allowDuplicate?: boolean) => Promise<void>;
+  handleSubmit: (
+    allowDuplicate?: boolean,
+    secrets?: { password: string; keyPassphrase: string },
+    resolvedParentId?: string | null,
+    onSavedCallback?: () => void,
+  ) => Promise<boolean>;
   pendingDuplicate: ManagedSite | null;
   setPendingDuplicate: Dispatch<SetStateAction<ManagedSite | null>>;
 }
@@ -71,9 +80,13 @@ export function useSiteManagerMutations({
   onVaultUnlockRequired,
   setLocalEntries,
   onFolderDeleted,
+  onSiteSaved,
+  onFolderCreated,
+  onEntryDeleted,
 }: UseSiteManagerMutationsOptions): SiteManagerMutationsModel {
   const [pendingDuplicate, setPendingDuplicate] = useState<ManagedSite | null>(null);
   const {
+    addingFolderParentId,
     editingId,
     form,
     newFolderName,
@@ -82,7 +95,7 @@ export function useSiteManagerMutations({
     renameSiteName,
     saving,
     setAddingFolder,
-    setEditingId,
+    setAddingFolderParentId,
     setError,
     setForm,
     setPendingDelete,
@@ -92,19 +105,25 @@ export function useSiteManagerMutations({
   } = dialog;
 
   const handleSubmit = useCallback(
-    async (allowDuplicate = false, secrets = readSecrets(), resolvedParentId?: string | null) => {
-      if (saving) return;
+    async (
+      allowDuplicate = false,
+      secrets = readSecrets(),
+      resolvedParentId?: string | null,
+      onSavedCallback?: () => void,
+    ): Promise<boolean> => {
+      if (saving) return false;
       const validationErrors = validateSiteForm(form);
       if (Object.keys(validationErrors).length > 0) {
         onValidationFailed(validationErrors);
-        return;
+        return false;
       }
       const pendingFolder = resolvedParentId === undefined ? readPendingFolderName().trim() : '';
       const existingFolder = pendingFolder
         ? entries.find(
             (entry) =>
               entry.kind === 'folder' &&
-              entry.name.trim().toLowerCase() === pendingFolder.toLowerCase(),
+              (entry.parentId || null) === null &&
+              normalizeFolderName(entry.name) === normalizeFolderName(pendingFolder),
           )
         : undefined;
       let effectiveParentId =
@@ -123,7 +142,7 @@ export function useSiteManagerMutations({
       const duplicate = findProbableDuplicate(entries, draftPayload, draftPayload.id);
       if (duplicate && allowDuplicate !== true) {
         setPendingDuplicate(duplicate);
-        return;
+        return false;
       }
       setSaving(true);
       setError('');
@@ -139,7 +158,7 @@ export function useSiteManagerMutations({
           });
           if (!folderResult?.ok || !folderResult.id) {
             setError(friendlyError(commandResultError(folderResult ?? {})) || saveFailedMessage);
-            return;
+            return false;
           }
           effectiveParentId = folderResult.id;
           clearPendingFolder();
@@ -159,20 +178,23 @@ export function useSiteManagerMutations({
             // The retry keeps the password read now: unlocking with Windows Hello
             // takes the focus away, and the fields clear when the window loses it.
             onVaultUnlockRequired(
-              () => void handleSubmit(allowDuplicate, secrets, effectiveParentId),
+              () => void handleSubmit(allowDuplicate, secrets, effectiveParentId, onSavedCallback),
             );
-            return;
+            return false;
           }
           // Declining the backend's confirmation is not a failure to report:
           // the user cancelled it themselves and nothing was saved.
           if (result?.errorCode !== 'cancelled')
             setError(friendlyError(commandResultError(result ?? {})) || saveFailedMessage);
-          return;
+          return false;
         }
         clearPendingFolder();
-        setEditingId(null);
+        onSiteSaved?.(result.id ?? payload.id, effectiveParentId);
+        onSavedCallback?.();
+        return true;
       } catch (cause) {
         setError(causeMessage(cause) || saveFailedMessage);
+        return false;
       } finally {
         setSaving(false);
       }
@@ -185,43 +207,63 @@ export function useSiteManagerMutations({
       isLocalPathManager,
       onSave,
       onSaveFolder,
+      onSiteSaved,
       onValidationFailed,
       onVaultUnlockRequired,
       readPendingFolderName,
       readSecrets,
       saveFailedMessage,
       saving,
-      setEditingId,
       setError,
       setForm,
       setSaving,
     ],
   );
 
-  const deleteEntry = useCallback(
-    async (target: NonNullable<SiteManagerDialogState['pendingDelete']>) => {
+  const deleteEntries = useCallback(
+    async (targets: SiteDeleteTarget[]) => {
+      if (targets.length === 0) return;
+      // Delete bookmarks first, then folders deepest-first so deleting a parent
+      // never churns children that are also queued for deletion in the same batch.
+      const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+      const ordered = [...targets].sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === 'site' ? -1 : 1;
+        if (a.kind === 'folder') {
+          return folderDepth(b.id, entriesById) - folderDepth(a.id, entriesById);
+        }
+        return 0;
+      });
       setSaving(true);
       try {
-        const result =
-          target.kind === 'folder' ? await onDeleteFolder(target.id) : await onDelete(target.id);
-        if (result?.ok === false) {
-          // A bookmark's secrets leave the vault with it, which needs the vault open.
-          if (result.errorCode === 'vaultLocked') {
-            onVaultUnlockRequired(() => void deleteEntry(target));
+        for (let i = 0; i < ordered.length; i += 1) {
+          const target = ordered[i]!;
+          const result =
+            target.kind === 'folder' ? await onDeleteFolder(target.id) : await onDelete(target.id);
+          if (result?.ok === false) {
+            // A bookmark's secrets leave the vault with it, which needs the vault open.
+            if (result.errorCode === 'vaultLocked') {
+              const remaining = ordered.slice(i);
+              onVaultUnlockRequired(() => void deleteEntries(remaining));
+              return;
+            }
+            setError(friendlyError(commandResultError(result)) || saveFailedMessage);
             return;
           }
-          setError(friendlyError(commandResultError(result)) || saveFailedMessage);
-          return;
-        }
-        if (target.kind === 'folder') {
-          onFolderDeleted(target.id);
-          setLocalEntries((current) =>
-            current
-              .map((entry) => (entry.parentId === target.id ? { ...entry, parentId: null } : entry))
-              .filter((entry) => entry.id !== target.id),
-          );
-        } else {
-          setLocalEntries((current) => current.filter((entry) => entry.id !== target.id));
+          if (target.kind === 'folder') {
+            onFolderDeleted(target.id);
+            setLocalEntries((current) => {
+              const deleted = current.find((entry) => entry.id === target.id);
+              const grandparent = deleted?.parentId ?? null;
+              return current
+                .map((entry) =>
+                  entry.parentId === target.id ? { ...entry, parentId: grandparent } : entry,
+                )
+                .filter((entry) => entry.id !== target.id);
+            });
+          } else {
+            setLocalEntries((current) => current.filter((entry) => entry.id !== target.id));
+          }
+          onEntryDeleted?.(target);
         }
         setError('');
       } catch (cause) {
@@ -231,8 +273,10 @@ export function useSiteManagerMutations({
       }
     },
     [
+      entries,
       onDelete,
       onDeleteFolder,
+      onEntryDeleted,
       onFolderDeleted,
       onVaultUnlockRequired,
       saveFailedMessage,
@@ -246,21 +290,22 @@ export function useSiteManagerMutations({
     const target = pendingDelete;
     if (!target) return;
     setPendingDelete(null);
-    void deleteEntry(target);
-  }, [deleteEntry, pendingDelete, setPendingDelete]);
+    void deleteEntries(Array.isArray(target) ? target : [target]);
+  }, [deleteEntries, pendingDelete, setPendingDelete]);
 
   const commitAddFolder = useCallback(async () => {
     if (saving) return;
     const name = newFolderName.trim();
     if (!name) {
       setAddingFolder(false);
+      setAddingFolderParentId(null);
       return;
     }
     setSaving(true);
     try {
       const result = await onSaveFolder({
         name,
-        parentId: null,
+        parentId: addingFolderParentId,
         managerScope: isLocalPathManager ? 'localPaths' : 'bookmarks',
       });
       if (result?.ok === false) {
@@ -268,19 +313,24 @@ export function useSiteManagerMutations({
         return;
       }
       setAddingFolder(false);
+      setAddingFolderParentId(null);
       setError('');
+      onFolderCreated?.(result?.id);
     } catch (cause) {
       setError(causeMessage(cause) || saveFailedMessage);
     } finally {
       setSaving(false);
     }
   }, [
+    addingFolderParentId,
     isLocalPathManager,
     newFolderName,
+    onFolderCreated,
     onSaveFolder,
     saveFailedMessage,
     saving,
     setAddingFolder,
+    setAddingFolderParentId,
     setError,
     setSaving,
   ]);
@@ -337,6 +387,10 @@ export function useSiteManagerMutations({
       try {
         const result = await onSave(normalizeSiteForm({ ...createSiteForm(site), name }, site.id));
         if (result?.ok === false) {
+          if (result.errorCode === 'vaultLocked') {
+            onVaultUnlockRequired(() => void commitRenameSite(site));
+            return;
+          }
           setError(friendlyError(commandResultError(result)) || saveFailedMessage);
           return;
         }
@@ -348,7 +402,16 @@ export function useSiteManagerMutations({
         setSaving(false);
       }
     },
-    [onSave, renameSiteName, saveFailedMessage, saving, setError, setRenamingSiteId, setSaving],
+    [
+      onSave,
+      onVaultUnlockRequired,
+      renameSiteName,
+      saveFailedMessage,
+      saving,
+      setError,
+      setRenamingSiteId,
+      setSaving,
+    ],
   );
 
   return {

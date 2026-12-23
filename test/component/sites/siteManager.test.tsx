@@ -94,9 +94,25 @@ function requireHtml(element: Element | null | undefined): HTMLElement {
   return element;
 }
 
+const treeContainer = (root: ParentNode = document) =>
+  requireHtml(root.querySelector('.site-manage-content'));
+
+const inspectorContainer = (root: ParentNode = document) =>
+  requireHtml(root.querySelector('.bm-inspector'));
+
+const toolbarButton = (action: string, root: ParentNode = document) =>
+  requireHtml(root.querySelector(`button[data-action="${action}"]`));
+
+const rowById = (id: string, root: ParentNode = document) =>
+  requireHtml(root.querySelector(`[role="treeitem"][data-row-id="${id}"]`));
+
+const folderHeaderById = (id: string, root: ParentNode = document) =>
+  requireHtml(rowById(id, root).querySelector('.site-manage-row.is-folder'));
+
 let locks: ReturnType<typeof vaultLockEvents>;
 
 function installSiteManagerApiMocks() {
+  localStorage.clear();
   locks = vaultLockEvents();
   window.api = {
     ...tauriApi,
@@ -129,7 +145,7 @@ describe('Site Manager workflows', () => {
   });
 
   test.each(['ftp', 'ftps', 'sftp', 'webdav'] as const)(
-    'prefills and saves a %s connection using the manager form',
+    'prefills and saves a %s connection using the compact save dialog and closes on save',
     async (protocol) => {
       const user = userEvent.setup({ delay: null });
       const useKeyAuth = protocol === 'sftp';
@@ -153,6 +169,7 @@ describe('Site Manager workflows', () => {
       });
       const { props } = renderManager({ initialForm });
       expect(screen.queryByRole('tree')).toBeNull();
+      expect(screen.queryByRole('tablist')).toBeNull();
       expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
         protocol === 'webdav' ? initialForm.webdavUrl : initialForm.host,
       );
@@ -190,6 +207,7 @@ describe('Site Manager workflows', () => {
           parentId: 'folder-1',
         }),
       );
+      expect(props.onClose).toHaveBeenCalledOnce();
     },
   );
 
@@ -217,7 +235,7 @@ describe('Site Manager workflows', () => {
   test('pressing New Folder again keeps the open folder field', async () => {
     const user = userEvent.setup({ delay: null });
     renderManager();
-    const newFolder = screen.getByRole('button', { name: 'siteManagerDialog.newFolder' });
+    const newFolder = toolbarButton('add-folder');
     await user.click(newFolder);
     const field = screen.getByRole('textbox', { name: 'siteManagerDialog.folderNamePlaceholder' });
     await user.click(newFolder);
@@ -228,11 +246,11 @@ describe('Site Manager workflows', () => {
     expect(document.activeElement).toBe(field);
   });
 
-  test('creates and edits a bookmark through the form', async () => {
+  test('creates and edits a bookmark in the inspector', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Test');
     await user.type(
       screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -249,10 +267,8 @@ describe('Site Manager workflows', () => {
     // the backend to create rather than update.
     expect(vi.mocked(props.onSave).mock.calls[0]?.[0]).not.toHaveProperty('id');
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
+    // Select existing bookmark in the tree and edit it in the right-pane inspector.
+    await user.click(rowById('site-1'));
     const name = screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' });
     await user.clear(name);
     await user.type(name, 'Production 2');
@@ -271,7 +287,7 @@ describe('Site Manager workflows', () => {
   test('New Bookmark Here in a folder context menu saves the bookmark into that folder', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
-    fireEvent.contextMenu(requireHtml(screen.getByText('Servers').closest('.site-manage-row')));
+    fireEvent.contextMenu(rowById('folder-1'));
     await user.click(
       screen.getByRole('menuitem', { name: 'siteManagerDialog.newBookmarkInFolder' }),
     );
@@ -292,7 +308,7 @@ describe('Site Manager workflows', () => {
   test('creates a local path in a selected local-path folder', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager({ managerKind: 'localPaths' });
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addLocalBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(
       screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }),
       'New path',
@@ -304,7 +320,6 @@ describe('Site Manager workflows', () => {
     const folder = screen.getByRole('button', {
       name: 'siteManagerDialog.fields.folder',
     });
-    expect(folder.textContent).toContain('siteManagerDialog.noFolder');
     await user.click(folder);
     expect(screen.queryByRole('option', { name: 'Servers' })).toBeNull();
     await user.click(screen.getByRole('option', { name: 'Projects' }));
@@ -322,10 +337,7 @@ describe('Site Manager workflows', () => {
     });
     renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
+    // Production is auto-selected in the master-detail inspector.
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     expect(input.value).toBe('');
 
@@ -351,10 +363,6 @@ describe('Site Manager workflows', () => {
     renderManager();
     const settings = renderHook(useVaultSettings);
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     await waitFor(() => expect(input.value).toBe('revealed-bookmark-secret'));
@@ -366,23 +374,21 @@ describe('Site Manager workflows', () => {
     await waitFor(() => expect(input.value).toBe(''));
   });
 
-  test('a saved password separates locked viewing from replacement editing', async () => {
+  test('a saved password separates locked viewing from replacement editing and toggles dirty footer', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(window.api.sites.revealSecret).mockResolvedValue({ ok: true, value: 'saved-secret' });
     const { props } = renderManager();
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     const edit = screen.getByRole('button', { name: 'siteManagerDialog.changeSavedPassword' });
     expect(input.readOnly).toBe(true);
     expect(screen.queryByText('siteManagerDialog.savedSecretHint')).toBeNull();
+    expect(document.querySelector('.bm-inspector-footer')).toBeNull();
 
-    // While locked, Show Password reveals the saved password read-only.
+    // While locked, Show Password reveals the saved password read-only without marking dirty.
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     await waitFor(() => expect(input.value).toBe('saved-secret'));
     expect(window.api.sites.revealSecret).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
     // Entering replace mode clears any revealed password and hides the eye until new text is typed.
     await user.click(edit);
@@ -393,20 +399,25 @@ describe('Site Manager workflows', () => {
     expect(screen.queryByRole('button', { name: 'common.showPassword' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'common.hidePassword' })).toBeNull();
 
-    // Typing a new password shows the replace hint and toggles visibility locally without revealing the saved secret.
+    // Typing a new password immediately marks dirty and shows Discard / Save footer.
     await user.type(input, 'draft');
     expect(screen.getByText('siteManagerDialog.savedSecretReplaceHint')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     expect(input.type).toBe('text');
     expect(input.value).toBe('draft');
     expect(window.api.sites.revealSecret).toHaveBeenCalledTimes(1);
 
-    // Pressed again, it drops the draft, re-locks, and keeps the saved password.
+    // Pressed again, it drops the draft, re-locks, and returns the footer to Connect.
     await user.click(edit);
     expect(input.readOnly).toBe(true);
     expect(input.value).toBe('');
     expect(screen.queryByText('siteManagerDialog.savedSecretHint')).toBeNull();
     expect(screen.getByRole('button', { name: 'common.showPassword' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+
+    // Editing another field saves with empty replacement password (keeps saved secret intact).
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), ' 2');
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ password: '' }));
   });
@@ -414,10 +425,6 @@ describe('Site Manager workflows', () => {
   test('a password typed right after removing the saved one is taken in full', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.removeSavedPassword' }));
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     await user.type(input, 'new-secret');
@@ -432,10 +439,6 @@ describe('Site Manager workflows', () => {
   test('limits connections only when a limit is chosen', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     expect(screen.queryByLabelText('siteManagerDialog.connectionLimit.count')).toBeNull();
     expect(screen.queryByText('siteManagerDialog.maxConnectionsHint')).toBeNull();
     expect(screen.queryByText('siteManagerDialog.maxConnectionsChanged')).toBeNull();
@@ -467,7 +470,7 @@ describe('Site Manager workflows', () => {
     await user.clear(count);
     await user.type(count, '6');
     expect(screen.queryByRole('alert')).toBeNull();
-    await user.click(saveButton);
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ maxConnections: 6 }));
   });
 
@@ -494,20 +497,11 @@ describe('Site Manager workflows', () => {
         },
       ],
     });
-
-    const editFirst = async (name: string) => {
-      const row = screen.getByText(name).closest('.site-manage-row');
-      await user.click(
-        within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-      );
-    };
     const password = () => screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
 
-    // Asked for one bookmark, answered after another one was opened.
-    await editFirst('Production');
+    // Asked for Production, answered after switching selection to Staging.
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
-    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
-    await editFirst('Staging');
+    await user.click(rowById('site-3'));
     act(() => pending[0]?.({ ok: true, value: 'secret-of-production' }));
     await waitFor(() => expect(pending.length).toBe(1));
     expect(password().value).toBe('');
@@ -536,10 +530,6 @@ describe('Site Manager workflows', () => {
       () => new Promise((resolve) => (answer = resolve)),
     );
     renderManager();
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     window.dispatchEvent(new Event('blur'));
     act(() => answer({ ok: true, value: 'revealed' }));
@@ -559,7 +549,7 @@ describe('Site Manager workflows', () => {
     const onVaultUnlockRequired = vi.fn();
     renderManager({ onSave, onVaultUnlockRequired });
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Test');
     await user.type(
       screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -587,8 +577,7 @@ describe('Site Manager workflows', () => {
     const onVaultUnlockRequired = vi.fn();
     renderManager({ onDelete, onVaultUnlockRequired });
 
-    const siteRow = document.querySelector('.site-manage-content .site-manage-row.is-site');
-    await user.click(within(requireHtml(siteRow)).getByRole('button', { name: 'paneMenu.delete' }));
+    await user.click(toolbarButton('delete-item'));
     const confirm = screen.getByRole('alertdialog');
     fireEvent.click(
       within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteBookmarkLabel' }),
@@ -596,74 +585,96 @@ describe('Site Manager workflows', () => {
 
     await waitFor(() => expect(onVaultUnlockRequired).toHaveBeenCalledOnce());
     // Until the vault is unlocked the bookmark stays, and the refusal is not shown as an error.
-    expect(screen.getByText('Production')).toBeTruthy();
+    expect(within(treeContainer()).getByText('Production')).toBeTruthy();
     expect(screen.queryByText('vault is locked')).toBeNull();
     expect(onDelete).toHaveBeenCalledOnce();
 
     onVaultUnlockRequired.mock.calls[0]?.[0]();
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(2));
     expect(onDelete).toHaveBeenLastCalledWith('site-1');
-    await waitFor(() => expect(screen.queryByText('Production')).toBeNull());
+    await waitFor(() => expect(within(treeContainer()).queryByText('Production')).toBeNull());
   });
 
-  test('keeps the bookmark and local-path managers independent', async () => {
+  test('switches cleanly between Servers and Local Paths via header tabs with dirty protection', async () => {
     const user = userEvent.setup({ delay: null });
-    const bookmarkManager = renderManager();
+    renderManager();
 
-    expect(screen.getByText('Production')).toBeTruthy();
-    expect(screen.queryByText('Workspace')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'siteManagerDialog.addLocalBookmark' })).toBeNull();
-    bookmarkManager.unmount();
+    expect(within(treeContainer()).getByText('Production')).toBeTruthy();
+    expect(within(treeContainer()).queryByText('Workspace')).toBeNull();
+    expect(toolbarButton('add-item').getAttribute('aria-label')).toBe(
+      'siteManagerDialog.addBookmark',
+    );
 
-    renderManager({ managerKind: 'localPaths' });
-    expect(screen.getByText('Workspace')).toBeTruthy();
-    expect(screen.queryByText('Production')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeNull();
+    // Dirty edit blocks silent scope switch and opens UnsavedChangesDialog (Cancel focused).
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), ' edited');
+    await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeLocalPaths' }));
+    const prompt = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+    expect(document.activeElement).toBe(
+      within(prompt).getByRole('button', { name: 'common.cancel' }),
+    );
+    await user.click(within(prompt).getByRole('button', { name: 'settings.discardChanges' }));
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addLocalBookmark' }));
-    expect(screen.getByText('siteManagerDialog.titleNewLocalPath')).toBeTruthy();
+    expect(within(treeContainer()).getByText('Workspace')).toBeTruthy();
+    expect(within(treeContainer()).queryByText('Production')).toBeNull();
+    expect(toolbarButton('add-item').getAttribute('aria-label')).toBe(
+      'siteManagerDialog.addLocalBookmark',
+    );
     expect(
       screen.getByRole('textbox', { name: 'siteManagerDialog.fields.localPath' }),
     ).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: 'connectionBar.fields.address' })).toBeNull();
   });
 
-  test('does not offer protocol sorting in the local-path manager', async () => {
-    const user = userEvent.setup({ delay: null });
-    renderManager({ managerKind: 'localPaths' });
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.sortMode' }));
-    expect(screen.queryByRole('option', { name: 'siteManagerDialog.sortProtocol' })).toBeNull();
-  });
-
-  test('uses the app-styled bookmark sorting menu', async () => {
-    const user = userEvent.setup({ delay: null });
-    renderManager();
-
-    const trigger = screen.getByRole('button', { name: 'siteManagerDialog.sortMode' });
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    await user.click(trigger);
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
-
-    const byName = screen.getByRole('option', { name: 'siteManagerDialog.sortName' });
-    await user.click(byName);
-    expect(trigger.textContent).toContain('siteManagerDialog.sortName');
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  test('sorting disables drag handles without changing sensor effect dependencies', async () => {
+  test('sort dropdown offers Sort modes, hides protocol sort in Local Paths, and disables drag reorder when sorted', async () => {
     const errors = vi.spyOn(console, 'error');
     try {
       const user = userEvent.setup({ delay: null });
-      const { container } = renderManager();
-      const handles = () =>
-        Array.from(container.querySelectorAll('.site-manage-list [aria-disabled]'));
-      expect(handles().length).toBeGreaterThan(0);
-      await user.click(screen.getByRole('button', { name: 'siteManagerDialog.sortMode' }));
+      const { props } = renderManager({
+        entries: [
+          ...entries,
+          {
+            id: 'site-2',
+            kind: 'site',
+            name: 'Alpha',
+            protocol: 'ftp',
+            host: 'alpha.test',
+            parentId: null,
+          },
+          {
+            id: 'site-3',
+            kind: 'site',
+            name: 'Zulu',
+            protocol: 'sftp',
+            host: 'zulu.test',
+            parentId: null,
+          },
+        ],
+      });
+
+      const sortTrigger = () => screen.getByRole('button', { name: 'siteManagerDialog.sortMode' });
+      await user.click(sortTrigger());
+      expect(screen.getByRole('option', { name: 'siteManagerDialog.sortProtocol' })).toBeTruthy();
       await user.click(screen.getByRole('option', { name: 'siteManagerDialog.sortName' }));
-      expect(handles().every((node) => node.getAttribute('aria-disabled') === 'true')).toBe(true);
-      await user.click(screen.getByRole('button', { name: 'siteManagerDialog.sortMode' }));
-      await user.click(screen.getByRole('option', { name: 'siteManagerDialog.sortManual' }));
-      expect(handles().every((node) => node.getAttribute('aria-disabled') === 'false')).toBe(true);
+      expect(localStorage.getItem('bookmarkSortMode:bookmarks')).toBe('name');
+
+      // Alt+ArrowDown does not reorder when sorted by Name.
+      fireEvent.keyDown(rowById('site-2'), { key: 'ArrowDown', altKey: true });
+      expect(props.onApplyLayout).not.toHaveBeenCalled();
+
+      // More menu keeps folder/transfer actions without duplicating sort options.
+      await user.click(toolbarButton('more-actions'));
+      expect(
+        screen.queryByRole('menuitemradio', { name: 'siteManagerDialog.sortName' }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('menuitem', { name: 'siteManagerDialog.importBookmarks' }),
+      ).toBeTruthy();
+      await user.click(toolbarButton('more-actions'));
+
+      // Switch to Local Paths -> Protocol sort option is omitted.
+      await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeLocalPaths' }));
+      await user.click(sortTrigger());
+      expect(screen.queryByRole('option', { name: 'siteManagerDialog.sortProtocol' })).toBeNull();
       expect(
         errors.mock.calls.some((args) => String(args[0]).includes('changed size between renders')),
       ).toBe(false);
@@ -675,7 +686,7 @@ describe('Site Manager workflows', () => {
   test('warns before saving a probable duplicate and allows explicit confirmation', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Copy');
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
@@ -701,7 +712,7 @@ describe('Site Manager workflows', () => {
     async (protocol, label, initial) => {
       const user = userEvent.setup({ delay: null });
       const { props } = renderManager();
-      await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+      await user.click(toolbarButton('add-item'));
       await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
       await user.click(screen.getByRole('option', { name: protocol }));
       const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: label });
@@ -726,7 +737,7 @@ describe('Site Manager workflows', () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Dav');
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
@@ -753,20 +764,22 @@ describe('Site Manager workflows', () => {
     });
     renderManager();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
     await user.click(screen.getByRole('checkbox', { name: 'connectionBar.authToggle.label' }));
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.keyFile' }));
 
-    expect(screen.getByRole('status').textContent).toBe('connectionBar.rsaKeyWarning');
+    expect(within(inspectorContainer()).getByRole('status').textContent).toBe(
+      'connectionBar.rsaKeyWarning',
+    );
   });
 
-  test('creates, renames and deletes folders and deletes a bookmark', async () => {
+  test('creates, renames and deletes folders and bookmarks with Cancel focused by default on every delete', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.click(toolbarButton('add-folder'));
     const newFolder = screen.getByRole('textbox', {
       name: 'siteManagerDialog.folderNamePlaceholder',
     });
@@ -777,10 +790,8 @@ describe('Site Manager workflows', () => {
       managerScope: 'bookmarks',
     });
 
-    const folderRow = screen.getByText('Servers').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(folderRow)).getByRole('button', { name: 'filePane.rename' }),
-    );
+    fireEvent.contextMenu(rowById('folder-1'));
+    await user.click(screen.getByRole('menuitem', { name: 'filePane.rename' }));
     const rename = screen.getByRole('textbox', {
       name: 'siteManagerDialog.folderNamePlaceholder',
     });
@@ -793,8 +804,9 @@ describe('Site Manager workflows', () => {
       managerScope: 'bookmarks',
     });
 
-    const siteRow = document.querySelector('.site-manage-content .site-manage-row.is-site');
-    await user.click(within(requireHtml(siteRow)).getByRole('button', { name: 'paneMenu.delete' }));
+    // Deleting a bookmark focuses Cancel by default (P0 safety fix).
+    fireEvent.contextMenu(rowById('site-1'));
+    await user.click(screen.getByRole('menuitem', { name: 'paneMenu.delete' }));
     const siteConfirm = screen.getByRole('alertdialog');
     expect(document.activeElement).toBe(
       within(siteConfirm).getByRole('button', { name: 'common.cancel' }),
@@ -804,21 +816,81 @@ describe('Site Manager workflows', () => {
     );
     await waitFor(() => expect(props.onDelete).toHaveBeenCalledWith('site-1'));
 
-    await user.click(
-      within(requireHtml(folderRow)).getByRole('button', { name: 'paneMenu.delete' }),
-    );
+    // Deleting a folder ALSO focuses Cancel by default (Enter must NOT delete!).
+    fireEvent.contextMenu(rowById('folder-1'));
+    await user.click(screen.getByRole('menuitem', { name: 'siteManagerDialog.deleteFolderLabel' }));
     const folderConfirm = screen.getByRole('alertdialog');
     expect(document.activeElement).toBe(
+      within(folderConfirm).getByRole('button', { name: 'common.cancel' }),
+    );
+    fireEvent.click(
       within(folderConfirm).getByRole('button', { name: 'siteManagerDialog.deleteFolderLabel' }),
     );
-    await user.keyboard('{Enter}');
     await waitFor(() => expect(props.onDeleteFolder).toHaveBeenCalledWith('folder-1'));
+  });
+
+  test('FolderInspector shows branch stats, saves rename/reparent, blocks sibling duplicates, and disables New subfolder at depth 4', async () => {
+    const user = userEvent.setup({ delay: null });
+    const deepEntries: ManagedSite[] = [
+      { id: 'f1', kind: 'folder', name: 'Clients', parentId: null },
+      { id: 'f2', kind: 'folder', name: 'EU', parentId: 'f1' },
+      { id: 'f3', kind: 'folder', name: 'Prod', parentId: 'f2' },
+      { id: 'f4', kind: 'folder', name: 'Edge', parentId: 'f3' },
+      { id: 'other', kind: 'folder', name: 'Other', parentId: null },
+      { id: 's1', kind: 'site', name: 'Direct', host: 'a.test', parentId: 'f1' },
+      { id: 's2', kind: 'site', name: 'Deep', host: 'b.test', parentId: 'f4' },
+    ];
+    const { props } = renderManager({ entries: deepEntries });
+
+    await user.click(folderHeaderById('f1'));
+    const insp = inspectorContainer();
+    // Single-line summary shows both subfolders and items in branch without KPI blocks.
+    expect(insp.querySelector('.folder-summary-value')?.textContent).toBe(
+      'filePane.summaryFoldersAndFiles',
+    );
+    expect(insp.querySelector('.folder-stats-grid')).toBeNull();
+    expect(
+      within(insp).getByRole<HTMLButtonElement>('button', {
+        name: 'siteManagerDialog.newSubfolder',
+      }).disabled,
+    ).toBe(false);
+
+    // Duplicate sibling name (`Other`) shows inline error without calling onSaveFolder.
+    const nameInput = within(insp).getByLabelText<HTMLInputElement>(
+      'siteManagerDialog.folderInspector.nameLabel',
+    );
+    await user.clear(nameInput);
+    await user.type(nameInput, 'other');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSaveFolder).not.toHaveBeenCalled();
+    expect(within(insp).getByRole('alert').textContent).toBe(
+      'siteManagerDialog.validation.duplicateFolderName',
+    );
+
+    // Valid rename saves via onSaveFolder.
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Accounts');
+    await user.click(screen.getByRole('button', { name: 'common.save' }));
+    expect(props.onSaveFolder).toHaveBeenCalledWith({
+      id: 'f1',
+      name: 'Accounts',
+      parentId: null,
+      managerScope: 'bookmarks',
+    });
+
+    // Depth-4 folder disables "New subfolder".
+    await user.click(folderHeaderById('f4'));
+    expect(
+      within(inspectorContainer()).getByRole<HTMLButtonElement>('button', {
+        name: 'siteManagerDialog.newSubfolder',
+      }).disabled,
+    ).toBe(true);
   });
 
   test('keeps the appearance dropdown fully inside the window when its trigger sits at an edge', async () => {
     const user = userEvent.setup({ delay: null });
     renderManager();
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
 
     vi.stubGlobal('innerWidth', 400);
     vi.stubGlobal('innerHeight', 300);
@@ -837,8 +909,6 @@ describe('Site Manager workflows', () => {
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.icon' }));
 
     const dropdown = requireHtml(document.querySelector('.site-appearance-dropdown'));
-    // Mirrors the fixed 6-column, 30px-cell grid .site-icon-dropdown
-    // .menu-items sets for SITE_ICONS (24 icons -> 6x4, padding 6px).
     const menuWidth = 6 * 30 + 5 * 4 + 2 * 6;
     const menuHeight = 4 * 30 + 3 * 4 + 2 * 6;
     const top = parseFloat(dropdown.style.top);
@@ -852,7 +922,7 @@ describe('Site Manager workflows', () => {
   test('validates required fields on submit, focuses the first invalid field and clears errors on edit', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
 
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     expect(props.onSave).not.toHaveBeenCalled();
@@ -898,12 +968,14 @@ describe('Site Manager workflows', () => {
     });
     renderManager({ onSaveFolder, onSave, onVaultUnlockRequired });
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), 'Client FTP');
     await user.type(screen.getByLabelText('connectionBar.fields.address'), 'client.example.test');
 
     // Creating a folder inline defers persistence until Save.
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.click(
+      within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.newFolder' }),
+    );
     const folderInput = screen.getByLabelText<HTMLInputElement>(
       'siteManagerDialog.folderNamePlaceholder',
     );
@@ -937,20 +1009,24 @@ describe('Site Manager workflows', () => {
     const onSaveFolder = vi.fn(async () => ({ ok: true as const, id: 'folder-new' }));
     const { props } = renderManager({ onSaveFolder });
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.click(toolbarButton('add-item'));
+    await user.click(
+      within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.newFolder' }),
+    );
     await user.type(
       screen.getByLabelText('siteManagerDialog.folderNamePlaceholder'),
       'Temporary{Enter}',
     );
-    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+    await user.click(toolbarButton('discard-changes'));
     expect(onSaveFolder).not.toHaveBeenCalled();
 
     // Exact case-insensitive match to existing "Servers" folder selects it without calling onSaveFolder.
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), 'Backup');
     await user.type(screen.getByLabelText('connectionBar.fields.address'), 'backup.example.test');
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    await user.click(
+      within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.newFolder' }),
+    );
     await user.type(
       screen.getByLabelText('siteManagerDialog.folderNamePlaceholder'),
       'servers{Enter}',
@@ -961,175 +1037,117 @@ describe('Site Manager workflows', () => {
     expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ parentId: 'folder-1' }));
   });
 
-  test('search filters bookmarks by name, host, user and folder, and connects from results', async () => {
+  test('context menu Move to folder reparents bookmark and passes managerScope to onApplyLayout', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager({ entries: searchEntries });
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.searchPlaceholder' }));
-    const search = screen.getByRole('textbox', { name: 'siteManagerDialog.searchPlaceholder' });
+    fireEvent.contextMenu(rowById('site-2'));
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'siteManagerDialog.moveToFolder' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Servers' }));
 
-    // Matches by remote host, even though the query itself isn't in the name.
-    await user.type(search, 'prod.example');
-    screen.getByText('Production');
-    expect(screen.queryByText('Docs Bucket')).toBeNull();
-    // The matched bookmark's parent folder and summary are shown for context.
-    screen.getByText('Servers · SFTP · deploy@prod.example.test:22');
-
-    // Matches by WebDAV URL for a root-level bookmark with no parent folder.
-    await user.clear(search);
-    await user.type(search, 'docs.example');
-    screen.getByText('Docs Bucket');
-    expect(screen.queryByText('Production')).toBeNull();
-
-    // Matches by folder name too.
-    await user.clear(search);
-    await user.type(search, 'Servers');
-    screen.getByText('Production');
-    expect(screen.queryByText('Docs Bucket')).toBeNull();
-
-    // Connecting from a search result behaves like connecting from the tree.
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', {
-        name: 'connectionBar.connectTooltip.connect',
-      }),
+    expect(props.onApplyLayout).toHaveBeenCalledWith(
+      expect.arrayContaining([{ id: 'site-2', parentId: 'folder-1' }]),
+      'bookmarks',
     );
-    expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-1' }));
-
-    // A query matching nothing shows the empty state instead of a blank list.
-    await user.clear(search);
-    await user.type(search, 'no such bookmark');
-    screen.getByText('siteManagerDialog.noSearchResults');
-
-    // Clearing the search restores the normal folder tree.
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.clearSearch' }));
-    expect((search as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('Servers').closest('.site-manage-row.is-folder')).not.toBeNull();
   });
 });
 
-describe('Site Manager tree: click-to-connect, keyboard model and quick actions', () => {
+describe('Site Manager tree: selection, keyboard model, dirty guards and quick actions', () => {
   beforeEach(() => {
     installSiteManagerApiMocks();
   });
 
-  test('clicking a site row connects; clicking its own buttons does not', async () => {
+  test('single-click selects a row into inspector; double-click connects', async () => {
     const user = userEvent.setup({ delay: null });
-    const { props } = renderManager();
+    const { props } = renderManager({ entries: searchEntries });
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(requireHtml(row));
-    expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-1' }));
-
-    vi.mocked(props.onConnect).mockClear();
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
+    await user.click(rowById('site-2'));
     expect(props.onConnect).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
+      'Docs Bucket',
+    );
+    expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+
+    await user.dblClick(rowById('site-2'));
+    expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-2' }));
+
+    // Hover inline connect button on a row connects without switching selection or showing a footer.
+    vi.mocked(props.onConnect).mockClear();
+    const rowConnectBtn = within(rowById('site-2')).getByRole('button', {
+      name: 'connectionBar.connectTooltip.connect',
+    });
+    expect(rowConnectBtn.tabIndex).toBe(-1);
+    await user.click(rowConnectBtn);
+    expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-2' }));
   });
 
   test('Enter connects a focused site row and toggles a focused folder row', () => {
     const { props } = renderManager();
 
-    const siteRow = screen.getByText('Production').closest('.site-manage-row');
-    fireEvent.keyDown(requireHtml(siteRow), { key: 'Enter' });
+    fireEvent.keyDown(rowById('site-1'), { key: 'Enter' });
     expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-1' }));
 
-    const folderRow = screen.getByRole('treeitem', { name: 'Servers' });
+    const folderRow = rowById('folder-1');
     expect(folderRow.getAttribute('aria-expanded')).toBe('true');
     fireEvent.keyDown(folderRow, { key: 'Enter' });
     expect(folderRow.getAttribute('aria-expanded')).toBe('false');
-    // Restore the shared module-level expanded-state before the next test —
-    // collapsedFolderIds persists across every test in this file.
     fireEvent.keyDown(folderRow, { key: 'Enter' });
     expect(folderRow.getAttribute('aria-expanded')).toBe('true');
   });
 
-  test('F2 opens the edit form for a site and inline-renames a focused folder', async () => {
+  test('F2 inline-renames both focused bookmarks and focused folders', async () => {
+    const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    const siteRow = screen.getByText('Production').closest('.site-manage-row');
-    fireEvent.keyDown(requireHtml(siteRow), { key: 'F2' });
-    expect(
-      screen.getByRole<HTMLInputElement>('textbox', { name: 'siteManagerDialog.fields.name' })
-        .value,
-    ).toBe('Production');
-    await userEvent
-      .setup({ delay: null })
-      .click(screen.getByRole('button', { name: 'common.cancel' }));
-
-    const folderRow = screen.getByRole('treeitem', { name: 'Servers' });
-    fireEvent.keyDown(folderRow, { key: 'F2' });
-    expect(
-      screen.getByRole<HTMLInputElement>('textbox', {
-        name: 'siteManagerDialog.folderNamePlaceholder',
-      }).value,
-    ).toBe('Servers');
-    fireEvent.keyDown(
-      screen.getByRole('textbox', { name: 'siteManagerDialog.folderNamePlaceholder' }),
-      { key: 'Escape' },
+    fireEvent.keyDown(rowById('site-1'), { key: 'F2' });
+    const siteRename = screen.getByRole<HTMLInputElement>('textbox', { name: 'filePane.rename' });
+    expect(siteRename.value).toBe('Production');
+    await user.clear(siteRename);
+    await user.type(siteRename, 'Prod F2{Enter}');
+    expect(props.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'site-1', name: 'Prod F2', host: 'prod.example.test' }),
     );
+
+    fireEvent.keyDown(rowById('folder-1'), { key: 'F2' });
+    const folderRename = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'siteManagerDialog.folderNamePlaceholder',
+    });
+    expect(folderRename.value).toBe('Servers');
+    fireEvent.keyDown(folderRename, { key: 'Escape' });
     expect(props.onSaveFolder).not.toHaveBeenCalled();
   });
 
-  test('Escape and the ✕ button back out of the edit form instead of closing the whole dialog', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { props } = renderManager();
-
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
-    expect(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeTruthy();
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(props.onClose).not.toHaveBeenCalled();
-    expect(screen.queryByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeTruthy();
-
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
-    await user.click(screen.getByRole('button', { name: 'common.close' }));
-    expect(props.onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeTruthy();
-
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(props.onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test('asks before Escape or a click outside drops an edited bookmark', async () => {
+  test('asks before Escape or a click outside drops an edited bookmark, with Cancel focused', async () => {
     const user = userEvent.setup({ delay: null });
     const { props, container } = renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     const name = screen.getByRole<HTMLInputElement>('textbox', {
       name: 'siteManagerDialog.fields.name',
     });
     await user.type(name, ' 2');
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeTruthy();
+    const prompt = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+    expect(document.activeElement).toBe(
+      within(prompt).getByRole('button', { name: 'common.cancel' }),
+    );
     // Escape on the prompt dismisses only the prompt; the edit survives.
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeNull();
     expect(name.value).toBe('Production 2');
 
     fireEvent.mouseDown(requireHtml(container.querySelector('.modal-overlay')));
-    const prompt = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
-    await user.click(within(prompt).getByRole('button', { name: 'settings.discardChanges' }));
+    const prompt2 = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+    await user.click(within(prompt2).getByRole('button', { name: 'settings.discardChanges' }));
 
     expect(props.onSave).not.toHaveBeenCalled();
-    expect(props.onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeTruthy();
+    expect(props.onClose).toHaveBeenCalledOnce();
   });
 
   test('saves an edited bookmark from the unsaved-changes prompt', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), ' 2');
     await user.click(screen.getByRole('button', { name: 'common.close' }));
 
@@ -1139,28 +1157,23 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     expect(props.onSave).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'site-1', name: 'Production 2' }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeTruthy(),
-    );
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
   });
 
   test('a revealed saved password is not an unsaved change, a typed one is', async () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(window.api.sites.revealSecret).mockResolvedValue({ ok: true, value: 'revealed' });
-    renderManager();
+    const { props } = renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.titleEdit' }),
-    );
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     await waitFor(() => expect(input.value).toBe('revealed'));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' })).toBeTruthy();
+    expect(props.onClose).toHaveBeenCalledOnce();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    vi.mocked(props.onClose).mockClear();
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByLabelText('connectionBar.fields.password'), 'typed');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeTruthy();
@@ -1170,7 +1183,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+    await user.click(toolbarButton('add-item'));
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'Copy');
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.fields.protocol' }));
     await user.click(screen.getByRole('option', { name: 'SFTP' }));
@@ -1191,45 +1204,55 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
 
   test('Delete opens a confirmation for the focused row', () => {
     renderManager();
-    const siteRow = screen.getByText('Production').closest('.site-manage-row');
-    fireEvent.keyDown(requireHtml(siteRow), { key: 'Delete' });
+    fireEvent.keyDown(rowById('site-1'), { key: 'Delete' });
     expect(
       screen.getByRole('alertdialog', { name: 'siteManagerDialog.deleteBookmarkTitle' }),
     ).toBeTruthy();
   });
 
-  test('ArrowDown moves focus from a folder header to its own expanded child', () => {
+  test('ArrowDown moves focus from a folder header to its own expanded child and Space selects it', () => {
     renderManager();
-    const folderRow = screen.getByRole('treeitem', { name: 'Servers' });
-    const siteRow = screen.getByText('Production').closest('.site-manage-row');
+    const folderRow = rowById('folder-1');
+    const siteRow = rowById('site-1');
     fireEvent.keyDown(folderRow, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(siteRow);
-    fireEvent.keyDown(requireHtml(siteRow), { key: 'ArrowUp' });
+    fireEvent.keyDown(siteRow, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(folderRow);
+    fireEvent.keyDown(folderRow, { key: ' ' });
+    expect(
+      within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+        'siteManagerDialog.folderInspector.nameLabel',
+      ).value,
+    ).toBe('Servers');
   });
 
   test('collapsing a folder restores the roving tab stop from its hidden child', async () => {
     renderManager();
-    const folderRow = screen.getByRole('treeitem', { name: 'Servers' });
-    const siteRow = requireHtml(screen.getByText('Production').closest('.site-manage-row'));
+    const folderRow = rowById('folder-1');
+    const siteRow = rowById('site-1');
     fireEvent.focus(siteRow);
+    expect(siteRow.tabIndex).toBe(0);
+    expect(folderRow.tabIndex).toBe(-1);
 
     fireEvent.click(
       within(folderRow).getByRole('button', { name: 'siteManagerDialog.collapseFolder' }),
     );
 
     await waitFor(() => expect(folderRow.tabIndex).toBe(0));
-    expect(screen.queryByRole('treeitem', { name: /^Production\b/ })).toBeNull();
+    expect(document.querySelector('[data-row-id="site-1"]')).toBeNull();
+  });
 
-    // Restore the shared module-level expanded-state for following cases.
-    fireEvent.click(
-      within(folderRow).getByRole('button', { name: 'siteManagerDialog.expandFolder' }),
-    );
+  test('tree uses roving tabindex so exactly one row is in the Tab order', () => {
+    renderManager({ entries: searchEntries });
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows.filter((r) => r.tabIndex === 0)).toHaveLength(1);
+    expect(rows.filter((r) => r.tabIndex === -1)).toHaveLength(rows.length - 1);
   });
 
   test('nests a folder child group inside its parent treeitem', () => {
     renderManager();
-    const folder = screen.getByRole('treeitem', { name: 'Servers' });
+    const folder = rowById('folder-1');
     const group = within(folder).getByRole('group');
     expect(within(group).getByRole('treeitem', { name: /^Production\b/ })).not.toBeNull();
     expect(folder.parentElement?.getAttribute('role')).toBe('tree');
@@ -1239,10 +1262,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.duplicate' }),
-    );
+    await user.click(toolbarButton('duplicate-item'));
 
     expect(props.onSave).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1251,8 +1271,6 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
         parentId: 'folder-1',
       }),
     );
-    expect(screen.queryByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeNull();
-    // A duplicate is a new bookmark: no `id` key, so the backend creates it.
     expect(vi.mocked(props.onSave).mock.calls[0]?.[0]).not.toHaveProperty('id');
   });
 
@@ -1261,16 +1279,11 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     const { container, props } = renderManager();
     vi.mocked(props.onSave).mockResolvedValueOnce({ ok: false, error: 'disk is full' });
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', { name: 'siteManagerDialog.duplicate' }),
-    );
+    await user.click(toolbarButton('duplicate-item'));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('disk is full');
-    const footer = requireHtml(container.querySelector('.site-manager-footer'));
-    expect(footer.className).not.toContain('is-leaving');
-    expect(within(footer).getByRole('status').textContent).toBe('');
+    expect(container.querySelector('.site-manager-footer')).toBeNull();
     expect(alert.className).toContain('status-strip-error');
     expect(within(alert).getByRole('button', { name: 'common.copy' })).toBeTruthy();
     expect(document.querySelector('.form-error')).toBeNull();
@@ -1279,78 +1292,81 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  test('local-path delete confirmation names the object and surfaces delete failures as an alert', async () => {
+  test('local-path delete confirmation focuses Cancel by default and surfaces delete failures as an alert', async () => {
     const user = userEvent.setup({ delay: null });
     const onDelete = vi.fn().mockResolvedValueOnce({ ok: false, error: 'cannot delete' });
     renderManager({ managerKind: 'localPaths', onDelete });
 
-    const row = requireHtml(screen.getByText('Workspace').closest('.site-manage-row'));
-    await user.click(within(row).getByRole('button', { name: 'paneMenu.delete' }));
+    await user.click(toolbarButton('delete-item'));
     const confirm = screen.getByRole('alertdialog', {
       name: 'siteManagerDialog.deleteLocalPathTitle',
     });
     expect(document.activeElement).toBe(
+      within(confirm).getByRole('button', { name: 'common.cancel' }),
+    );
+    fireEvent.click(
       within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteLocalPathLabel' }),
     );
-    await user.keyboard('{Enter}');
 
     expect((await screen.findByRole('alert')).textContent).toContain('cannot delete');
   });
 
-  test('"New Bookmark Here" from a folder saves the new bookmark into that folder', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { props } = renderManager();
-
-    const folderRow = screen.getByText('Servers').closest('.site-manage-row.is-folder');
-    await user.click(
-      within(requireHtml(folderRow)).getByRole('button', {
-        name: 'siteManagerDialog.newBookmarkInFolder',
-      }),
-    );
-
-    await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'X');
-    await user.type(
-      screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
-      'x.example',
-    );
-    await user.click(screen.getByRole('button', { name: 'common.save' }));
-    expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ parentId: 'folder-1' }));
-  });
-
-  test('search results expose connect, duplicate and context-menu quick actions', async () => {
+  test('inline row actions duplicate or delete without switching selection and stay out of Tab order', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager({ entries: searchEntries });
-    await user.click(screen.getByRole('button', { name: 'siteManagerDialog.searchPlaceholder' }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'siteManagerDialog.searchPlaceholder' }),
+    expect(screen.queryByRole('button', { name: 'toolbarOverflowMenu.more' })).toBeNull();
+
+    // Production (site-1) is selected in the inspector.
+    expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
       'Production',
     );
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    await user.click(
-      within(requireHtml(row)).getByRole('button', {
-        name: 'connectionBar.connectTooltip.connect',
-      }),
+    const otherRow = rowById('site-2');
+    const duplicateBtn = within(otherRow).getByRole('button', {
+      name: 'siteManagerDialog.duplicate',
+    });
+    const deleteBtn = within(otherRow).getByRole('button', { name: 'paneMenu.delete' });
+    const folderDeleteBtn = within(folderHeaderById('folder-1')).getByRole('button', {
+      name: 'paneMenu.delete',
+    });
+    expect(duplicateBtn.tabIndex).toBe(-1);
+    expect(deleteBtn.tabIndex).toBe(-1);
+    expect(folderDeleteBtn.tabIndex).toBe(-1);
+
+    // Clicking Delete on a non-selected bookmark opens confirmation for that row without switching inspector.
+    await user.click(deleteBtn);
+    expect(
+      screen.getByRole('alertdialog', { name: 'siteManagerDialog.deleteBookmarkTitle' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
+      'Production',
     );
-    expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-1' }));
+    expect(props.onConnect).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
 
-    fireEvent.contextMenu(requireHtml(row), { clientX: 20, clientY: 20 });
-    await user.click(screen.getByText('siteManagerDialog.duplicate'));
-    expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Production (2)' }));
+    // Clicking Delete on a folder row opens folder confirmation without switching inspector to FolderInspector.
+    await user.click(folderDeleteBtn);
+    expect(
+      screen.getByRole('alertdialog', { name: 'siteManagerDialog.deleteFolderTitle' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
+      'Production',
+    );
+    await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+
+    // Clicking Duplicate on a non-selected row while inspector is dirty asks before dropping edits.
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), ' Edited');
+    await user.click(duplicateBtn);
+    expect(screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeTruthy();
+    expect(props.onSave).not.toHaveBeenCalled();
   });
 
-  test('the "..." overflow trigger is gone from bookmark and folder rows', () => {
-    renderManager();
-    expect(screen.queryByRole('button', { name: 'toolbarOverflowMenu.more' })).toBeNull();
-  });
-
-  test('right-click rename on a bookmark edits its name inline without opening the full editor', async () => {
+  test('right-click rename on a bookmark edits its name inline', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    const row = screen.getByText('Production').closest('.site-manage-row');
-    fireEvent.contextMenu(requireHtml(row), { clientX: 10, clientY: 10 });
-    await user.click(screen.getByText('filePane.rename'));
+    fireEvent.contextMenu(rowById('site-1'), { clientX: 10, clientY: 10 });
+    await user.click(screen.getByRole('menuitem', { name: 'filePane.rename' }));
 
     const rename = screen.getByRole('textbox', { name: 'filePane.rename' });
     expect((rename as HTMLInputElement).value).toBe('Production');
@@ -1359,47 +1375,6 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
 
     expect(props.onSave).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'site-1', name: 'Prod Renamed', host: 'prod.example.test' }),
-    );
-    expect(screen.queryByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeNull();
-  });
-
-  test('Tab reaches every row, folder headers included, on every pass', async () => {
-    const user = userEvent.setup({ delay: null });
-    renderManager();
-
-    const reached: string[] = [];
-    for (let i = 0; i < 60; i += 1) {
-      await user.tab();
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active.getAttribute('role') === 'treeitem') {
-        reached.push(active.dataset.rowId ?? '');
-      }
-    }
-
-    expect(reached.filter((id) => id === 'folder-1').length).toBeGreaterThanOrEqual(2);
-    expect(reached.filter((id) => id === 'site-1').length).toBeGreaterThanOrEqual(2);
-    expect(reached.slice(0, 4)).toEqual(['folder-1', 'site-1', 'folder-1', 'site-1']);
-  });
-
-  test('Space on a focused folder row picks it up, and Escape then only drops it', async () => {
-    const { props } = renderManager();
-
-    const folderRow = screen.getByRole('treeitem', { name: 'Servers' });
-    act(() => {
-      fireEvent.keyDown(folderRow, { key: ' ', code: 'Space' });
-    });
-    expect(folderRow.classList.contains('dragging')).toBe(true);
-
-    // dnd-kit's KeyboardSensor starts listening for keys on the next tick.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    act(() => {
-      fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-    });
-    expect(props.onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole('treeitem', { name: 'Servers' }).classList.contains('dragging')).toBe(
-      false,
     );
   });
 
@@ -1412,14 +1387,16 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
 
-    if (field === 'new folder') {
-      await user.click(screen.getByRole('button', { name: 'siteManagerDialog.newFolder' }));
+    if (field === 'search') {
+      await user.click(toolbarButton('toggle-search'));
+      await user.type(screen.getByRole('textbox', { name: label }), 'prod');
+    } else if (field === 'new folder') {
+      await user.click(toolbarButton('add-folder'));
     } else if (field === 'bookmark rename') {
-      const row = screen.getByText('Production').closest('.site-manage-row');
-      fireEvent.contextMenu(requireHtml(row), { clientX: 10, clientY: 10 });
-      await user.click(screen.getByText('filePane.rename'));
+      fireEvent.contextMenu(rowById('site-1'), { clientX: 10, clientY: 10 });
+      await user.click(screen.getByRole('menuitem', { name: 'filePane.rename' }));
     } else if (field === 'folder rename') {
-      fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Servers' }), { key: 'F2' });
+      fireEvent.keyDown(rowById('folder-1'), { key: 'F2' });
     }
 
     fireEvent.keyDown(screen.getByRole('textbox', { name: label }), { key: 'Escape' });
@@ -1441,7 +1418,7 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
       onApplyLayout,
     });
 
-    const alpha = screen.getByRole('treeitem', { name: /^Alpha\b/ });
+    const alpha = rowById('site-a');
     fireEvent.keyDown(alpha, { key: 'ArrowDown', altKey: true });
 
     expect((await screen.findByRole('alert')).textContent).toContain('Layout failed');
@@ -1452,16 +1429,35 @@ describe('Site Manager tree: click-to-connect, keyboard model and quick actions'
     ]);
 
     // A subsequent successful reorder clears the previous error banner.
-    fireEvent.keyDown(screen.getByRole('treeitem', { name: /^Alpha\b/ }), {
+    fireEvent.keyDown(rowById('site-a'), {
       key: 'ArrowDown',
       altKey: true,
     });
     await waitFor(() => expect(onApplyLayout).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  test('narrow viewport navigates between tree and inspector with back button and dirty guard', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.stubGlobal('innerWidth', 520);
+    const { container } = renderManager();
+
+    const body = requireHtml(container.querySelector('.bm-body'));
+    expect(body.dataset.narrowPane).toBe('tree');
+
+    await user.click(rowById('site-1'));
+    expect(body.dataset.narrowPane).toBe('inspector');
+    expect(toolbarButton('narrow-back')).toBeTruthy();
+
+    await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), ' modified');
+    await user.click(toolbarButton('narrow-back'));
+    const prompt = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+    await user.click(within(prompt).getByRole('button', { name: 'settings.discardChanges' }));
+    expect(body.dataset.narrowPane).toBe('tree');
+  });
 });
 
-test('the footer counts the entries and an import here reports in their place', async () => {
+test('the footer stays quiet at rest and reports an import from More menu', async () => {
   installSiteManagerApiMocks();
   const user = userEvent.setup({ delay: null });
   const done = { text: 'Imported: Bookmarks', short: 'Imported' };
@@ -1472,27 +1468,20 @@ test('the footer counts the entries and an import here reports in their place', 
     discardImport: vi.fn(),
   };
   const { container } = renderManager({ settingsTransfer });
-  const footer = requireHtml(container.querySelector('.site-manager-footer'));
-  expect(within(footer).getByText('siteManagerDialog.footerFolders')).toBeTruthy();
-  expect(within(footer).getByText('siteManagerDialog.footerSites')).toBeTruthy();
+  expect(container.querySelector('.site-manager-footer')).toBeNull();
 
-  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.importBookmarks' }));
+  await user.click(toolbarButton('more-actions'));
+  await user.click(screen.getByRole('menuitem', { name: 'siteManagerDialog.importBookmarks' }));
   await user.click(screen.getByRole('button', { name: 'importSettingsDialog.confirmLabel' }));
   await waitFor(() => expect(settingsTransfer.applyImport).toHaveBeenCalledOnce());
-  expect(footer.className).toContain('is-leaving');
-  // jsdom has no AnimationEvent, so React listens for the prefixed name there.
-  fireEvent(
-    within(footer).getByText('siteManagerDialog.footerFolders'),
-    new Event('webkitAnimationEnd', { bubbles: true }),
+  await waitFor(() =>
+    expect(requireHtml(container.querySelector('.site-manager-footer')).textContent).toBe(
+      'Imported: BookmarksImported: Bookmarks',
+    ),
   );
-  // Screen readers get the full text; jsdom lays nothing out, so it fits.
-  expect(within(footer).getByRole('status').textContent).toBe(
-    'Imported: BookmarksImported: Bookmarks',
-  );
-  expect(within(footer).queryByText('siteManagerDialog.footerFolders')).toBeNull();
 });
 
-test('flat lists omit folder indent and local path rows show their path and local tooltips', () => {
+test('local path inspector shows location path with quiet footer when clean', () => {
   installSiteManagerApiMocks();
   const localOnly: ManagedSite[] = [
     {
@@ -1503,19 +1492,9 @@ test('flat lists omit folder indent and local path rows show their path and loca
       parentId: null,
     },
   ];
-  const { container } = renderManager({ managerKind: 'localPaths', entries: localOnly });
-  const content = requireHtml(container.querySelector('.site-manage-content'));
-  expect(content.classList.contains('no-folders')).toBe(true);
-  expect(screen.getByText('C:\\Workspace')).toBeTruthy();
-  const row = requireHtml(screen.getByText('Workspace').closest('.site-manage-row'));
-  expect(
-    within(row).getByRole('button', { name: 'common.open' }).getAttribute('data-tooltip'),
-  ).toBe('common.open');
-  expect(
-    within(row)
-      .getByRole('button', { name: 'siteManagerDialog.titleEditLocalPath' })
-      .getAttribute('data-tooltip'),
-  ).toBe('siteManagerDialog.titleEditLocalPath');
+  renderManager({ managerKind: 'localPaths', entries: localOnly });
+  expect(within(inspectorContainer()).getByDisplayValue('C:\\Workspace')).toBeTruthy();
+  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
 });
 
 test('editor save failures dock in StatusStripMessage outside the form and dismiss cleanly', async () => {
@@ -1524,7 +1503,7 @@ test('editor save failures dock in StatusStripMessage outside the form and dismi
   const onSave = vi.fn().mockResolvedValueOnce({ ok: false, error: 'vault locked' });
   renderManager({ onSave });
 
-  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.addBookmark' }));
+  await user.click(toolbarButton('add-item'));
   await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), 'New');
   await user.type(
     screen.getByRole('textbox', { name: 'connectionBar.fields.address' }),
@@ -1543,16 +1522,289 @@ test('editor save failures dock in StatusStripMessage outside the form and dismi
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
 
-test('empty local paths list shows local-path empty copy and CTA to add a local bookmark', async () => {
+test('empty local paths list shows local-path empty copy once and CTA to add a local path', async () => {
   installSiteManagerApiMocks();
   const user = userEvent.setup({ delay: null });
   renderManager({ managerKind: 'localPaths', entries: [] });
 
   expect(screen.getByText('siteManager.emptyLocalPaths')).toBeTruthy();
-  const emptyCta = within(requireHtml(document.querySelector('.site-manager-empty'))).getByRole(
-    'button',
-    { name: 'siteManagerDialog.addLocalBookmark' },
-  );
-  await user.click(emptyCta);
+  await user.click(toolbarButton('empty-add-item'));
   expect(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeTruthy();
+});
+
+test('switching Servers <-> Local Paths preserves editingId so saving updates the auto-selected item in place', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const { props } = renderManager();
+
+  // Switch to Local Paths -> auto-selects local-1, edit and save -> must send id: 'local-1'.
+  await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeLocalPaths' }));
+  const localName = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.fields.name',
+  });
+  expect(localName.value).toBe('Workspace');
+  await user.clear(localName);
+  await user.type(localName, 'Workspace Updated');
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+  expect(props.onSave).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: 'local-1', kind: 'local', name: 'Workspace Updated' }),
+  );
+
+  // Switch back to Servers -> auto-selects site-1, edit and save -> must send id: 'site-1' (not create duplicate).
+  await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeServers' }));
+  const serverName = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.fields.name',
+  });
+  expect(serverName.value).toBe('Production');
+  await user.clear(serverName);
+  await user.type(serverName, 'Production Renamed');
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+  expect(props.onSave).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: 'site-1', name: 'Production Renamed' }),
+  );
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+test('Duplicate guards unsaved inspector edits and deleting a parent folder rebases dirty child parentId', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const { props } = renderManager();
+
+  // Edit Production -> triggering Duplicate from tree context menu must ask before dropping edits.
+  const nameInput = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.fields.name',
+  });
+  await user.type(nameInput, ' Dirty');
+  fireEvent.contextMenu(rowById('site-1'));
+  await user.click(screen.getByRole('menuitem', { name: 'siteManagerDialog.duplicate' }));
+  expect(screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' })).toBeTruthy();
+  expect(props.onSave).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+
+  // While Production (parentId: 'folder-1') is still dirty, delete folder-1 from tree context menu.
+  fireEvent.contextMenu(folderHeaderById('folder-1'));
+  await user.click(screen.getByRole('menuitem', { name: 'siteManagerDialog.deleteFolderLabel' }));
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.deleteFolderLabel' }));
+  await waitFor(() => expect(props.onDeleteFolder).toHaveBeenCalledWith('folder-1'));
+
+  // Saving the still-dirty child must send parentId: null (promoted to root), not deleted 'folder-1'.
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+  expect(props.onSave).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'site-1', name: 'Production Dirty', parentId: null }),
+  );
+});
+
+test('inline new-folder draft triggers dirty footer immediately and vault lock resets typed secret dirty state', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  renderManager();
+
+  // Typing an unconfirmed inline folder name marks inspector dirty right away.
+  await user.click(
+    within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.newFolder' }),
+  );
+  const inlineFolder = within(inspectorContainer()).getByRole('textbox', {
+    name: 'siteManagerDialog.folderNamePlaceholder',
+  });
+  await user.type(inlineFolder, 'Staging');
+  expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.discard' }));
+  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+
+  // Typing a replacement password marks inspector dirty; locking vault clears it and restores clean state.
+  await user.click(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.changeSavedPassword',
+    }),
+  );
+  const passwordInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'connectionBar.fields.password',
+  );
+  await user.type(passwordInput, 'new-secret');
+  expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
+  expect(
+    within(inspectorContainer()).getByText('siteManagerDialog.savedSecretReplaceHint'),
+  ).toBeTruthy();
+
+  locks.announce('user');
+  await waitFor(() => expect(document.querySelector('.bm-inspector-footer')).toBeNull());
+  expect(
+    within(inspectorContainer()).queryByText('siteManagerDialog.savedSecretReplaceHint'),
+  ).toBeNull();
+});
+
+test('FolderInspector focuses name input on invalid save and surfaces backend save errors', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const onSaveFolder = vi.fn().mockResolvedValueOnce({ ok: false, error: 'folder write failed' });
+  renderManager({ onSaveFolder });
+
+  await user.click(folderHeaderById('folder-1'));
+  const folderName = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.folderInspector.nameLabel',
+  );
+  await user.clear(folderName);
+  const saveBtn = screen.getByRole('button', { name: 'common.save' });
+  await user.click(saveBtn);
+  expect(screen.getByText('siteManagerDialog.validation.nameRequired')).toBeTruthy();
+  expect(document.activeElement).toBe(folderName);
+
+  await user.type(folderName, 'Renamed Servers');
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('folder write failed');
+});
+
+test('Ctrl+Click, Shift+Click, and Escape manage multi-selection, bulk move, and safe bulk delete', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const extraEntries: ManagedSite[] = [
+    { id: 'folder-1', kind: 'folder', name: 'Servers', parentId: null },
+    { id: 'folder-2', kind: 'folder', name: 'Archive', parentId: null },
+    {
+      id: 'site-1',
+      kind: 'site',
+      name: 'Alpha',
+      protocol: 'sftp',
+      host: 'a.test',
+      port: 22,
+      parentId: null,
+    },
+    {
+      id: 'site-2',
+      kind: 'site',
+      name: 'Beta',
+      protocol: 'ftp',
+      host: 'b.test',
+      port: 21,
+      parentId: null,
+    },
+    {
+      id: 'site-3',
+      kind: 'site',
+      name: 'Gamma',
+      protocol: 'ftp',
+      host: 'c.test',
+      port: 21,
+      parentId: null,
+    },
+  ];
+  const { props } = renderManager({ entries: extraEntries });
+
+  // Initially Alpha is selected. Ctrl+Click Gamma selects {Alpha, Gamma}.
+  expect(rowById('site-1').getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(rowById('site-3'), { ctrlKey: true });
+  expect(rowById('site-1').getAttribute('aria-selected')).toBe('true');
+  expect(rowById('site-2').getAttribute('aria-selected')).toBe('false');
+  expect(rowById('site-3').getAttribute('aria-selected')).toBe('true');
+
+  // Right inspector shows multi-selection summary & bulk actions; footer stays hidden.
+  expect(within(inspectorContainer()).getByText('filePane.summarySelected')).toBeTruthy();
+  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+
+  // Escape collapses multi-selection without closing the dialog.
+  rowById('site-3').focus();
+  fireEvent.keyDown(rowById('site-3'), { key: 'Escape' });
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(rowById('site-3').getAttribute('aria-selected')).toBe('true');
+  expect(rowById('site-1').getAttribute('aria-selected')).toBe('false');
+
+  // Shift+Click from Alpha to Gamma selects contiguous range [Alpha, Beta, Gamma].
+  fireEvent.click(rowById('site-1'));
+  fireEvent.click(rowById('site-3'), { shiftKey: true });
+  expect(rowById('site-1').getAttribute('aria-selected')).toBe('true');
+  expect(rowById('site-2').getAttribute('aria-selected')).toBe('true');
+  expect(rowById('site-3').getAttribute('aria-selected')).toBe('true');
+
+  // Bulk Move to folder from inspector moves all three in one atomic layout commit.
+  await user.click(toolbarButton('move-selected')!);
+  await user.click(screen.getByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(props.onApplyLayout).toHaveBeenCalledTimes(1));
+  expect(props.onApplyLayout).toHaveBeenCalledWith(
+    expect.arrayContaining([
+      { id: 'site-1', parentId: 'folder-2' },
+      { id: 'site-2', parentId: 'folder-2' },
+      { id: 'site-3', parentId: 'folder-2' },
+    ]),
+    'bookmarks',
+  );
+
+  // Bulk Delete focuses Cancel by default and deletes every selected item on confirm.
+  await user.click(toolbarButton('delete-selected'));
+  const confirmDlg = screen.getByRole('alertdialog', { name: 'paneMenu.delete' });
+  expect(document.activeElement).toBe(
+    within(confirmDlg).getByRole('button', { name: 'common.cancel' }),
+  );
+  await user.click(within(confirmDlg).getByRole('button', { name: 'paneMenu.delete' }));
+  await waitFor(() => expect(props.onDelete).toHaveBeenCalledTimes(3));
+});
+
+test('clicking empty list space deselects, respects unsaved changes, and lets toolbar create at root', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  renderManager();
+
+  // Select folder first so toolbar New Folder would otherwise target it.
+  await user.click(folderHeaderById('folder-1'));
+  expect(rowById('folder-1').getAttribute('aria-selected')).toBe('true');
+  // Untouched FolderInspector hides the inspector footer completely and shows single-line summary.
+  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  expect(
+    within(inspectorContainer()).getByText('siteManagerDialog.folderInspector.bookmarks'),
+  ).toBeTruthy();
+  expect(
+    within(inspectorContainer()).queryByText('siteManagerDialog.folderInspector.deleteNote'),
+  ).toBeNull();
+
+  // Clicking empty area in .site-manage-list clears selection and shows selectItemHint (not emptyList).
+  const listEl = document.querySelector<HTMLElement>('.site-manage-list')!;
+  await user.click(listEl);
+  expect(rowById('folder-1').getAttribute('aria-selected')).toBe('false');
+  expect(within(inspectorContainer()).getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
+  expect(within(inspectorContainer()).queryByText('siteManager.emptyList')).toBeNull();
+  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+
+  // With nothing selected, toolbar New Bookmark opens draft at root with a draft heading.
+  await user.click(toolbarButton('add-item'));
+  expect(within(inspectorContainer()).getByText('siteManagerDialog.titleNew')).toBeTruthy();
+  expect(document.querySelector('.bm-inspector-footer')).not.toBeNull();
+
+  // Dirty edit + click empty space prompts UnsavedChangesDialog instead of dropping edits.
+  const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.fields.name',
+  );
+  await user.type(nameInput, 'Draft Server');
+  await user.click(listEl);
+  const unsaved = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+  await user.click(within(unsaved).getByRole('button', { name: 'settings.discardChanges' }));
+  expect(within(inspectorContainer()).getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
+});
+
+test('zero-match search hides unrelated bookmark editor', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const keyEntries: ManagedSite[] = [
+    {
+      id: 'site-key',
+      kind: 'site',
+      name: 'KeyHost',
+      protocol: 'sftp',
+      host: 'key.test',
+      port: 22,
+      user: 'dev',
+      useKeyAuth: true,
+      keyPath: 'C:\\Users\\dev\\.ssh\\id_ed25519',
+      parentId: null,
+    },
+  ];
+  renderManager({ entries: keyEntries });
+
+  expect(within(inspectorContainer()).getByLabelText('siteManagerDialog.fields.name')).toBeTruthy();
+
+  // Searching with no matches hides the unrelated bookmark editor.
+  await user.click(toolbarButton('toggle-search'));
+  const searchInput = screen.getByRole('textbox', { name: 'siteManagerDialog.searchPlaceholder' });
+  await user.type(searchInput, 'no-such-bookmark');
+  expect(screen.getByText('siteManagerDialog.noSearchResults')).toBeTruthy();
+  expect(within(inspectorContainer()).queryByLabelText('siteManagerDialog.fields.name')).toBeNull();
 });

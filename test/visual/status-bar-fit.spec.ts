@@ -132,10 +132,12 @@ for (const language of languages) {
       } else {
         await runAppMenuAction(page, 'manage-bookmarks');
       }
-      await expect(footer).toBeVisible({ timeout: 1000 });
-      await page.getByRole('button', { name: text.importBookmarks, exact: true }).click();
+      await expect(page.locator('.modal-site-manager')).toBeVisible({ timeout: 1000 });
+      await page.locator('.modal-site-manager button[data-action="more-actions"]').click();
+      await page.getByRole('menuitem', { name: text.importBookmarks, exact: true }).click();
       await page.getByRole('checkbox', { name: text.includeLocalPaths }).check();
       await page.getByRole('button', { name: text.confirmImport }).click();
+      await expect(footer).toBeVisible();
       await expect(footer.locator('.notice-text')).toHaveCount(1);
       const cut = await footer.evaluate((el) => el.scrollWidth - el.clientWidth);
       expect(cut, `${width}px`).toBeLessThanOrEqual(1);

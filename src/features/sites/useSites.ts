@@ -43,13 +43,7 @@ export function orderConnectableSites(
   const recent = recentSiteIds
     .map((id) => connectable.find((site) => site.id === id))
     .filter((site): site is ManagedSite => site != null);
-  return [
-    ...recent,
-    ...connectable
-      .slice()
-      .reverse()
-      .filter((site) => !recent.some((item) => item.id === site.id)),
-  ];
+  return [...recent, ...connectable.filter((site) => !recent.some((item) => item.id === site.id))];
 }
 
 export function buildPaneSitePayload(
@@ -94,16 +88,21 @@ export function buildPaneSitePayload(
 }
 
 export interface SitesModel {
+  allEntries: ManagedSite[];
   connectableSites: ManagedSite[];
   localPaths: ManagedSite[];
   orderedSites: ManagedSite[];
+  recentSites: ManagedSite[];
   savePaneSite: (name: string, pane: PaneSiteSource) => Promise<SiteMutationResult | undefined>;
   saveLocalPath: (name: string, path: string) => Promise<SiteMutationResult | undefined>;
   saveSite: (payload: SavedSite) => Promise<SiteMutationResult | undefined>;
   deleteSite: (id: string) => Promise<SiteMutationResult | undefined>;
   saveFolder: (payload: SavedSite) => Promise<SiteMutationResult | undefined>;
   deleteFolder: (id: string) => Promise<SiteMutationResult | undefined>;
-  applyLayout: (layout: SiteLayout) => Promise<SiteMutationResult | undefined>;
+  applyLayout: (
+    layout: SiteLayout,
+    managerScope?: 'bookmarks' | 'localPaths',
+  ) => Promise<SiteMutationResult | undefined>;
 }
 
 export function useSites({
@@ -121,6 +120,14 @@ export function useSites({
   const connectableSites = useMemo(
     () => sites.filter((site) => site.kind !== 'folder' && site.kind !== 'local'),
     [sites],
+  );
+  const recentSites = useMemo(
+    () =>
+      recentSiteIds
+        .map((id) => connectableSites.find((site) => site.id === id))
+        .filter((site): site is ManagedSite => site != null)
+        .slice(0, QUICKLIST_LIMIT),
+    [connectableSites, recentSiteIds],
   );
   const localPaths = useMemo(() => sites.filter((site) => site.kind === 'local'), [sites]);
 
@@ -145,9 +152,11 @@ export function useSites({
   );
 
   return {
+    allEntries: sites,
     connectableSites,
     localPaths,
     orderedSites,
+    recentSites,
     savePaneSite: (name: string, pane: PaneSiteSource) =>
       refreshAfterSuccess(sitesApi.save(buildPaneSitePayload(name, pane, connectableSites)), {
         secret: true,
@@ -174,7 +183,7 @@ export function useSites({
       refreshAfterSuccess(sitesApi.saveFolder(payload), { returnResult: true }),
     deleteFolder: (id: string) =>
       refreshAfterSuccess(sitesApi.deleteFolder(id), { returnResult: true }),
-    applyLayout: (layout: SiteLayout) =>
-      refreshAfterSuccess(sitesApi.applyLayout(layout), { returnResult: true }),
+    applyLayout: (layout: SiteLayout, managerScope?: 'bookmarks' | 'localPaths') =>
+      refreshAfterSuccess(sitesApi.applyLayout(layout, managerScope), { returnResult: true }),
   };
 }

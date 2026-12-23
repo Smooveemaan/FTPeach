@@ -795,7 +795,7 @@ test('site manager error strip above modal footer stays 1px', async ({ page }) =
   await page.evaluate(() => {
     window.api.sites.saveFolder = async () => ({ ok: false, error: 'Folder save failed' });
   });
-  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  await dialog.locator('button[data-action="add-folder"]').click();
   const input = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
   await input.fill('Broken');
   await input.press('Enter');
@@ -809,8 +809,9 @@ test('site manager error strip above modal footer stays 1px', async ({ page }) =
     for (const [sel, label] of [
       ['.modal-header', 'modal header bottom'],
       ['.site-manage-toolbar', 'site-manage toolbar bottom'],
+      ['.bm-scope-switch', 'scope switch top'],
+      ['.bm-inspector-footer', 'inspector footer top'],
       ['.site-manager-error', 'site-manager error top'],
-      ['.modal-footer', 'modal footer top'],
     ] as const) {
       const node = el.querySelector<HTMLElement>(sel);
       if (!node) continue;

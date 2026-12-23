@@ -105,6 +105,7 @@ const remoteEntries: FileEntry[] = [
 ];
 
 const localPathAudit = new URLSearchParams(window.location.search).has('localPathAudit');
+const folderAudit = new URLSearchParams(window.location.search).has('folderAudit');
 const localPathAuditSites: ManagedSite[] = [
   { id: 'audit-folder', name: 'Projects', kind: 'folder', managerScope: 'localPaths' },
   {
@@ -116,6 +117,12 @@ const localPathAuditSites: ManagedSite[] = [
 ];
 const sites: ManagedSite[] = [
   ...(localPathAudit ? localPathAuditSites : []),
+  ...(folderAudit
+    ? [
+        { id: 'audit-servers', name: 'Archive', kind: 'folder' as const, parentId: null },
+        { id: 'audit-sub', name: 'Projects', kind: 'folder' as const, parentId: 'audit-servers' },
+      ]
+    : []),
   {
     id: 'production',
     name: 'Production',
@@ -126,6 +133,7 @@ const sites: ManagedSite[] = [
     remotePath: '/var/www',
     icon: 'server',
     color: '#f59e0b',
+    ...(folderAudit ? { parentId: 'audit-servers' } : {}),
   },
   {
     id: 'staging',

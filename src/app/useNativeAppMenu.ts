@@ -5,6 +5,9 @@ import type { MenuItem } from '../components/MenuItems.tsx';
 import { api } from '../platform/api/index.ts';
 import type { AppMenuItemPayload, AppMenuModel } from '../platform/api/appMenu.ts';
 import { hostPlatform } from '../platform/os.ts';
+import { NATIVE_MENU_MAX_LABEL_CHARS, truncateMenuLabel } from '../features/sites/index.ts';
+
+const NATIVE_MENU_MAX_ID_CHARS = 200;
 
 const KEY_NAME_MAP: Record<string, string> = {
   ',': 'Comma',
@@ -45,13 +48,13 @@ export function macDisplayToMuda(shortcut?: string): string | undefined {
 }
 
 function toItemLabel(label: ReactNode): string | undefined {
-  if (typeof label === 'string') return label;
+  if (typeof label === 'string') return truncateMenuLabel(label, NATIVE_MENU_MAX_LABEL_CHARS);
   if (typeof label === 'number') return String(label);
   return undefined;
 }
 
 function toTopLabel(label: ReactNode): string {
-  if (typeof label === 'string') return label;
+  if (typeof label === 'string') return truncateMenuLabel(label, NATIVE_MENU_MAX_LABEL_CHARS);
   if (typeof label === 'number') return String(label);
   return '';
 }
@@ -69,7 +72,8 @@ export function buildNativeAppMenuModel(
     if (item.separator) {
       return { separator: true };
     }
-    const id = item.id ?? `item_${idCounter++}`;
+    const rawId = item.id ?? `item_${idCounter++}`;
+    const id = [...rawId].length <= NATIVE_MENU_MAX_ID_CHARS ? rawId : `item_${idCounter++}`;
     if (item.onClick) {
       callbacks.set(id, item.onClick);
     }

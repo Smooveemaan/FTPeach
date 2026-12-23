@@ -5,6 +5,7 @@ import Modal from './Modal.tsx';
 interface UnsavedChangesDialogProps {
   message: string;
   saveDisabled?: boolean;
+  defaultFocus?: 'cancel' | 'save';
   onSave: () => void;
   onDiscard: () => void;
   onCancel: () => void;
@@ -13,6 +14,7 @@ interface UnsavedChangesDialogProps {
 export default function UnsavedChangesDialog({
   message,
   saveDisabled = false,
+  defaultFocus = 'save',
   onSave,
   onDiscard,
   onCancel,
@@ -26,7 +28,7 @@ export default function UnsavedChangesDialog({
       onClose={onCancel}
       dismissOnBackdrop={false}
       className="modal-confirm"
-      initialFocusRef={saveDisabled ? cancelRef : saveRef}
+      initialFocusRef={saveDisabled || defaultFocus === 'cancel' ? cancelRef : saveRef}
       footer={
         <>
           <button ref={cancelRef} type="button" className="btn" onClick={onCancel}>

@@ -11,14 +11,17 @@ export interface SiteDeleteTarget {
   name: string;
 }
 
+export type PendingSiteDelete = SiteDeleteTarget | SiteDeleteTarget[];
+
 export interface SiteManagerDialogState {
   editingId: string | null;
   form: SiteForm;
   error: string;
   errors: ErrorStackItem[];
   saving: boolean;
-  pendingDelete: SiteDeleteTarget | null;
+  pendingDelete: PendingSiteDelete | null;
   addingFolder: boolean;
+  addingFolderParentId: string | null;
   newFolderName: string;
   renamingFolderId: string | null;
   renameFolderName: string;
@@ -45,6 +48,7 @@ const initialState = (form?: SiteForm): SiteManagerDialogState => ({
   saving: false,
   pendingDelete: null,
   addingFolder: false,
+  addingFolderParentId: null,
   newFolderName: '',
   renamingFolderId: null,
   renameFolderName: '',
@@ -104,6 +108,7 @@ export function useSiteManagerDialogState(initialForm?: SiteForm): SiteManagerDi
   const setters = useMemo(
     () => ({
       setAddingFolder: set('addingFolder'),
+      setAddingFolderParentId: set('addingFolderParentId'),
       setEditingId: set('editingId'),
       setError: set('error'),
       setForm: set('form'),

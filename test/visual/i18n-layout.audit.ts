@@ -654,14 +654,18 @@ const SCREENS: Record<
       await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
       await expect(dialog(page)).toBeVisible();
       await snap('sites/list');
-      const sort = page.locator('.site-manage-sort-trigger');
+      const sort = dialog(page).locator('.site-manage-sort-trigger');
       await sort.click();
-      await snap('sites/sort');
+      await snap('sites/sort-menu');
       await sort.click();
-      const row = dialog(page).locator('.site-manage-row').first();
-      await row.hover();
-      await row.getByRole('button', { name: t('siteManagerDialog.titleEdit') }).click();
-      await snap('sites/edit');
+      const more = dialog(page).locator('button[data-action="more-actions"]');
+      await more.click();
+      await snap('sites/more-menu');
+      await more.click();
+      const searchToggle = dialog(page).locator('button[data-action="toggle-search"]');
+      await searchToggle.click();
+      await snap('sites/search-open');
+      await searchToggle.click();
       const color = dialog(page).getByRole('button', {
         name: t('siteManagerDialog.fields.color'),
         exact: true,
@@ -669,12 +673,7 @@ const SCREENS: Record<
       await color.click();
       await snap('sites/color-picker');
       await color.click();
-      await dialog(page)
-        .getByRole('button', { name: t('common.cancel'), exact: true })
-        .click();
-      await dialog(page)
-        .getByRole('button', { name: t('siteManagerDialog.addBookmark') })
-        .click();
+      await dialog(page).locator('button[data-action="add-item"]').click();
       await dialog(page)
         .getByText(t('siteManagerDialog.advancedSettings'), { exact: true })
         .click();
@@ -731,10 +730,40 @@ const SCREENS: Record<
       await snap('sites/duplicate');
     },
   },
+  'site-manager-narrow': {
+    viewport: [480, 560],
+    run: async ({ page, snap }) => {
+      await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
+      await expect(dialog(page)).toBeVisible();
+      await snap('sites/narrow-tree');
+      await dialog(page).locator('.site-manage-row.is-site').first().click();
+      await expect(dialog(page).locator('button[data-action="narrow-back"]')).toBeVisible();
+      await snap('sites/narrow-inspector');
+    },
+  },
+  'site-manager-folder': {
+    search: 'folderAudit=1',
+    run: async ({ page, t, snap }) => {
+      await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
+      await expect(dialog(page)).toBeVisible();
+      await dialog(page)
+        .locator('.site-manage-list')
+        .click({ position: { x: 40, y: 260 } });
+      await expect(dialog(page)).toContainText(t('siteManagerDialog.selectItemHint'));
+      await snap('sites/unselected');
+      const folder = dialog(page).locator('.site-manage-row.is-folder').first();
+      await folder.click();
+      await snap('sites/folder-inspector');
+      await folder.hover();
+      await folder.locator('button[data-action="delete-folder"]').click();
+      await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteFolderTitle'));
+      await snap('sites/delete-folder');
+    },
+  },
   'site-manager-context': {
     run: async ({ page, t, snap }) => {
       await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
-      await contextMenu(page, dialog(page).locator('.site-manage-row').first());
+      await contextMenu(page, dialog(page).locator('.site-manage-row.is-site').first());
       await snap('sites/context-menu');
       await page.getByRole('menuitem', { name: t('paneMenu.delete'), exact: true }).click();
       await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteBookmarkTitle'));
@@ -754,11 +783,18 @@ const SCREENS: Record<
       await menuItem(page, MENU.bookmarks, 'manage-local-paths');
       await expect(dialog(page)).toBeVisible();
       await snap('local-paths/list');
+      await dialog(page)
+        .locator('.site-manage-list')
+        .click({ position: { x: 40, y: 260 } });
+      await expect(dialog(page)).toContainText(t('siteManagerDialog.selectLocalPathHint'));
+      await snap('local-paths/unselected');
       const folder = dialog(page)
         .locator('.site-manage-row.is-folder')
         .filter({ hasText: 'Projects' });
+      await folder.click();
+      await snap('local-paths/folder-inspector');
       await folder.hover();
-      await folder.getByRole('button', { name: t('paneMenu.delete'), exact: true }).click();
+      await folder.locator('button[data-action="delete-folder"]').click();
       await expect(dialog(page)).toHaveAccessibleName(t('siteManagerDialog.deleteFolderTitle'));
       await snap('local-paths/delete-folder');
       await dialog(page)
@@ -774,9 +810,7 @@ const SCREENS: Record<
       await dialog(page)
         .getByRole('button', { name: t('common.cancel'), exact: true })
         .click();
-      await dialog(page)
-        .getByRole('button', { name: t('siteManagerDialog.addLocalBookmark') })
-        .click();
+      await dialog(page).locator('button[data-action="add-item"]').click();
       await dialog(page)
         .getByRole('button', { name: t('common.save'), exact: true })
         .click();
@@ -935,9 +969,10 @@ const SCREENS: Record<
         });
       });
       await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
-      const row = dialog(page).locator('.site-manage-row').first();
-      await row.hover();
-      await row.getByRole('button', { name: t('siteManagerDialog.titleEdit') }).click();
+      const nameInput = dialog(page).getByLabel(t('siteManagerDialog.fields.name'), {
+        exact: true,
+      });
+      await nameInput.fill('Production 2');
       await dialog(page)
         .getByRole('button', { name: t('common.save'), exact: true })
         .click();

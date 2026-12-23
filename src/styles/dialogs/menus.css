@@ -21,6 +21,8 @@
   min-width: 0;
   width: max-content;
   max-width: none;
+  max-height: calc(var(--app-viewport-h) - 48px);
+  overflow-y: auto;
 }
 .menu-bar-item > .menu-dropdown .menu-item-label {
   overflow: visible;
@@ -136,6 +138,17 @@
 .menu-item:hover:not(:disabled),
 .menu-item:focus-visible:not(:disabled) { background: var(--bg-raised); }
 .menu-item:disabled { color: var(--text-faint); cursor: not-allowed; }
+.menu-item.menu-section-heading:disabled {
+  padding: 4px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: default;
+}
+.menu-item.menu-section-heading .menu-item-check {
+  display: none;
+}
 .menu-item.danger { color: var(--status-error); }
 
 .menu-item-check {

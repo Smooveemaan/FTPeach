@@ -1,4 +1,5 @@
 import type { ManagedSite } from '../../shared/siteContracts.ts';
+import { folderPathLabel } from './siteManagerModel.ts';
 
 export interface SiteSearchEntry {
   entry: ManagedSite;
@@ -21,7 +22,7 @@ export function createSiteSearchIndex(
         entry.localPath,
         entry.user,
         entry.protocol,
-        entry.parentId ? entriesById.get(entry.parentId)?.name : undefined,
+        entry.parentId ? folderPathLabel(entry.parentId, entriesById) : undefined,
       ]
         .filter(Boolean)
         .join(' ')

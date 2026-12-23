@@ -208,18 +208,19 @@ test('site manager dialog @snapshot', async ({ page }) => {
   await expect(page).toHaveScreenshot('site-manager-dialog.png');
 });
 
-test('site manager list errors animate upward above the footer without resizing the dialog', async ({
+test('site manager list errors animate upward inside the inspector column without resizing the dialog', async ({
   page,
 }) => {
   await openHarness(page, 'en');
   await openBookmarks(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  const footer = dialog.locator('.modal-footer');
-  const list = dialog.locator('.site-manage-list');
+  const body = dialog.locator('.bm-body');
+  const inspector = dialog.locator('.bm-inspector');
+  const scroll = dialog.locator('.bm-inspector-scroll');
   const beforeDialog = (await dialog.boundingBox())!;
-  const beforeFooter = (await footer.boundingBox())!;
-  const beforeList = (await list.boundingBox())!;
+  const beforeBody = (await body.boundingBox())!;
+  const beforeScroll = (await scroll.boundingBox())!;
 
   await page.evaluate(() => {
     window.api.sites.saveFolder = async () => ({ ok: false, error: 'Folder save failed' });
@@ -247,7 +248,7 @@ test('site manager list errors animate upward above the footer without resizing 
     mo.observe(document.body, { childList: true, subtree: true, attributes: true });
   });
 
-  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  await dialog.locator('button[data-action="add-folder"]').click();
   const input = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
   await input.fill('Broken');
   await input.press('Enter');
@@ -258,8 +259,9 @@ test('site manager list errors animate upward above the footer without resizing 
 
   const obs = await page.evaluate(() => Reflect.get(window, '__stripObs'));
   const withErrorDialog = (await dialog.boundingBox())!;
-  const withErrorFooter = (await footer.boundingBox())!;
-  const withErrorList = (await list.boundingBox())!;
+  const withErrorBody = (await body.boundingBox())!;
+  const withErrorInspector = (await inspector.boundingBox())!;
+  const withErrorScroll = (await scroll.boundingBox())!;
   const alertBox = (await alert.boundingBox())!;
 
   expect(obs.hasOpening).toBe(true);
@@ -267,20 +269,24 @@ test('site manager list errors animate upward above the footer without resizing 
   expect(obs.midHeight).toBeGreaterThan(0);
   expect(obs.midHeight).toBeLessThan(alertBox.height);
   expect(Math.abs(withErrorDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(withErrorFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(alertBox.y + alertBox.height - withErrorFooter.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(beforeList.height - withErrorList.height - alertBox.height)).toBeLessThanOrEqual(
-    2,
-  );
+  expect(Math.abs(withErrorBody.height - beforeBody.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(alertBox.x - withErrorInspector.x)).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(alertBox.width - withErrorInspector.width)).toBeLessThanOrEqual(1.5);
+  expect(
+    Math.abs(alertBox.y + alertBox.height - (withErrorInspector.y + withErrorInspector.height)),
+  ).toBeLessThanOrEqual(1.5);
+  expect(
+    Math.abs(beforeScroll.height - withErrorScroll.height - alertBox.height),
+  ).toBeLessThanOrEqual(2);
 
   await alert.getByRole('button', { name: en.common.close }).click();
   await expect(alert).toHaveCount(0);
   const afterDialog = (await dialog.boundingBox())!;
-  const afterFooter = (await footer.boundingBox())!;
-  const afterList = (await list.boundingBox())!;
+  const afterBody = (await body.boundingBox())!;
+  const afterScroll = (await scroll.boundingBox())!;
   expect(Math.abs(afterDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(afterFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(afterList.height - beforeList.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterBody.height - beforeBody.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(afterScroll.height - beforeScroll.height)).toBeLessThanOrEqual(1);
 });
 
 test('site manager error strip stacks errors, keeps scrollbar behind buttons, and supports drag resize', async ({
@@ -290,9 +296,7 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
   await openBookmarks(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  const footer = dialog.locator('.modal-footer');
   const beforeDialog = (await dialog.boundingBox())!;
-  const beforeFooter = (await footer.boundingBox())!;
 
   await page.evaluate(() => {
     let call = 0;
@@ -318,7 +322,7 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
   });
 
   // Trigger 8-line error.
-  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  await dialog.locator('button[data-action="add-folder"]').click();
   const input = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
   await input.fill('First');
   await input.press('Enter');
@@ -381,9 +385,7 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
   expect(Math.abs(expanded.stripHeight - (layout.initialHeight + 42))).toBeLessThanOrEqual(2);
   expect(expanded.scrollClientHeight % expanded.lineHeight).not.toBe(0);
   const expandedDialog = (await dialog.boundingBox())!;
-  const expandedFooter = (await footer.boundingBox())!;
   expect(Math.abs(expandedDialog.height - beforeDialog.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(expandedFooter.y - beforeFooter.y)).toBeLessThanOrEqual(1);
 
   // Double-click resizer collapses back to the default 4-line height.
   await resizer.dblclick();
@@ -392,7 +394,7 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
     .toBeLessThanOrEqual(layout.initialHeight + 2);
 
   // Trigger a second (1-line) error on top: shrinks smoothly while actions stay anchored at bottom.
-  await dialog.getByRole('button', { name: en.siteManagerDialog.newFolder }).click();
+  await dialog.locator('button[data-action="add-folder"]').click();
   const input2 = dialog.getByRole('textbox', { name: en.siteManagerDialog.folderNamePlaceholder });
   await input2.fill('Second');
   await input2.press('Enter');
@@ -689,33 +691,75 @@ for (const { name, picker: selector } of [
   });
 }
 
-test('sort field fits the longest translated option', async ({ page }) => {
-  const widths: number[] = [];
+test('sort dropdown, more menu and expandable search fit without truncation', async ({ page }) => {
   for (const locale of [
-    { language: 'en', menu: en.menu.bookmarks.title, manage: en.menu.file.manageBookmarks },
-    { language: 'ru', menu: ru.menu.bookmarks.title, manage: ru.menu.file.manageBookmarks },
+    { language: 'en', strings: en },
+    { language: 'ru', strings: ru },
   ]) {
     await openHarness(page, locale.language);
     await openBookmarks(page);
-    const trigger = page.locator('.site-manage-sort-trigger');
-    await expect(trigger).toBeVisible();
-    const width = await trigger.evaluate((button) => button.getBoundingClientRect().width);
-    widths.push(width);
-    await trigger.click();
-    const dropdown = page.locator('.site-manage-sort-dropdown:not(.select-menu-sizer)');
-    await expect(dropdown).toBeVisible();
-    expect(await dropdown.evaluate((menu) => menu.getBoundingClientRect().width)).toBe(width);
-    const naturalWidth = await dropdown.evaluate((menu) => {
-      (menu as HTMLElement).style.width = 'max-content';
-      const measured = menu.getBoundingClientRect().width;
-      (menu as HTMLElement).style.width = '';
-      return measured;
+
+    const sortTrigger = page.locator('.modal-site-manager .site-manage-sort-trigger');
+    await expect(sortTrigger).toBeVisible();
+    await sortTrigger.click();
+    const sortDropdown = page.locator('.site-manage-sort-dropdown');
+    await expect(sortDropdown).toBeVisible();
+    const sortCutoffs = await sortDropdown.evaluate((menu) =>
+      [...menu.querySelectorAll('.menu-item-label')].map((label) => ({
+        text: label.textContent,
+        cut: label.scrollWidth - label.clientWidth,
+      })),
+    );
+    expect(sortCutoffs).toHaveLength(3);
+    for (const { text, cut } of sortCutoffs) {
+      expect(cut, `${locale.language} sort "${text}"`).toBeLessThanOrEqual(1);
+    }
+    await sortDropdown
+      .getByRole('option', { name: locale.strings.siteManagerDialog.sortName })
+      .click();
+    await expect(sortDropdown).toHaveCount(0);
+
+    const moreTrigger = page.locator('.modal-site-manager button[data-action="more-actions"]');
+    await moreTrigger.click();
+    const moreDropdown = page.locator('.bm-more-dropdown');
+    await expect(moreDropdown).toBeVisible();
+    const moreCutoffs = await moreDropdown.evaluate((menu) =>
+      [...menu.querySelectorAll('.menu-item-label')].map((label) => ({
+        text: label.textContent,
+        cut: label.scrollWidth - label.clientWidth,
+      })),
+    );
+    expect(moreCutoffs).toHaveLength(4);
+    for (const { text, cut } of moreCutoffs) {
+      expect(cut, `${locale.language} more "${text}"`).toBeLessThanOrEqual(1);
+    }
+    await moreTrigger.click();
+
+    // Expanding search fills the whole toolbar row and hides sort + right actions.
+    const toggleSearch = page.locator('.modal-site-manager button[data-action="toggle-search"]');
+    await toggleSearch.click();
+    const expanded = await page.locator('.modal-site-manager .bm-search-row').evaluate((row) => {
+      const rowBox = row.getBoundingClientRect();
+      const toggleBox = row
+        .querySelector('button[data-action="toggle-search"]')!
+        .getBoundingClientRect();
+      const searchBox = row.querySelector('.site-manage-search')!.getBoundingClientRect();
+      const sortHidden =
+        getComputedStyle(row.querySelector('.site-manage-sort')!).display === 'none';
+      const actionsHidden =
+        getComputedStyle(row.querySelector('.site-manage-actions')!).display === 'none';
+      return {
+        sortHidden,
+        actionsHidden,
+        fillsRow:
+          Math.abs(toggleBox.left - rowBox.left) <= 1 &&
+          Math.abs(searchBox.right - rowBox.right) <= 1,
+      };
     });
-    expect(Math.abs(width - naturalWidth)).toBeLessThan(1);
-    await dropdown.getByRole('option').nth(1).click();
-    expect(await trigger.evaluate((button) => button.getBoundingClientRect().width)).toBe(width);
+    expect(expanded).toEqual({ sortHidden: true, actionsHidden: true, fillsRow: true });
+    await page.keyboard.press('Escape');
+    await expect(sortTrigger).toBeVisible();
   }
-  expect(widths[0]).not.toBe(widths[1]);
 });
 
 /* The connect empty state is at its tallest with the quicklist's cap of three
@@ -890,8 +934,9 @@ test('import settings places the password toggle on step one and keeps a single-
       await page.locator('.menu-item[data-action="import-settings"]').click();
     } else {
       await openBookmarks(page);
+      await page.locator('.modal-site-manager button[data-action="more-actions"]').click();
       await page
-        .getByRole('button', {
+        .getByRole('menuitem', {
           name: locale.strings.siteManagerDialog.importBookmarks,
           exact: true,
         })

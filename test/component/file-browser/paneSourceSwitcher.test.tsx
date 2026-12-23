@@ -75,7 +75,10 @@ test('a disconnected server offers connect and hides an unavailable fingerprint'
   expect(props.onDisconnect).not.toHaveBeenCalled();
 });
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 test('the source selector opens a server form and returns to the computer', () => {
   const connect = vi.fn();
@@ -115,4 +118,86 @@ test('the source selector opens a server form and returns to the computer', () =
   fireEvent.click(screen.getByText('paneSourceSwitcher.local'));
   expect(screen.queryByLabelText('connectionBar.fields.address')).toBeNull();
   expect(screen.getByRole('button', { name: /paneSourceSwitcher\.local/ })).toBeTruthy();
+});
+
+test('remote dropdown shows Recent plus cascading bookmark folders and connects nested items', () => {
+  const props = sourceProps();
+  const deepSite = {
+    id: 's-deep',
+    kind: 'site' as const,
+    name: 'EU Prod',
+    protocol: 'sftp' as const,
+    host: 'eu.example.test',
+    parentId: 'f-eu',
+  };
+  const rootSite = {
+    id: 's-root',
+    kind: 'site' as const,
+    name: 'Root Box',
+    protocol: 'ftp' as const,
+    host: 'root.example.test',
+    parentId: null,
+  };
+  props.allSites = [
+    { id: 'f-clients', kind: 'folder', name: 'Clients', parentId: null },
+    { id: 'f-eu', kind: 'folder', name: 'EU', parentId: 'f-clients' },
+    { id: 'f-empty', kind: 'folder', name: 'Empty', parentId: null },
+    deepSite,
+    rootSite,
+    { id: 'local-1', kind: 'local', name: 'Local Only', localPath: 'C:\\Work', parentId: null },
+  ];
+  props.recentSites = [rootSite];
+
+  const { container } = render(<PaneSourceSwitcher {...props} />);
+  fireEvent.click(container.querySelector('.pane-source')!);
+
+  expect(screen.getByText('tray.recentConnections')).toBeTruthy();
+  expect(container.querySelector('.menu-items-scroll')).toBeTruthy();
+  expect(screen.queryByText('Local Only')).toBeNull();
+
+  // Hover Clients -> EU -> click EU Prod.
+  fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Clients' }));
+  fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'EU' }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'EU Prod' }));
+  expect(props.onSiteConnect).toHaveBeenCalledWith(deepSite);
+
+  // Empty folder renders a disabled placeholder inside its submenu.
+  fireEvent.click(container.querySelector('.pane-source')!);
+  fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Empty' }));
+  const emptyItem = screen.getByRole<HTMLButtonElement>('menuitem', {
+    name: 'siteManagerDialog.emptyFolderMenu',
+  });
+  expect(emptyItem.disabled).toBe(true);
+});
+
+test('local dropdown shows cascading local-path folders and opens nested paths', () => {
+  const props = sourceProps();
+  props.pane = { ...props.pane, kind: 'local', status: 'idle', siteId: null };
+  const nestedLocal = {
+    id: 'lp-1',
+    kind: 'local' as const,
+    name: 'Backend',
+    localPath: 'C:\\Dev\\Backend',
+    parentId: 'lf-1',
+  };
+  props.allSites = [
+    { id: 'f-remote', kind: 'folder', name: 'Remote Folder', parentId: null },
+    { id: 's-remote', kind: 'site', name: 'Remote Site', host: 'r.test', parentId: 'f-remote' },
+    {
+      id: 'lf-1',
+      kind: 'folder',
+      managerScope: 'localPaths',
+      name: 'Projects',
+      parentId: null,
+    },
+    nestedLocal,
+  ];
+
+  const { container } = render(<PaneSourceSwitcher {...props} />);
+  fireEvent.click(container.querySelector('.pane-source')!);
+
+  expect(screen.queryByText('Remote Folder')).toBeNull();
+  fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Projects' }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Backend' }));
+  expect(props.onLocalPathOpen).toHaveBeenCalledWith(nestedLocal);
 });

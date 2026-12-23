@@ -773,3 +773,231 @@ describe('useSiteDragController: failed persistence', () => {
     expect(result.current.localEntries.map((entry) => entry.id)).toEqual(['site-a', 'site-b']);
   });
 });
+
+describe('useSiteDragController: empty subfolder stability, auto-expand, and multi-item drag', () => {
+  test('dragging a child bookmark onto an empty sibling subfolder (28px rows) stays stable, skips own parent, and expands on drop', () => {
+    const nestedEntries: ManagedSite[] = [
+      { id: 'testing', kind: 'folder', parentId: null, name: 'Testing' },
+      { id: 'sub-123', kind: 'folder', parentId: 'testing', name: '123' },
+      { id: 'ftp', kind: 'site', parentId: 'testing', name: 'FTP' },
+      { id: 'ftps', kind: 'site', parentId: 'testing', name: 'FTPS' },
+    ];
+    const onExpandFolder = vi.fn();
+    const onApplyLayout = vi.fn(async () => ({ ok: true }));
+    const { result } = renderHook(() =>
+      useSiteDragController({
+        entries: nestedEntries,
+        expandedFolderIds: new Set(['testing']),
+        onExpandFolder,
+        onApplyLayout,
+      }),
+    );
+
+    // Exact 28px/0px row geometry matching the live tree.
+    const rects = new Map<string, DOMRect>([
+      ['testing', rect(0, 28)],
+      ['sub-123', rect(28, 56)],
+      ['ftp', rect(56, 84)],
+      ['ftps', rect(84, 112)],
+      [ROOT, rect(112, 136)],
+    ]);
+    for (const folderId of ['testing', 'sub-123']) {
+      act(() => {
+        result.current.registerRowNode(folderId)({
+          getBoundingClientRect: () => rects.get(folderId)!,
+          closest: () => null,
+          firstElementChild: { getBoundingClientRect: () => rects.get(folderId)! },
+        } as unknown as HTMLElement);
+      });
+    }
+
+    const active = {
+      id: 'ftps',
+      data: { current: { kind: 'site' } },
+      rect: { current: { initial: rect(84, 112), translated: null } },
+    } as unknown as Active;
+    act(() => result.current.handleDragStart(dragStartEvent(active, 88)));
+
+    const stepAtPointer = (pointerY: number) => {
+      // Grabbed 4px below top edge so collisionRect overlaps ftp below sub-123.
+      const collisionRect = rect(pointerY - 4, pointerY + 24);
+      active.rect.current.translated = collisionRect;
+      const droppableContainers = [...rects.keys()].map((id) => ({ id }));
+      let collisions: ReturnType<SiteDragController['collisionDetection']> = [];
+      act(() => {
+        window.dispatchEvent(
+          new window.PointerEvent('pointermove', { clientX: 50, clientY: pointerY }),
+        );
+        collisions = result.current.collisionDetection({
+          active,
+          collisionRect,
+          droppableRects: rects,
+          droppableContainers,
+          pointerCoordinates: { x: 50, y: pointerY },
+        } as unknown as CollisionArgs);
+      });
+      const overId = collisions[0]?.id ?? null;
+      act(() => {
+        result.current.handleDragOver({
+          active,
+          over: overId == null ? null : { id: overId, rect: rects.get(String(overId))! },
+        } as unknown as DragOverEvent);
+      });
+      return overId;
+    };
+
+    // Holding over sub-123 (even where collisionRect overlaps ftp) hits sub-123 on every frame.
+    const hits: Array<UniqueIdentifier | null> = [];
+    for (let i = 0; i < 15; i += 1) {
+      hits.push(stepAtPointer(42));
+      expect(result.current.dropTargetFolderId).toBe('sub-123');
+    }
+    expect(new Set(hits)).toEqual(new Set(['sub-123']));
+    expect(result.current.containers['testing']).toEqual(['sub-123', 'ftp', 'ftps']);
+
+    // Hovering own parent folder ("testing") never highlights it as a drop target.
+    stepAtPointer(14);
+    expect(result.current.dropTargetFolderId).toBeNull();
+
+    // Return over sub-123 and drop: ftps moves inside sub-123 and sub-123 auto-expands.
+    stepAtPointer(42);
+    act(() => {
+      result.current.handleDragEnd(dragEndEvent(active, 'sub-123', rects.get('sub-123')!));
+    });
+    expect(result.current.containers['sub-123']).toEqual(['ftps']);
+    expect(result.current.containers['testing']).toEqual(['sub-123', 'ftp']);
+    expect(onExpandFolder).toHaveBeenCalledWith('sub-123');
+  });
+
+  test('hovering a collapsed non-empty folder auto-expands after 500ms, cancels on leave, and skips empty folders', () => {
+    vi.useFakeTimers();
+    try {
+      const hoverEntries: ManagedSite[] = [
+        { id: 'closed-full', kind: 'folder', parentId: null, name: 'Closed Full' },
+        { id: 'c1', kind: 'site', parentId: 'closed-full', name: 'Child 1' },
+        { id: 'closed-empty', kind: 'folder', parentId: null, name: 'Closed Empty' },
+        { id: 'drag-site', kind: 'site', parentId: null, name: 'Drag Me' },
+      ];
+      const onExpandFolder = vi.fn();
+      const { result } = renderHook(() =>
+        useSiteDragController({
+          entries: hoverEntries,
+          expandedFolderIds: new Set(),
+          onExpandFolder,
+          onApplyLayout: async () => ({ ok: true }),
+        }),
+      );
+      const active = makeActive('drag-site', 120);
+      act(() => result.current.handleDragStart(dragStartEvent(active, 139)));
+
+      // Empty folder never triggers hover auto-expand.
+      act(() => {
+        result.current.handleDragOver({
+          active,
+          over: { id: 'closed-empty', rect: rect(40, 78) },
+        } as unknown as DragOverEvent);
+      });
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(onExpandFolder).not.toHaveBeenCalled();
+
+      // Leaving a non-empty collapsed folder before 500ms cancels expansion.
+      act(() => {
+        result.current.handleDragOver({
+          active,
+          over: { id: 'closed-full', rect: rect(0, 38) },
+        } as unknown as DragOverEvent);
+      });
+      act(() => {
+        vi.advanceTimersByTime(450);
+      });
+      expect(onExpandFolder).not.toHaveBeenCalled();
+      act(() => {
+        result.current.handleDragOver({
+          active,
+          over: null,
+        } as unknown as DragOverEvent);
+      });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(onExpandFolder).not.toHaveBeenCalled();
+
+      // Holding over closed-full for 500ms triggers onExpandFolder once.
+      act(() => {
+        result.current.handleDragOver({
+          active,
+          over: { id: 'closed-full', rect: rect(0, 38) },
+        } as unknown as DragOverEvent);
+      });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(onExpandFolder).toHaveBeenCalledTimes(1);
+      expect(onExpandFolder).toHaveBeenCalledWith('closed-full');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('multi-drag moves selected bookmarks into a folder or splices them contiguously with a drop indicator', () => {
+    const multiEntries: ManagedSite[] = [
+      { id: 'target', kind: 'folder', parentId: null, name: 'Target' },
+      { id: 's1', kind: 'site', parentId: null, name: 'S1' },
+      { id: 's2', kind: 'site', parentId: null, name: 'S2' },
+      { id: 's3', kind: 'site', parentId: null, name: 'S3' },
+      { id: 's4', kind: 'site', parentId: null, name: 'S4' },
+    ];
+    const onExpandFolder = vi.fn();
+    const onApplyLayout = vi.fn(async () => ({ ok: true }));
+    const { result } = renderHook(() =>
+      useSiteDragController({
+        entries: multiEntries,
+        selectedIds: new Set(['s1', 's3']),
+        expandedFolderIds: new Set(),
+        onExpandFolder,
+        onApplyLayout,
+      }),
+    );
+
+    // 1. Multi-drag [s1, s3] onto bottom half of s4 -> dropIndicator 'after' -> block splice.
+    const active = makeActive('s1', 28);
+    act(() => result.current.handleDragStart(dragStartEvent(active, 42)));
+    expect(result.current.activeDragIds).toEqual(['s1', 's3']);
+
+    act(() => {
+      window.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 50, clientY: 136 }));
+      result.current.handleDragOver({
+        active,
+        over: { id: 's4', rect: rect(112, 140) },
+      } as unknown as DragOverEvent);
+    });
+    expect(result.current.dropIndicator).toEqual({ rowId: 's4', position: 'after' });
+    // Containers do not live-shift during multi-drag.
+    expect(result.current.containers[ROOT]).toEqual(['s1', 's2', 's3', 's4']);
+
+    act(() => {
+      result.current.handleDragEnd(dragEndEvent(active, 's4', rect(112, 140)));
+    });
+    expect(result.current.containers[ROOT]).toEqual(['s2', 's4', 's1', 's3']);
+    expect(result.current.dropIndicator).toBeNull();
+
+    // 2. Multi-drag [s1, s3] onto collapsed folder "target" -> appends both and expands target.
+    act(() => result.current.handleDragStart(dragStartEvent(active, 42)));
+    act(() => {
+      window.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 50, clientY: 14 }));
+      result.current.handleDragOver({
+        active,
+        over: { id: 'target', rect: rect(0, 28) },
+      } as unknown as DragOverEvent);
+    });
+    expect(result.current.dropTargetFolderId).toBe('target');
+    act(() => {
+      result.current.handleDragEnd(dragEndEvent(active, 'target', rect(0, 28)));
+    });
+    expect(result.current.containers['target']).toEqual(['s1', 's3']);
+    expect(result.current.containers[ROOT]).toEqual(['s2', 's4']);
+    expect(onExpandFolder).toHaveBeenCalledWith('target');
+  });
+});

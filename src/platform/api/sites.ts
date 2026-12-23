@@ -82,8 +82,17 @@ export function createSitesApi(invoke: InvokeFn, storeEpoch?: () => number) {
     saveFolder: (folder: SavedSite) => save('sites_save_folder', { folder }),
     deleteFolder: (id: string): Promise<SiteMutationResult> =>
       invalidateList(voidOutcome(invoke, 'sites_delete_folder', { id })),
-    applyLayout: (layout: SiteLayout): Promise<SiteMutationResult> =>
-      invalidateList(voidOutcome(invoke, 'sites_apply_layout', { layout })),
+    applyLayout: (
+      layout: SiteLayout,
+      managerScope?: 'bookmarks' | 'localPaths',
+    ): Promise<SiteMutationResult> =>
+      invalidateList(
+        voidOutcome(
+          invoke,
+          'sites_apply_layout',
+          managerScope ? { layout, managerScope } : { layout },
+        ),
+      ),
     // A failure to answer these is not distinguishable from a "no" for the
     // caller's purposes — both mean "do not offer the migration prompt" — so
     // they normalize to false rather than widening to a CommandResult.

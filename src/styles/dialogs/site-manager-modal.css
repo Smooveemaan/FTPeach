@@ -1,48 +1,139 @@
+/* ---------- SiteManagerDialog shell (master-detail & compact save) ---------- */
 
 .modal-site-manager {
-  width: min(440px, calc(var(--app-viewport-w) - 40px));
-}
-/* The list's footer is always there and a fixed height, which the list gives
-   up (see .site-manage-list): the window is as tall as it was without it. */
-.modal-site-manager {
-  --site-manager-footer-height: 26px;
-}
-.modal-site-manager:has(.site-manager-footer) .modal-footer {
-  box-sizing: border-box;
-  height: var(--site-manager-footer-height);
-  flex-wrap: nowrap;
-  align-items: center;
-  padding: 0 var(--modal-inset);
-  background: var(--bg-base);
-}
-
-
-/* Both the list and the form fit a short window: header and footer stay put
-   and the body between them gives up height (the form scrolls). */
-.modal-site-manager {
+  --bm-sidebar-width: 264px;
   display: flex;
   flex-direction: column;
+  width: min(680px, calc(var(--app-viewport-w) - 40px));
+  height: min(464px, calc(var(--app-viewport-h) - 72px));
   max-height: calc(var(--app-viewport-h) - 72px);
 }
-.modal-site-manager .modal-header,
-.modal-site-manager .modal-footer {
+
+.modal-site-manager.modal-site-manager-compact {
+  width: min(440px, calc(var(--app-viewport-w) - 40px));
+  height: auto;
+}
+
+.modal-site-manager.modal-site-manager-compact .modal-body {
+  flex: 0 1 auto;
+}
+
+.modal-site-manager .modal-header {
   flex: none;
 }
+
+.bm-inspector-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-inline: var(--modal-inset);
+  padding: 10px 0;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-soft);
+}
+
+.bm-narrow-notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 4px var(--modal-inset);
+  background: var(--bg-panel-alt);
+  border-top: 1px solid var(--border-soft);
+}
+
+.modal-site-manager.modal-site-manager-compact .modal-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .modal-site-manager .modal-body {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 0;
 }
-.modal-site-manager .site-manage-toolbar {
-  flex: none;
+
+/* Narrow-mode back bar at the top of the inspector (39px, matching .pane-titlebar). */
+.bm-narrow-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 6px var(--modal-inset);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-soft);
 }
+
+.bm-narrow-back {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: var(--control-height);
+  margin-inline-start: -4px;
+  padding-block: 0;
+  padding-inline: 4px 8px;
+  gap: 3px;
+  font-size: 12px;
+}
+
+[dir='rtl'] .bm-narrow-back svg {
+  transform: scaleX(-1);
+}
+
+/* Master-detail body */
+.bm-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--bm-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--bg-panel);
+}
+
+.modal-site-manager.is-narrow {
+  /* Pin inset across the entire narrow range so crossing the global 560px
+     --modal-inset media query never shifts toolbar, rows, or form fields. */
+  --modal-inset: 14px;
+  width: min(440px, calc(var(--app-viewport-w) - 24px));
+  /* Compensate for the 39px .bm-narrow-bar so the inspector viewport keeps
+     the same vertical room as desktop and avoids a 1-2px micro-scroll. */
+  height: min(504px, calc(var(--app-viewport-h) - 72px));
+}
+
+.modal-site-manager.is-narrow .bm-inspector-scroll {
+  padding-block: 12px;
+}
+
+.modal-site-manager.is-narrow .bm-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.modal-site-manager.is-narrow .bm-body[data-narrow-pane='tree'] .bm-inspector {
+  display: none;
+}
+
+.modal-site-manager.is-narrow .bm-body[data-narrow-pane='inspector'] .bm-sidebar {
+  display: none;
+}
+
+.modal-site-manager.is-narrow .bm-sidebar {
+  border-inline-end: none;
+}
+
 .site-manage-editor-area {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+
 .site-manage-editor-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -54,21 +145,20 @@
   padding-inline: var(--modal-inset);
 }
 
-/* Set like the app's status bar, whose messages it repeats. */
+/* Transient import/export status notice in the dialog footer. */
 .site-manager-footer {
-  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--control-height);
   overflow: hidden;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-faint);
 }
-/* Spaced like the status bar's Left and Right. */
-.site-manager-counts {
-  display: inline-flex;
-  gap: 12px;
-  font-variant-numeric: tabular-nums;
-}
+
 .site-manager-footer.truncated {
   mask-image: var(--truncate-fade);
   -webkit-mask-image: var(--truncate-fade);

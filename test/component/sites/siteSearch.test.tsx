@@ -1,111 +1,188 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
-import SiteSearchResults from '../../../src/features/sites/SiteSearchResults.tsx';
-import { useSiteSearch } from '../../../src/features/sites/useSiteSearch.ts';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { SiteManagerDialog } from '../../../src/features/sites/ui.ts';
 import { SITE_ICONS, SITE_ICON_LABEL_KEYS } from '../../../src/features/sites/siteMeta.ts';
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
+import { tauriApi } from '../../../src/platform/tauriApi.ts';
+import { vaultLockEvents } from '../helpers/vaultLocks.ts';
 
-test('typing reuses search text and replacing site data invalidates the index', () => {
-  let reads = 0;
-  const folder: ManagedSite = { id: 'folder', name: 'Before', kind: 'folder' };
-  const site: ManagedSite = {
-    id: 'site',
-    name: 'Site',
-    parentId: 'folder',
-    get host() {
-      reads++;
-      return 'example.test';
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+beforeEach(() => {
+  localStorage.clear();
+  const locks = vaultLockEvents();
+  window.api = {
+    ...tauriApi,
+    vault: {
+      ...tauriApi.vault,
+      onLocked: locks.onLocked,
+      onUnlocked: locks.onUnlocked,
+      lock: vi.fn(async () => ({ ok: true })),
+      status: vi.fn(async () => ({
+        configured: false,
+        locked: false,
+        systemUnlockAvailable: false,
+        systemUnlockEnabled: false,
+      })),
     },
+    sites: { ...tauriApi.sites, revealSecret: vi.fn() },
+    fsLocal: { ...tauriApi.fsLocal, selectKeyFile: vi.fn() },
   };
-  const entries = [folder, site];
-  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
-  const { result, rerender } = renderHook((props) => useSiteSearch(props), {
-    initialProps: { entries, entriesById },
-  });
-  const initialReads = reads;
-  act(() => result.current.setSearchQuery('before'));
-  expect(result.current.filteredSites).toEqual([site]);
-  act(() => result.current.setSearchQuery('example'));
-  expect(result.current.filteredSites).toEqual([site]);
-  expect(reads).toBe(initialReads);
-  const renamedFolder = { ...folder, name: 'After' };
-  rerender({
-    entries: [renamedFolder, site],
-    entriesById: new Map([
-      ['folder', renamedFolder],
-      ['site', site],
-    ]),
-  });
-  act(() => result.current.setSearchQuery('before'));
-  expect(result.current.filteredSites).toEqual([]);
-  act(() => result.current.setSearchQuery('after'));
-  expect(result.current.filteredSites).toEqual([site]);
-
-  // Closing the search bar clears the active query so no bookmarks stay hidden out of sight.
-  act(() => result.current.setSearchOpen(true));
-  act(() => result.current.closeSearch());
-  expect(result.current.searchOpen).toBe(false);
-  expect(result.current.searchQuery).toBe('');
-  expect(result.current.isSearching).toBe(false);
 });
 
-test('SiteSearchResults supports keyboard navigation and actions without hijacking inner controls', () => {
-  const sites: ManagedSite[] = [
-    { id: 's1', name: 'Alpha', protocol: 'sftp', host: 'alpha.test' },
-    { id: 's2', name: 'Beta', protocol: 'sftp', host: 'beta.test' },
-    { id: 's3', name: 'Gamma', protocol: 'sftp', host: 'gamma.test' },
+function baseProps(entries: ManagedSite[]) {
+  return {
+    entries,
+    onSave: vi.fn(async () => ({ ok: true })),
+    onDelete: vi.fn(async () => ({ ok: true })),
+    onApplyLayout: vi.fn(async () => ({ ok: true })),
+    onSaveFolder: vi.fn(async () => ({ ok: true })),
+    onDeleteFolder: vi.fn(async () => ({ ok: true })),
+    onConnect: vi.fn(),
+    settingsTransfer: {
+      exportSettings: vi.fn(),
+      previewImport: vi.fn(),
+      applyImport: vi.fn(),
+      discardImport: vi.fn(),
+    },
+    onVaultUnlockRequired: vi.fn(),
+    onClose: vi.fn(),
+  };
+}
+
+test('in-tree search preserves folder hierarchy, shows matchDetail only outside name, and supports keyboard shortcuts', async () => {
+  const user = userEvent.setup({ delay: null });
+  const entries: ManagedSite[] = [
+    { id: 'f-clients', kind: 'folder', name: 'Clients', parentId: null },
+    { id: 'f-eu', kind: 'folder', name: 'Europe', parentId: 'f-clients' },
+    {
+      id: 's1',
+      kind: 'site',
+      name: 'Main App',
+      protocol: 'sftp',
+      host: 'eu-prod.example.test',
+      port: 22,
+      user: 'deploy',
+      parentId: 'f-eu',
+    },
+    {
+      id: 's2',
+      kind: 'site',
+      name: 'Docs Bucket',
+      protocol: 'webdav',
+      webdavUrl: 'https://docs.example.test/dav',
+      user: 'reader',
+      parentId: null,
+    },
   ];
-  const entriesById = new Map(sites.map((site) => [site.id, site]));
-  const onConnect = vi.fn();
-  const onEdit = vi.fn();
-  const onRequestDelete = vi.fn();
+  const props = baseProps(entries);
+  const { container } = render(<SiteManagerDialog {...props} />);
+  const tree = () => within(container.querySelector<HTMLElement>('.site-manage-content')!);
+  const toggle = screen.getByRole('button', { name: 'siteManagerDialog.searchPlaceholder' });
+  const toolbar = container.querySelector<HTMLElement>('.site-manage-toolbar')!;
+  expect(toolbar.classList.contains('search-open')).toBe(false);
+  await user.click(toggle);
+  expect(toolbar.classList.contains('search-open')).toBe(true);
+  const search = screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.searchPlaceholder',
+  });
+  expect(document.activeElement).toBe(search);
 
-  render(
-    <SiteSearchResults
-      sites={sites}
-      entriesById={entriesById}
-      onConnect={onConnect}
-      onEdit={onEdit}
-      onDuplicate={vi.fn()}
-      onRequestDelete={onRequestDelete}
-      renamingSiteId={null}
-      renameSiteName=""
-      onRenameSiteNameChange={vi.fn()}
-      onCommitRenameSite={vi.fn()}
-      onCancelRenameSite={vi.fn()}
-      onStartRenameSite={vi.fn()}
-      t={(key: string) => key}
-    />,
-  );
+  // Matching host outside the name keeps Clients -> Europe visible and shows matchDetail.
+  await user.type(search, 'eu-prod');
+  expect(tree().getByText('Clients')).toBeTruthy();
+  expect(tree().getByText('Europe')).toBeTruthy();
+  expect(tree().getByText('Main App')).toBeTruthy();
+  expect(tree().getByText('SFTP · deploy@eu-prod.example.test:22')).toBeTruthy();
+  expect(tree().queryByText('Docs Bucket')).toBeNull();
 
-  expect(screen.getByRole('list')).toBeTruthy();
-  const rows = screen.getAllByRole('listitem');
-  expect(rows).toHaveLength(3);
+  // Matching directly by name keeps the row single-line (no secondary matchDetail line).
+  await user.clear(search);
+  await user.type(search, 'Main App');
+  expect(tree().getByText('Main App')).toBeTruthy();
+  expect(tree().queryByText('SFTP · deploy@eu-prod.example.test:22')).toBeNull();
 
+  // Keyboard navigation inside filtered tree: ArrowDown / Home / End / Enter / F2 / Delete.
+  const rows = container.querySelectorAll<HTMLElement>('[role="treeitem"][data-row-id]');
+  expect(Array.from(rows).map((r) => r.dataset.rowId)).toEqual(['f-clients', 'f-eu', 's1']);
   rows[0]!.focus();
-  fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' });
-  expect(document.activeElement).toBe(rows[1]);
-  fireEvent.keyDown(rows[1]!, { key: 'End' });
+  fireEvent.keyDown(rows[0]!, { key: 'End' });
   expect(document.activeElement).toBe(rows[2]);
-  fireEvent.keyDown(rows[2]!, { key: 'ArrowUp' });
-  expect(document.activeElement).toBe(rows[1]);
-  fireEvent.keyDown(rows[1]!, { key: 'Home' });
-  expect(document.activeElement).toBe(rows[0]);
+  fireEvent.keyDown(rows[2]!, { key: 'Enter' });
+  expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }));
 
-  fireEvent.keyDown(rows[0]!, { key: 'Enter' });
-  expect(onConnect).toHaveBeenCalledWith(sites[0]);
-  fireEvent.keyDown(rows[1]!, { key: ' ' });
-  expect(onConnect).toHaveBeenCalledWith(sites[1]);
-  fireEvent.keyDown(rows[1]!, { key: 'F2' });
-  expect(onEdit).toHaveBeenCalledWith(sites[1]);
   fireEvent.keyDown(rows[2]!, { key: 'Delete' });
-  expect(onRequestDelete).toHaveBeenCalledWith({ kind: 'site', id: 's3', name: 'Gamma' });
+  expect(
+    screen.getByRole('alertdialog', { name: 'siteManagerDialog.deleteBookmarkTitle' }),
+  ).toBeTruthy();
+  fireEvent.keyDown(document, { key: 'Escape' });
 
-  // Keys pressed on inner action buttons must not trigger row shortcuts.
-  onConnect.mockClear();
-  const innerButton = rows[0]!.querySelector('button')!;
-  fireEvent.keyDown(innerButton, { key: 'Enter' });
-  expect(onConnect).not.toHaveBeenCalled();
+  // Escape in search input clears query and collapses search without closing the dialog.
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(search.value).toBe('');
+  expect(toolbar.classList.contains('search-open')).toBe(false);
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(tree().getByText('Docs Bucket')).toBeTruthy();
+});
+
+test('in-tree search matches multi-level paths, supports F2 folder rename, and avoids mutating collapsed state on ArrowLeft', async () => {
+  const user = userEvent.setup({ delay: null });
+  const entries: ManagedSite[] = [
+    { id: 'f-clients', kind: 'folder', name: 'Clients', parentId: null },
+    { id: 'f-eu', kind: 'folder', name: 'Europe', parentId: 'f-clients' },
+    {
+      id: 's1',
+      kind: 'site',
+      name: 'Main App',
+      protocol: 'sftp',
+      host: 'eu-prod.example.test',
+      port: 22,
+      user: 'deploy',
+      parentId: 'f-eu',
+    },
+  ];
+  const props = baseProps(entries);
+  const { container } = render(<SiteManagerDialog {...props} />);
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.searchPlaceholder' }));
+  const search = screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.searchPlaceholder',
+  });
+
+  // Multi-level folder path query matches nested branch.
+  await user.type(search, 'clients / europe');
+  const rows = container.querySelectorAll<HTMLElement>('[role="treeitem"][data-row-id]');
+  expect(Array.from(rows).map((r) => r.dataset.rowId)).toEqual(['f-clients', 'f-eu', 's1']);
+
+  // ArrowLeft on nested folder navigates to parent without mutating persisted collapse state.
+  rows[1]!.focus();
+  fireEvent.keyDown(rows[1]!, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(rows[0]);
+  expect(localStorage.getItem('collapsedBookmarkFolders')).toBeNull();
+
+  // F2 on focused folder in search results opens inline rename and saves on Enter.
+  fireEvent.keyDown(rows[1]!, { key: 'F2' });
+  const renameInput = screen.getByRole<HTMLInputElement>('textbox', { name: 'filePane.rename' });
+  await user.clear(renameInput);
+  await user.type(renameInput, 'EMEA{Enter}');
+  expect(props.onSaveFolder).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'f-eu', name: 'EMEA' }),
+  );
+});
+
+test('in-tree search shows local-path empty copy when no local path matches', async () => {
+  const user = userEvent.setup({ delay: null });
+  const entries: ManagedSite[] = [
+    { id: 'lp-1', kind: 'local', name: 'Workspace', localPath: 'C:\\Work', parentId: null },
+  ];
+  render(<SiteManagerDialog {...baseProps(entries)} managerKind="localPaths" />);
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.searchPlaceholder' }));
+  const search = screen.getByRole('textbox', { name: 'siteManagerDialog.searchPlaceholder' });
+  await user.type(search, 'absent-path');
+  expect(screen.getByText('siteManagerDialog.noLocalPathSearchResults')).toBeTruthy();
 });
 
 test('every site icon maps to a unique aria-label translation key', () => {

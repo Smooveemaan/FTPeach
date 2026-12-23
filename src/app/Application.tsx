@@ -459,6 +459,10 @@ export default function Application() {
     transfers,
     applicationSettings,
     searchInputRefs,
+    bookmarks: {
+      entries: sites,
+      onConnect: (site) => browser.connectSavedSite(site),
+    },
     saveSite: handleSaveSite,
     quit: quitWhenIdle,
     resetLayout,

@@ -12,15 +12,13 @@ import type {
 import {
   closestCenter,
   getFirstCollision,
-  KeyboardCode,
-  KeyboardSensor,
   PointerSensor,
   pointerWithin,
   rectIntersection,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import { arrayMove } from '@dnd-kit/sortable';
 import type { Dispatch, SetStateAction } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -29,19 +27,43 @@ import { commandResultError, friendlyError } from '../../shared/errorMessages.ts
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { SiteContainers } from './siteDragModel.ts';
 import {
+  buildLayoutFromContainers,
   buildSiteContainers,
+  canMoveEntriesToFolder,
+  computeVisibleSiteOrder,
+  findEntryContainer,
   findSiteContainer,
-  flattenSiteContainers,
   FOLDERS,
+  moveEntriesBlockRelative,
+  moveEntriesIntoFolder,
+  moveEntryIntoFolder,
   moveSiteRelative,
   moveSiteToContainerEnd,
+  resolveEffectiveDragIds,
   ROOT,
   siteContainersMatch,
 } from './siteDragModel.ts';
+import { canReparentFolder } from './siteManagerModel.ts';
+import type { SiteManagerKind } from './siteManagerModel.ts';
+
+export interface DropIndicator {
+  rowId: string;
+  position: 'before' | 'after';
+}
 
 export interface SiteDragControllerOptions {
   entries: readonly ManagedSite[];
-  onApplyLayout: (layout: SiteLayout) => Promise<SiteMutationResult | undefined>;
+  /** Preserved manual-order entries so folder drops in Name/Protocol sort modes don't overwrite manual ordering. */
+  manualEntries?: readonly ManagedSite[];
+  managerScope?: SiteManagerKind;
+  reorderEnabled?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  expandedFolderIds?: ReadonlySet<string>;
+  onExpandFolder?: (folderId: string) => void;
+  onApplyLayout: (
+    layout: SiteLayout,
+    managerScope?: SiteManagerKind,
+  ) => Promise<SiteMutationResult | undefined>;
   onCommitStart?: () => void;
   onCommitSuccess?: () => void;
   onCommitError?: (message: string) => void;
@@ -50,7 +72,6 @@ export interface SiteDragControllerOptions {
 interface AutoScrollState {
   container: HTMLElement | null;
   frame: number | null;
-  maxScrollTop: number;
   pointerX: number | null;
   pointerY: number | null;
   rootEnd: boolean;
@@ -64,7 +85,7 @@ interface ActiveRectSize {
 type CollisionArgs = Parameters<CollisionDetection>[0];
 
 const AUTO_SCROLL_EDGE_PX = 48;
-const FOLDER_BOUNDARY_COMFORT_PX = 8;
+const HOVER_EXPAND_DELAY_MS = 500;
 
 class RowPointerSensor extends PointerSensor {
   static override activators: (typeof PointerSensor)['activators'] = [
@@ -84,14 +105,10 @@ const collisionDetectionStrategy: CollisionDetection = (args) => {
   return closestCenter(args);
 };
 
-// Whether a drop right now belongs at the very end of the root list. Only once
-// that end is on screen: mid-scroll the bottom edge zone is there to scroll,
-// and the rows under it keep their own drop positions.
 function pointerAtRootEnd({ container, pointerX, pointerY }: AutoScrollState): boolean {
   if (!container || pointerX == null || pointerY == null) return false;
   const bounds = container.getBoundingClientRect();
   const rootBounds = container.querySelector('.site-manage-root-zone')?.getBoundingClientRect();
-  // An unlaid-out list measures as a zero rect that would pass every check.
   if (!rootBounds || bounds.height <= 0) return false;
   return (
     pointerX >= bounds.left &&
@@ -108,26 +125,23 @@ const restrictToVerticalAxis: Modifier = ({ transform }) => {
 
 function folderBlockCollisions(
   args: CollisionArgs,
-  folderIds: string[],
+  siblingFolderIds: string[],
   folderNodes: Map<UniqueIdentifier, HTMLElement>,
 ) {
   const initialRect = args.active.rect.current.initial;
   const currentRect = args.collisionRect;
-  // dnd-kit declares `collisionRect` as always present, but a collision
-  // detector can run on the frame before layout has been measured. Kept as a
-  // guard against the library rather than trusted from its type.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- see above
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- may run before layout
   if (!initialRect || !currentRect) return [];
 
-  const activeIndex = folderIds.indexOf(String(args.active.id));
+  const activeIndex = siblingFolderIds.indexOf(String(args.active.id));
   if (activeIndex === -1) return [];
 
   const deltaY = currentRect.top - initialRect.top;
   if (deltaY === 0) return [];
 
   if (deltaY > 0) {
-    for (let index = folderIds.length - 1; index > activeIndex; index -= 1) {
-      const id = folderIds[index];
+    for (let index = siblingFolderIds.length - 1; index > activeIndex; index -= 1) {
+      const id = siblingFolderIds[index];
       if (id === undefined) continue;
       const rect = args.droppableRects.get(id);
       const headerHeight = folderNodes.get(id)?.firstElementChild?.getBoundingClientRect().height;
@@ -137,10 +151,8 @@ function folderBlockCollisions(
       }
     }
   } else {
-    // Travelling up, use the centre of the target's bottom visible row. This
-    // mirrors the downward leading-edge behaviour for an expanded block.
     for (let index = 0; index < activeIndex; index += 1) {
-      const id = folderIds[index];
+      const id = siblingFolderIds[index];
       if (id === undefined) continue;
       const rect = args.droppableRects.get(id);
       const folderNode = folderNodes.get(id);
@@ -158,6 +170,7 @@ function folderBlockCollisions(
 }
 
 export interface SiteDragControllerModel {
+  activeDragIds: string[];
   activeEntry: ManagedSite | null | undefined;
   activeId: string | null;
   activeRect: ActiveRectSize | null;
@@ -165,7 +178,9 @@ export interface SiteDragControllerModel {
   collisionDetection: CollisionDetection;
   containers: SiteContainers;
   dragContentHeight: number | null;
+  dropIndicator: DropIndicator | null;
   dropTargetFolderId: string | null;
+  dropTargetRoot: boolean;
   entriesById: Map<string, ManagedSite>;
   handleDragCancel: () => void;
   handleDragEnd: (event: DragEndEvent) => void;
@@ -174,6 +189,12 @@ export interface SiteDragControllerModel {
   localEntries: ManagedSite[];
   modifiers: Modifier[];
   moveEntryBy: (id: string, kind: string | undefined, delta: number) => Promise<void>;
+  reparentEntries: (ids: readonly string[], targetFolderId: string | null) => Promise<boolean>;
+  reparentEntry: (
+    id: string,
+    kind: 'folder' | 'site',
+    targetFolderId: string | null,
+  ) => Promise<boolean>;
   registerRowNode: (id: UniqueIdentifier) => (node: HTMLElement | null) => void;
   sensors: SensorDescriptor<SensorOptions>[];
   setLocalEntries: Dispatch<SetStateAction<ManagedSite[]>>;
@@ -181,6 +202,12 @@ export interface SiteDragControllerModel {
 
 export function useSiteDragController({
   entries,
+  manualEntries,
+  managerScope,
+  reorderEnabled = true,
+  selectedIds,
+  expandedFolderIds,
+  onExpandFolder,
   onApplyLayout,
   onCommitStart,
   onCommitSuccess,
@@ -191,12 +218,29 @@ export function useSiteDragController({
   const autoScrollRef = useRef<AutoScrollState>({
     container: null,
     frame: null,
-    maxScrollTop: 0,
     pointerX: null,
     pointerY: null,
     rootEnd: false,
   });
   const dropTargetFolderRef = useRef<string | null>(null);
+  const dropTargetRootRef = useRef(false);
+  const dropIndicatorRef = useRef<DropIndicator | null>(null);
+  const activeDragIdsRef = useRef<string[]>([]);
+  const hoverExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const expandedFolderIdsRef = useRef(expandedFolderIds);
+  expandedFolderIdsRef.current = expandedFolderIds;
+  const onExpandFolderRef = useRef(onExpandFolder);
+  onExpandFolderRef.current = onExpandFolder;
+
+  const clearHoverExpandTimer = () => {
+    if (hoverExpandTimerRef.current != null) {
+      clearTimeout(hoverExpandTimerRef.current);
+      hoverExpandTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     const trackPointer = (event: PointerEvent) => {
       if (!draggingRef.current) return;
@@ -213,33 +257,57 @@ export function useSiteDragController({
       if (autoScrollRef.current.frame != null) {
         cancelAnimationFrame(autoScrollRef.current.frame);
       }
+      clearHoverExpandTimer();
     },
     [],
   );
-  // `entries` is the persisted list. While a drag or a layout save is in
-  // flight it would overwrite the optimistic order, so a change then is only
-  // remembered and applied once the tree is idle again.
+
   const latestEntriesRef = useRef(entries);
   const persistedEntriesRef = useRef(entries);
+  const latestManualEntriesRef = useRef(manualEntries ?? entries);
+  const persistedManualEntriesRef = useRef(manualEntries ?? entries);
+  const manualEntriesRef = useRef(manualEntries ?? entries);
+  const activeScopeRef = useRef(managerScope ?? 'default');
   const entriesStaleRef = useRef(false);
-  const pendingCommitsRef = useRef(0);
-  const commitSeqRef = useRef(0);
+  const pendingCommitsByScopeRef = useRef(new Map<string, number>());
+  const commitSeqByScopeRef = useRef(new Map<string, number>());
   const commitQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const requestedContainersRef = useRef<SiteContainers | null>(null);
+
+  const scopePendingCount = (scopeKey: string) =>
+    pendingCommitsByScopeRef.current.get(scopeKey) ?? 0;
+
   useEffect(() => {
+    const scopeKey = managerScope ?? 'default';
+    const scopeChanged = activeScopeRef.current !== scopeKey;
+    activeScopeRef.current = scopeKey;
     latestEntriesRef.current = entries;
-    if (draggingRef.current || pendingCommitsRef.current > 0) {
+    latestManualEntriesRef.current = manualEntries ?? entries;
+    if (!scopeChanged && (draggingRef.current || scopePendingCount(scopeKey) > 0)) {
       entriesStaleRef.current = true;
       return;
     }
+    entriesStaleRef.current = false;
     persistedEntriesRef.current = entries;
+    persistedManualEntriesRef.current = manualEntries ?? entries;
+    manualEntriesRef.current = manualEntries ?? entries;
     requestedContainersRef.current = null;
     setLocalEntries([...entries]);
-  }, [entries]);
-  const syncStaleEntries = () => {
-    if (draggingRef.current || pendingCommitsRef.current > 0 || !entriesStaleRef.current) return;
+  }, [entries, manualEntries, managerScope]);
+
+  const syncStaleEntries = (scopeKey = activeScopeRef.current) => {
+    if (
+      scopeKey !== activeScopeRef.current ||
+      draggingRef.current ||
+      scopePendingCount(scopeKey) > 0 ||
+      !entriesStaleRef.current
+    ) {
+      return;
+    }
     entriesStaleRef.current = false;
     persistedEntriesRef.current = latestEntriesRef.current;
+    persistedManualEntriesRef.current = latestManualEntriesRef.current;
+    manualEntriesRef.current = latestManualEntriesRef.current;
     requestedContainersRef.current = null;
     setLocalEntries([...latestEntriesRef.current]);
   };
@@ -262,12 +330,13 @@ export function useSiteDragController({
     () => new Map<string, ManagedSite>(localEntries.map((entry) => [entry.id, entry])),
     [localEntries],
   );
+  const entriesByIdRef = useRef(entriesById);
+  entriesByIdRef.current = entriesById;
+  const localEntriesRef = useRef(localEntries);
+  localEntriesRef.current = localEntries;
 
   const [containers, setContainers] = useState(() => buildSiteContainers(entries));
   const containersRef = useRef(containers);
-  // Resolved against the ref, not inside a state updater: the ref has to be
-  // current before React renders, for a drop or a repeated Alt+Arrow that
-  // lands in the same frame.
   const applyContainers = (
     next: SiteContainers | ((previous: SiteContainers) => SiteContainers),
   ) => {
@@ -280,25 +349,40 @@ export function useSiteDragController({
   }, [localEntries]);
 
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeDragIds, setActiveDragIds] = useState<string[]>([]);
   const [dropTargetFolderId, setDropTargetFolderId] = useState<string | null>(null);
+  const [dropTargetRoot, setDropTargetRoot] = useState(false);
+  const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const activeEntry = activeId ? entriesById.get(activeId) : null;
   const [activeRect, setActiveRect] = useState<ActiveRectSize | null>(null);
   const [dragContentHeight, setDragContentHeight] = useState<number | null>(null);
 
+  // Auto-expand a collapsed non-empty folder after hovering over it mid-drag.
+  useEffect(() => {
+    clearHoverExpandTimer();
+    if (!draggingRef.current || !dropTargetFolderId || !onExpandFolderRef.current) return;
+    const expanded = expandedFolderIdsRef.current;
+    if (!expanded || expanded.has(dropTargetFolderId)) return;
+    if ((containersRef.current[dropTargetFolderId]?.length ?? 0) === 0) return;
+    const targetId = dropTargetFolderId;
+    hoverExpandTimerRef.current = setTimeout(() => {
+      hoverExpandTimerRef.current = null;
+      if (!draggingRef.current || dropTargetFolderRef.current !== targetId) return;
+      onExpandFolderRef.current?.(targetId);
+    }, HOVER_EXPAND_DELAY_MS);
+    return clearHoverExpandTimer;
+  }, [dropTargetFolderId]);
+
   const activeSourceContainer = activeId ? findSiteContainer(activeId, containers) : null;
-  const canCollapseSource = activeSourceContainer === ROOT;
+  const canCollapseSource =
+    reorderEnabled && activeDragIds.length <= 1 && activeSourceContainer === ROOT;
 
   const sensors = useSensors(
     useSensor(RowPointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-      keyboardCodes: {
-        start: [KeyboardCode.Space],
-        cancel: [KeyboardCode.Esc],
-        end: [KeyboardCode.Space],
-      },
-    }),
   );
+
+  const isFolderId = (id: string, cs: SiteContainers) =>
+    id !== FOLDERS && id !== ROOT && Object.prototype.hasOwnProperty.call(cs, id);
 
   const resolveSiteOverContainer = (overId: UniqueIdentifier, cs: SiteContainers) => {
     const id = String(overId);
@@ -306,18 +390,176 @@ export function useSiteDragController({
     return findSiteContainer(id, cs) ?? null;
   };
 
-  const resolveFolderDropTarget = (overId: UniqueIdentifier, cs: SiteContainers) => {
+  const resolveFolderDropTarget = (
+    activeDragId: string,
+    activeKind: 'folder' | 'site',
+    overId: UniqueIdentifier,
+    cs: SiteContainers,
+  ): string | null => {
     const id = String(overId);
-    return cs[FOLDERS].includes(id) ? id : null;
+    if (!isFolderId(id, cs)) return null;
+    if (findEntryContainer(activeDragId, activeKind, cs) === id) return null;
+    if (activeKind === 'site') return id;
+    return canReparentFolder(activeDragId, id, localEntriesRef.current, entriesByIdRef.current)
+      ? id
+      : null;
+  };
+
+  const folderHeaderRect = (args: CollisionArgs, id: UniqueIdentifier): ClientRect | undefined =>
+    rowNodesRef.current.get(id)?.firstElementChild?.getBoundingClientRect() ??
+    args.droppableRects.get(id);
+
+  /** Finds the valid target folder whose header band contains `hitY` (nearest center on ties). */
+  const findFolderHeaderHit = (
+    args: CollisionArgs,
+    hitY: number,
+    isAllowed: (folderId: string) => boolean,
+    insetFor: (folderId: string, headerHeight: number) => number,
+  ): UniqueIdentifier | null => {
+    let bestId: UniqueIdentifier | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const container of args.droppableContainers) {
+      const id = String(container.id);
+      if (!isAllowed(id)) continue;
+      const header = folderHeaderRect(args, container.id);
+      if (!header) continue;
+      const inset = insetFor(id, header.height);
+      if (hitY < header.top + inset || hitY > header.bottom - inset) continue;
+      const distance = Math.abs(hitY - (header.top + header.height / 2));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestId = container.id;
+      }
+    }
+    return bestId;
+  };
+
+  const resolveMultiFolderGroup = (multiIds: readonly string[], cs: SiteContainers) => {
+    const allFolders = multiIds.every((id) => isFolderId(id, cs));
+    const firstParent = allFolders ? findEntryContainer(multiIds[0]!, 'folder', cs) : undefined;
+    const sharedContainer =
+      allFolders &&
+      firstParent &&
+      multiIds.every((id) => findEntryContainer(id, 'folder', cs) === firstParent)
+        ? firstParent
+        : null;
+    const dragSet = new Set(multiIds);
+    const siblingFolders = sharedContainer
+      ? (cs[sharedContainer] || []).filter((id) => isFolderId(id, cs) && !dragSet.has(id))
+      : [];
+    return { allFolders, sharedContainer, siblingFolders };
   };
 
   const collisionDetection: CollisionDetection = (args) => {
+    const activeDragId = String(args.active.id);
     const draggingFolder = args.active.data.current?.kind === 'folder';
-    const rootItems = containersRef.current[ROOT];
+    const activeKind: 'folder' | 'site' = draggingFolder ? 'folder' : 'site';
+    const cs = containersRef.current;
+    const sourceContainer = findEntryContainer(activeDragId, activeKind, cs);
+    const pointerY = autoScrollRef.current.pointerY ?? args.pointerCoordinates?.y;
+    const hitY = pointerY ?? (args.collisionRect.top + args.collisionRect.bottom) / 2;
+    const rootItems = cs[ROOT];
     const lastRootId = rootItems[rootItems.length - 1];
     const lastRootRect = lastRootId ? args.droppableRects.get(lastRootId) : null;
     const rootRect = args.droppableRects.get(ROOT);
-    const pointerY = autoScrollRef.current.pointerY ?? args.pointerCoordinates?.y;
+
+    // Multi-item drag: test valid folder headers, sibling folder outer edges (when all folders),
+    // root zone, or non-dragged site rows without live-mutating containers.
+    const multiIds = activeDragIdsRef.current;
+    if (multiIds.length > 1) {
+      const dragSet = new Set(multiIds);
+      const { allFolders, siblingFolders } = resolveMultiFolderGroup(multiIds, cs);
+      const canTargetGroupFolder = (targetId: string) =>
+        !dragSet.has(targetId) &&
+        canMoveEntriesToFolder(
+          multiIds,
+          targetId,
+          localEntriesRef.current,
+          entriesByIdRef.current,
+          cs,
+        );
+      const nestInset = (id: string, height: number) =>
+        allFolders && reorderEnabled && siblingFolders.includes(id)
+          ? Math.min(8, height * 0.25)
+          : 0;
+      const folderHit = findFolderHeaderHit(args, hitY, canTargetGroupFolder, nestInset);
+      if (folderHit != null) return [{ id: folderHit }];
+
+      const canDropGroupRoot = canMoveEntriesToFolder(
+        multiIds,
+        null,
+        localEntriesRef.current,
+        entriesByIdRef.current,
+        cs,
+      );
+      if (!reorderEnabled) {
+        if (
+          canDropGroupRoot &&
+          (autoScrollRef.current.rootEnd ||
+            (rootRect && hitY >= rootRect.top && hitY <= rootRect.bottom))
+        ) {
+          return [{ id: ROOT }];
+        }
+        return [];
+      }
+      if (allFolders) {
+        const siblingHit = findFolderHeaderHit(
+          args,
+          hitY,
+          (id) => siblingFolders.includes(id),
+          () => 0,
+        );
+        if (siblingHit != null) return [{ id: siblingHit }];
+        if (canDropGroupRoot && rootRect && hitY >= rootRect.top && hitY <= rootRect.bottom) {
+          return [{ id: ROOT }];
+        }
+        return [];
+      }
+      const lastNonDraggedRoot = [...rootItems].reverse().find((id) => !dragSet.has(id));
+      const lastNonDraggedRect = lastNonDraggedRoot
+        ? args.droppableRects.get(lastNonDraggedRoot)
+        : null;
+      if (
+        lastNonDraggedRoot &&
+        rootRect &&
+        (autoScrollRef.current.rootEnd ||
+          (lastNonDraggedRect && hitY >= lastNonDraggedRect.bottom && hitY <= rootRect.bottom))
+      ) {
+        return [{ id: lastNonDraggedRoot }];
+      }
+      const candidates = args.droppableContainers.filter((container) => {
+        const id = String(container.id);
+        if (isFolderId(id, cs) || dragSet.has(id)) return false;
+        if (id === ROOT) return canDropGroupRoot && cs[ROOT].every((item) => dragSet.has(item));
+        return true;
+      });
+      return collisionDetectionStrategy({ ...args, droppableContainers: candidates });
+    }
+
+    const canTargetFolder = (targetId: string) => {
+      if (!isFolderId(targetId, cs) || targetId === activeDragId || targetId === sourceContainer) {
+        return false;
+      }
+      if (!draggingFolder) return true;
+      return canReparentFolder(
+        activeDragId,
+        targetId,
+        localEntriesRef.current,
+        entriesByIdRef.current,
+      );
+    };
+
+    if (!reorderEnabled) {
+      // In Name/Protocol sort mode, only folder headers and the root zone are drop targets.
+      const folderHit = findFolderHeaderHit(args, hitY, canTargetFolder, () => 0);
+      if (folderHit != null) return [{ id: folderHit }];
+      if (autoScrollRef.current.rootEnd) return [{ id: ROOT }];
+      if (rootRect && hitY >= rootRect.top && hitY <= rootRect.bottom) {
+        return [{ id: ROOT }];
+      }
+      return [];
+    }
+
     if (
       !draggingFolder &&
       lastRootId &&
@@ -328,48 +570,59 @@ export function useSiteDragController({
     ) {
       return [{ id: lastRootId }];
     }
+
     if (draggingFolder) {
-      return folderBlockCollisions(args, containersRef.current[FOLDERS], rowNodesRef.current);
-    }
-    const folderIds = containersRef.current[FOLDERS];
-    const isRealRow = (id: UniqueIdentifier) => {
-      const value = String(id);
-      return !folderIds.includes(value) && value !== ROOT;
-    };
-    const rectsOverlap = (
-      a: Pick<ClientRect, 'top' | 'bottom'>,
-      b: Pick<ClientRect, 'top' | 'bottom'>,
-    ) => a.bottom > b.top && a.top < b.bottom;
-    const anyRowOverlap = args.droppableContainers.some((container) => {
-      if (!isRealRow(container.id)) return false;
-      const rect = args.droppableRects.get(container.id);
-      if (!rect) return false;
-      const protectedRect = {
-        top: rect.top + FOLDER_BOUNDARY_COMFORT_PX,
-        bottom: rect.bottom - FOLDER_BOUNDARY_COMFORT_PX,
-      };
-      return rectsOverlap(args.collisionRect, protectedRect);
-    });
-    const droppableRects = new Map(args.droppableRects);
-    const droppableContainers = args.droppableContainers.filter((container) => {
-      if (!folderIds.includes(String(container.id))) return true;
-      if (anyRowOverlap) return false;
-      const headerBounds = rowNodesRef.current
-        .get(container.id)
-        ?.firstElementChild?.getBoundingClientRect();
-      if (!headerBounds) return true;
-      droppableRects.set(container.id, headerBounds);
-      return (
-        args.collisionRect.bottom >= headerBounds.top &&
-        args.collisionRect.top <= headerBounds.bottom
+      // Center band of a sibling folder header targets nesting into it; outer edges reorder siblings.
+      const siblingFolders = (sourceContainer ? cs[sourceContainer] || [] : []).filter((id) =>
+        isFolderId(id, cs),
       );
-    });
-    return collisionDetectionStrategy({ ...args, droppableContainers, droppableRects });
+      if (pointerY != null) {
+        const nestHit = findFolderHeaderHit(args, pointerY, canTargetFolder, (id, height) =>
+          siblingFolders.includes(id) ? Math.min(8, height * 0.25) : 0,
+        );
+        if (nestHit != null) return [{ id: nestHit }];
+      }
+      if (
+        sourceContainer &&
+        sourceContainer !== FOLDERS &&
+        rootRect &&
+        pointerY != null &&
+        pointerY >= rootRect.top &&
+        pointerY <= rootRect.bottom
+      ) {
+        return [{ id: ROOT }];
+      }
+      return folderBlockCollisions(args, siblingFolders, rowNodesRef.current);
+    }
+
+    // Site dragging: resolve folder headers strictly by pointer Y so 28px rows
+    // and the dragged row's own hidden placeholder cannot block or flap folder hits.
+    const folderHit = findFolderHeaderHit(args, hitY, canTargetFolder, () => 0);
+    if (folderHit != null) return [{ id: folderHit }];
+
+    const nonFolderContainers = args.droppableContainers.filter(
+      (container) => !isFolderId(String(container.id), cs),
+    );
+    return collisionDetectionStrategy({ ...args, droppableContainers: nonFolderContainers });
   };
 
   const handleDragStart = (event: DragStartEvent) => {
     draggingRef.current = true;
-    setActiveId(String(event.active.id));
+    clearHoverExpandTimer();
+    const dragId = String(event.active.id);
+    const visibleOrder = computeVisibleSiteOrder(
+      containersRef.current,
+      expandedFolderIdsRef.current ?? new Set(),
+    ).map((item) => item.id);
+    const dragIds = resolveEffectiveDragIds(
+      selectedIdsRef.current,
+      dragId,
+      entriesByIdRef.current,
+      visibleOrder,
+    );
+    activeDragIdsRef.current = dragIds;
+    setActiveDragIds(dragIds);
+    setActiveId(dragId);
     const node = rowNodesRef.current.get(event.active.id);
     const rect = node?.getBoundingClientRect();
     if (autoScrollRef.current.frame != null) cancelAnimationFrame(autoScrollRef.current.frame);
@@ -379,16 +632,17 @@ export function useSiteDragController({
     const activatorX =
       event.activatorEvent instanceof MouseEvent ? event.activatorEvent.clientX : undefined;
     autoScrollRef.current.container = scrollContainer;
-    autoScrollRef.current.maxScrollTop = scrollContainer
-      ? Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight)
-      : 0;
     autoScrollRef.current.pointerX =
       typeof activatorX === 'number' && Number.isFinite(activatorX) ? activatorX : null;
     autoScrollRef.current.pointerY =
       typeof activatorY === 'number' && Number.isFinite(activatorY) ? activatorY : null;
     autoScrollRef.current.rootEnd = false;
     dropTargetFolderRef.current = null;
+    dropTargetRootRef.current = false;
+    dropIndicatorRef.current = null;
     setDropTargetFolderId(null);
+    setDropTargetRoot(false);
+    setDropIndicator(null);
     setDragContentHeight(scrollContainer?.scrollHeight ?? null);
 
     const tickAutoScroll = () => {
@@ -399,6 +653,7 @@ export function useSiteDragController({
         return;
       }
       const bounds = container.getBoundingClientRect();
+      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
       const edgeSize = Math.min(AUTO_SCROLL_EDGE_PX, bounds.height / 4);
       let speed = 0;
       const pointerInsideX =
@@ -413,10 +668,9 @@ export function useSiteDragController({
         speed = 12 * (1 - Math.max(0, bounds.bottom - state.pointerY) / edgeSize);
       }
       if (speed !== 0) {
-        const next = Math.max(0, Math.min(state.maxScrollTop, container.scrollTop + speed));
+        const next = Math.max(0, Math.min(maxScrollTop, container.scrollTop + speed));
         if (next !== container.scrollTop) container.scrollTop = next;
       }
-      // Scrolling moves the root list under a still pointer.
       state.rootEnd = pointerAtRootEnd(state);
       state.frame = requestAnimationFrame(tickAutoScroll);
     };
@@ -425,6 +679,7 @@ export function useSiteDragController({
   };
 
   const stopAutoScroll = () => {
+    clearHoverExpandTimer();
     const state = autoScrollRef.current;
     if (state.frame != null) cancelAnimationFrame(state.frame);
     state.container = null;
@@ -433,30 +688,200 @@ export function useSiteDragController({
     state.pointerY = null;
     state.rootEnd = false;
     dropTargetFolderRef.current = null;
+    dropTargetRootRef.current = false;
+    dropIndicatorRef.current = null;
+    activeDragIdsRef.current = [];
   };
 
   const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
-    if (!over) {
+    const clearTargets = () => {
       dropTargetFolderRef.current = null;
+      dropTargetRootRef.current = false;
+      dropIndicatorRef.current = null;
       setDropTargetFolderId(null);
+      setDropTargetRoot(false);
+      setDropIndicator(null);
+    };
+    if (!over) {
+      clearTargets();
       return;
     }
-    // Compared inline rather than bound to a variable: dnd-kit types the drag
-    // payload as `any`, and the comparison keeps that `any` from spreading.
-    if (active.data.current?.kind === 'folder') return;
+    const dragId = String(active.id);
+    const activeKind: 'folder' | 'site' =
+      active.data.current?.kind === 'folder' ? 'folder' : 'site';
+    const cs = containersRef.current;
+    const multiIds = activeDragIdsRef.current;
 
-    const targetFolderId = resolveFolderDropTarget(over.id, containersRef.current);
+    if (multiIds.length > 1) {
+      const overId = String(over.id);
+      const dragSet = new Set(multiIds);
+      const translated = active.rect.current.translated;
+      const hitY =
+        autoScrollRef.current.pointerY ??
+        (translated
+          ? translated.top + translated.height / 2
+          : over.rect.top + over.rect.height / 2);
+
+      if (overId === ROOT) {
+        const canDropRoot = canMoveEntriesToFolder(
+          multiIds,
+          null,
+          localEntriesRef.current,
+          entriesByIdRef.current,
+          cs,
+        );
+        dropTargetFolderRef.current = null;
+        dropTargetRootRef.current = canDropRoot;
+        dropIndicatorRef.current = null;
+        setDropTargetFolderId(null);
+        setDropTargetRoot(canDropRoot);
+        setDropIndicator(null);
+        return;
+      }
+
+      if (isFolderId(overId, cs)) {
+        const { allFolders, sharedContainer } = resolveMultiFolderGroup(multiIds, cs);
+        const sameSiblingGroup = Boolean(sharedContainer && cs[sharedContainer]?.includes(overId));
+        const headerBounds =
+          rowNodesRef.current.get(over.id)?.firstElementChild?.getBoundingClientRect() ?? over.rect;
+        const inset = Math.min(8, headerBounds.height * 0.25);
+        const inCenterBand =
+          hitY >= headerBounds.top + inset && hitY <= headerBounds.bottom - inset;
+        const canNest =
+          !dragSet.has(overId) &&
+          canMoveEntriesToFolder(
+            multiIds,
+            overId,
+            localEntriesRef.current,
+            entriesByIdRef.current,
+            cs,
+          );
+        if (canNest && (!allFolders || !reorderEnabled || !sameSiblingGroup || inCenterBand)) {
+          dropTargetFolderRef.current = overId;
+          dropTargetRootRef.current = false;
+          dropIndicatorRef.current = null;
+          setDropTargetFolderId(overId);
+          setDropTargetRoot(false);
+          setDropIndicator(null);
+          return;
+        }
+        if (allFolders && reorderEnabled && sameSiblingGroup && !dragSet.has(overId)) {
+          const nextIndicator: DropIndicator = {
+            rowId: overId,
+            position: hitY >= headerBounds.top + headerBounds.height / 2 ? 'after' : 'before',
+          };
+          dropTargetFolderRef.current = null;
+          dropTargetRootRef.current = false;
+          dropIndicatorRef.current = nextIndicator;
+          setDropTargetFolderId(null);
+          setDropTargetRoot(false);
+          setDropIndicator(nextIndicator);
+          return;
+        }
+        clearTargets();
+        return;
+      }
+
+      if (!reorderEnabled || dragSet.has(overId)) {
+        clearTargets();
+        return;
+      }
+
+      const destContainer = findSiteContainer(overId, cs);
+      if (!destContainer) {
+        clearTargets();
+        return;
+      }
+      const dragFolders = multiIds.filter((id) => isFolderId(id, cs));
+      if (dragFolders.length > 0) {
+        const destFolderId = destContainer === ROOT ? null : destContainer;
+        const movingFolders = dragFolders.filter(
+          (id) => findEntryContainer(id, 'folder', cs) !== (destFolderId ?? FOLDERS),
+        );
+        if (
+          movingFolders.length > 0 &&
+          !canMoveEntriesToFolder(
+            movingFolders,
+            destFolderId,
+            localEntriesRef.current,
+            entriesByIdRef.current,
+            cs,
+          )
+        ) {
+          clearTargets();
+          return;
+        }
+      }
+      const rowRect = rowNodesRef.current.get(over.id)?.getBoundingClientRect() ?? over.rect;
+      const nextIndicator: DropIndicator = {
+        rowId: overId,
+        position: hitY >= rowRect.top + rowRect.height / 2 ? 'after' : 'before',
+      };
+      dropTargetFolderRef.current = null;
+      dropTargetRootRef.current = false;
+      dropIndicatorRef.current = nextIndicator;
+      setDropTargetFolderId(null);
+      setDropTargetRoot(false);
+      setDropIndicator(nextIndicator);
+      return;
+    }
+
+    dropIndicatorRef.current = null;
+    setDropIndicator(null);
+
+    if (String(over.id) === ROOT) {
+      const source = findEntryContainer(dragId, activeKind, cs);
+      const canDropRoot =
+        activeKind === 'site'
+          ? source !== ROOT
+          : source !== FOLDERS &&
+            canReparentFolder(dragId, null, localEntriesRef.current, entriesByIdRef.current);
+      const showRootHighlight =
+        canDropRoot && (activeKind === 'folder' || !reorderEnabled || cs[ROOT].length === 0);
+      dropTargetFolderRef.current = null;
+      dropTargetRootRef.current = canDropRoot;
+      setDropTargetFolderId(null);
+      setDropTargetRoot(showRootHighlight);
+      return;
+    }
+    dropTargetRootRef.current = false;
+    setDropTargetRoot(false);
+
+    const targetFolderId = resolveFolderDropTarget(dragId, activeKind, over.id, cs);
+    if (activeKind === 'folder') {
+      // Only treat as folder-nesting drop when pointer is within header (or sort mode disables sibling reorder).
+      const pointerY = autoScrollRef.current.pointerY;
+      const headerBounds = targetFolderId
+        ? rowNodesRef.current.get(targetFolderId)?.firstElementChild?.getBoundingClientRect()
+        : null;
+      const sourceContainer = findEntryContainer(dragId, 'folder', cs);
+      const sameSiblingGroup = Boolean(
+        targetFolderId && sourceContainer && cs[sourceContainer]?.includes(targetFolderId),
+      );
+      const nestHit =
+        Boolean(targetFolderId) &&
+        (!reorderEnabled ||
+          !sameSiblingGroup ||
+          (pointerY != null &&
+            headerBounds != null &&
+            pointerY >= headerBounds.top + Math.min(8, headerBounds.height * 0.25) &&
+            pointerY <= headerBounds.bottom - Math.min(8, headerBounds.height * 0.25)));
+      const nextTarget = nestHit ? targetFolderId : null;
+      dropTargetFolderRef.current = nextTarget;
+      setDropTargetFolderId(nextTarget);
+      return;
+    }
+
     dropTargetFolderRef.current = targetFolderId;
     setDropTargetFolderId(targetFolderId);
-    if (targetFolderId) {
+    if (targetFolderId || !reorderEnabled) {
       return;
     }
 
     applyContainers((current) => {
-      const activeId = String(active.id);
       const overId = String(over.id);
-      const sourceContainer = findSiteContainer(activeId, current);
+      const sourceContainer = findSiteContainer(dragId, current);
       const destinationContainer = resolveSiteOverContainer(over.id, current);
       if (!sourceContainer || !destinationContainer || sourceContainer === destinationContainer) {
         return current;
@@ -468,49 +893,38 @@ export function useSiteDragController({
         translated &&
         translated.top + translated.height / 2 > over.rect.top + over.rect.height / 2,
       );
-      return moveSiteRelative(current, activeId, destinationContainer, overId, insertAfter);
+      return moveSiteRelative(current, dragId, destinationContainer, overId, insertAfter);
     });
   };
 
-  // Layout saves run one at a time, in order: each sends the full order, so a
-  // save that is still queued behind a newer one is skipped, and a failure
-  // rolls back only when no newer order is on its way.
-  const commitDrag = async (finalContainers: SiteContainers): Promise<boolean> => {
-    const requested =
-      requestedContainersRef.current ?? buildSiteContainers(persistedEntriesRef.current);
-    if (siteContainersMatch(finalContainers, requested)) {
-      syncStaleEntries();
-      return true;
-    }
-    const parentById = new Map<string, string | null>();
-    for (const [key, ids] of Object.entries(finalContainers)) {
-      if (key === FOLDERS) continue;
-      for (const id of ids) parentById.set(id, key === ROOT ? null : key);
-    }
-    const finalEntries = flattenSiteContainers(finalContainers)
-      .map((id) => entriesById.get(id))
-      .filter((entry): entry is ManagedSite => entry != null)
-      .map((entry) => {
-        if (entry.kind === 'folder') return entry;
-        const parentId = parentById.get(entry.id) ?? null;
-        return (entry.parentId || null) === parentId ? entry : { ...entry, parentId };
-      });
-    const layout = finalEntries.map((e) => ({
-      id: e.id,
-      parentId: e.kind === 'folder' ? null : e.parentId || null,
-    }));
-    const seq = ++commitSeqRef.current;
-    pendingCommitsRef.current += 1;
-    requestedContainersRef.current = finalContainers;
+  const enqueueCommit = async (
+    finalEntries: ManagedSite[],
+    layout: SiteLayout,
+    nextRequestedContainers: SiteContainers,
+    nextManualEntries?: ManagedSite[],
+  ): Promise<boolean> => {
+    const scopeKey = managerScope ?? 'default';
+    const commitScope = managerScope;
+    const seq = (commitSeqByScopeRef.current.get(scopeKey) ?? 0) + 1;
+    commitSeqByScopeRef.current.set(scopeKey, seq);
+    pendingCommitsByScopeRef.current.set(scopeKey, scopePendingCount(scopeKey) + 1);
+    requestedContainersRef.current = nextRequestedContainers;
+    if (nextManualEntries) manualEntriesRef.current = nextManualEntries;
     onCommitStart?.();
     setLocalEntries(finalEntries);
 
     const send = async (): Promise<string | null> => {
-      if (seq !== commitSeqRef.current) return null;
+      if (seq !== commitSeqByScopeRef.current.get(scopeKey)) return null;
       try {
-        const result = await onApplyLayout(layout);
+        const result =
+          commitScope !== undefined
+            ? await onApplyLayout(layout, commitScope)
+            : await onApplyLayout(layout);
         if (result?.ok !== false) {
-          persistedEntriesRef.current = finalEntries;
+          if (activeScopeRef.current === scopeKey) {
+            persistedEntriesRef.current = finalEntries;
+            if (nextManualEntries) persistedManualEntriesRef.current = nextManualEntries;
+          }
           return null;
         }
         return friendlyError(commandResultError(result)) || '';
@@ -521,81 +935,256 @@ export function useSiteDragController({
     const outcome = commitQueueRef.current.then(send);
     commitQueueRef.current = outcome;
     const errorMessage = await outcome;
-    pendingCommitsRef.current -= 1;
+    const nextPending = Math.max(0, scopePendingCount(scopeKey) - 1);
+    if (nextPending === 0) pendingCommitsByScopeRef.current.delete(scopeKey);
+    else pendingCommitsByScopeRef.current.set(scopeKey, nextPending);
 
-    if (errorMessage !== null && seq === commitSeqRef.current) {
-      // The renderer owns an optimistic projection only — restore the last
-      // persisted snapshot.
-      const persisted = persistedEntriesRef.current;
-      requestedContainersRef.current = null;
-      setLocalEntries([...persisted]);
-      if (!draggingRef.current) applyContainers(buildSiteContainers(persisted));
+    const isLatestForScope = seq === commitSeqByScopeRef.current.get(scopeKey);
+    const isActiveScope = activeScopeRef.current === scopeKey;
+    if (errorMessage !== null && isLatestForScope) {
+      if (isActiveScope) {
+        const persisted = persistedEntriesRef.current;
+        manualEntriesRef.current = persistedManualEntriesRef.current;
+        requestedContainersRef.current = null;
+        setLocalEntries([...persisted]);
+        if (!draggingRef.current) applyContainers(buildSiteContainers(persisted));
+      }
       onCommitError?.(errorMessage);
-    } else if (errorMessage === null && seq === commitSeqRef.current) {
+    } else if (errorMessage === null && isLatestForScope) {
       onCommitSuccess?.();
     }
-    syncStaleEntries();
+    syncStaleEntries(scopeKey);
     return errorMessage === null;
+  };
+
+  const commitDrag = async (finalContainers: SiteContainers): Promise<boolean> => {
+    const scopeKey = managerScope ?? 'default';
+    const requested =
+      requestedContainersRef.current ?? buildSiteContainers(persistedEntriesRef.current);
+    if (siteContainersMatch(finalContainers, requested)) {
+      syncStaleEntries(scopeKey);
+      return true;
+    }
+    const { finalEntries, layout } = buildLayoutFromContainers(
+      finalContainers,
+      entriesByIdRef.current,
+    );
+    return enqueueCommit(finalEntries, layout, finalContainers, finalEntries);
+  };
+
+  /**
+   * Moves one or more top-level entries into `targetFolderId` (or root when `null`) while
+   * preserving manual ordering — used by context-menu/bulk "Move to folder…" and sort-mode drags.
+   */
+  const reparentEntries = async (
+    ids: readonly string[],
+    targetFolderId: string | null,
+  ): Promise<boolean> => {
+    const baseEntries = manualEntriesRef.current;
+    const baseById = new Map(baseEntries.map((entry) => [entry.id, entry]));
+    const baseContainers = buildSiteContainers(baseEntries);
+    const uniqueIds = [...new Set(ids)].filter((id) => baseById.has(id));
+    if (uniqueIds.length === 0) return false;
+    if (!canMoveEntriesToFolder(uniqueIds, targetFolderId, baseEntries, baseById, baseContainers)) {
+      return false;
+    }
+    const movingSet = new Set(uniqueIds);
+    const nextManual = baseEntries.map((item) =>
+      movingSet.has(item.id) ? { ...item, parentId: targetFolderId } : item,
+    );
+    const layout: SiteLayout = nextManual.map((item) => ({
+      id: item.id,
+      parentId: item.parentId || null,
+    }));
+    const nextVisible = localEntriesRef.current.map((item) =>
+      movingSet.has(item.id) ? { ...item, parentId: targetFolderId } : item,
+    );
+    const nextContainers = buildSiteContainers(nextVisible);
+    applyContainers(nextContainers);
+    return enqueueCommit(nextVisible, layout, nextContainers, nextManual);
+  };
+
+  const reparentEntry = async (
+    id: string,
+    kind: 'folder' | 'site',
+    targetFolderId: string | null,
+  ): Promise<boolean> => {
+    const baseEntries = manualEntriesRef.current;
+    const baseById = new Map(baseEntries.map((entry) => [entry.id, entry]));
+    const entry = baseById.get(id);
+    if (!entry) return false;
+    if ((entry.parentId || null) === targetFolderId) return true;
+    if (kind === 'folder' && !canReparentFolder(id, targetFolderId, baseEntries, baseById)) {
+      return false;
+    }
+    return reparentEntries([id], targetFolderId);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     const cs = containersRef.current;
     const targetFolderId = dropTargetFolderRef.current;
+    const droppedOnRoot = dropTargetRootRef.current;
+    const indicator = dropIndicatorRef.current;
+    const multiIds = activeDragIdsRef.current;
     const dropAtRootEnd = autoScrollRef.current.rootEnd;
     draggingRef.current = false;
-    // Capture intent before stopAutoScroll clears it.
     stopAutoScroll();
-    const activeKind = active.data.current?.kind === 'folder' ? 'folder' : 'site';
-    const finishDrop = (next: SiteContainers, shouldCommit = true) => {
+
+    const dragId = String(active.id);
+    const activeKind: 'folder' | 'site' =
+      active.data.current?.kind === 'folder' ? 'folder' : 'site';
+
+    const finishDrop = (next: SiteContainers, shouldCommit = true, expandFolderId?: string) => {
       flushSync(() => {
+        if (expandFolderId) onExpandFolderRef.current?.(expandFolderId);
         applyContainers(next);
         setActiveId(null);
+        setActiveDragIds([]);
         setDropTargetFolderId(null);
+        setDropTargetRoot(false);
+        setDropIndicator(null);
         setDragContentHeight(null);
       });
       if (shouldCommit) void commitDrag(next);
       else syncStaleEntries();
     };
 
+    const finishReparent = (destinationFolderId: string | null) => {
+      flushSync(() => {
+        if (destinationFolderId) onExpandFolderRef.current?.(destinationFolderId);
+        setActiveId(null);
+        setActiveDragIds([]);
+        setDropTargetFolderId(null);
+        setDropTargetRoot(false);
+        setDropIndicator(null);
+        setDragContentHeight(null);
+      });
+      if (multiIds.length > 1) void reparentEntries(multiIds, destinationFolderId);
+      else void reparentEntry(dragId, activeKind, destinationFolderId);
+    };
+
+    if (!reorderEnabled) {
+      if (targetFolderId) {
+        finishReparent(targetFolderId);
+        return;
+      }
+      if (droppedOnRoot || dropAtRootEnd || (over && String(over.id) === ROOT)) {
+        finishReparent(null);
+        return;
+      }
+      finishDrop(buildSiteContainers(localEntriesRef.current), false);
+      return;
+    }
+
+    if (multiIds.length > 1) {
+      if (targetFolderId) {
+        if (
+          !canMoveEntriesToFolder(
+            multiIds,
+            targetFolderId,
+            localEntriesRef.current,
+            entriesByIdRef.current,
+            cs,
+          )
+        ) {
+          finishDrop(buildSiteContainers(localEntriesRef.current), false);
+          return;
+        }
+        finishDrop(moveEntriesIntoFolder(cs, multiIds, targetFolderId), true, targetFolderId);
+        return;
+      }
+      if (droppedOnRoot || (over && String(over.id) === ROOT)) {
+        if (
+          !canMoveEntriesToFolder(
+            multiIds,
+            null,
+            localEntriesRef.current,
+            entriesByIdRef.current,
+            cs,
+          )
+        ) {
+          finishDrop(buildSiteContainers(localEntriesRef.current), false);
+          return;
+        }
+        finishDrop(moveEntriesIntoFolder(cs, multiIds, null));
+        return;
+      }
+      if (indicator) {
+        const dest = isFolderId(indicator.rowId, cs)
+          ? findEntryContainer(indicator.rowId, 'folder', cs)
+          : findSiteContainer(indicator.rowId, cs);
+        if (dest) {
+          finishDrop(
+            moveEntriesBlockRelative(
+              cs,
+              multiIds,
+              dest,
+              indicator.rowId,
+              indicator.position === 'after',
+            ),
+          );
+          return;
+        }
+      }
+      if (dropAtRootEnd) {
+        if (
+          !canMoveEntriesToFolder(
+            multiIds,
+            null,
+            localEntriesRef.current,
+            entriesByIdRef.current,
+            cs,
+          )
+        ) {
+          finishDrop(buildSiteContainers(localEntriesRef.current), false);
+          return;
+        }
+        finishDrop(moveEntriesIntoFolder(cs, multiIds, null));
+        return;
+      }
+      finishDrop(buildSiteContainers(localEntriesRef.current), false);
+      return;
+    }
+
     if (activeKind !== 'folder' && dropAtRootEnd) {
-      const next = moveSiteToContainerEnd(cs, String(active.id), ROOT);
-      finishDrop(next);
+      finishDrop(moveSiteToContainerEnd(cs, dragId, ROOT));
       return;
     }
 
     if (!over) {
-      finishDrop(buildSiteContainers(localEntries), false);
+      finishDrop(buildSiteContainers(localEntriesRef.current), false);
+      return;
+    }
+
+    if (droppedOnRoot || (activeKind === 'folder' && String(over.id) === ROOT)) {
+      if (
+        activeKind === 'folder' &&
+        !canReparentFolder(dragId, null, localEntriesRef.current, entriesByIdRef.current)
+      ) {
+        finishDrop(buildSiteContainers(localEntriesRef.current), false);
+        return;
+      }
+      finishDrop(moveEntryIntoFolder(cs, dragId, activeKind, null));
       return;
     }
 
     if (targetFolderId) {
-      const activeId = String(active.id);
-      const sourceContainer = findSiteContainer(activeId, cs);
-      const sourceItems = sourceContainer === undefined ? undefined : cs[sourceContainer];
-      if (sourceContainer === undefined || !sourceItems) {
-        finishDrop(buildSiteContainers(localEntries), false);
+      if (
+        activeKind === 'folder' &&
+        !canReparentFolder(dragId, targetFolderId, localEntriesRef.current, entriesByIdRef.current)
+      ) {
+        finishDrop(buildSiteContainers(localEntriesRef.current), false);
         return;
       }
-      const withoutActive = {
-        ...cs,
-        [sourceContainer]: sourceItems.filter((id) => id !== activeId),
-      };
-      const next = {
-        ...withoutActive,
-        [targetFolderId]: [...(withoutActive[targetFolderId] || []), activeId],
-      };
-      finishDrop(next);
+      finishDrop(moveEntryIntoFolder(cs, dragId, activeKind, targetFolderId), true, targetFolderId);
       return;
     }
 
-    const activeId = String(active.id);
     const overId = String(over.id);
     if (activeKind !== 'folder') {
-      const sourceContainer = findSiteContainer(activeId, cs);
+      const sourceContainer = findSiteContainer(dragId, cs);
       const destinationContainer = resolveSiteOverContainer(over.id, cs);
-      // handleDragOver moves a site between containers as soon as `over`
-      // enters another one, so this only covers a hop it has not seen yet.
       if (sourceContainer && destinationContainer && sourceContainer !== destinationContainer) {
         const overIndex = cs[destinationContainer]?.indexOf(overId) ?? -1;
         const translated = active.rect.current.translated;
@@ -604,21 +1193,20 @@ export function useSiteDragController({
           translated &&
           translated.top + translated.height / 2 > over.rect.top + over.rect.height / 2,
         );
-        finishDrop(moveSiteRelative(cs, activeId, destinationContainer, overId, insertAfter));
+        finishDrop(moveSiteRelative(cs, dragId, destinationContainer, overId, insertAfter));
         return;
       }
     }
 
-    // Within one container the sortable animation has already shown the row
-    // at `over`'s index, so the drop lands exactly there.
-    const containerKey = activeKind === 'folder' ? FOLDERS : findSiteContainer(activeId, cs);
+    const containerKey = findEntryContainer(dragId, activeKind, cs);
     const list = containerKey ? cs[containerKey] : undefined;
     if (!containerKey || !list) {
       finishDrop(cs);
       return;
     }
-    const oldIdx = list.indexOf(activeId);
-    const newIdx = list.indexOf(overId);
+    const sameKind = (activeKind === 'folder') === isFolderId(overId, cs);
+    const oldIdx = list.indexOf(dragId);
+    const newIdx = sameKind ? list.indexOf(overId) : -1;
     const next =
       oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx
         ? { ...cs, [containerKey]: arrayMove(list, oldIdx, newIdx) }
@@ -627,14 +1215,25 @@ export function useSiteDragController({
   };
 
   const moveEntryBy = async (id: string, kind: string | undefined, delta: number) => {
+    if (!reorderEnabled) return;
     const cs = containersRef.current;
-    const containerKey = kind === 'folder' ? FOLDERS : findSiteContainer(id, cs);
+    const entryKind: 'folder' | 'site' = kind === 'folder' ? 'folder' : 'site';
+    const containerKey = findEntryContainer(id, entryKind, cs);
     if (!containerKey) return;
     const list = cs[containerKey];
     if (!list) return;
-    const oldIndex = list.indexOf(id);
-    const newIndex = oldIndex + delta;
-    if (oldIndex === -1 || newIndex < 0 || newIndex >= list.length) return;
+    // Only swap with siblings of the same kind inside a folder container so
+    // child folders stay grouped ahead of child bookmarks.
+    const sameKindIndices = list
+      .map((itemId, idx) => ({ itemId, idx }))
+      .filter(({ itemId }) =>
+        entryKind === 'folder' ? isFolderId(itemId, cs) : !isFolderId(itemId, cs),
+      );
+    const pos = sameKindIndices.findIndex((item) => item.itemId === id);
+    const targetPos = pos + delta;
+    if (pos === -1 || targetPos < 0 || targetPos >= sameKindIndices.length) return;
+    const oldIndex = sameKindIndices[pos]!.idx;
+    const newIndex = sameKindIndices[targetPos]!.idx;
     const next = { ...cs, [containerKey]: arrayMove(list, oldIndex, newIndex) };
     applyContainers(next);
     await commitDrag(next);
@@ -644,13 +1243,17 @@ export function useSiteDragController({
     draggingRef.current = false;
     stopAutoScroll();
     setActiveId(null);
+    setActiveDragIds([]);
     setDropTargetFolderId(null);
+    setDropTargetRoot(false);
+    setDropIndicator(null);
     setDragContentHeight(null);
-    applyContainers(buildSiteContainers(localEntries));
+    applyContainers(buildSiteContainers(localEntriesRef.current));
     syncStaleEntries();
   };
 
   return {
+    activeDragIds,
     activeEntry,
     activeId,
     activeRect,
@@ -658,7 +1261,9 @@ export function useSiteDragController({
     collisionDetection,
     containers,
     dragContentHeight,
+    dropIndicator,
     dropTargetFolderId,
+    dropTargetRoot,
     entriesById,
     handleDragCancel,
     handleDragEnd,
@@ -667,6 +1272,8 @@ export function useSiteDragController({
     localEntries,
     modifiers: [restrictToVerticalAxis],
     moveEntryBy,
+    reparentEntries,
+    reparentEntry,
     registerRowNode,
     sensors,
     setLocalEntries,

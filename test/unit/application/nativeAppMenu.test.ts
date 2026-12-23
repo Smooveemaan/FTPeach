@@ -85,3 +85,41 @@ test('native menu model and action dispatcher block non-quit commands while a mo
   });
   assert.deepEqual(ran, ['quit', 'new-tab', 'about']);
 });
+
+test('native menu model propagates nested submenus and clamps oversized labels and ids', () => {
+  const ran: string[] = [];
+  const hugeId = `bookmark-${'x'.repeat(260)}`;
+  const hugeLabel = '🌏'.repeat(300);
+  const built = buildNativeAppMenuModel(
+    [
+      {
+        id: 'bookmarks',
+        label: 'Bookmarks',
+        items: [
+          {
+            id: 'folder-1',
+            label: 'Clients',
+            submenu: [
+              {
+                id: hugeId,
+                label: hugeLabel,
+                onClick: () => ran.push('deep'),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    false,
+  );
+
+  const folder = built.model.menus[0]!.items[0]!;
+  assert.ok(Array.isArray(folder.children));
+  const leaf = folder.children![0]!;
+  assert.equal([...leaf.label!].length, 120);
+  assert.ok(leaf.label!.endsWith('…'));
+  assert.ok(leaf.id!.length <= 210);
+  const actionId = leaf.id!.slice('app-menu:'.length);
+  dispatchNativeAppMenuAction(actionId, { modalOpen: false, callbacks: built.callbacks });
+  assert.deepEqual(ran, ['deep']);
+});

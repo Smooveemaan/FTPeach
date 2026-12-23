@@ -33,3 +33,15 @@ test('indexed search preserves order and matches all public fields and parent na
   assert.deepEqual(searchSites(index, '  '), []);
   assert.deepEqual(searchSites(index, 'absent'), []);
 });
+
+test('indexed search matches multi-level ancestor folder paths', () => {
+  const entries: ManagedSite[] = [
+    { id: 'f1', name: 'Clients', kind: 'folder', parentId: null },
+    { id: 'f2', name: 'Europe', kind: 'folder', parentId: 'f1' },
+    { id: 's1', name: 'Edge', host: 'edge.test', parentId: 'f2' },
+  ];
+  const index = createSiteSearchIndex(entries, new Map(entries.map((entry) => [entry.id, entry])));
+  assert.deepEqual(searchSites(index, 'clients'), [entries[2]]);
+  assert.deepEqual(searchSites(index, 'europe'), [entries[2]]);
+  assert.deepEqual(searchSites(index, 'clients / europe'), [entries[2]]);
+});

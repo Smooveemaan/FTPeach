@@ -10,6 +10,7 @@ import { handler, reportRejection } from '../../../shared/asyncFailure.ts';
 import { connectionAddress } from '../../../shared/siteContracts.ts';
 import MenuItems from '../../../components/MenuItems.tsx';
 import { useAnchoredMenu } from '../../../hooks/useMenuPosition.ts';
+import { buildBookmarkMenuItems } from '../../sites/index.ts';
 import type { ConnectionForm, ManagedSite } from '../../../shared/siteContracts.ts';
 import type { PaneKind, PaneStatus } from '../../../shared/paneContracts.ts';
 import { useTruncated } from '../../../hooks/useTruncated.ts';
@@ -25,6 +26,8 @@ interface PaneSourceState {
 
 interface PaneSourceSwitcherProps {
   pane: PaneSourceState;
+  allSites?: readonly ManagedSite[] | undefined;
+  recentSites?: readonly ManagedSite[] | undefined;
   orderedSites: readonly ManagedSite[];
   localPaths: readonly ManagedSite[];
   updatedAt?: string | number | Date | null;
@@ -51,6 +54,8 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
   function PaneSourceSwitcher(
     {
       pane,
+      allSites,
+      recentSites,
       orderedSites,
       localPaths,
       updatedAt,
@@ -95,6 +100,55 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
       setContextMenu(null);
       setOpen((v) => !v);
     };
+
+    const renderFolderIcon = () => <Icon name="folder" size={13} />;
+    const renderSiteIcon = (site: ManagedSite) => (
+      <Icon
+        name={(site.icon || 'bookmark') as IconName}
+        size={13}
+        color={site.color || undefined}
+      />
+    );
+
+    const localMenuItems =
+      pane.kind === 'local'
+        ? buildBookmarkMenuItems({
+            entries: allSites ?? localPaths,
+            scope: 'localPaths',
+            onSelect: onLocalPathOpen,
+            emptyFolderLabel: t('siteManagerDialog.emptyFolderMenu'),
+            isSelected: (site) => pane.siteId === site.id,
+            idPrefix: 'source-local-',
+            markScrollStart: true,
+            renderFolderIcon,
+            renderSiteIcon,
+          })
+        : [];
+    const remoteRecentItems =
+      pane.kind === 'remote' && recentSites && recentSites.length > 0
+        ? recentSites.map((site) => ({
+            id: `recent-${site.id}`,
+            label: site.name,
+            icon: renderSiteIcon(site),
+            checked: isConnected && pane.siteId === site.id,
+            radio: true,
+            onClick: () => onSiteConnect(site),
+          }))
+        : [];
+    const remoteMenuItems =
+      pane.kind === 'remote'
+        ? buildBookmarkMenuItems({
+            entries: allSites ?? orderedSites,
+            scope: 'bookmarks',
+            onSelect: onSiteConnect,
+            emptyFolderLabel: t('siteManagerDialog.emptyFolderMenu'),
+            isSelected: (site) => isConnected && pane.siteId === site.id,
+            idPrefix: 'source-remote-',
+            markScrollStart: remoteRecentItems.length === 0,
+            renderFolderIcon,
+            renderSiteIcon,
+          })
+        : [];
 
     const sourceButton = (
       <div className="pane-source-anchor" ref={rootRef}>
@@ -153,43 +207,23 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                   disabled: pane.kind === 'local',
                   onClick: onSwitchLocal,
                 },
-                ...(pane.kind === 'local' && localPaths.length > 0
+                ...(pane.kind === 'local' && localMenuItems.length > 0
+                  ? [{ separator: true }, ...localMenuItems]
+                  : []),
+                ...(pane.kind === 'remote' && remoteRecentItems.length > 0
                   ? [
                       { separator: true },
-                      ...localPaths.map((site, i) => ({
-                        label: site.name,
-                        icon: (
-                          <Icon
-                            name={(site.icon || 'bookmark') as IconName}
-                            size={13}
-                            color={site.color || undefined}
-                          />
-                        ),
-                        checked: pane.siteId === site.id,
-                        radio: true,
-                        onClick: () => onLocalPathOpen(site),
-                        ...(i === 0 ? { scrollStart: true } : {}),
-                      })),
+                      {
+                        label: t('tray.recentConnections'),
+                        disabled: true,
+                        className: 'menu-section-heading',
+                        scrollStart: true,
+                      },
+                      ...remoteRecentItems,
                     ]
                   : []),
-                ...(pane.kind === 'remote' && orderedSites.length > 0
-                  ? [
-                      { separator: true },
-                      ...orderedSites.map((site, i) => ({
-                        label: site.name,
-                        icon: (
-                          <Icon
-                            name={(site.icon || 'bookmark') as IconName}
-                            size={13}
-                            color={site.color || undefined}
-                          />
-                        ),
-                        checked: isConnected && pane.siteId === site.id,
-                        radio: true,
-                        onClick: () => onSiteConnect(site),
-                        ...(i === 0 ? { scrollStart: true } : {}),
-                      })),
-                    ]
+                ...(pane.kind === 'remote' && remoteMenuItems.length > 0
+                  ? [{ separator: true }, ...remoteMenuItems]
                   : []),
               ]}
             />

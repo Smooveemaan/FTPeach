@@ -19,6 +19,10 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
   apiRef.current = controller;
   return (
     <SiteTree
+      selectedId={null}
+      focusedRowId={null}
+      onFocusRow={() => {}}
+      onSelect={() => {}}
       sensors={controller.sensors}
       collisionDetection={controller.collisionDetection}
       modifiers={controller.modifiers}
@@ -32,6 +36,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       canCollapseSource={controller.canCollapseSource}
       localEntries={controller.localEntries}
       addingFolder={false}
+      addingFolderParentId={null}
       newFolderName=""
       onNewFolderNameChange={() => {}}
       onCommitAddFolder={() => {}}
@@ -45,6 +50,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       renamingSiteId={null}
       renameSiteName=""
       dropTargetFolderId={controller.dropTargetFolderId}
+      dropTargetRoot={controller.dropTargetRoot}
       onRenameFolderNameChange={() => {}}
       onCommitRenameFolder={() => {}}
       onCancelRenameFolder={() => {}}
@@ -56,9 +62,9 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       onStartRenameFolder={() => {}}
       onRequestDelete={() => {}}
       onConnect={() => {}}
-      onEdit={() => {}}
       onDuplicate={() => {}}
       onCreateInFolder={() => {}}
+      onCreateSubfolderInFolder={() => {}}
       registerRowNode={controller.registerRowNode}
       t={(key) => key}
     />
@@ -142,5 +148,49 @@ describe('SiteTree: dropping a root bookmark onto a folder header', () => {
     );
 
     expect(relevantBatches).toHaveLength(1);
+  });
+
+  test('dragging a child bookmark over an empty sibling subfolder highlights the subfolder without shifting it', async () => {
+    const entries: ManagedSite[] = [
+      { id: 'f1', kind: 'folder', parentId: null, name: 'Testing' },
+      { id: 'sub', kind: 'folder', parentId: 'f1', name: '123' },
+      { id: 's1', kind: 'site', parentId: 'f1', name: 'FTP', protocol: 'ftp' },
+      { id: 's2', kind: 'site', parentId: 'f1', name: 'FTPS', protocol: 'ftps' },
+    ];
+    const onApplyLayout = vi.fn(async () => ({ ok: true }));
+    const apiRef: MutableRefObject<SiteDragController | null> = { current: null };
+
+    const { container } = render(
+      <Harness entries={entries} onApplyLayout={onApplyLayout} apiRef={apiRef} />,
+    );
+    const active = {
+      id: 's2',
+      data: { current: { kind: 'site' } },
+      rect: { current: { initial: null, translated: null } },
+    };
+    await act(async () => {
+      apiRef.current!.handleDragStart({
+        active,
+        activatorEvent: new MouseEvent('mousedown', { clientX: 0, clientY: 0 }),
+      } as DragStartEvent);
+    });
+    await act(async () => {
+      apiRef.current!.handleDragOver({ active, over: { id: 'sub' } } as unknown as DragOverEvent);
+    });
+
+    const subGroup = container.querySelector<HTMLElement>('[data-row-id="sub"]');
+    const subRow = subGroup?.querySelector('.site-manage-row.is-folder');
+    const parentRow = container
+      .querySelector('[data-row-id="f1"]')
+      ?.querySelector('.site-manage-row.is-folder');
+    expect(subRow?.classList.contains('drop-target')).toBe(true);
+    expect(parentRow?.classList.contains('drop-target')).toBe(false);
+    expect(subGroup?.style.transform).toBe('');
+
+    await act(async () => {
+      apiRef.current!.handleDragEnd({ active, over: { id: 'sub' } } as unknown as DragEndEvent);
+    });
+    expect(apiRef.current!.containers['sub']).toEqual(['s2']);
+    expect(apiRef.current!.containers['f1']).toEqual(['sub', 's1']);
   });
 });

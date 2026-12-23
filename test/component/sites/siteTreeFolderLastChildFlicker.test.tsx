@@ -33,6 +33,10 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
   apiRef.current = controller;
   return (
     <SiteTree
+      selectedId={null}
+      focusedRowId={null}
+      onFocusRow={() => {}}
+      onSelect={() => {}}
       sensors={controller.sensors}
       collisionDetection={controller.collisionDetection}
       modifiers={controller.modifiers}
@@ -46,6 +50,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       canCollapseSource={controller.canCollapseSource}
       localEntries={controller.localEntries}
       addingFolder={false}
+      addingFolderParentId={null}
       newFolderName=""
       onNewFolderNameChange={() => {}}
       onCommitAddFolder={() => {}}
@@ -59,6 +64,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       renamingSiteId={null}
       renameSiteName=""
       dropTargetFolderId={controller.dropTargetFolderId}
+      dropTargetRoot={controller.dropTargetRoot}
       onRenameFolderNameChange={() => {}}
       onCommitRenameFolder={() => {}}
       onCancelRenameFolder={() => {}}
@@ -70,9 +76,9 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       onStartRenameFolder={() => {}}
       onRequestDelete={() => {}}
       onConnect={() => {}}
-      onEdit={() => {}}
       onDuplicate={() => {}}
       onCreateInFolder={() => {}}
+      onCreateSubfolderInFolder={() => {}}
       registerRowNode={controller.registerRowNode}
       t={(key) => key}
     />

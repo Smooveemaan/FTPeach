@@ -22,6 +22,7 @@ import type { ManagedSite, SiteProtocol } from '../../shared/siteContracts.ts';
 import { MAX_SITE_CONNECTIONS } from '../../platform/ipcContracts.ts';
 import { isValidConnectionLimit, PENDING_FOLDER_ID } from './siteForm.ts';
 import type { SiteForm, SiteFormErrorField, SiteFormErrors } from './siteForm.ts';
+import { normalizeFolderName, orderedFolderOptions } from './siteManagerModel.ts';
 import type { Translate } from '../../shared/translate.ts';
 import useDismissableOverlay from '../../hooks/useDismissableOverlay.ts';
 import { handler } from '../../shared/asyncFailure.ts';
@@ -87,8 +88,10 @@ interface SiteEditorProps {
   onChooseLocalPath: () => void | Promise<void>;
   onRevealSecret: (field: SecretField) => boolean | Promise<boolean>;
   onClearSecret: (field: SecretField) => void;
+  onSecretDraftChange?: () => void;
   secretsChanged: (field: SecretField) => boolean;
   rsaKeySelected: boolean;
+  autoFocusName?: boolean;
   passwordRef: RefObject<HTMLInputElement | null>;
   keyPassphraseRef: RefObject<HTMLInputElement | null>;
   t: Translate;
@@ -111,8 +114,10 @@ export default function SiteEditor({
   onChooseLocalPath,
   onRevealSecret,
   onClearSecret,
+  onSecretDraftChange,
   secretsChanged,
   rsaKeySelected,
+  autoFocusName = true,
   passwordRef,
   keyPassphraseRef,
   t,
@@ -213,13 +218,16 @@ export default function SiteEditor({
     const trimmed = folderDraft.trim();
     folderDraftRef.current = '';
     setFolderDraft('');
+    onSecretDraftChange?.();
     if (!trimmed) {
       restoreFolderFocusRef.current = 'button';
       setCreatingFolder(false);
       return;
     }
     const existing = folders.find(
-      (folder) => folder.name.trim().toLowerCase() === trimmed.toLowerCase(),
+      (folder) =>
+        (folder.parentId || null) === null &&
+        normalizeFolderName(folder.name) === normalizeFolderName(trimmed),
     );
     if (existing) {
       onPendingFolderChange('');
@@ -235,6 +243,7 @@ export default function SiteEditor({
   const cancelInlineFolder = () => {
     folderDraftRef.current = '';
     setFolderDraft('');
+    onSecretDraftChange?.();
     restoreFolderFocusRef.current = 'button';
     setCreatingFolder(false);
   };
@@ -249,6 +258,7 @@ export default function SiteEditor({
       setTypedSecrets((current) =>
         current[field] === typed ? current : { ...current, [field]: typed },
       );
+      onSecretDraftChange?.();
       if (!changed) return;
       setForm((current) => (current[removeField] ? { ...current, [removeField]: false } : current));
       // Typing over a removed secret replaces it instead, so the field stays
@@ -305,6 +315,7 @@ export default function SiteEditor({
               data-tooltip={t(changeLabel)}
               onClick={() => {
                 onClearSecret(field);
+                onSecretDraftChange?.();
                 setTypedSecrets((current) =>
                   current[field] ? { ...current, [field]: false } : current,
                 );
@@ -327,6 +338,7 @@ export default function SiteEditor({
               data-tooltip={t(removeLabel)}
               onClick={() => {
                 onClearSecret(field);
+                onSecretDraftChange?.();
                 setTypedSecrets((current) =>
                   current[field] ? { ...current, [field]: false } : current,
                 );
@@ -424,7 +436,7 @@ export default function SiteEditor({
   const folderOptions = [
     { value: '', label: t('siteManagerDialog.noFolder') },
     ...(pendingFolderName ? [{ value: PENDING_FOLDER_ID, label: pendingFolderName }] : []),
-    ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+    ...orderedFolderOptions(folders).map((option) => ({ value: option.id, label: option.label })),
   ];
 
   const secretLocked = (
@@ -446,7 +458,7 @@ export default function SiteEditor({
               id={fieldId('name')}
               type="text"
               autoComplete="off"
-              autoFocus
+              autoFocus={autoFocusName}
               aria-invalid={Boolean(fieldErrors.name) || undefined}
               aria-describedby={fieldErrors.name ? errorId('name') : undefined}
               value={form.name}
@@ -581,6 +593,7 @@ export default function SiteEditor({
                   onChange={(event) => {
                     folderDraftRef.current = event.target.value;
                     setFolderDraft(event.target.value);
+                    onSecretDraftChange?.();
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {

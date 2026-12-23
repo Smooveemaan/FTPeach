@@ -13,6 +13,7 @@ interface UseSiteSecretsOptions {
   initialSecrets?: SiteFormSecrets | undefined;
   revealFailedMessage: string;
   setError: Dispatch<SetStateAction<string>>;
+  onVaultLocked?: () => void;
 }
 
 export interface SiteSecretsController {
@@ -33,6 +34,7 @@ export function useSiteSecrets({
   initialSecrets,
   revealFailedMessage,
   setError,
+  onVaultLocked,
 }: UseSiteSecretsOptions): SiteSecretsController {
   const passwordRef = useRef<HTMLInputElement>(null);
   const keyPassphraseRef = useRef<HTMLInputElement>(null);
@@ -106,8 +108,12 @@ export function useSiteSecrets({
     const clearOnBlur = () => {
       if (!revealingRef.current) clearRevealedSecrets();
     };
+    const onLocked = () => {
+      resetSecrets();
+      onVaultLocked?.();
+    };
     window.addEventListener('blur', clearOnBlur);
-    const stopListening = api.vault.onLocked(resetSecrets);
+    const stopListening = api.vault.onLocked(onLocked);
     document.addEventListener('visibilitychange', clearWhenHidden);
     return () => {
       resetSecrets();
@@ -115,7 +121,7 @@ export function useSiteSecrets({
       stopListening();
       document.removeEventListener('visibilitychange', clearWhenHidden);
     };
-  }, [clearRevealedSecrets, resetSecrets]);
+  }, [clearRevealedSecrets, onVaultLocked, resetSecrets]);
 
   const readSecrets = useCallback(
     () => ({

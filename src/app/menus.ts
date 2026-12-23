@@ -10,6 +10,12 @@ import type {
   PanesModel,
 } from '../features/file-browser/index.ts';
 import { connectionLabel } from '../shared/siteContracts.ts';
+import type { ManagedSite } from '../shared/siteContracts.ts';
+import {
+  buildBookmarkMenuItems,
+  NATIVE_MENU_MAX_BOOKMARK_NODES,
+  NATIVE_MENU_MAX_LABEL_CHARS,
+} from '../features/sites/index.ts';
 import { SUPPORT_URL } from '../shared/links.ts';
 import type { SettingsState } from '../features/settings/index.ts';
 import type { TransfersModel } from '../features/transfers/index.ts';
@@ -115,6 +121,13 @@ export interface ApplicationCommandContext {
   >;
   getZoomTarget?: (() => ZoomTarget) | undefined;
   searchInputRefs: Record<PaneId, MutableRefObject<FileSearchHandle | null>>;
+  /** Saved bookmarks shown under the Bookmarks menu as cascading folders + items. */
+  bookmarks?:
+    | {
+        entries: readonly ManagedSite[];
+        onConnect: (site: ManagedSite) => unknown;
+      }
+    | undefined;
   /** Opens the dialog that saves a pane as a bookmark or a local path. */
   saveSite: (id: PaneId) => () => unknown;
   /** Quits the application, asking first while transfers run; never hides to the tray. */
@@ -553,6 +566,24 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
         },
         { separator: true },
         ...saveSiteItems,
+        ...(() => {
+          if (!ctx.bookmarks) return [];
+          const bookmarkItems = buildBookmarkMenuItems({
+            entries: ctx.bookmarks.entries,
+            scope: 'bookmarks',
+            onSelect: ctx.bookmarks.onConnect,
+            emptyFolderLabel: t('siteManagerDialog.emptyFolderMenu'),
+            idPrefix: 'bookmark-',
+            maxLabelLength: NATIVE_MENU_MAX_LABEL_CHARS,
+            maxNodes: NATIVE_MENU_MAX_BOOKMARK_NODES,
+            overflowItem: {
+              id: 'bookmarks-more',
+              label: t('siteManagerDialog.moreInManageBookmarks'),
+              onClick: () => dialogs.setShowSiteManagerDialog(true),
+            },
+          });
+          return bookmarkItems.length > 0 ? [{ separator: true }, ...bookmarkItems] : [];
+        })(),
       ],
     },
     {

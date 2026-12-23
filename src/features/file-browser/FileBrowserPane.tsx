@@ -64,8 +64,10 @@ export interface FileBrowserPaneProps {
   browser: PanesModel;
   clipboard: FileClipboardModel;
   sites: {
+    allEntries?: readonly ManagedSite[];
     connectableSites: readonly ManagedSite[];
     orderedSites: readonly ManagedSite[];
+    recentSites?: readonly ManagedSite[];
     localPaths: readonly ManagedSite[];
   };
   settings: {
@@ -262,6 +264,8 @@ function FileBrowserPane({
       titleSlot={
         <PaneSourceSwitcher
           pane={pane}
+          allSites={sites.allEntries}
+          recentSites={sites.recentSites}
           orderedSites={sites.orderedSites}
           localPaths={sites.localPaths}
           updatedAt={pane.refreshedAt}

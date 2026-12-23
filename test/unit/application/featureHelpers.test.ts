@@ -40,7 +40,7 @@ test('permissionStringToOctal converts SFTP listing permissions and has a safe f
   assert.equal(permissionStringToOctal(undefined), '644');
 });
 
-test('orderConnectableSites filters folders and keeps MRU sites first', () => {
+test('orderConnectableSites filters folders and keeps MRU sites first while preserving saved order', () => {
   const sites: ManagedSite[] = [
     { id: 'one', name: 'One' },
     { id: 'folder', kind: 'folder', name: 'Folder' },
@@ -49,7 +49,7 @@ test('orderConnectableSites filters folders and keeps MRU sites first', () => {
   ];
   assert.deepEqual(
     orderConnectableSites(sites, ['one', 'missing']).map((site) => site.id),
-    ['one', 'three', 'two'],
+    ['one', 'two', 'three'],
   );
 });
 

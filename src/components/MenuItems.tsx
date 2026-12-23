@@ -206,7 +206,7 @@ export default function MenuItems({
     return (
       <div
         className="menu-item-row"
-        key={typeof item.label === 'string' ? item.label : `item-${i}`}
+        key={item.id ?? (typeof item.label === 'string' ? `${item.label}-${i}` : `item-${i}`)}
         onMouseEnter={() => {
           if (item.disabled) {
             if (activeSubmenu !== null) focusMenuItem(itemRefs.current[activeSubmenu]);

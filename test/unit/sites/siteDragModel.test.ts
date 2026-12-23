@@ -2,11 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildLayoutFromContainers,
   buildSiteContainers,
+  canMoveEntriesToFolder,
   computeVisibleSiteOrder,
+  findEntryContainer,
   FOLDERS,
+  moveEntriesBlockRelative,
+  moveEntriesIntoFolder,
+  moveEntryIntoFolder,
   moveSiteToContainerEnd,
   moveSiteRelative,
+  resolveEffectiveDragIds,
   ROOT,
   siteContainersMatch,
 } from '../../../src/features/sites/siteDragModel.ts';
@@ -115,4 +122,94 @@ test('siteContainersMatch treats absent and empty folder buckets equally', () =>
     ),
     true,
   );
+});
+
+test('nested folder containers preserve subfolder order, visible traversal and layout parentIds', () => {
+  const nested: ManagedSite[] = [
+    { id: 'f1', kind: 'folder', name: 'Clients', parentId: null },
+    { id: 'f2', kind: 'folder', name: 'EU', parentId: 'f1' },
+    { id: 'f3', kind: 'folder', name: 'Other', parentId: null },
+    { id: 's1', kind: 'site', name: 'Direct', parentId: 'f1' },
+    { id: 's2', kind: 'site', name: 'Deep', parentId: 'f2' },
+    { id: 'r1', kind: 'site', name: 'Root', parentId: null },
+  ];
+  const byId = new Map(nested.map((e) => [e.id, e]));
+  const containers = buildSiteContainers(nested);
+  assert.deepEqual(containers, {
+    [FOLDERS]: ['f1', 'f3'],
+    [ROOT]: ['r1'],
+    f1: ['f2', 's1'],
+    f2: ['s2'],
+    f3: [],
+  });
+  assert.equal(findEntryContainer('f2', 'folder', containers), 'f1');
+  assert.equal(findEntryContainer('f1', 'folder', containers), FOLDERS);
+  assert.equal(findEntryContainer('s2', 'site', containers), 'f2');
+
+  // Expanding f1 shows f2 + s1, but hides s2 until f2 is also expanded.
+  assert.deepEqual(
+    computeVisibleSiteOrder(containers, new Set(['f1'])).map((row) => row.id),
+    ['f1', 'f2', 's1', 'f3', 'r1'],
+  );
+  assert.deepEqual(
+    computeVisibleSiteOrder(containers, new Set(['f1', 'f2'])).map((row) => row.id),
+    ['f1', 'f2', 's2', 's1', 'f3', 'r1'],
+  );
+
+  // Move nested folder f2 to root, then move f3 into f1; layout persists both folder & site parentIds.
+  const movedToRoot = moveEntryIntoFolder(containers, 'f2', 'folder', null);
+  assert.deepEqual(movedToRoot[FOLDERS], ['f1', 'f3', 'f2']);
+  assert.deepEqual(movedToRoot.f1, ['s1']);
+
+  const nestedOther = moveEntryIntoFolder(movedToRoot, 'f3', 'folder', 'f1');
+  const { layout } = buildLayoutFromContainers(nestedOther, byId);
+  assert.deepEqual(layout, [
+    { id: 'f1', parentId: null },
+    { id: 'f2', parentId: null },
+    { id: 'r1', parentId: null },
+    { id: 'f3', parentId: 'f1' },
+    { id: 's1', parentId: 'f1' },
+    { id: 's2', parentId: 'f2' },
+  ]);
+});
+
+test('multi-item drag helpers deduplicate descendants, reject pairwise duplicate folder names, and move blocks atomically', () => {
+  const tree: ManagedSite[] = [
+    { id: 'f1', kind: 'folder', name: 'Work', parentId: null },
+    { id: 'f1-dup', kind: 'folder', name: 'Docs', parentId: 'f1' },
+    { id: 'f2', kind: 'folder', name: 'Personal', parentId: null },
+    { id: 'f2-dup', kind: 'folder', name: 'docs', parentId: 'f2' },
+    { id: 'f3', kind: 'folder', name: 'Archive', parentId: null },
+    { id: 's1', kind: 'site', name: 'One', parentId: 'f1' },
+    { id: 's2', kind: 'site', name: 'Two', parentId: 'f1' },
+    { id: 'r1', kind: 'site', name: 'Root 1', parentId: null },
+    { id: 'r2', kind: 'site', name: 'Root 2', parentId: null },
+  ];
+  const byId = new Map(tree.map((e) => [e.id, e]));
+  const containers = buildSiteContainers(tree);
+  const visible = computeVisibleSiteOrder(containers, new Set(['f1', 'f2'])).map((e) => e.id);
+
+  // Selecting a folder along with its children keeps only the folder root so children move intact.
+  assert.deepEqual(
+    resolveEffectiveDragIds(new Set(['f1', 'f1-dup', 's1', 'r2']), 'f1', byId, visible),
+    ['f1', 'r2'],
+  );
+  // Dragging an unselected row ignores the existing multi-selection.
+  assert.deepEqual(resolveEffectiveDragIds(new Set(['s1', 's2']), 'r1', byId, visible), ['r1']);
+
+  // Two folders with the same normalized name cannot be moved together into the same target.
+  assert.equal(canMoveEntriesToFolder(['f1-dup', 'f2-dup'], 'f3', tree, byId, containers), false);
+  assert.equal(canMoveEntriesToFolder(['f1-dup', 's1'], 'f3', tree, byId, containers), true);
+  // Moving items that are already in the target folder is rejected as a no-op.
+  assert.equal(canMoveEntriesToFolder(['s1', 's2'], 'f1', tree, byId, containers), false);
+
+  // Move mixed group [f1-dup, s1, s2] into f3 keeping subfolder ahead of child sites.
+  const movedIntoF3 = moveEntriesIntoFolder(containers, ['s1', 'f1-dup', 's2'], 'f3');
+  assert.deepEqual(movedIntoF3.f3, ['f1-dup', 's1', 's2']);
+  assert.deepEqual(movedIntoF3.f1, []);
+
+  // Block-relative insert splices sites from multiple containers contiguously after r1.
+  const blockMoved = moveEntriesBlockRelative(containers, ['s1', 's2', 'r2'], ROOT, 'r1', true);
+  assert.deepEqual(blockMoved[ROOT], ['r1', 's1', 's2', 'r2']);
+  assert.deepEqual(blockMoved.f1, ['f1-dup']);
 });

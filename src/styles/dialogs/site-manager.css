@@ -1,6 +1,5 @@
-/* ---------- Site manager ---------- */
+/* ---------- Site manager (master-detail tree & inspector) ---------- */
 
-/* Shared with SiteManagerDialog's own empty-folder state below. */
 .site-manager-empty {
   -webkit-user-select: none;
   user-select: none;
@@ -9,56 +8,142 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  padding: 14px 10px;
+  padding: 14px var(--modal-inset);
   color: var(--text-faint);
   font-size: 12px;
 }
 
-/* ---------- SiteManagerDialog (full bookmark manager, item 1) ---------- */
+/* Sidebar top toolbar: single row aligned with the right form's 14px top inset. */
 .site-manage-toolbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
   margin: 0;
-  padding: 10px var(--modal-inset);
+  padding: 14px var(--modal-inset) 10px;
+  background: var(--bg-panel-alt);
   border-bottom: 1px solid var(--border-soft);
 }
 
-/* Grouped sort selector + search toggle: shares a single 1px seam on the sort
-   trigger's inline-end edge, matching .btn-group everywhere else in the app. */
+/* Bottom scope switcher: borderless 28px strip matching tree row height. */
+.bm-scope-switch {
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  height: 28px;
+  background: var(--bg-panel-alt);
+  border-top: 1px solid var(--border-soft);
+}
+
+.bm-scope-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color 0.12s ease;
+}
+
+.bm-scope-tab:first-child {
+  border-inline-end: 1px solid var(--border-soft);
+}
+
+.bm-scope-tab:hover:not(.active) {
+  color: var(--text-primary);
+  background: var(--btn-ghost-hover);
+}
+
+.bm-scope-tab.active {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+[data-theme='light'] .bm-scope-tab.active {
+  color: color-mix(in srgb, var(--accent-primary) 55%, var(--text-primary));
+}
+
+.bm-scope-tab:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.bm-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Grouped search toggle + sort selector: keeps the search icon anchored at
+   the start edge when search expands, while the sort label stays compact so
+   breathing room separates view/filter controls from creation/more actions. */
 .site-manage-sort-search {
   display: inline-flex;
   align-items: center;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
-.site-manage-sort-search .site-manage-sort-trigger {
+
+.site-manage-sort-search > .site-manage-search-toggle {
+  position: relative;
+  flex: 0 0 auto;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
-.site-manage-sort-search .site-manage-sort-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
+
+.site-manage-sort-search
+  > .site-manage-search-toggle:focus-visible:where(html[data-keyboard-navigation] *) {
   outline-offset: -1.5px;
   z-index: 4;
 }
-.site-manage-sort-search > .site-manage-search-toggle {
-  position: relative;
+
+.site-manage-sort {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.site-manage-sort .site-manage-sort-trigger {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--control-height);
+  gap: 6px;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
   border-inline-start-width: 0;
-  min-width: calc(var(--control-height) - 1px);
 }
-.site-manage-sort-search > .site-manage-search-toggle:focus-visible:where(html[data-keyboard-navigation] *) {
+
+.site-manage-sort-search
+  .site-manage-sort-trigger:focus-visible:where(html[data-keyboard-navigation] *) {
   outline-offset: -1.5px;
   z-index: 4;
 }
-.site-manage-sort-search:has(> .site-manage-search-toggle:hover:not(:disabled))
-  .site-manage-sort-trigger:not(.active),
-.site-manage-sort-search:has(> .site-manage-search-toggle:active:not(:disabled))
-  .site-manage-sort-trigger:not(.active) {
+
+.site-manage-sort-search:has(.site-manage-sort-trigger:hover:not(:disabled))
+  > .site-manage-search-toggle:not(.active),
+.site-manage-sort-search:has(.site-manage-sort-trigger:active:not(:disabled))
+  > .site-manage-search-toggle:not(.active) {
   border-inline-end-color: var(--border);
 }
-.site-manage-sort-search:has(> .site-manage-search-toggle.active)
-  .site-manage-sort-trigger {
+
+.site-manage-sort-search:has(.site-manage-sort-trigger.active) > .site-manage-search-toggle {
   border-inline-end-color: var(--control-border-active);
 }
 
@@ -69,10 +154,10 @@
   width: 0;
   overflow: hidden;
   color: var(--text-faint);
-  /* Cancels one side of .site-manage-toolbar's own `gap`, which still
-     reserves a full gap around this zero-width flex item otherwise. */
-  margin-inline-start: -8px;
+  /* Cancels one side of .bm-search-row's 6px gap while collapsed. */
+  margin-inline-start: -6px;
 }
+
 .site-manage-search input {
   flex: 1 1 auto;
   width: 0;
@@ -80,302 +165,613 @@
   padding: 0;
   background: transparent;
   border: none;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-primary);
   outline: none;
 }
+
 .site-manage-search input::placeholder {
   color: var(--text-faint);
 }
 
-
-.site-manage-toolbar.search-open .site-manage-search-toggle {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
+/* Expanding search hides sort + right actions so the field uses the full row. */
+.site-manage-toolbar.search-open .site-manage-sort-search {
+  flex: 0 0 auto;
 }
+
+.site-manage-toolbar.search-open .site-manage-sort,
+.site-manage-toolbar.search-open .site-manage-actions {
+  display: none;
+}
+
 .site-manage-toolbar.search-open .site-manage-search {
   min-width: 0;
-  padding: 0 4px 0 8px;
+  padding-inline: 8px 4px;
   gap: 4px;
-  /* Flush against .site-manage-search-toggle's single inline-end border. */
-  margin-inline-start: -8px;
+  margin-inline-start: -6px;
 }
+
 .site-manage-toolbar.search-open:has(.site-manage-search:focus-within) .site-manage-search-toggle,
 .site-manage-toolbar.search-open .site-manage-search:focus-within {
   border-color: var(--control-border-active);
   z-index: 2;
 }
+
 .site-manage-toolbar.search-open .site-manage-search input {
   width: auto;
   padding: 0;
-}
-.site-manage-toolbar.search-open .site-manage-actions {
-  display: none;
 }
 
 .site-manage-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
   flex: 0 0 auto;
-  /* Pushes the action groups to the toolbar's opposite edge from the
-     sort/search group. */
   margin-inline-start: auto;
 }
 
-.site-manage-sort .site-manage-sort-trigger {
-  height: var(--control-height);
-}
-
-/* A narrow window has no room to size the sort order for its longest option:
-   it fits the chosen one, so the action buttons stay on the same row. The
-   open list keeps its own width. */
-@media (max-width: 560px) {
-  .site-manage-sort-search {
-    flex: 0 1 auto;
-  }
-  .site-manage-sort {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .site-manage-sort > .select-menu-sizer {
-    display: none;
-  }
-}
-
-/* Second line under a bookmark's name: host/protocol/path summary (prefixed
-   with the parent folder name in search results). */
-.site-search-parent {
-  color: var(--text-faint);
-  font-size: 10.5px;
-  line-height: 1.35;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.site-search-parent.truncated {
-  mask-image: var(--truncate-fade);
-  -webkit-mask-image: var(--truncate-fade);
-}
-
-.site-manage-list-area {
-  flex: 0 1 calc(536px - var(--site-manager-footer-height));
+/* Left sidebar (tree column) */
+.bm-sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+  background: var(--bg-panel-alt);
+  border-inline-end: 1px solid var(--border-soft);
+}
+
+.bm-more-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Preserve .btn-group seam geometry when the trailing icon button wraps an anchor. */
+.btn-group > .bm-more-anchor > .btn {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: var(--control-radius);
+  border-end-end-radius: var(--control-radius);
+  border-inline-start-width: 0;
+}
+
+.btn-group > button.btn:not(.active):has(+ .bm-more-anchor > .btn:hover:not(:disabled)) {
+  border-inline-end-color: var(--border);
+}
+
+.btn-group > button.btn:has(+ .bm-more-anchor > .btn.active) {
+  border-inline-end-color: var(--control-border-active);
+}
+
+.menu-dropdown.bm-more-dropdown {
+  position: fixed;
+  z-index: 420;
+  min-width: 196px;
 }
 
 .site-manage-list {
   flex: 1 1 0;
   min-height: 0;
-  padding: 10px var(--modal-inset) 14px;
+  padding: 6px 0 8px;
   overflow-y: auto;
   overflow-anchor: none;
+  /* Own composited layer so fractional modal centering at 125%/200% zoom
+     cannot shift row icon rasterization when an inner label repaints. */
+  will-change: transform;
 }
 
 .site-manage-content {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-height: 100%;
   box-sizing: border-box;
 }
 
-
-.site-manage-divider {
-  height: 0;
-  margin: 10px 0;
-  border-bottom: 1px solid var(--border-soft);
-  flex: none;
-}
-
-
 .site-manage-folder-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   position: relative;
   z-index: 0;
 }
+
+.site-manage-folder-group:focus-visible:where(html[data-keyboard-navigation] *) {
+  outline: none;
+}
+
+.site-manage-folder-group:focus-visible:where(html[data-keyboard-navigation] *)
+  > .site-manage-row.is-folder {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
 .site-manage-folder-children {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
-/* An expanded folder with no children must not keep an empty flex item that
-   adds .site-manage-folder-group's 2px gap and shifts the list below it. */
+
 .site-manage-folder-children:empty {
   display: none;
 }
 
-.site-manage-folder-group:has(> .site-manage-row.is-folder:hover)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bg-panel-alt);
-  border-radius: var(--radius-sm);
-}
-
+/* Tree geometry (16px nesting step, icons aligned on one vertical axis):
+   - Every depth-0 icon (folders, empty folders, and root bookmarks) aligns at
+     22px — straight beneath the magnifying glass inside the 16px search button.
+   - Non-empty folder chevrons hang in the left gutter (8px + d*16px) so folders
+     and bookmarks share one straight column and empty folders never shift.
+   - Each nesting level steps by +16px and draws a rounded 1px branch from the
+     center of its parent folder's chevron (14px + (d-1)*16px) into the row. */
 .site-manage-row {
+  position: relative;
   -webkit-user-select: none;
   user-select: none;
   cursor: default;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px;
-  border-radius: var(--radius-sm);
-
-  line-height: 1;
-}
-.site-manage-row:hover { background: var(--bg-panel-alt); }
-
-.site-manage-list.is-dragging .site-manage-row:hover { background: transparent; }
-
-.site-manage-list.is-dragging
-  .site-manage-folder-group:has(> .site-manage-row.is-folder:hover)::before {
-  content: none;
+  min-height: 28px;
+  padding-block: 3px;
+  padding-inline-end: var(--modal-inset);
+  padding-inline-start: calc(var(--modal-inset) + 6px + var(--depth, 0) * 16px);
+  color: var(--text-primary);
+  min-width: 0;
 }
 
-.site-manage-row.dragging { visibility: hidden; }
+.site-manage-folder-children > :is(.site-manage-row, .site-manage-folder-group)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--modal-inset) - 2px + (var(--depth, 1) - 1) * 16px);
+  top: 0;
+  width: 19px;
+  height: 15px;
+  border-inline-start: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-end-start-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Stop the branch cleanly ahead of a non-empty subfolder's hanging chevron. */
+.site-manage-folder-children
+  > .site-manage-folder-group:has(> .site-manage-row > .site-manage-chevron:not(.is-empty))::after {
+  width: 10px;
+}
+
+.site-manage-folder-children
+  > :is(.site-manage-row, .site-manage-folder-group):not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--modal-inset) - 2px + (var(--depth, 1) - 1) * 16px);
+  top: 9px;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Keep tree branches unbroken during drag without dead-end stubs:
+   1. Drop the downward stem on the sibling right before a hidden last-child placeholder.
+   2. Bridge any vertical gap created by transformed siblings via a container trunk. */
+.site-manage-folder-children
+  > :is(.site-manage-row, .site-manage-folder-group):has(+ .dragging:last-child)::before {
+  display: none;
+}
+
+.site-manage-folder-children:has(> .site-manage-row.dragging:not(:last-child))::before,
+.site-manage-folder-children:has(> .site-manage-row.dragging:last-child):not(
+    :has(> .dragging:first-child)
+  )::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--modal-inset) - 2px + var(--depth, 0) * 16px);
+  top: 0;
+  bottom: 19px;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.site-manage-folder-children:has(> .site-manage-row.dragging:last-child):not(
+    :has(> .dragging:first-child)
+  ):not(:has(> [style*='transform'] + .dragging:last-child))::before {
+  bottom: 47px;
+}
+
+.site-manage-row:not(.site-manage-row-overlay):hover {
+  background: var(--btn-ghost-hover);
+}
+
+/* Matches .pane-list .row.selected flat highlight across all 17 palettes. */
+.site-manage-row.is-selected,
+.site-manage-row.is-selected:hover {
+  background: var(--accent-primary-dim);
+}
+
+.site-manage-row.is-selected .site-name {
+  font-weight: 600;
+}
+
+.site-manage-list.is-dragging {
+  cursor: grabbing;
+}
+
+.site-manage-list.is-dragging .site-manage-row:hover {
+  background: transparent;
+}
+
+.site-manage-row.dragging {
+  visibility: hidden;
+}
 
 .site-manage-row.dragging.collapse-source {
   position: absolute;
   pointer-events: none;
 }
-.site-manage-folder-group.dragging { visibility: hidden; }
+
+.site-manage-folder-group.dragging {
+  visibility: hidden;
+}
+
+.site-manage-row.is-multi-drag-member,
+.site-manage-folder-group.is-multi-drag-member {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.site-manage-row.is-drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent-primary);
+}
+
+.site-manage-row.is-drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent-primary);
+}
+
 .site-manage-row.drop-target {
   background: var(--accent-primary-dim);
+  box-shadow: inset 0 0 0 1px var(--control-border-active);
 }
 
-.site-manage-row-overlay {
-  z-index: 400;
-  background: var(--bg-panel);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-  cursor: grabbing;
-}
-.site-manage-folder-overlay {
-  z-index: 400;
-  background: var(--bg-panel);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-  cursor: grabbing;
-}
-.site-manage-folder-overlay .site-manage-row {
-  min-height: 38px;
-  box-sizing: border-box;
-}
-.site-manage-folder-overlay .site-manage-row-overlay {
-  box-shadow: none;
-}
-
-.site-manage-row.site-manage-row-overlay.is-site {
-  margin-inline-start: 0;
+.bm-drag-count {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-fill);
+  color: var(--accent-fill-text);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .site-manage-root-zone {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   flex: 1 1 auto;
   min-height: 24px;
 }
-.site-manage-row.is-folder .site-name {
-  font-weight: 700;
+
+.site-manage-root-zone.is-root-drop-target {
+  background: var(--accent-primary-dim);
 }
 
-.site-manage-row.is-site {
-  margin-inline-start: 26px;
+.site-manage-row-overlay,
+.site-manage-folder-overlay {
+  z-index: 400;
+  background: var(--bg-raised);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--popover-shadow);
+  pointer-events: none;
 }
-.site-manage-content.no-folders .site-manage-row.is-site {
-  margin-inline-start: 0;
+
+.site-manage-folder-overlay .site-manage-row-overlay {
+  box-shadow: none;
+}
+
+.bm-row-icon {
+  width: 14px;
+  flex: 0 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
 }
 
 .site-manage-row .site-info {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
+
 .site-manage-row .site-name {
   -webkit-user-select: none;
   user-select: none;
   cursor: default;
-  font-weight: 600;
+  font-weight: 400;
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--text-primary);
   overflow: hidden;
   white-space: nowrap;
 }
+
+.site-manage-row.is-folder .site-name {
+  font-weight: 500;
+}
+
 .site-manage-row .site-name.truncated {
   mask-image: var(--truncate-fade);
   -webkit-mask-image: var(--truncate-fade);
 }
 
-/* Expand/collapse toggle for a folder row — shares the app-wide chevronDown
-   180deg flip used by dropdowns and .site-advanced. */
-.site-manage-chevron {
-  background: transparent;
-  border: none;
+.site-search-parent {
   color: var(--text-faint);
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.site-search-parent.truncated {
+  mask-image: var(--truncate-fade);
+  -webkit-mask-image: var(--truncate-fade);
+}
+
+.bm-folder-count {
   flex: 0 0 auto;
-  display: inline-flex;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  padding-inline-start: 4px;
+}
+
+.bm-row-actions {
+  display: none;
   align-items: center;
-  justify-content: center;
-}
-.site-manage-chevron:hover { color: var(--text-primary); background: var(--btn-ghost-hover); }
-.site-manage-chevron svg {
-  transition: transform 0.15s ease;
-}
-.site-manage-chevron[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-.site-manage-chevron-placeholder {
-  visibility: hidden;
-  pointer-events: none;
+  gap: 2px;
+  flex: 0 0 auto;
+  margin-inline-end: -4px;
 }
 
-/* Use the name column's available space so padding cannot clip short names
-   and the action buttons stay in place while editing. */
-.site-manage-row .folder-name-input {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 100%;
-  background: var(--bg-base);
-  border: 1px solid var(--control-border-active);
-  border-radius: 3px;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 3px 6px;
-
-  outline: none;
+.site-manage-list:not(.is-dragging):not(.is-multi-select) .site-manage-row:hover .bm-row-actions {
+  display: inline-flex;
 }
 
+.site-manage-list:not(.is-dragging):not(.is-multi-select)
+  .site-manage-row.is-folder:hover
+  .bm-folder-count {
+  display: none;
+}
 
 .site-manage-row .site-manage-row-btn {
-  opacity: 0;
+  min-width: 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   background: transparent;
   border-color: transparent;
   color: var(--text-faint);
 }
-.site-manage-row:hover .site-manage-row-btn,
-.site-manage-row .site-manage-row-btn:focus-visible:where(html[data-keyboard-navigation] *) {
-  opacity: 1;
-}
+
 .site-manage-row .site-manage-row-btn:hover {
   color: var(--text-primary);
   background: var(--btn-ghost-hover);
   border-color: transparent;
 }
+
 .site-manage-row .site-manage-row-btn.site-manage-row-delete:hover {
   color: var(--status-error);
   background: var(--status-error-dim);
 }
 
+/* Folder chevron: hangs in the left gutter so folder & bookmark icons share one axis. */
+.site-manage-chevron {
+  position: absolute;
+  inset-inline-start: calc(var(--modal-inset) - 8px + var(--depth, 0) * 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--text-faint);
+  cursor: pointer;
+  padding: 0;
+}
+
+.site-manage-chevron:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--btn-ghost-hover);
+}
+
+.site-manage-chevron svg {
+  transition: transform 0.12s ease;
+}
+
+.site-manage-chevron:is([aria-expanded='true'], [data-expanded='true']) svg {
+  transform: rotate(90deg);
+}
+
+[dir='rtl'] .site-manage-chevron svg {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .site-manage-chevron:is([aria-expanded='true'], [data-expanded='true']) svg {
+  transform: rotate(90deg);
+}
+
+.site-manage-chevron.is-empty {
+  display: none;
+}
+
+.site-manage-row .folder-name-input {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  background: var(--bg-base);
+  border: 1px solid var(--control-border-active);
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 0 5px;
+  outline: none;
+}
+
+/* Right column: Inspector */
+.bm-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-panel);
+}
+
+.bm-inspector-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px var(--modal-inset);
+}
+
+.bm-dirty-label {
+  flex: 0 1 auto;
+  font-size: 11.5px;
+  color: var(--status-warning);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.bm-dirty-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+  flex: 0 0 auto;
+}
+
+.bm-footer-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Folder inspector summary */
+.folder-summary-field {
+  min-height: 22px;
+}
+
+.folder-summary-value {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.bm-draft-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+  margin-bottom: 12px;
+}
+
+.folder-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.folder-actions-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.folder-safe-note {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.bm-multi-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bm-multi-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.bm-multi-sub {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+/* Empty inspector state */
+.bm-empty-inspector {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.bm-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bm-unselected-hint {
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.bm-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---------- SiteEditor form ---------- */
 
 .site-edit-form .settings-field input:not([type='checkbox']) {
   flex: 1 1 auto;
@@ -389,9 +785,11 @@
   appearance: textfield;
   font-variant-numeric: tabular-nums;
 }
+
 .site-port-input {
   font-variant-numeric: tabular-nums;
 }
+
 .site-connection-limit-control,
 .site-name-control,
 .site-folder-control {
@@ -400,35 +798,34 @@
   gap: 6px;
   min-width: 0;
 }
+
 .site-connection-limit-control .site-folder-select,
 .site-folder-control .site-folder-select {
   flex: 1 1 auto;
 }
 
-/* One grid for every row: a flexible label column, the control column, and at
-   its trailing end an aux column wide enough for 5-digit TCP ports or two
-   compact action buttons. */
 .site-edit-form {
-  --site-label-width: clamp(96px, 24%, 132px);
+  --site-label-width: clamp(86px, 20%, 106px);
   --site-aux-width: calc(2 * var(--control-height) + 6px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-
-  row-gap: 14px;
+  row-gap: 10px;
 }
+
 .site-section-divider {
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-soft);
 }
+
 .site-edit-form .settings-field {
   display: grid;
   grid-template-columns: var(--site-label-width) minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-
   margin-bottom: 0;
 }
+
 .site-edit-form .settings-field > :is(span, label):not(.site-toggle) {
   flex: 0 0 auto;
 }
@@ -437,16 +834,20 @@
   display: grid;
   width: 100%;
   justify-items: stretch;
-  gap: 14px;
+  gap: 10px;
 }
+
 .site-field-group .settings-field {
   display: grid;
   width: 100%;
   min-width: 0;
 }
-.site-field-group .settings-field > :is(span, label):first-child {
-  color: var(--text-primary);
+
+.site-edit-form .settings-field > :is(span, label):not(.site-toggle):first-child,
+.site-address-port-control > label {
+  color: var(--text-secondary);
 }
+
 .site-field-group .settings-field input:not([type='checkbox']),
 .site-field-group .saved-secret-control,
 .site-field-group .password-input {
@@ -460,9 +861,11 @@
   gap: 8px;
   min-width: 0;
 }
+
 .site-address-port-control > label {
   flex: 0 0 auto;
 }
+
 .site-field-group .settings-field .site-address-port-control input:not([type='checkbox']),
 .site-field-group .settings-field .site-name-control input:not([type='checkbox']),
 .site-field-group .settings-field .site-folder-control input:not([type='checkbox']) {
@@ -473,28 +876,36 @@
 .site-field-group .settings-field .site-address-port-control input:first-child {
   flex: 1 1 auto;
 }
+
 .site-field-group .settings-field .site-address-port-control input:last-child {
-  /* The aux column, which holds 5 digits (max TCP port 65535). */
   flex: 0 0 var(--site-aux-width);
 }
 
-/* A checkbox starts at the control column with its label after it, however
-   long the translated label runs. */
 .site-edit-form .site-toggle-field {
   display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
-  padding-inline-start: calc(var(--site-label-width) + 12px);
+  min-width: 0;
+  padding-inline-start: calc(var(--site-label-width) + 10px);
 }
+
+.site-edit-form .site-toggle-field + .site-toggle-field {
+  margin-top: -6px;
+}
+
 .site-toggle {
   display: inline-flex;
   align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
   gap: 8px;
   min-height: var(--control-height);
   color: var(--text-primary);
   cursor: pointer;
 }
 
-/* A saved secret can't be clicked into until its edit button unlocks it. */
 .site-edit-form .saved-secret-control .password-input > input:read-only {
   pointer-events: none;
 }
@@ -508,27 +919,34 @@
   cursor: pointer;
   list-style: none;
 }
+
 .site-advanced > summary::-webkit-details-marker {
   display: none;
 }
+
 .site-advanced > summary:hover {
   color: var(--text-primary);
 }
+
 .site-advanced > summary:focus-visible:where(html[data-keyboard-navigation] *) {
   outline: 1.5px solid var(--accent-primary);
   outline-offset: 2px;
 }
+
 .site-advanced > summary svg {
   transition: transform 0.15s ease;
 }
+
 .site-advanced[open] > summary svg {
   transform: rotate(180deg);
 }
+
 .site-advanced-body {
   display: grid;
-  row-gap: 14px;
-  margin-top: 14px;
+  row-gap: 12px;
+  margin-top: 12px;
 }
+
 .saved-secret-control {
   display: flex;
   flex: 1 1 auto;
@@ -537,51 +955,48 @@
   gap: 6px;
   min-width: 0;
 }
+
 .saved-secret-field {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
+
 .site-edit-form .settings-field:has(> .saved-secret-field) > :is(span, label):first-child {
   align-self: start;
   padding-block-start: 4px;
 }
+
 .saved-secret-hint {
   color: var(--text-faint);
   font-size: 11px;
   line-height: 1.3;
 }
-/* A hint under a whole row reads like the saved-password hint: it starts at
-   the control column (the label column plus the 12px gap) and sits 4px below
-   the row, which is the form's 14px row gap less 10px. */
+
 .site-edit-form .site-field-hint {
-  margin: -10px 0 0;
-  padding-inline-start: calc(var(--site-label-width) + 12px);
+  margin: -8px 0 0;
+  padding-inline-start: calc(var(--site-label-width) + 10px);
   font-size: 11.5px;
   line-height: 1.3;
 }
 
-/* The base bottom padding reserves the height of a file-list header. When an
-   error is present, that reserve becomes the space below the credentials
-   row for the error to sit in, so shrink it to just the error's own line
-   plus even breathing room above and below (4px each side of its 20px-tall
-   row) instead of adding a whole extra row; wrapped lines still grow the
-   form naturally past that. The margin-top claws back part of the row-gap
-   above the error so the row centers between the credentials row and the
-   panel's bottom edge rather than hugging one side. */
 .pane-source-wrap .connection-bar:has(> .conn-error) {
   padding-bottom: 4px;
 }
+
 .pane-source-wrap .connection-bar > .conn-error {
   margin-top: -2px;
 }
+
 .saved-secret-control .password-input {
   flex: 1 1 auto;
 }
+
 .site-edit-form .saved-secret-control input:not([type='checkbox']) {
   flex: 1 1 auto;
   min-width: 0;
 }
+
 .saved-secret-remove {
   flex: 0 0 auto;
   padding: 0;
@@ -590,10 +1005,12 @@
 .site-folder-select {
   min-width: 0;
 }
+
 .site-folder-select .language-select-trigger {
   width: 100%;
   min-width: 0;
 }
+
 .site-folder-dropdown:not(.select-menu-sizer) {
   width: var(--select-trigger-width);
   min-width: 0;
@@ -607,14 +1024,12 @@
 
 .menu-dropdown.site-appearance-dropdown {
   position: fixed;
-  /* SiteEditor supplies a clamped physical `left` coordinate inline. Clear
-     the generic logical start anchor, which becomes `right: 0` in RTL and
-     would otherwise stretch this compact grid between both window edges. */
   inset-inline-start: auto;
   min-width: 0;
   width: auto;
   padding: 5px;
 }
+
 .site-appearance-color {
   width: 14px;
   height: 14px;
@@ -623,19 +1038,23 @@
   border: 1px solid var(--border);
   background: var(--swatch-color, transparent);
 }
+
 .site-appearance-color.is-default {
   background: var(--text-secondary);
 }
+
 .menu-dropdown:is(.site-icon-dropdown, .site-color-dropdown) {
   width: auto;
   padding: 6px;
   overflow: hidden;
 }
+
 .site-appearance-dropdown .menu-items {
   display: grid;
   grid-template-columns: repeat(6, 30px);
   gap: 4px;
 }
+
 .site-appearance-dropdown .menu-item {
   justify-content: center;
   width: 30px;
@@ -645,22 +1064,35 @@
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
 }
+
 .site-appearance-dropdown .menu-item-icon {
   color: inherit;
 }
+
 .site-appearance-dropdown .menu-item:hover:not(:disabled),
 .site-appearance-dropdown .menu-item:focus-visible:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-raised);
 }
+
 .site-appearance-dropdown .menu-item[aria-checked='true'] {
   color: var(--accent-primary);
   border-color: var(--control-border-active);
   background: color-mix(in srgb, var(--accent-primary) 13%, var(--bg-panel));
 }
+
 .site-appearance-dropdown .menu-item[aria-checked='true']:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-primary) 22%, var(--bg-panel));
 }
+
 .site-appearance-dropdown :is(.menu-item-check, .menu-item-label) {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-scope-tab,
+  .site-manage-chevron svg,
+  .site-advanced > summary svg {
+    transition: none;
+  }
 }

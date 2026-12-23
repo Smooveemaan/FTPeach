@@ -63,8 +63,8 @@ destination. A **bookmark** saves the connection details so you can open a
 server again without typing them each time.
 
 <!-- verified-by: pr test/component/file-browser/paneActions.test.ts::the menus follow the order of the Explorer menu -->
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark through the form -->
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::clicking a site row connects; clicking its own buttons does not -->
+<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark in the inspector -->
+<!-- verified-by: pr test/component/sites/siteManager.test.tsx::single-click selects a row into inspector; double-click connects -->
 
 The **protocol** is the kind of connection your server accepts: FTP, FTPS, SFTP
 or WebDAV. Use the one supplied by your provider; they are not interchangeable.

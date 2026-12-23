@@ -4,6 +4,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Manage Bookmarks supports nested folders, multi-selection with Ctrl/Shift, and drag-and-drop
+  reordering of bookmarks and folders.
+
+### Changed
+
+- Manage Bookmarks opens as a split tree-and-inspector dialog with a Bookmarks / Local Paths
+  switcher, inline tree search, and hover actions to connect, duplicate, or delete.
+- The Bookmarks menu and pane bookmark switchers show nested bookmark folders, and the disconnected
+  Server pane labels its quick list "Recent Bookmarks".
+- Narrow error strips stack their action buttons below the message sooner and use a softer top
+  border.
+
 ## [0.8.5] - 2026-12-22
 
 ### Added

@@ -5,7 +5,7 @@ in without asking you to type that server password again. Start with
 [saving a connection](connecting.md#save-a-connection-you-will-use-again) if you
 have not created a bookmark yet.
 
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark through the form -->
+<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark in the inspector -->
 <!-- verified-by: pr test/unit/file-browser/paneSessionLifecycle.test.ts::the connect retried after trusting a key keeps the bookmark and its saved password -->
 
 ## Know which password is being requested

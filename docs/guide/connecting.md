@@ -70,7 +70,7 @@ opens **New Bookmark**; hover over a row to find its edit action.
 
 An existing bookmark's editor.
 
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark through the form -->
+<!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark in the inspector -->
 <!-- verified-by: pr test/unit/application/menus.test.ts::menu commands bind current tab, pane and theme and both copy refresh callbacks -->
 
 Click a bookmark row, or focus it and press `Enter` / `Return`, to connect. Search can find
@@ -78,9 +78,9 @@ bookmarks by name, host, user or folder, and numbered bookmarks sort naturally
 (`server2` before `server10`). Use names that distinguish production
 and test servers before you start copying files.
 
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::clicking a site row connects; clicking its own buttons does not -->
+<!-- verified-by: pr test/component/sites/siteManager.test.tsx::single-click selects a row into inspector; double-click connects -->
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::Enter connects a focused site row and toggles a focused folder row -->
-<!-- verified-by: pr test/component/sites/siteManager.test.tsx::search filters bookmarks by name, host, user and folder, and connects from results -->
+<!-- verified-by: pr test/component/sites/siteSearch.test.tsx::in-tree search preserves folder hierarchy, shows matchDetail only outside name, and supports keyboard shortcuts -->
 <!-- verified-by: pr test/unit/sites/siteManagerModel.test.ts::bookmark manager sorts numbered folders and sites in natural numeric order -->
 
 See [Protect passwords and move settings](passwords.md) before moving bookmarks to

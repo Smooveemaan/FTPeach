@@ -14,6 +14,8 @@ import ContextMenu from '../../components/ContextMenu.tsx';
 import Icon from '../../components/Icon.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
+import type { StatusStripTransitionPhase } from '../../components/StatusStripMessage.tsx';
+import { prefersReducedMotion } from '../../shared/reducedMotion.ts';
 import TruncatedText from '../../components/TruncatedText.tsx';
 
 import FileColumnHeader from './components/FileColumnHeader.tsx';
@@ -609,6 +611,7 @@ function FilePane({
   const activeRowId =
     activeIndexRef.current != null ? `file-row-${side}-${activeIndexRef.current}` : undefined;
   const hasAnyError = Boolean((errorMessages && errorMessages.length > 0) || errorMessage);
+  const errorVisible = Boolean(hasAnyError && onDismissError);
   const hasLoadError = loadFailed ?? hasAnyError;
   const folderSummary = useMemo(() => summarizeFolderEntries(entries), [entries]);
   const paneSummary = useMemo(
@@ -625,6 +628,26 @@ function FilePane({
           }),
     [disconnected, folderSummary, sorted, selectedNames, filterText, folderSizes, t],
   );
+  const canReplaceSummary = Boolean(paneSummary) && terminalMode !== 'maximized';
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const [prevErrorVisible, setPrevErrorVisible] = useState(errorVisible);
+  const [errorPhase, setErrorPhase] = useState<'idle' | StatusStripTransitionPhase>(() =>
+    errorVisible ? 'settled' : 'idle',
+  );
+  if (errorVisible !== prevErrorVisible) {
+    setPrevErrorVisible(errorVisible);
+    setErrorPhase(
+      errorVisible
+        ? canReplaceSummary && !prefersReducedMotion()
+          ? 'opening'
+          : 'settled'
+        : 'idle',
+    );
+  }
+  const showSummary =
+    Boolean(paneSummary) &&
+    (!errorVisible ||
+      ((errorPhase === 'opening' || errorPhase === 'closing') && canReplaceSummary));
 
   return (
     <div
@@ -800,8 +823,12 @@ function FilePane({
                 t={t}
               />
 
-              {paneSummary && !(hasAnyError && onDismissError) && (
-                <div className="pane-summary">
+              {showSummary && paneSummary && (
+                <div
+                  ref={summaryRef}
+                  className="pane-summary"
+                  aria-hidden={errorVisible || undefined}
+                >
                   <TruncatedText className="pane-summary-text" tooltip={paneSummary}>
                     {paneSummary}
                   </TruncatedText>
@@ -818,13 +845,15 @@ function FilePane({
               </div>
             </div>
 
-            {hasAnyError && onDismissError && (
+            {errorVisible && onDismissError && (
               <StatusStripMessage
                 className="pane-error-bar"
                 tone="error"
                 message={errorMessage}
                 items={errorMessages}
                 formatTime={formatLogTime.clock}
+                replacesRef={canReplaceSummary ? summaryRef : undefined}
+                onTransitionPhaseChange={setErrorPhase}
                 onDismissItem={(errorId) => {
                   const remaining = (errorMessages?.length ?? 1) - 1;
                   const active = document.activeElement;

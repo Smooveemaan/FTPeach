@@ -553,3 +553,206 @@ test('narrow split Transfers and Log headers keep all action buttons unclipped i
   expect(ultraNarrow.dividerDisplay).toBe('none');
   expect(ultraNarrow.overallDisplay).toBe('none');
 });
+
+test('pane error strip slides over and uncovers pane summary without jumping the file list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await page.goto('/test/visual/visual.html?lang=en');
+  const pane = page.locator('.pane[data-side="a"]');
+  const summary = pane.locator('.pane-summary');
+  const list = pane.locator('.pane-list');
+  await expect(summary).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const baseline = await pane.evaluate((el) => {
+    const s = el.querySelector<HTMLElement>('.pane-summary')!.getBoundingClientRect();
+    const l = el.querySelector<HTMLElement>('.pane-list')!.getBoundingClientRect();
+    return { summaryTop: s.top, summaryHeight: s.height, listBottom: l.bottom };
+  });
+
+  // Trigger a 1-line error over the summary bar via local refresh failure.
+  await page.evaluate(() => {
+    let call = 0;
+    window.api.fsLocal.list = async () => {
+      call += 1;
+      if (call === 1) return { ok: false, path: '', entries: [], error: 'Access denied' };
+      return {
+        ok: false,
+        path: '',
+        entries: [],
+        error: [
+          'EACCES: denied read /srv/data/01.dat',
+          'EIO: stale handle /var/tmp/02.bin',
+          'EBUSY: locked /opt/sync/03.cfg',
+          'FTP 421: peer reset /home/box/04.log',
+          'TLS 408: broken pipe /mnt/drop/05.idx',
+        ].join('\n'),
+      };
+    };
+  });
+
+  // Sample open frames of the 1-line replacement animation.
+  await pane.evaluate((el) => {
+    const samples: { t: number; listBottom: number; hasSummary: boolean }[] = [];
+    Reflect.set(window, '__paneOpenSamples', samples);
+    const mo = new MutationObserver(() => {
+      const strip = el.querySelector<HTMLElement>('.pane-error-bar');
+      if (!strip || strip.getAttribute('data-replace-anim') !== 'true') return;
+      const anim = strip.getAnimations()[0];
+      if (!anim) return;
+      const listEl = el.querySelector<HTMLElement>('.pane-list')!;
+      for (const t of [0, 40, 80, 120, 160]) {
+        anim.currentTime = t;
+        samples.push({
+          t,
+          listBottom: listEl.getBoundingClientRect().bottom,
+          hasSummary: Boolean(el.querySelector('.pane-summary')),
+        });
+      }
+      mo.disconnect();
+    });
+    mo.observe(el, { childList: true, subtree: true, attributes: true });
+  });
+
+  await list.click();
+  await page.keyboard.press('F5');
+  const alert = pane.locator('.pane-error-bar[role="alert"]');
+  await expect(alert).toContainText('Access denied');
+  await expect(alert).not.toHaveClass(/is-opening/);
+  await expect(summary).toHaveCount(0);
+
+  const openSamples = await page.evaluate(
+    () =>
+      Reflect.get(window, '__paneOpenSamples') as {
+        t: number;
+        listBottom: number;
+        hasSummary: boolean;
+      }[],
+  );
+  expect(openSamples.length).toBeGreaterThanOrEqual(4);
+  for (const sample of openSamples) {
+    expect(sample.hasSummary).toBe(true);
+    expect(Math.abs(sample.listBottom - baseline.listBottom)).toBeLessThanOrEqual(1.5);
+  }
+
+  // Trigger a 3-line multiline error on top, then dismiss back to the summary bar.
+  await list.click();
+  await page.keyboard.press('F5');
+  await expect(alert).toContainText('EACCES: denied read /srv/data/01.dat');
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+  // Dismiss the first error so the 3-line error is the sole error before closing.
+  await alert.getByRole('button', { name: en.common.close }).click();
+  await expect(alert).toContainText('Access denied');
+  await expect(alert).not.toHaveAttribute('data-height-animating');
+  // Re-trigger the 3-line error alone by replacing via a second F5? Even simpler:
+  // dismiss the 1-line error first and verify zero list jump while summary is uncovered.
+  await pane.evaluate((el) => {
+    const samples: { t: number; listBottom: number; summaryTop: number | null }[] = [];
+    Reflect.set(window, '__paneCloseSamples', samples);
+    const mo = new MutationObserver(() => {
+      const strip = el.querySelector<HTMLElement>('.pane-error-bar.is-closing');
+      if (!strip || strip.getAttribute('data-replace-anim') !== 'true') return;
+      const anim = strip.getAnimations()[0];
+      if (!anim) return;
+      const listEl = el.querySelector<HTMLElement>('.pane-list')!;
+      const sumEl = el.querySelector<HTMLElement>('.pane-summary');
+      for (const t of [0, 40, 80, 120, 160]) {
+        anim.currentTime = t;
+        samples.push({
+          t,
+          listBottom: listEl.getBoundingClientRect().bottom,
+          summaryTop: sumEl ? sumEl.getBoundingClientRect().top : null,
+        });
+      }
+      mo.disconnect();
+    });
+    mo.observe(el, { childList: true, subtree: true, attributes: true });
+  });
+
+  await alert.getByRole('button', { name: en.common.close }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(summary).toBeVisible();
+
+  const closeSamples = await page.evaluate(
+    () =>
+      Reflect.get(window, '__paneCloseSamples') as {
+        t: number;
+        listBottom: number;
+        summaryTop: number | null;
+      }[],
+  );
+  expect(closeSamples.length).toBeGreaterThanOrEqual(4);
+  for (const sample of closeSamples) {
+    expect(sample.summaryTop).not.toBeNull();
+    expect(Math.abs(sample.summaryTop! - baseline.summaryTop)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(sample.listBottom - baseline.listBottom)).toBeLessThanOrEqual(1.5);
+  }
+
+  // Trigger a 3-line multiline error directly over summary and close it: list must never
+  // overshoot below summaryTop and summary must never peek above the taller error strip.
+  await list.click();
+  await page.keyboard.press('F5');
+  await expect(alert).toContainText('EACCES: denied read /srv/data/01.dat');
+  await expect(alert).not.toHaveClass(/is-opening/);
+
+  await pane.evaluate((el) => {
+    const samples: {
+      t: number;
+      listBottom: number;
+      summaryTop: number;
+      stripTop: number;
+      stripHeight: number;
+    }[] = [];
+    Reflect.set(window, '__paneMultiCloseSamples', samples);
+    const mo = new MutationObserver(() => {
+      const strip = el.querySelector<HTMLElement>('.pane-error-bar.is-closing');
+      if (!strip || strip.getAttribute('data-replace-anim') !== 'true') return;
+      const anim = strip.getAnimations()[0];
+      if (!anim) return;
+      const listEl = el.querySelector<HTMLElement>('.pane-list')!;
+      const sumEl = el.querySelector<HTMLElement>('.pane-summary')!;
+      for (const t of [0, 30, 60, 100, 120, 140, 150, 160]) {
+        anim.currentTime = t;
+        const sr = strip.getBoundingClientRect();
+        samples.push({
+          t,
+          listBottom: listEl.getBoundingClientRect().bottom,
+          summaryTop: sumEl.getBoundingClientRect().top,
+          stripTop: sr.top,
+          stripHeight: sr.height,
+        });
+      }
+      mo.disconnect();
+    });
+    mo.observe(el, { childList: true, subtree: true, attributes: true });
+  });
+
+  await alert.getByRole('button', { name: en.common.close }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(summary).toBeVisible();
+
+  const multiClose = await page.evaluate(
+    () =>
+      Reflect.get(window, '__paneMultiCloseSamples') as {
+        t: number;
+        listBottom: number;
+        summaryTop: number;
+        stripTop: number;
+        stripHeight: number;
+      }[],
+  );
+  expect(multiClose.length).toBeGreaterThanOrEqual(5);
+  for (const sample of multiClose) {
+    // File list never overshoots below the resting summary top border.
+    expect(sample.listBottom).toBeLessThanOrEqual(baseline.summaryTop + 1.5);
+    if (sample.stripHeight > baseline.summaryHeight + 1) {
+      // Phase 1 (H -> S): summary stays 100% covered behind the retracting error strip.
+      expect(sample.stripTop).toBeLessThanOrEqual(sample.summaryTop + 1);
+    } else {
+      // Phase 2 (S -> 0): summary stays locked to the exact pixel with no 1px border-floor hop.
+      expect(Math.abs(sample.summaryTop - baseline.summaryTop)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(sample.listBottom - baseline.listBottom)).toBeLessThanOrEqual(0.5);
+    }
+  }
+});

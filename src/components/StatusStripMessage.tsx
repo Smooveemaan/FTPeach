@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon.tsx';
@@ -8,12 +8,17 @@ import { getInterfaceScale } from '../platform/interfaceScale.ts';
 import type { ErrorStackItem } from '../shared/errorStack.ts';
 import { prefersReducedMotion } from '../shared/reducedMotion.ts';
 
+export type StatusStripTransitionPhase = 'opening' | 'settled' | 'closing';
+
 export interface StatusStripMessageProps {
   message?: string | undefined;
   items?: readonly ErrorStackItem[] | undefined;
   tone?: 'error' | 'notice';
   className?: string;
   formatTime?: ((timestamp: number) => string) | undefined;
+  /** Element whose vertical footprint this strip replaces in place (e.g. `.pane-summary`). */
+  replacesRef?: RefObject<HTMLElement | null> | undefined;
+  onTransitionPhaseChange?: ((phase: StatusStripTransitionPhase) => void) | undefined;
   onDismiss?: (() => unknown) | undefined;
   onDismissItem?: ((id: number) => unknown) | undefined;
 }
@@ -29,7 +34,7 @@ const DEFAULT_VISIBLE_LINES = 4;
 const SINGLE_LINE_STRIP_HEIGHT_PX = 28;
 const FALLBACK_LINE_HEIGHT_PX = 16;
 const INLINE_GAP_PX = 8;
-const MIN_INLINE_TEXT_WIDTH_PX = 180;
+const MIN_INLINE_TEXT_WIDTH_PX = 320;
 const STACK_HYSTERESIS_PX = 4;
 /** Height of the docked 28px stacked action bar plus its 1px top border. */
 const STACKED_ACTIONS_HEIGHT_PX = SINGLE_LINE_STRIP_HEIGHT_PX + 1;
@@ -38,7 +43,42 @@ const MAX_CONTAINER_HEIGHT_RATIO = 0.55;
 const HEIGHT_ANIM_MS = 160;
 const EASE_OUT_EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const HOST_CONTAINER_SELECTOR =
-  '.site-manage-list-area, .site-manage-editor-area, .settings-panel-area, .pane-body, .app-shell';
+  '.bm-inspector, .modal-site-manager > .modal-body, .site-manage-editor-area, .settings-panel-area, .pane-split-area, .pane-body, .app-shell';
+
+function buildReplaceKeyframes(
+  height: number,
+  replaceHeight: number,
+  overlap: number,
+  direction: 'in' | 'out',
+): Keyframe[] {
+  const s = Math.min(height, replaceHeight);
+  if (direction === 'in') {
+    if (height <= s + 0.5) {
+      return [
+        { height: '0px', marginTop: '0px', opacity: 0 },
+        { height: `${height}px`, marginTop: `${-s}px`, opacity: 1 },
+      ];
+    }
+    const p = s / height;
+    return [
+      { offset: 0, height: '0px', marginTop: '0px', opacity: 0 },
+      { offset: p, height: `${s}px`, marginTop: `${-s}px`, opacity: 1 },
+      { offset: 1, height: `${height}px`, marginTop: `${-s}px`, opacity: 1 },
+    ];
+  }
+  if (height <= s + 0.5) {
+    return [
+      { height: `${height}px`, marginTop: `${-(overlap + s)}px`, opacity: 1 },
+      { height: '0px', marginTop: '0px', opacity: 0 },
+    ];
+  }
+  const q = Math.max(0, 1 - s / height);
+  return [
+    { offset: 0, height: `${height}px`, marginTop: `${-(overlap + s)}px`, opacity: 1 },
+    { offset: q, height: `${s}px`, marginTop: `${-s}px`, opacity: 1 },
+    { offset: 1, height: '0px', marginTop: '0px', opacity: 0 },
+  ];
+}
 
 function getLineHeight(scrollEl: HTMLElement): number {
   const parsed = parseFloat(getComputedStyle(scrollEl).lineHeight);
@@ -179,6 +219,8 @@ export default function StatusStripMessage({
   tone = 'error',
   className,
   formatTime,
+  replacesRef,
+  onTransitionPhaseChange,
   onDismiss,
   onDismissItem,
 }: StatusStripMessageProps) {
@@ -199,6 +241,10 @@ export default function StatusStripMessage({
   onDismissRef.current = onDismiss;
   const onDismissItemRef = useRef(onDismissItem);
   onDismissItemRef.current = onDismissItem;
+  const replacesRefCurrent = useRef(replacesRef);
+  replacesRefCurrent.current = replacesRef;
+  const onPhaseRef = useRef(onTransitionPhaseChange);
+  onPhaseRef.current = onTransitionPhaseChange;
 
   const [opening, setOpening] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -289,12 +335,18 @@ export default function StatusStripMessage({
   }, []);
 
   const mountedRef = useRef(false);
+  const justMountedRef = useRef(false);
   const pendingMountRef = useRef(false);
   const pendingFocusRef = useRef<{ action?: string; ariaLabel?: string } | null>(null);
   const prevHeightRef = useRef(0);
   const prevOverlapRef = useRef(0);
   const prevItemKeyRef = useRef(activeItemKey);
   const heightAnimRef = useRef<Animation | null>(null);
+  const replaceAnimRef = useRef<Animation | null>(null);
+  const replaceAnimPhaseRef = useRef<'in' | 'out' | 'done' | null>(null);
+  const replaceHeightRef = useRef(0);
+  const closeSnapshotRef = useRef<{ height: number; overlap: number } | null>(null);
+  const wasClosingRef = useRef(false);
   const skipNextHeightAnimRef = useRef(false);
   const closingIdRef = useRef<number | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
@@ -308,6 +360,19 @@ export default function StatusStripMessage({
       anim.cancel();
     }
     element?.removeAttribute('data-height-animating');
+  }, []);
+
+  const cancelReplaceAnimation = useCallback((element: HTMLElement | null) => {
+    const anim = replaceAnimRef.current;
+    if (anim) {
+      replaceAnimRef.current = null;
+      anim.onfinish = null;
+      anim.oncancel = null;
+      anim.cancel();
+    }
+    replaceAnimPhaseRef.current = null;
+    replaceHeightRef.current = 0;
+    element?.removeAttribute('data-replace-anim');
   }, []);
 
   const applyOverlap = useCallback((element: HTMLElement, overlap: number) => {
@@ -369,17 +434,45 @@ export default function StatusStripMessage({
     match?.focus({ preventScroll: true });
   }, [stacked]);
 
-  const finishMountEntrance = useCallback((element: HTMLElement) => {
-    const height = element.getBoundingClientRect().height || element.scrollHeight;
-    prevHeightRef.current = height;
-    prevOverlapRef.current = 0;
-    pendingMountRef.current = false;
-    mountedRef.current = true;
-    if (height > 0 && !prefersReducedMotion()) {
+  const finishMountEntrance = useCallback(
+    (element: HTMLElement) => {
+      const height = element.getBoundingClientRect().height || element.scrollHeight;
+      prevHeightRef.current = height;
+      prevOverlapRef.current = 0;
+      pendingMountRef.current = false;
+      mountedRef.current = true;
+      justMountedRef.current = true;
+      if (height <= 0 || prefersReducedMotion()) {
+        onPhaseRef.current?.('settled');
+        return;
+      }
+      const replaceHeight =
+        replacesRefCurrent.current?.current?.getBoundingClientRect().height ?? 0;
+      if (replaceHeight > 0 && typeof element.animate === 'function') {
+        cancelReplaceAnimation(element);
+        replaceAnimPhaseRef.current = 'in';
+        replaceHeightRef.current = Math.min(height, replaceHeight);
+        element.setAttribute('data-replace-anim', 'true');
+        const anim = element.animate(buildReplaceKeyframes(height, replaceHeight, 0, 'in'), {
+          duration: HEIGHT_ANIM_MS,
+          easing: EASE_OUT_EXPO,
+          fill: 'forwards',
+        });
+        replaceAnimRef.current = anim;
+        anim.onfinish = () => {
+          if (replaceAnimRef.current !== anim) return;
+          replaceAnimPhaseRef.current = 'done';
+          setOpening(false);
+          onPhaseRef.current?.('settled');
+        };
+        setOpening(true);
+        return;
+      }
       element.style.setProperty('--strip-height', `${height}px`);
       setOpening(true);
-    }
-  }, []);
+    },
+    [cancelReplaceAnimation],
+  );
 
   // Initial slide-up entrance animation when the strip mounts with content.
   useLayoutEffect(() => {
@@ -403,8 +496,24 @@ export default function StatusStripMessage({
       resizeCleanupRef.current?.();
       resizeCleanupRef.current = null;
       cancelHeightAnimation(element);
+      cancelReplaceAnimation(element);
     };
-  }, [cancelHeightAnimation, finishMountEntrance, hasActiveItem, measureOverflow]);
+  }, [
+    cancelHeightAnimation,
+    cancelReplaceAnimation,
+    finishMountEntrance,
+    hasActiveItem,
+    measureOverflow,
+  ]);
+
+  // Clear the held opening WAAPI animation in the exact layout commit where the
+  // replaced element (e.g. `.pane-summary`) unmounts, so total height never shifts.
+  useLayoutEffect(() => {
+    const element = stripRef.current;
+    if (!element || opening || closing || replaceAnimPhaseRef.current !== 'done') return;
+    cancelReplaceAnimation(element);
+    prevHeightRef.current = element.getBoundingClientRect().height;
+  }, [cancelReplaceAnimation, closing, opening]);
 
   // Smoothly animate height (and upward overlap when expanded beyond 4 lines)
   // when switching errors, stacking a new error, closing one of multiple errors,
@@ -418,7 +527,12 @@ export default function StatusStripMessage({
     if (!mountedRef.current) {
       if (pendingMountRef.current && !measureOverflow()) {
         finishMountEntrance(element);
+        justMountedRef.current = false;
       }
+      return;
+    }
+    if (justMountedRef.current) {
+      justMountedRef.current = false;
       return;
     }
 
@@ -447,18 +561,25 @@ export default function StatusStripMessage({
 
     let fromHeight = prevHeightRef.current;
     let fromOverlap = prevOverlapRef.current;
+    const interruptedClosing = wasClosingRef.current && !closing;
+    wasClosingRef.current = closing;
     if (heightAnimRef.current) {
       fromHeight = element.getBoundingClientRect().height;
       const liveMarginTop = parseFloat(getComputedStyle(element).marginTop);
       fromOverlap = Number.isFinite(liveMarginTop) ? Math.max(0, -liveMarginTop) : fromOverlap;
       cancelHeightAnimation(element);
-    } else if (opening) {
-      // A second error arrived before the entrance animation finished: take over
-      // seamlessly from the current in-flight height.
+    } else if (opening || interruptedClosing) {
+      // A new error arrived mid-entrance or mid-close: capture live geometry and
+      // take over seamlessly without flashing back to full height.
       fromHeight = element.getBoundingClientRect().height;
-      fromOverlap = 0;
-      element.classList.remove('is-opening');
-      setOpening(false);
+      const liveMarginTop = parseFloat(getComputedStyle(element).marginTop);
+      const replaced = replaceHeightRef.current;
+      fromOverlap = Number.isFinite(liveMarginTop) ? Math.max(0, -liveMarginTop - replaced) : 0;
+      cancelReplaceAnimation(element);
+      closeSnapshotRef.current = null;
+      element.classList.remove('is-opening', 'is-closing');
+      if (opening) setOpening(false);
+      onPhaseRef.current?.('settled');
     }
 
     const toOverlap = getExpandedOverlap(scrollEl, expandedHeight);
@@ -515,6 +636,8 @@ export default function StatusStripMessage({
     activeTime,
     applyOverlap,
     cancelHeightAnimation,
+    cancelReplaceAnimation,
+    closing,
     expandedHeight,
     finishMountEntrance,
     measureOverflow,
@@ -564,8 +687,10 @@ export default function StatusStripMessage({
     setActiveExpandedHeight,
   ]);
 
-  // Collapse-out animation when dismissing the last remaining error.
-  useEffect(() => {
+  // Collapse-out animation when dismissing the last remaining error. Uses a
+  // WAAPI replacement sweep when uncovering an element underneath (e.g. `.pane-summary`)
+  // so the replaced bar is already in place before the first frame paints.
+  useLayoutEffect(() => {
     if (!closing) return;
     const finishDismiss = () => {
       const id = closingIdRef.current;
@@ -576,7 +701,45 @@ export default function StatusStripMessage({
       }
     };
     const element = stripRef.current;
-    if (!element || typeof element.getAnimations !== 'function') {
+    if (!element) {
+      finishDismiss();
+      return;
+    }
+    const snap = closeSnapshotRef.current;
+    closeSnapshotRef.current = null;
+    const replaceHeight = replacesRefCurrent.current?.current?.getBoundingClientRect().height ?? 0;
+
+    if (
+      snap &&
+      snap.height > 0 &&
+      replaceHeight > 0 &&
+      !prefersReducedMotion() &&
+      typeof element.animate === 'function'
+    ) {
+      cancelReplaceAnimation(element);
+      replaceAnimPhaseRef.current = 'out';
+      replaceHeightRef.current = Math.min(snap.height, replaceHeight);
+      element.setAttribute('data-replace-anim', 'true');
+      const anim = element.animate(
+        buildReplaceKeyframes(snap.height, replaceHeight, snap.overlap, 'out'),
+        { duration: HEIGHT_ANIM_MS, easing: EASE_OUT_EXPO, fill: 'forwards' },
+      );
+      replaceAnimRef.current = anim;
+      let cancelled = false;
+      anim.onfinish = () => {
+        if (!cancelled && replaceAnimRef.current === anim) finishDismiss();
+      };
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    cancelReplaceAnimation(element);
+    if (snap && snap.height > 0) {
+      element.style.setProperty('--strip-height', `${snap.height}px`);
+      element.style.setProperty('--strip-overlap', `${-snap.overlap}px`);
+    }
+    if (typeof element.getAnimations !== 'function') {
       finishDismiss();
       return;
     }
@@ -592,7 +755,7 @@ export default function StatusStripMessage({
     return () => {
       cancelled = true;
     };
-  }, [closing]);
+  }, [cancelReplaceAnimation, closing]);
 
   const startResize = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.button !== 0 || closing) return;
@@ -678,13 +841,24 @@ export default function StatusStripMessage({
     const element = stripRef.current;
     const scrollEl = scrollRef.current;
     if (element) {
-      cancelHeightAnimation(element);
       const height = element.getBoundingClientRect().height || element.scrollHeight;
+      const liveMarginTop = parseFloat(getComputedStyle(element).marginTop);
+      const replaced = replaceHeightRef.current;
+      const overlap =
+        heightAnimRef.current || replaceAnimRef.current
+          ? Number.isFinite(liveMarginTop)
+            ? Math.max(0, -liveMarginTop - replaced)
+            : 0
+          : scrollEl
+            ? getExpandedOverlap(scrollEl, expandedHeightRef.current)
+            : 0;
+      cancelHeightAnimation(element);
+      closeSnapshotRef.current = { height, overlap };
       if (height > 0) element.style.setProperty('--strip-height', `${height}px`);
-      const overlap = scrollEl ? getExpandedOverlap(scrollEl, expandedHeightRef.current) : 0;
       element.style.setProperty('--strip-overlap', `${-overlap}px`);
     }
     closingIdRef.current = activeItem.id;
+    onPhaseRef.current?.('closing');
     setOpening(false);
     setClosing(true);
   };
@@ -783,8 +957,9 @@ export default function StatusStripMessage({
       role={isError ? 'alert' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
       onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && opening) {
+        if (event.target === event.currentTarget && opening && !replaceAnimRef.current) {
           setOpening(false);
+          onPhaseRef.current?.('settled');
           if (stripRef.current) {
             prevHeightRef.current = stripRef.current.getBoundingClientRect().height;
           }

@@ -281,7 +281,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 @keyframes status-strip-in {
   from {
     height: 0;
-    border-top-width: 0;
     opacity: 0;
   }
   to {
@@ -299,7 +298,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   to {
     height: 0;
     margin-top: 0;
-    border-top-width: 0;
     opacity: 0;
   }
 }
@@ -319,7 +317,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   flex-direction: column;
   flex: 0 0 auto;
   background: var(--bg-base);
-  border-top: 1px solid var(--divider-color);
+  border-top: 1px solid var(--border-soft);
 }
 /* Expanding beyond 4 lines rises over the adjacent pane/log surface via negative
    margin-top so the resting docked footprint never shifts or crushes LOG / TRANSFERS. */
@@ -329,8 +327,10 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 .status-strip-error.is-opening,
 .status-strip-error.is-closing,
-.status-strip-error[data-height-animating] {
+.status-strip-error[data-height-animating],
+.status-strip-error[data-replace-anim='true'] {
   overflow: hidden;
+  min-height: 0;
 }
 .status-strip-error.is-opening {
   animation: status-strip-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -338,6 +338,10 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .status-strip-error.is-closing {
   pointer-events: none;
   animation: status-strip-out 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.status-strip-error[data-replace-anim='true'].is-opening,
+.status-strip-error[data-replace-anim='true'].is-closing {
+  animation: none;
 }
 
 
@@ -384,9 +388,20 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   justify-content: flex-end;
   padding-block: 0;
 }
+/* During open/close animations, paint the 1px top hairline with an inset shadow
+   instead of border-top so fractional border snapping never clamps height at 1px
+   and causes a 1px hop on the last frames before unmount. */
+.status-strip-error.is-opening,
+.status-strip-error.is-closing,
+.status-strip-error[data-replace-anim='true'] {
+  border-top-width: 0;
+  box-shadow: inset 0 1px 0 var(--border-soft);
+}
 .status-strip-error.is-opening .status-strip-error-body,
-.status-strip-error.is-closing .status-strip-error-body {
+.status-strip-error.is-closing .status-strip-error-body,
+.status-strip-error[data-replace-anim='true'] .status-strip-error-body {
   flex: none;
+  padding-top: 1px;
 }
 
 .status-strip-error-scroll {
@@ -418,6 +433,9 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 .btn.strip-btn.status-strip-error-action-btn {
   flex: 0 1 auto;
   min-width: 0;
+  height: 24px;
+  padding-inline: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .modal .status-strip-error-inner {
@@ -484,31 +502,33 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   min-height: 28px;
   max-width: 100%;
   flex-wrap: nowrap;
+  align-items: center;
   align-self: flex-end;
   background: var(--bg-base);
 }
 .status-strip-error-actions > .strip-group {
   height: 28px;
+  align-items: center;
+  gap: 2px;
+  border-inline-start: none;
 }
-/* On multiline inline strips (> 28px tall), close the top and trailing edges of
-   the docked 28px action cluster with 1px hairlines so dividers form a finished
-   corner tab instead of ending in empty space. */
-.status-strip-error[data-multiline='true']:not([data-stacked='true'])
-  .status-strip-error-actions
-  > .strip-group {
-  border-top: 1px solid var(--strip-divider-color);
-}
-.status-strip-error[data-multiline='true']:not([data-stacked='true'])
-  .status-strip-error-actions::after {
+.status-strip-error-actions > .strip-group + .strip-group::before {
   content: '';
-  box-sizing: content-box;
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 0;
-  border-inline-end: 1px solid var(--strip-divider-color);
-  pointer-events: none;
-  z-index: 3;
+  width: 1px;
+  height: 14px;
+  flex: 0 0 auto;
+  margin-inline: 3px;
+  background: var(--strip-divider-color);
+}
+.status-strip-error-actions .btn.strip-btn.strip-btn-icon {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+.status-strip-error-actions
+  .btn.strip-btn.strip-btn-icon:is(:hover, :active):not(:disabled):not([aria-disabled='true']) {
+  background: transparent;
 }
 /* When actions cannot share a single row with the message, dock them into a
    full-width 28px footer bar below the scroll viewport separated by an
@@ -518,7 +538,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   position: static;
   box-sizing: content-box;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: flex-end;
   flex: 0 0 auto;
   align-self: stretch;
@@ -531,10 +551,6 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   padding-inline: var(--modal-inset);
 }
 
-.status-strip-error-pager .btn.strip-btn-icon {
-  width: 24px;
-  min-width: 24px;
-}
 .status-strip-error-pager .strip-btn svg:dir(rtl) {
   transform: scaleX(-1);
 }

@@ -511,7 +511,7 @@
         "focusPane": "Przejdź do panelu ({{side}})",
         "search": "Wyszukaj ({{side}})",
         "toggleHiddenFiles": "Pokaż/ukryj ukryte pliki",
-        "newConnection": "Nowe połączenie",
+        "newConnection": "Nowe połączenie ({{side}})",
         "save": "Zapisz ({{side}})",
         "openSettings": "Otwórz ustawienia",
         "newTab": "Nowa karta",
@@ -564,7 +564,6 @@
       "systemModeUnlockHint": "Odblokuj sejf, aby przejść na ochronę systemową.",
       "lockNow": "Zablokuj teraz",
       "autoLock": "Automatyczna blokada po, min",
-      "autoLockDisabled": "Wyłączone",
       "autoLockHint": "Blokuje sejf po okresie bezczynności, a także po zablokowaniu Windows lub ukryciu okna FTPeach. 0 wyłącza licznik czasu. Otwarte połączenia pozostają aktywne.",
       "autoLockHint_macos": "Blokuje sejf po okresie bezczynności, a także po zablokowaniu Maca lub ukryciu okna FTPeach. 0 wyłącza licznik czasu. Otwarte połączenia pozostają aktywne.",
       "autoLockHint_linux": "Blokuje sejf po okresie bezczynności, a także po zablokowaniu sesji lub ukryciu okna FTPeach. 0 wyłącza licznik czasu. Otwarte połączenia pozostają aktywne.",
@@ -815,8 +814,6 @@
       "status": "Status"
     },
     "empty": "W tym miejscu będą wyświetlane przesyłane i pobierane pliki",
-    "newTransfers_one": "{{count}} nowy transfer",
-    "newTransfers_other": "{{count}} nowego transferu",
     "status": {
       "queued": "W kolejce",
       "waiting": "Oczekiwanie…",
@@ -849,9 +846,7 @@
     "pauseUnsupportedServerCopy": "Podczas kopiowania na serwerze nie można wstrzymać transferu",
     "pauseUnsupportedWebdav": "WebDAV nie obsługuje wstrzymywania",
     "retryUnsupportedConnection": "Ponowienie jest niedostępne: połączenie zostało zamknięte",
-    "pauseUnsupportedLocal": "Tego lokalnego kopiowania pliku nie można wstrzymać.",
-    "newTransfers_few": "{{count}} nowe transfery",
-    "newTransfers_many": "{{count}} nowych transferów"
+    "pauseUnsupportedLocal": "Tego lokalnego kopiowania pliku nie można wstrzymać."
   },
   "log": {
     "connecting": "Nawiązywanie połączenia z {{addr}}...",
@@ -1038,7 +1033,7 @@
     "chooseLocalPath": "Wybierz folder lokalny",
     "importBookmarks": "Importuj…",
     "exportBookmarks": "Eksportuj…",
-    "sortMode": "Sortowanie zakładek",
+    "sortMode": "Kolejność sortowania",
     "sortManual": "Ręcznie",
     "sortName": "Według nazwy",
     "sortProtocol": "Według protokołu",
@@ -1126,7 +1121,7 @@
       "label": "Weryfikuj certyfikat"
     },
     "cleartextToggle": {
-      "tooltip": "Adres http:// wysyła hasło bez szyfrowania. FTPeach najpierw próbuje https:// i bez tej opcji się nie zaloguje.",
+      "tooltip": "Adres http:// wysyła hasło bez szyfrowania. Bez tej opcji FTPeach wysyła hasło tylko wtedy, gdy serwer przekieruje na https:// na tym samym hoście.",
       "label": "Zezwalaj na logowanie bez szyfrowania"
     },
     "authToggle": {
@@ -1212,6 +1207,7 @@
     "orientationNarrow": "Panele ułożone jeden nad drugim — okno jest zbyt wąskie, by pokazać je obok siebie",
     "orientationToRow": "Ułóż panele obok siebie",
     "orientationToStacked": "Ułóż panele jeden nad drugim",
+    "pauseUnsupported": "Bieżące transfery nie obsługują wstrzymywania",
     "pauseUnsupportedWebdav": "WebDAV nie obsługuje wstrzymywania",
     "pauseActive": "Wstrzymaj aktywne transfery",
     "resumeAllPaused": "Wznów wszystkie wstrzymane transfery",

@@ -497,7 +497,7 @@
         "focusPane": "Chuyển tiêu điểm sang khung ({{side}})",
         "search": "Tìm kiếm ({{side}})",
         "toggleHiddenFiles": "Hiện/ẩn tệp ẩn",
-        "newConnection": "Kết nối mới",
+        "newConnection": "Kết nối mới ({{side}})",
         "save": "Lưu ({{side}})",
         "openSettings": "Mở cài đặt",
         "newTab": "Tab mới",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Hãy mở khóa kho bảo mật để chuyển sang bảo vệ hệ thống.",
       "lockNow": "Khóa ngay",
       "autoLock": "Tự động khóa sau, phút",
-      "autoLockDisabled": "Đã tắt",
       "autoLockHint": "Khóa kho bảo mật sau một khoảng thời gian không hoạt động, cũng như khi Windows khóa hoặc cửa sổ FTPeach bị ẩn. 0 sẽ tắt bộ hẹn giờ. Các kết nối đang mở vẫn hoạt động.",
       "autoLockHint_macos": "Khóa kho bảo mật sau một khoảng thời gian không hoạt động, cũng như khi Mac khóa hoặc cửa sổ FTPeach bị ẩn. 0 sẽ tắt bộ hẹn giờ. Các kết nối đang mở vẫn hoạt động.",
       "autoLockHint_linux": "Khóa kho bảo mật sau một khoảng thời gian không hoạt động, cũng như khi phiên bị khóa hoặc cửa sổ FTPeach bị ẩn. 0 sẽ tắt bộ hẹn giờ. Các kết nối đang mở vẫn hoạt động.",
@@ -797,8 +796,6 @@
       "status": "Trạng thái"
     },
     "empty": "Các lượt tải lên và tải xuống sẽ hiển thị tại đây",
-    "newTransfers_one": "{{count}} lượt truyền mới",
-    "newTransfers_other": "{{count}} lượt truyền mới",
     "status": {
       "queued": "Đang chờ",
       "waiting": "Đang chờ…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Chọn thư mục cục bộ",
     "importBookmarks": "Nhập…",
     "exportBookmarks": "Xuất…",
-    "sortMode": "Sắp xếp dấu trang",
+    "sortMode": "Thứ tự sắp xếp",
     "sortManual": "Thủ công",
     "sortName": "Theo tên",
     "sortProtocol": "Theo giao thức",
@@ -1100,7 +1097,7 @@
       "label": "Xác minh chứng chỉ"
     },
     "cleartextToggle": {
-      "tooltip": "Địa chỉ http:// gửi mật khẩu không được mã hóa. FTPeach thử https:// trước và sẽ không đăng nhập nếu không bật tùy chọn này.",
+      "tooltip": "Địa chỉ http:// gửi mật khẩu không được mã hóa. Nếu không bật tùy chọn này, FTPeach chỉ gửi mật khẩu khi máy chủ chuyển hướng sang https:// trên cùng máy chủ lưu trữ.",
       "label": "Cho phép đăng nhập không mã hóa"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Các khung đang xếp chồng — cửa sổ quá hẹp để đặt cạnh nhau",
     "orientationToRow": "Đặt các khung cạnh nhau",
     "orientationToStacked": "Xếp các khung chồng lên nhau",
+    "pauseUnsupported": "Các lượt truyền hiện tại không hỗ trợ tạm dừng",
     "pauseUnsupportedWebdav": "WebDAV không hỗ trợ tạm dừng",
     "pauseActive": "Tạm dừng các lượt truyền đang chạy",
     "resumeAllPaused": "Tiếp tục tất cả các lượt truyền đang tạm dừng",

@@ -497,7 +497,7 @@
         "focusPane": "Fokuskan panel ({{side}})",
         "search": "Cari ({{side}})",
         "toggleHiddenFiles": "Tampilkan atau sembunyikan file tersembunyi",
-        "newConnection": "Koneksi baru",
+        "newConnection": "Koneksi baru ({{side}})",
         "save": "Simpan ({{side}})",
         "openSettings": "Buka pengaturan",
         "newTab": "Tab baru",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Buka kunci brankas untuk beralih ke perlindungan sistem.",
       "lockNow": "Kunci sekarang",
       "autoLock": "Penguncian otomatis setelah, menit",
-      "autoLockDisabled": "Nonaktif",
       "autoLockHint": "Mengunci brankas setelah tidak ada aktivitas selama beberapa waktu, juga saat Windows dikunci atau jendela FTPeach disembunyikan. 0 menonaktifkan timer. Koneksi yang terbuka tetap aktif.",
       "autoLockHint_macos": "Mengunci brankas setelah tidak ada aktivitas selama beberapa waktu, juga saat Mac dikunci atau jendela FTPeach disembunyikan. 0 menonaktifkan timer. Koneksi yang terbuka tetap aktif.",
       "autoLockHint_linux": "Mengunci brankas setelah tidak ada aktivitas selama beberapa waktu, juga saat sesi dikunci atau jendela FTPeach disembunyikan. 0 menonaktifkan timer. Koneksi yang terbuka tetap aktif.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Unggahan dan unduhan akan muncul di sini",
-    "newTransfers_one": "{{count}} transfer baru",
-    "newTransfers_other": "{{count}} transfer baru",
     "status": {
       "queued": "Dalam antrean",
       "waiting": "Menunggu…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Pilih folder lokal",
     "importBookmarks": "Impor…",
     "exportBookmarks": "Ekspor…",
-    "sortMode": "Penyortiran bookmark",
+    "sortMode": "Urutan penyortiran",
     "sortManual": "Manual",
     "sortName": "Berdasarkan nama",
     "sortProtocol": "Berdasarkan protokol",
@@ -1100,7 +1097,7 @@
       "label": "Verifikasi sertifikat"
     },
     "cleartextToggle": {
-      "tooltip": "Alamat http:// mengirim kata sandi tanpa enkripsi. FTPeach mencoba https:// terlebih dahulu dan tidak akan masuk tanpa opsi ini.",
+      "tooltip": "Alamat http:// mengirim kata sandi tanpa enkripsi. Tanpa opsi ini, FTPeach hanya mengirim kata sandi jika server mengalihkan ke https:// pada host yang sama.",
       "label": "Izinkan masuk tanpa enkripsi"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Panel-panel ditumpuk — jendela terlalu sempit untuk tampilan berdampingan",
     "orientationToRow": "Susun panel secara berdampingan",
     "orientationToStacked": "Tumpuk panel satu di atas yang lain",
+    "pauseUnsupported": "Transfer yang sedang berjalan tidak mendukung jeda",
     "pauseUnsupportedWebdav": "WebDAV tidak mendukung jeda",
     "pauseActive": "Jeda transfer yang sedang berlangsung",
     "resumeAllPaused": "Lanjutkan semua transfer yang dijeda",

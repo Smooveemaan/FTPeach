@@ -497,7 +497,7 @@
         "focusPane": "Focus pane ({{side}})",
         "search": "Search ({{side}})",
         "toggleHiddenFiles": "Toggle hidden files",
-        "newConnection": "New connection",
+        "newConnection": "New connection ({{side}})",
         "save": "Save ({{side}})",
         "openSettings": "Open settings",
         "newTab": "New tab",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Unlock the vault to switch to system protection.",
       "lockNow": "Lock now",
       "autoLock": "Auto-lock after, min",
-      "autoLockDisabled": "Disabled",
       "autoLockHint": "Locks the vault after a period of inactivity, and also when Windows locks or the FTPeach window is hidden. 0 turns the timer off. Open connections keep running.",
       "autoLockHint_macos": "Locks the vault after a period of inactivity, and also when your Mac locks or the FTPeach window is hidden. 0 turns the timer off. Open connections keep running.",
       "autoLockHint_linux": "Locks the vault after a period of inactivity, and also when your session locks or the FTPeach window is hidden. 0 turns the timer off. Open connections keep running.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Uploads and downloads will appear here",
-    "newTransfers_one": "{{count}} new transfer",
-    "newTransfers_other": "{{count}} new transfers",
     "status": {
       "queued": "Queued",
       "waiting": "Waiting…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Choose local folder",
     "importBookmarks": "Import…",
     "exportBookmarks": "Export…",
-    "sortMode": "Bookmark sorting",
+    "sortMode": "Sort order",
     "sortManual": "Manual",
     "sortName": "By name",
     "sortProtocol": "By protocol",
@@ -1100,7 +1097,7 @@
       "label": "Verify certificate"
     },
     "cleartextToggle": {
-      "tooltip": "An http:// address sends the password unencrypted. FTPeach tries https:// first and refuses to sign in without this.",
+      "tooltip": "An http:// address sends the password unencrypted. Without this, FTPeach sends the password only if the server redirects to https:// on the same host.",
       "label": "Allow unencrypted sign-in"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Panes stacked — the window is too narrow for a side-by-side view",
     "orientationToRow": "Arrange panes side by side",
     "orientationToStacked": "Stack panes on top of each other",
+    "pauseUnsupported": "Current transfers do not support pause",
     "pauseUnsupportedWebdav": "Pause is not supported by WebDAV",
     "pauseActive": "Pause active transfers",
     "resumeAllPaused": "Resume all paused transfers",

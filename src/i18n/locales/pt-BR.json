@@ -504,7 +504,7 @@
         "focusPane": "Focar painel ({{side}})",
         "search": "Pesquisar ({{side}})",
         "toggleHiddenFiles": "Mostrar/ocultar arquivos ocultos",
-        "newConnection": "Nova conexão",
+        "newConnection": "Nova conexão ({{side}})",
         "save": "Salvar ({{side}})",
         "openSettings": "Abrir configurações",
         "newTab": "Nova aba",
@@ -557,7 +557,6 @@
       "systemModeUnlockHint": "Desbloqueie o cofre para mudar para a proteção do sistema.",
       "lockNow": "Bloquear agora",
       "autoLock": "Bloqueio automático após, min",
-      "autoLockDisabled": "Desativado",
       "autoLockHint": "Bloqueia o cofre após um período de inatividade e também quando o Windows é bloqueado ou a janela do FTPeach fica oculta. 0 desativa o temporizador. As conexões abertas continuam ativas.",
       "autoLockHint_macos": "Bloqueia o cofre após um período de inatividade e também quando o Mac é bloqueado ou a janela do FTPeach fica oculta. 0 desativa o temporizador. As conexões abertas continuam ativas.",
       "autoLockHint_linux": "Bloqueia o cofre após um período de inatividade e também quando a sessão é bloqueada ou a janela do FTPeach fica oculta. 0 desativa o temporizador. As conexões abertas continuam ativas.",
@@ -806,8 +805,6 @@
       "status": "Status"
     },
     "empty": "Os envios e downloads aparecerão aqui",
-    "newTransfers_one": "{{count}} nova transferência",
-    "newTransfers_other": "{{count}} novas transferências",
     "status": {
       "queued": "Na fila",
       "waiting": "Aguardando…",
@@ -840,8 +837,7 @@
     "pauseUnsupportedServerCopy": "Não é possível pausar ao copiar no servidor",
     "pauseUnsupportedWebdav": "O WebDAV não permite pausar",
     "retryUnsupportedConnection": "Não é possível tentar novamente: a conexão foi encerrada",
-    "pauseUnsupportedLocal": "Esta cópia local de arquivo não pode ser pausada.",
-    "newTransfers_many": "{{count}} novas transferências"
+    "pauseUnsupportedLocal": "Esta cópia local de arquivo não pode ser pausada."
   },
   "log": {
     "connecting": "Conectando-se a {{addr}}...",
@@ -1025,7 +1021,7 @@
     "chooseLocalPath": "Escolher pasta local",
     "importBookmarks": "Importar…",
     "exportBookmarks": "Exportar…",
-    "sortMode": "Ordenação dos favoritos",
+    "sortMode": "Ordem de classificação",
     "sortManual": "Manual",
     "sortName": "Por nome",
     "sortProtocol": "Por protocolo",
@@ -1113,7 +1109,7 @@
       "label": "Verificar certificado"
     },
     "cleartextToggle": {
-      "tooltip": "Um endereço http:// envia a senha sem criptografia. O FTPeach tenta https:// primeiro e não faz login sem esta opção.",
+      "tooltip": "Um endereço http:// envia a senha sem criptografia. Sem esta opção, o FTPeach só envia a senha se o servidor redirecionar para https:// no mesmo host.",
       "label": "Permitir login sem criptografia"
     },
     "authToggle": {
@@ -1199,6 +1195,7 @@
     "orientationNarrow": "Painéis empilhados — a janela é estreita demais para uma visualização lado a lado",
     "orientationToRow": "Organizar painéis lado a lado",
     "orientationToStacked": "Empilhar painéis um sobre o outro",
+    "pauseUnsupported": "As transferências atuais não permitem pausar",
     "pauseUnsupportedWebdav": "O WebDAV não permite pausar",
     "pauseActive": "Pausar as transferências ativas",
     "resumeAllPaused": "Retomar todas as transferências pausadas",

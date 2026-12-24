@@ -19,6 +19,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   transfers or unsynced edits.
 - On macOS, right-dragging files opens the Copy/Move menu, and dragging local files onto another
   volume on macOS or Linux copies by default instead of moving.
+- Right-clicking a file with two Computer panes shows "Copy to other pane" instead of "Upload to
+  other pane".
+- The disabled Pause button in the toolbar and Transfers header mentions WebDAV only for WebDAV
+  uploads, showing a general message for local and server-to-server copies.
+- The pane terminal button shows "Expand terminal" while the SSH terminal is collapsed, Settings >
+  Shortcuts labels both "New connection" entries with their pane side, and the WebDAV "Allow
+  unencrypted sign-in" hint accurately describes same-host `https://` redirects.
 
 ## [0.8.5] - 2026-12-22
 

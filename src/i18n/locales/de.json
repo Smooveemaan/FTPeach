@@ -497,7 +497,7 @@
         "focusPane": "Bereich fokussieren ({{side}})",
         "search": "Suchen ({{side}})",
         "toggleHiddenFiles": "Versteckte Dateien ein-/ausblenden",
-        "newConnection": "Neue Verbindung",
+        "newConnection": "Neue Verbindung ({{side}})",
         "save": "Speichern ({{side}})",
         "openSettings": "Einstellungen öffnen",
         "newTab": "Neuer Tab",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Entsperren Sie den Tresor, um zum Systemschutz zu wechseln.",
       "lockNow": "Jetzt sperren",
       "autoLock": "Automatische Sperre nach, Min.",
-      "autoLockDisabled": "Deaktiviert",
       "autoLockHint": "Sperrt den Tresor nach einer Zeit der Inaktivität und außerdem, wenn Windows gesperrt oder das FTPeach-Fenster ausgeblendet wird. 0 deaktiviert den Timer. Offene Verbindungen bleiben bestehen.",
       "autoLockHint_macos": "Sperrt den Tresor nach einer Zeit der Inaktivität und außerdem, wenn Ihr Mac gesperrt oder das FTPeach-Fenster ausgeblendet wird. 0 deaktiviert den Timer. Offene Verbindungen bleiben bestehen.",
       "autoLockHint_linux": "Sperrt den Tresor nach einer Zeit der Inaktivität und außerdem, wenn Ihre Sitzung gesperrt oder das FTPeach-Fenster ausgeblendet wird. 0 deaktiviert den Timer. Offene Verbindungen bleiben bestehen.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Hier werden Uploads und Downloads angezeigt",
-    "newTransfers_one": "{{count}} neue Übertragung",
-    "newTransfers_other": "{{count}} neue Übertragungen",
     "status": {
       "queued": "In Warteschlange",
       "waiting": "Wartet…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Lokalen Ordner auswählen",
     "importBookmarks": "Importieren…",
     "exportBookmarks": "Exportieren…",
-    "sortMode": "Lesezeichen sortieren",
+    "sortMode": "Sortierreihenfolge",
     "sortManual": "Manuell",
     "sortName": "Nach Namen",
     "sortProtocol": "Nach Protokoll",
@@ -1100,7 +1097,7 @@
       "label": "Zertifikat prüfen"
     },
     "cleartextToggle": {
-      "tooltip": "Eine http://-Adresse sendet das Passwort unverschlüsselt. FTPeach versucht zuerst https:// und meldet sich ohne diese Option nicht an.",
+      "tooltip": "Eine http://-Adresse sendet das Passwort unverschlüsselt. Ohne diese Option sendet FTPeach das Passwort nur, wenn der Server auf https:// auf demselben Host weiterleitet.",
       "label": "Unverschlüsselte Anmeldung erlauben"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Bereiche übereinander – das Fenster ist zu schmal für die Ansicht nebeneinander",
     "orientationToRow": "Bereiche nebeneinander anordnen",
     "orientationToStacked": "Bereiche übereinander anordnen",
+    "pauseUnsupported": "Aktuelle Übertragungen unterstützen kein Pausieren",
     "pauseUnsupportedWebdav": "WebDAV unterstützt kein Pausieren",
     "pauseActive": "Aktive Übertragungen pausieren",
     "resumeAllPaused": "Alle pausierten Übertragungen fortsetzen",

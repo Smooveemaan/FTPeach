@@ -1,5 +1,5 @@
 {
-  "why": "Strings no state of i18n-layout.audit.ts shows. A new string must be shown by a state or added here; one that a state now shows must leave. Kept by i18nAuditSummary.ts. One retained string, settings.security.autoLockDisabled, has no UI caller.",
+  "why": "Strings no state of i18n-layout.audit.ts shows. A new string must be shown by a state or added here; one that a state now shows must leave. Kept by i18nAuditSummary.ts.",
   "prefixes": {
     "errors.": "failure messages, which the harness does not provoke; their text is checked by unit tests of errorMessages.ts",
     "log.": "protocol log lines, shown in the log panel as the backend sends them",
@@ -179,7 +179,6 @@
     "settings.proxy.testing",
     "settings.proxy.typeLabel",
     "settings.resetLogFolder",
-    "settings.security.autoLockDisabled",
     "settings.security.change",
     "settings.security.confirmPassword",
     "settings.security.confirmReset",
@@ -302,7 +301,6 @@
     "transferQueue.directionTitleLocal",
     "transferQueue.directionTitleServer",
     "transferQueue.empty",
-    "transferQueue.newTransfers",
     "transferQueue.pauseUnsupportedCopy",
     "transferQueue.pauseUnsupportedLocal",
     "transferQueue.pauseUnsupportedServerCopy",
@@ -334,6 +332,7 @@
     "update.readyToInstall",
     "update.restartAndInstall",
     "viewToolbar.orientationToRow",
+    "viewToolbar.pauseUnsupported",
     "viewToolbar.pauseUnsupportedWebdav",
     "viewToolbar.resumeAllPaused"
   ]

@@ -504,7 +504,7 @@
         "focusPane": "Focalizează panoul ({{side}})",
         "search": "Caută ({{side}})",
         "toggleHiddenFiles": "Afișează/ascunde fișierele ascunse",
-        "newConnection": "Conexiune nouă",
+        "newConnection": "Conexiune nouă ({{side}})",
         "save": "Salvează ({{side}})",
         "openSettings": "Deschide setările",
         "newTab": "Filă nouă",
@@ -557,7 +557,6 @@
       "systemModeUnlockHint": "Deblocați seiful pentru a trece la protecția de sistem.",
       "lockNow": "Blochează acum",
       "autoLock": "Blocare automată după, min",
-      "autoLockDisabled": "Dezactivat",
       "autoLockHint": "Blochează seiful după o perioadă de inactivitate, precum și când Windows se blochează sau fereastra FTPeach este ascunsă. 0 dezactivează temporizatorul. Conexiunile deschise rămân active.",
       "autoLockHint_macos": "Blochează seiful după o perioadă de inactivitate, precum și când Mac-ul se blochează sau fereastra FTPeach este ascunsă. 0 dezactivează temporizatorul. Conexiunile deschise rămân active.",
       "autoLockHint_linux": "Blochează seiful după o perioadă de inactivitate, precum și când sesiunea se blochează sau fereastra FTPeach este ascunsă. 0 dezactivează temporizatorul. Conexiunile deschise rămân active.",
@@ -806,8 +805,6 @@
       "status": "Stare"
     },
     "empty": "Încărcările și descărcările vor apărea aici",
-    "newTransfers_one": "{{count}} transfer nou",
-    "newTransfers_other": "{{count}} de transferuri noi",
     "status": {
       "queued": "În așteptare",
       "waiting": "În așteptare…",
@@ -840,8 +837,7 @@
     "pauseUnsupportedServerCopy": "Pauza nu este disponibilă la copierea pe server",
     "pauseUnsupportedWebdav": "WebDAV nu acceptă pauza",
     "retryUnsupportedConnection": "Nu se poate reîncerca: conexiunea a fost închisă",
-    "pauseUnsupportedLocal": "Această copiere locală a fișierului nu poate fi pusă pe pauză.",
-    "newTransfers_few": "{{count}} transferuri noi"
+    "pauseUnsupportedLocal": "Această copiere locală a fișierului nu poate fi pusă pe pauză."
   },
   "log": {
     "connecting": "Conectare la {{addr}}...",
@@ -1025,7 +1021,7 @@
     "chooseLocalPath": "Alege un folder local",
     "importBookmarks": "Importă…",
     "exportBookmarks": "Exportă…",
-    "sortMode": "Sortarea marcajelor",
+    "sortMode": "Ordine de sortare",
     "sortManual": "Manual",
     "sortName": "După nume",
     "sortProtocol": "După protocol",
@@ -1113,7 +1109,7 @@
       "label": "Verifică certificatul"
     },
     "cleartextToggle": {
-      "tooltip": "O adresă http:// trimite parola necriptată. FTPeach încearcă mai întâi https:// și nu se autentifică fără această opțiune.",
+      "tooltip": "O adresă http:// trimite parola necriptată. Fără această opțiune, FTPeach trimite parola doar dacă serverul redirecționează către https:// pe aceeași gazdă.",
       "label": "Permite autentificarea necriptată"
     },
     "authToggle": {
@@ -1199,6 +1195,7 @@
     "orientationNarrow": "Panouri suprapuse — fereastra este prea îngustă pentru a le afișa unul lângă altul",
     "orientationToRow": "Aranjează panourile unul lângă altul",
     "orientationToStacked": "Așază panourile unul peste altul",
+    "pauseUnsupported": "Transferurile curente nu acceptă pauza",
     "pauseUnsupportedWebdav": "WebDAV nu acceptă pauza",
     "pauseActive": "Pune pe pauză transferurile active",
     "resumeAllPaused": "Reia toate transferurile puse pe pauză",

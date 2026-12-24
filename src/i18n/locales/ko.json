@@ -497,7 +497,7 @@
         "focusPane": "창으로 포커스 이동 ({{side}})",
         "search": "검색 ({{side}})",
         "toggleHiddenFiles": "숨겨진 파일 표시/숨기기",
-        "newConnection": "새 연결",
+        "newConnection": "새 연결 ({{side}})",
         "save": "저장 ({{side}})",
         "openSettings": "설정 열기",
         "newTab": "새 탭",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "시스템 보호로 전환하려면 보관소의 잠금을 해제하세요.",
       "lockNow": "지금 잠그기",
       "autoLock": "자동 잠금 시간(분)",
-      "autoLockDisabled": "비활성화됨",
       "autoLockHint": "일정 시간 활동이 없을 때, 그리고 Windows가 잠기거나 FTPeach 창이 숨겨질 때 보관소를 잠급니다. 0으로 설정하면 타이머가 꺼집니다. 열려 있는 연결은 유지됩니다.",
       "autoLockHint_macos": "일정 시간 동안 활동이 없거나 Mac이 잠기거나 FTPeach 창이 숨겨지면 보관소를 잠급니다. 0으로 설정하면 타이머가 꺼집니다. 열려 있는 연결은 유지됩니다.",
       "autoLockHint_linux": "일정 시간 동안 활동이 없거나 세션이 잠기거나 FTPeach 창이 숨겨지면 보관소를 잠급니다. 0으로 설정하면 타이머가 꺼집니다. 열려 있는 연결은 유지됩니다.",
@@ -797,8 +796,6 @@
       "status": "상태"
     },
     "empty": "업로드와 다운로드가 여기에 표시됩니다",
-    "newTransfers_one": "새 전송 {{count}}개",
-    "newTransfers_other": "새 전송 {{count}}개",
     "status": {
       "queued": "대기 중",
       "waiting": "대기 중…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "로컬 폴더 선택",
     "importBookmarks": "가져오기…",
     "exportBookmarks": "내보내기…",
-    "sortMode": "북마크 정렬",
+    "sortMode": "정렬 순서",
     "sortManual": "수동",
     "sortName": "이름순",
     "sortProtocol": "프로토콜순",
@@ -1100,7 +1097,7 @@
       "label": "인증서 검증"
     },
     "cleartextToggle": {
-      "tooltip": "http:// 주소는 비밀번호를 암호화하지 않고 보냅니다. FTPeach는 먼저 https://를 시도하며, 이 옵션이 없으면 로그인하지 않습니다.",
+      "tooltip": "http:// 주소는 비밀번호를 암호화하지 않고 보냅니다. 이 옵션이 없으면 서버가 같은 호스트의 https://로 리디렉션하는 경우에만 FTPeach가 비밀번호를 보냅니다.",
       "label": "암호화되지 않은 로그인 허용"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "두 창이 위아래로 배치되었습니다 — 프로그램 창이 좁아 나란히 표시할 수 없습니다",
     "orientationToRow": "창을 나란히 배치",
     "orientationToStacked": "창을 위아래로 배치",
+    "pauseUnsupported": "현재 전송은 일시 중지를 지원하지 않습니다",
     "pauseUnsupportedWebdav": "WebDAV는 일시 중지를 지원하지 않습니다",
     "pauseActive": "활성 전송 일시 중지",
     "resumeAllPaused": "일시 중지된 모든 전송 재개",

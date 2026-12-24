@@ -510,6 +510,7 @@ test('transfer summary ignores byte-only detail and exposes command capabilities
   assert.equal(summary.hasActiveTransfers, true);
   assert.equal(summary.activeTransfersCount, 1);
   assert.equal(summary.hasPausableTransfers, false, 'a WebDAV upload cannot pause');
+  assert.equal(summary.pauseUnsupportedByWebdav, true, 'only a WebDAV upload is active');
   assert.equal(summary.hasPausedTransfers, true);
   assert.equal(summary.hasCompletedTransfers, false);
   assert.equal(summary.hasFailedTransfers, true);
@@ -543,6 +544,78 @@ test('resume-all takes the shared button once nothing left running can pause', (
   resetTransfersStoreForTests();
 });
 
+test('pauseUnsupportedByWebdav is true only when every active non-pausable transfer is a WebDAV upload', () => {
+  const webdavFile = upload('dav-file', 'webdav', 'progress');
+  const webdavFolder: TransferRow = {
+    id: 'dav-folder',
+    direction: 'recursive',
+    name: 'docs',
+    targetProtocol: 'webdav',
+    intent: {
+      id: 'dav-folder',
+      source: { kind: 'local', path: 'C:\\docs' },
+      target: { kind: 'remote', connectionId: 'c', path: '/docs' },
+      moving: false,
+      overwrite: true,
+    },
+    status: 'progress',
+    bytes: 0,
+    startedAt: 0,
+  };
+  const localCopy: TransferRow = {
+    id: 'local-1',
+    direction: 'local',
+    name: 'a.bin',
+    localFile: 'C:\\a.bin',
+    localTarget: 'D:\\a.bin',
+    status: 'progress',
+    bytes: 0,
+    startedAt: 0,
+  };
+  const relayCopy: TransferRow = {
+    id: 'relay-1',
+    direction: 'copy',
+    protocol: 'sftp',
+    name: 'b.bin',
+    sourceConnectionId: 'c1',
+    targetConnectionId: 'c2',
+    sourcePath: '/a/b.bin',
+    remoteTarget: '/b/b.bin',
+    status: 'progress',
+    bytes: 0,
+    startedAt: 0,
+  };
+  const serverMove: TransferRow = {
+    id: 'move-1',
+    direction: 'recursive',
+    name: 'dir',
+    targetProtocol: 'webdav',
+    intent: {
+      id: 'move-1',
+      source: { kind: 'remote', connectionId: 'c', path: '/a/dir' },
+      target: { kind: 'remote', connectionId: 'c', path: '/b/dir' },
+      moving: true,
+      overwrite: true,
+    },
+    status: 'progress',
+    bytes: 0,
+    startedAt: 0,
+  };
+
+  assert.equal(summaryOf({ webdavFile }).pauseUnsupportedByWebdav, true);
+  assert.equal(summaryOf({ webdavFolder }).pauseUnsupportedByWebdav, true);
+  assert.equal(summaryOf({ webdavFile, webdavFolder }).pauseUnsupportedByWebdav, true);
+  assert.equal(summaryOf({ localCopy }).pauseUnsupportedByWebdav, false);
+  assert.equal(summaryOf({ relayCopy }).pauseUnsupportedByWebdav, false);
+  assert.equal(summaryOf({ serverMove }).pauseUnsupportedByWebdav, false);
+  assert.equal(summaryOf({ webdavFile, localCopy }).pauseUnsupportedByWebdav, false);
+  assert.equal(
+    summaryOf({ webdavFile, sftp: upload('sftp-1', 'sftp', 'progress') }).pauseUnsupportedByWebdav,
+    false,
+  );
+  resetTransfersStoreForTests();
+});
+
 test('an empty queue and a row on a dead connection summarize as nothing to do', () => {
   assert.deepEqual(summaryOf({}), {
     transfersEmpty: true,
@@ -551,6 +624,7 @@ test('an empty queue and a row on a dead connection summarize as nothing to do',
     hasActiveTransfers: false,
     activeTransfersCount: 0,
     hasPausableTransfers: false,
+    pauseUnsupportedByWebdav: false,
     hasPausedTransfers: false,
     pausedTransfersCount: 0,
     canResumeAllTransfers: false,

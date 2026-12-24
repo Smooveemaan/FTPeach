@@ -525,7 +525,7 @@
         "focusPane": "التركيز على الجزء ({{side}})",
         "search": "بحث ({{side}})",
         "toggleHiddenFiles": "إظهار/إخفاء الملفات المخفية",
-        "newConnection": "اتصال جديد",
+        "newConnection": "اتصال جديد ({{side}})",
         "save": "حفظ ({{side}})",
         "openSettings": "فتح الإعدادات",
         "newTab": "علامة تبويب جديدة",
@@ -578,7 +578,6 @@
       "systemModeUnlockHint": "ألغِ قفل الخزنة للتبديل إلى حماية النظام.",
       "lockNow": "قفل الآن",
       "autoLock": "القفل التلقائي بعد (بالدقائق)",
-      "autoLockDisabled": "معطّل",
       "autoLockHint": "يقفل الخزنة بعد فترة من عدم النشاط، وأيضًا عند قفل Windows أو إخفاء نافذة FTPeach. القيمة 0 توقف المؤقت. تبقى الاتصالات المفتوحة نشطة.",
       "autoLockHint_macos": "يقفل الخزنة بعد فترة من عدم النشاط، وأيضًا عند قفل Mac أو إخفاء نافذة FTPeach. القيمة 0 توقف المؤقت. تبقى الاتصالات المفتوحة قيد التشغيل.",
       "autoLockHint_linux": "يقفل الخزنة بعد فترة من عدم النشاط، وأيضًا عند قفل الجلسة أو إخفاء نافذة FTPeach. القيمة 0 توقف المؤقت. تبقى الاتصالات المفتوحة قيد التشغيل.",
@@ -833,8 +832,6 @@
       "status": "الحالة"
     },
     "empty": "ستظهر عمليات الرفع والتنزيل هنا",
-    "newTransfers_one": "{{count}} عملية نقل جديدة",
-    "newTransfers_other": "{{count}} عملية نقل جديدة",
     "status": {
       "queued": "قيد الانتظار",
       "waiting": "انتظار…",
@@ -867,11 +864,7 @@
     "pauseUnsupportedServerCopy": "الإيقاف المؤقت غير مدعوم عند النسخ على الخادم",
     "pauseUnsupportedWebdav": "لا يدعم WebDAV ميزة «الإيقاف المؤقت»",
     "retryUnsupportedConnection": "إعادة المحاولة غير متاحة: تم إغلاق الاتصال",
-    "pauseUnsupportedLocal": "لا يمكن إيقاف نسخ هذا الملف المحلي مؤقتًا.",
-    "newTransfers_zero": "{{count}} عملية نقل جديدة",
-    "newTransfers_two": "{{count}} عمليتا نقل جديدتان",
-    "newTransfers_few": "{{count}} عمليات نقل جديدة",
-    "newTransfers_many": "{{count}} عملية نقل جديدة"
+    "pauseUnsupportedLocal": "لا يمكن إيقاف نسخ هذا الملف المحلي مؤقتًا."
   },
   "log": {
     "connecting": "جارٍ الاتصال بـ {{addr}}...",
@@ -1064,7 +1057,7 @@
     "chooseLocalPath": "اختيار مجلد محلي",
     "importBookmarks": "استيراد…",
     "exportBookmarks": "تصدير…",
-    "sortMode": "فرز الإشارات المرجعية",
+    "sortMode": "ترتيب الفرز",
     "sortManual": "يدوي",
     "sortName": "حسب الاسم",
     "sortProtocol": "حسب البروتوكول",
@@ -1152,7 +1145,7 @@
       "label": "التحقق من الشهادة"
     },
     "cleartextToggle": {
-      "tooltip": "عنوان http:// يرسل كلمة المرور دون تشفير. يجرّب FTPeach عنوان https:// أولًا، ولا يسجّل الدخول دون هذا الخيار.",
+      "tooltip": "عنوان http:// يرسل كلمة المرور دون تشفير. دون هذا الخيار، لا يرسل FTPeach كلمة المرور إلا إذا أعاد الخادم التوجيه إلى https:// على المضيف نفسه.",
       "label": "السماح بتسجيل الدخول دون تشفير"
     },
     "authToggle": {
@@ -1238,6 +1231,7 @@
     "orientationNarrow": "الأجزاء مكدسة — النافذة أضيق من أن تسمح بعرضها جنبًا إلى جنب",
     "orientationToRow": "ترتيب الأجزاء جنبًا إلى جنب",
     "orientationToStacked": "ترتيب الأجزاء فوق بعضها البعض",
+    "pauseUnsupported": "عمليات النقل الحالية لا تدعم الإيقاف المؤقت",
     "pauseUnsupportedWebdav": "لا يدعم WebDAV ميزة «الإيقاف المؤقت»",
     "pauseActive": "إيقاف عمليات النقل الجارية مؤقتًا",
     "resumeAllPaused": "استئناف جميع عمليات النقل الموقوفة مؤقتًا",

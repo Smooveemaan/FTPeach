@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { SHORTCUT_ACTIONS } from '../../../src/shortcuts/registry.ts';
@@ -381,4 +382,37 @@ test('resolveDropAction respects macOS Option key for copying', () => {
     ),
     'move',
   );
+});
+
+test('every shortcut action renders a unique English label in horizontal and vertical layouts', () => {
+  const en = JSON.parse(
+    readFileSync(new URL('../../../src/i18n/locales/en.json', import.meta.url), 'utf8'),
+  ) as Record<string, unknown>;
+  const lookup = (key: string): string => {
+    const value = key
+      .split('.')
+      .reduce<unknown>(
+        (node, part) =>
+          node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined,
+        en,
+      );
+    assert.equal(typeof value, 'string', `missing English string for ${key}`);
+    return value as string;
+  };
+  for (const sides of [
+    { a: lookup('paneSide.left'), b: lookup('paneSide.right') },
+    { a: lookup('paneSide.top'), b: lookup('paneSide.bottom') },
+  ]) {
+    const seen = new Map<string, string>();
+    for (const action of SHORTCUT_ACTIONS) {
+      const template = lookup(action.labelKey);
+      const rendered = action.pane ? template.replace('{{side}}', sides[action.pane]) : template;
+      assert.equal(
+        seen.has(rendered),
+        false,
+        `duplicate shortcut label "${rendered}" for ${action.id} and ${seen.get(rendered)}`,
+      );
+      seen.set(rendered, action.id);
+    }
+  }
 });

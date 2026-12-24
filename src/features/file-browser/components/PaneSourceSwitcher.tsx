@@ -43,6 +43,7 @@ interface PaneSourceSwitcherProps {
   onLocalPathOpen: (site: ManagedSite) => unknown;
   onSaveSite: () => unknown;
   terminalActive?: boolean;
+  terminalCollapsed?: boolean;
   onToggleTerminal?: () => unknown;
   onConnectWithTerminal?: () => unknown;
   onOpenSiteManager: () => unknown;
@@ -70,6 +71,7 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
       onLocalPathOpen,
       onSaveSite,
       terminalActive,
+      terminalCollapsed,
       onToggleTerminal,
       onConnectWithTerminal,
       onOpenSiteManager,
@@ -354,14 +356,14 @@ const PaneSourceSwitcher = forwardRef<HTMLDivElement, PaneSourceSwitcherProps>(
                         pane.form.protocol !== 'sftp'
                           ? t('terminal.sftpOnlyTooltip')
                           : terminalActive
-                            ? t('terminal.close')
+                            ? t(terminalCollapsed ? 'terminal.expand' : 'terminal.close')
                             : t('terminal.open')
                       }
                       aria-label={
                         pane.form.protocol !== 'sftp'
                           ? t('terminal.sftpOnlyTooltip')
                           : terminalActive
-                            ? t('terminal.close')
+                            ? t(terminalCollapsed ? 'terminal.expand' : 'terminal.close')
                             : t('terminal.open')
                       }
                       aria-pressed={

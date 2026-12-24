@@ -138,7 +138,7 @@ test('real xterm.js I/O, UTF-8, FitAddon resize, header alignment and smooth div
 test('selection enables copy, scrollback survives collapse and tab switch, and theme updates live', async ({
   page,
 }) => {
-  const { panel } = await openTerminal(page);
+  const { remote, panel } = await openTerminal(page);
   const rows = panel.locator('.xterm-rows');
   await expect(rows).toContainText('deploy@sftp:~$');
 
@@ -153,11 +153,16 @@ test('selection enables copy, scrollback survives collapse and tab switch, and t
   await page.getByRole('menuitem', { name: 'Select all', exact: true }).click();
   await expect(copyBtn).toBeEnabled();
 
-  // Collapse and expand preserves terminal buffer.
+  // Collapse and expand preserves terminal buffer, and header toggle reflects Expand while collapsed.
+  const toggle = remote.locator('.terminal-toggle-btn');
+  await expect(toggle).toHaveAttribute('aria-label', 'Close terminal');
   await panel.locator('[data-action="terminal-collapse"]').click();
   await expect(panel).toHaveAttribute('data-terminal-mode', 'collapsed');
-  await panel.locator('[data-action="terminal-collapse"]').click();
+  await expect(toggle).toHaveAttribute('aria-label', 'Expand terminal');
+  await expect(toggle).toHaveAttribute('data-tooltip', 'Expand terminal');
+  await toggle.click();
   await expect(panel).toHaveAttribute('data-terminal-mode', 'split');
+  await expect(toggle).toHaveAttribute('aria-label', 'Close terminal');
   await expect(rows).toContainText('LINE_60');
 
   // Switching to WebDAV tab hides SFTP terminal and disables its toggle; switching back keeps the buffer.

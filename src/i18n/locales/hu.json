@@ -497,7 +497,7 @@
         "focusPane": "Panel fókuszálása ({{side}})",
         "search": "Keresés ({{side}})",
         "toggleHiddenFiles": "Rejtett fájlok megjelenítése/elrejtése",
-        "newConnection": "Új kapcsolat",
+        "newConnection": "Új kapcsolat ({{side}})",
         "save": "Mentés ({{side}})",
         "openSettings": "Beállítások megnyitása",
         "newTab": "Új lap",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "A rendszervédelemre váltáshoz oldja fel a széfet.",
       "lockNow": "Zárolás most",
       "autoLock": "Automatikus zárolás ennyi idő után, perc",
-      "autoLockDisabled": "Kikapcsolva",
       "autoLockHint": "Tétlenség után zárolja a széfet, és akkor is, ha a Windows zárolódik, vagy az FTPeach ablaka rejtve van. A 0 kikapcsolja az időzítőt. A nyitott kapcsolatok aktívak maradnak.",
       "autoLockHint_macos": "Tétlenség után zárolja a széfet, és akkor is, ha a Mac zárolódik, vagy az FTPeach ablaka rejtve van. A 0 kikapcsolja az időzítőt. A nyitott kapcsolatok aktívak maradnak.",
       "autoLockHint_linux": "Tétlenség után zárolja a széfet, és akkor is, ha a munkamenet zárolódik, vagy az FTPeach ablaka rejtve van. A 0 kikapcsolja az időzítőt. A nyitott kapcsolatok aktívak maradnak.",
@@ -797,8 +796,6 @@
       "status": "Állapot"
     },
     "empty": "A feltöltések és letöltések itt jelennek meg",
-    "newTransfers_one": "{{count}} új átvitel",
-    "newTransfers_other": "{{count}} új átvitel",
     "status": {
       "queued": "Sorban",
       "waiting": "Várakozás…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Helyi mappa kiválasztása",
     "importBookmarks": "Importálás…",
     "exportBookmarks": "Exportálás…",
-    "sortMode": "Könyvjelzők rendezése",
+    "sortMode": "Rendezési sorrend",
     "sortManual": "Kézi",
     "sortName": "Név szerint",
     "sortProtocol": "Protokoll szerint",
@@ -1100,7 +1097,7 @@
       "label": "Tanúsítvány ellenőrzése"
     },
     "cleartextToggle": {
-      "tooltip": "A http:// cím titkosítatlanul küldi el a jelszót. Az FTPeach először a https://-t próbálja, és e beállítás nélkül nem jelentkezik be.",
+      "tooltip": "A http:// cím titkosítatlanul küldi el a jelszót. E beállítás nélkül az FTPeach csak akkor küldi el a jelszót, ha a szerver ugyanazon a gépen https://-re irányít át.",
       "label": "Titkosítatlan bejelentkezés engedélyezése"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Panelek egymás alatt – az ablak túl keskeny ahhoz, hogy egymás mellett férjenek el",
     "orientationToRow": "Panelek egymás mellé",
     "orientationToStacked": "Panelek egymás alá",
+    "pauseUnsupported": "Az aktuális átvitelek nem támogatják a szüneteltetést",
     "pauseUnsupportedWebdav": "A WebDAV nem támogatja a szüneteltetést",
     "pauseActive": "Aktív átvitelek szüneteltetése",
     "resumeAllPaused": "Az összes szüneteltetett átvitel folytatása",

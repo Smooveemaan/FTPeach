@@ -497,7 +497,7 @@
         "focusPane": "Fokusér på ruden ({{side}})",
         "search": "Søg ({{side}})",
         "toggleHiddenFiles": "Vis/skjul skjulte filer",
-        "newConnection": "Ny forbindelse",
+        "newConnection": "Ny forbindelse ({{side}})",
         "save": "Gem ({{side}})",
         "openSettings": "Åbn indstillinger",
         "newTab": "Ny fane",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Lås boksen op for at skifte til systembeskyttelse.",
       "lockNow": "Lås nu",
       "autoLock": "Automatisk låsning efter, min.",
-      "autoLockDisabled": "Deaktiveret",
       "autoLockHint": "Låser boksen efter en periode med inaktivitet, og også når Windows låses, eller FTPeach-vinduet skjules. 0 slår timeren fra. Åbne forbindelser forbliver aktive.",
       "autoLockHint_macos": "Låser boksen efter en periode med inaktivitet, og også når din Mac låses, eller FTPeach-vinduet skjules. 0 slår timeren fra. Åbne forbindelser forbliver aktive.",
       "autoLockHint_linux": "Låser boksen efter en periode med inaktivitet, og også når din session låses, eller FTPeach-vinduet skjules. 0 slår timeren fra. Åbne forbindelser forbliver aktive.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Uploads og downloads vises her",
-    "newTransfers_one": "{{count}} ny overførsel",
-    "newTransfers_other": "{{count}} nye overførsler",
     "status": {
       "queued": "I kø",
       "waiting": "Venter…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Vælg lokal mappe",
     "importBookmarks": "Importér…",
     "exportBookmarks": "Eksportér…",
-    "sortMode": "Sortering af bogmærker",
+    "sortMode": "Sorteringsrækkefølge",
     "sortManual": "Manuel",
     "sortName": "Efter navn",
     "sortProtocol": "Efter protokol",
@@ -1100,7 +1097,7 @@
       "label": "Kontrollér certifikat"
     },
     "cleartextToggle": {
-      "tooltip": "En http://-adresse sender adgangskoden ukrypteret. FTPeach prøver https:// først og logger ikke ind uden dette flueben.",
+      "tooltip": "En http://-adresse sender adgangskoden ukrypteret. Uden denne indstilling sender FTPeach kun adgangskoden, hvis serveren omdirigerer til https:// på samme vært.",
       "label": "Tillad ukrypteret login"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Ruderne er stablet oven på hinanden – vinduet er for smalt til at vise dem side om side",
     "orientationToRow": "Placer ruder side om side",
     "orientationToStacked": "Stabl ruder oven på hinanden",
+    "pauseUnsupported": "Aktuelle overførsler understøtter ikke pause",
     "pauseUnsupportedWebdav": "Pause understøttes ikke af WebDAV",
     "pauseActive": "Sæt aktive overførsler på pause",
     "resumeAllPaused": "Genoptag alle overførsler på pause",

@@ -504,7 +504,7 @@
         "focusPane": "Activer le volet ({{side}})",
         "search": "Rechercher ({{side}})",
         "toggleHiddenFiles": "Afficher/masquer les fichiers cachés",
-        "newConnection": "Nouvelle connexion",
+        "newConnection": "Nouvelle connexion ({{side}})",
         "save": "Enregistrer ({{side}})",
         "openSettings": "Ouvrir les paramètres",
         "newTab": "Nouvel onglet",
@@ -557,7 +557,6 @@
       "systemModeUnlockHint": "Déverrouillez le coffre-fort pour passer à la protection système.",
       "lockNow": "Verrouiller maintenant",
       "autoLock": "Verrouillage automatique après, min",
-      "autoLockDisabled": "Désactivé",
       "autoLockHint": "Verrouille le coffre-fort après une période d'inactivité, ainsi que lorsque Windows est verrouillé ou que la fenêtre de FTPeach est masquée. 0 désactive le minuteur. Les connexions ouvertes restent actives.",
       "autoLockHint_macos": "Verrouille le coffre-fort après une période d'inactivité, ainsi que lorsque votre Mac est verrouillé ou que la fenêtre de FTPeach est masquée. 0 désactive le minuteur. Les connexions ouvertes restent actives.",
       "autoLockHint_linux": "Verrouille le coffre-fort après une période d'inactivité, ainsi que lorsque votre session est verrouillée ou que la fenêtre de FTPeach est masquée. 0 désactive le minuteur. Les connexions ouvertes restent actives.",
@@ -806,8 +805,6 @@
       "status": "Statut"
     },
     "empty": "Les téléversements et téléchargements s'afficheront ici",
-    "newTransfers_one": "{{count}} nouveau transfert",
-    "newTransfers_other": "{{count}} nouveaux transferts",
     "status": {
       "queued": "En attente",
       "waiting": "Attente…",
@@ -840,8 +837,7 @@
     "pauseUnsupportedServerCopy": "La pause n'est pas prise en charge lors d'une copie sur le serveur",
     "pauseUnsupportedWebdav": "WebDAV ne prend pas en charge la pause",
     "retryUnsupportedConnection": "Impossible de réessayer : la connexion a été fermée",
-    "pauseUnsupportedLocal": "Cette copie de fichier locale ne peut pas être mise en pause.",
-    "newTransfers_many": "{{count}} nouveaux transferts"
+    "pauseUnsupportedLocal": "Cette copie de fichier locale ne peut pas être mise en pause."
   },
   "log": {
     "connecting": "Connexion à {{addr}}...",
@@ -1025,7 +1021,7 @@
     "chooseLocalPath": "Choisir un dossier local",
     "importBookmarks": "Importer…",
     "exportBookmarks": "Exporter…",
-    "sortMode": "Tri des signets",
+    "sortMode": "Ordre de tri",
     "sortManual": "Manuel",
     "sortName": "Par nom",
     "sortProtocol": "Par protocole",
@@ -1113,7 +1109,7 @@
       "label": "Vérifier le certificat"
     },
     "cleartextToggle": {
-      "tooltip": "Une adresse http:// envoie le mot de passe sans chiffrement. FTPeach essaie d'abord https:// et refuse de se connecter sans cette option.",
+      "tooltip": "Une adresse http:// envoie le mot de passe sans chiffrement. Sans cette option, FTPeach n'envoie le mot de passe que si le serveur redirige vers https:// sur le même hôte.",
       "label": "Autoriser la connexion non chiffrée"
     },
     "authToggle": {
@@ -1199,6 +1195,7 @@
     "orientationNarrow": "Volets superposés — la fenêtre est trop étroite pour permettre une vue côte à côte",
     "orientationToRow": "Disposer les volets côte à côte",
     "orientationToStacked": "Superposer les volets",
+    "pauseUnsupported": "Les transferts en cours ne prennent pas en charge la pause",
     "pauseUnsupportedWebdav": "WebDAV ne prend pas en charge la pause",
     "pauseActive": "Mettre en pause les transferts en cours",
     "resumeAllPaused": "Reprendre tous les transferts en pause",

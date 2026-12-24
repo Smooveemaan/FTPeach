@@ -113,6 +113,7 @@ const counts = {
   cancelling: 0,
   paused: 0,
   pausable: 0,
+  nonPausableWebdav: 0,
   completed: 0,
   done: 0,
   errored: 0,
@@ -145,6 +146,7 @@ export interface TransferSummary {
   hasActiveTransfers: boolean;
   activeTransfersCount: number;
   hasPausableTransfers: boolean;
+  pauseUnsupportedByWebdav: boolean;
   hasPausedTransfers: boolean;
   pausedTransfersCount: number;
   canResumeAllTransfers: boolean;
@@ -177,6 +179,8 @@ function makeSummary(): TransferSummary {
     hasActiveTransfers: counts.active > 0 || hasActiveOpenBatch(),
     activeTransfersCount: counts.active,
     hasPausableTransfers: counts.pausable > 0,
+    pauseUnsupportedByWebdav:
+      counts.active > 0 && counts.pausable === 0 && counts.nonPausableWebdav === counts.active,
     hasPausedTransfers: counts.paused > 0,
     pausedTransfersCount: counts.paused,
     // Resume-all takes the shared pause button over as soon as nothing still
@@ -212,6 +216,8 @@ function countRow(row: TransferRow, delta: number): void {
   if (row.status === 'paused') counts.paused += delta;
   if (['queued', 'progress'].includes(row.status) && canPauseTransfer(row))
     counts.pausable += delta;
+  if (['queued', 'progress'].includes(row.status) && isNonPausableWebdavUpload(row))
+    counts.nonPausableWebdav += delta;
   if (row.status === 'done' || row.status === 'stopped') counts.completed += delta;
   if (row.status === 'done') counts.done += delta;
   if (row.status === 'error') counts.errored += delta;
@@ -366,6 +372,17 @@ export function canPauseTransfer(row: TransferRow): boolean {
   return (
     row.direction !== 'copy' &&
     (row.direction !== 'up' || RESUMABLE_UPLOAD_PROTOCOLS.has(row.protocol))
+  );
+}
+
+function isNonPausableWebdavUpload(row: TransferRow): boolean {
+  if (canPauseTransfer(row)) return false;
+  if (row.direction === 'up') return row.protocol === 'webdav';
+  return (
+    row.direction === 'recursive' &&
+    row.intent.target.kind === 'remote' &&
+    !(row.intent.moving && row.intent.source.kind === 'remote') &&
+    row.targetProtocol === 'webdav'
   );
 }
 

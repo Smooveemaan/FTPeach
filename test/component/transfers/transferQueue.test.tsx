@@ -1138,14 +1138,36 @@ test('header queue controls place Retry all before Clear and Pause/Resume + Stop
     expect(onPauseAll).toHaveBeenCalledTimes(1);
     expect(onStopAll).toHaveBeenCalledTimes(1);
 
-    // Non-pausable active WebDAV upload disables Pause with the unsupported tooltip while Stop stays armed.
+    // Non-pausable active WebDAV upload disables Pause with the WebDAV tooltip while Stop stays armed.
     act(() => {
       setTransfersStore({
         dav: queueRow('dav', 1, 'progress', 'webdav'),
       });
     });
     expect(pauseBtn()?.disabled).toBe(true);
-    expect(pauseBtn()?.getAttribute('data-tooltip')).toContain('WebDAV');
+    expect(pauseBtn()?.getAttribute('data-tooltip')).toBe('Pause is not supported by WebDAV');
+    expect(pauseBtn()?.getAttribute('aria-label')).toBe('Pause is not supported by WebDAV');
+    expect(stopBtn()?.disabled).toBe(false);
+
+    // Non-WebDAV non-pausable transfer (local copy) uses the general pause-unsupported tooltip.
+    act(() => {
+      setTransfersStore({
+        local: {
+          id: 'local',
+          direction: 'local',
+          name: 'local.bin',
+          localFile: 'C:\\a\\local.bin',
+          localTarget: 'D:\\b\\local.bin',
+          status: 'progress',
+          bytes: 50,
+          total: 100,
+          startedAt: 1,
+        },
+      });
+    });
+    expect(pauseBtn()?.disabled).toBe(true);
+    expect(pauseBtn()?.getAttribute('data-tooltip')).toBe('Current transfers do not support pause');
+    expect(pauseBtn()?.getAttribute('aria-label')).toBe('Current transfers do not support pause');
     expect(stopBtn()?.disabled).toBe(false);
 
     // Paused transfer switches slot 1 to Resume while Stop stays armed, even when collapsed and narrow.

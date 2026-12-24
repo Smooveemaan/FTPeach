@@ -419,6 +419,21 @@ test.each(['a', 'b'] as const)(
   },
 );
 
+test.each([
+  ['local', 'local', 'paneMenu.copyToOtherPane'],
+  ['local', 'remote', 'paneMenu.uploadToOtherPane'],
+  ['remote', 'local', 'paneMenu.downloadToOtherPane'],
+  ['remote', 'remote', 'paneMenu.copyToOtherPane'],
+] as const)(
+  'send-to-other-pane label matches source/target kinds (%s -> %s)',
+  (sourceKind, targetKind, expectedLabel) => {
+    const { tab, menu } = setup();
+    tab.panes.a.kind = sourceKind;
+    tab.panes.b.kind = targetKind;
+    expect(menu('a')(file).some((entry) => entry.label === expectedLabel)).toBe(true);
+  },
+);
+
 test('remote-to-remote copies are labelled correctly and unavailable transfers are disabled', () => {
   const { tab, options, menu } = setup();
   tab.panes.a.kind = 'remote';

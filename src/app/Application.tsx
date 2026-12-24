@@ -244,6 +244,7 @@ export default function Application() {
     dismissFailedErrors,
     hasActiveTransfers,
     hasPausableTransfers,
+    pauseUnsupportedByWebdav,
     canResumeAllTransfers,
     activeTransfersCount,
     hasPausedTransfers,
@@ -746,6 +747,7 @@ export default function Application() {
         hasActiveTransfers={hasActiveTransfers}
         hasPausedTransfers={hasPausedTransfers}
         hasPausableTransfers={hasPausableTransfers}
+        pauseUnsupportedByWebdav={pauseUnsupportedByWebdav}
         canResumeAllTransfers={canResumeAllTransfers}
         pauseAllTransfers={pauseAllTransfers}
         resumeAllTransfers={resumeAllTransfers}

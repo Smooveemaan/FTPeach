@@ -497,7 +497,7 @@
         "focusPane": "Bölmeye odaklan ({{side}})",
         "search": "Ara ({{side}})",
         "toggleHiddenFiles": "Gizli dosyaları göster/gizle",
-        "newConnection": "Yeni bağlantı",
+        "newConnection": "Yeni bağlantı ({{side}})",
         "save": "Kaydet ({{side}})",
         "openSettings": "Ayarları aç",
         "newTab": "Yeni sekme",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Sistem korumasına geçmek için kasanın kilidini açın.",
       "lockNow": "Şimdi kilitle",
       "autoLock": "Otomatik kilitlenme süresi, dakika",
-      "autoLockDisabled": "Devre dışı",
       "autoLockHint": "Belirli bir süre işlem yapılmazsa, ayrıca Windows kilitlendiğinde veya FTPeach penceresi gizlendiğinde kasayı kilitler. 0 zamanlayıcıyı kapatır. Açık bağlantılar etkin kalır.",
       "autoLockHint_macos": "Belirli bir süre işlem yapılmazsa, ayrıca Mac kilitlendiğinde veya FTPeach penceresi gizlendiğinde kasayı kilitler. 0 zamanlayıcıyı kapatır. Açık bağlantılar etkin kalır.",
       "autoLockHint_linux": "Belirli bir süre işlem yapılmazsa, ayrıca oturum kilitlendiğinde veya FTPeach penceresi gizlendiğinde kasayı kilitler. 0 zamanlayıcıyı kapatır. Açık bağlantılar etkin kalır.",
@@ -797,8 +796,6 @@
       "status": "Durum"
     },
     "empty": "Yüklemeler ve indirmeler burada görünecektir",
-    "newTransfers_one": "{{count}} yeni aktarım",
-    "newTransfers_other": "{{count}} yeni aktarım",
     "status": {
       "queued": "Sırada",
       "waiting": "Bekliyor…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Yerel klasör seç",
     "importBookmarks": "İçe aktar…",
     "exportBookmarks": "Dışa aktar…",
-    "sortMode": "Yer imlerini sıralama",
+    "sortMode": "Sıralama düzeni",
     "sortManual": "Manuel",
     "sortName": "Adına göre",
     "sortProtocol": "Protokole göre",
@@ -1100,7 +1097,7 @@
       "label": "Sertifikayı doğrula"
     },
     "cleartextToggle": {
-      "tooltip": "http:// adresi şifreyi açık metin olarak gönderir. FTPeach önce https:// dener ve bu seçenek olmadan oturum açmaz.",
+      "tooltip": "http:// adresi şifreyi açık metin olarak gönderir. Bu seçenek olmadan FTPeach, şifreyi yalnızca sunucu aynı ana bilgisayarda https:// adresine yönlendirirse gönderir.",
       "label": "Şifrelenmemiş oturum açmaya izin ver"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Bölmeler üst üste — pencere yan yana görünüm için çok dar",
     "orientationToRow": "Bölmeleri yan yana düzenle",
     "orientationToStacked": "Bölmeleri alt alta yerleştir",
+    "pauseUnsupported": "Geçerli aktarımlar duraklatmayı desteklemiyor",
     "pauseUnsupportedWebdav": "WebDAV duraklatmayı desteklemiyor",
     "pauseActive": "Etkin aktarımları duraklat",
     "resumeAllPaused": "Duraklatılmış tüm aktarımları sürdür",

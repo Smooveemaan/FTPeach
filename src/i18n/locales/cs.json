@@ -511,7 +511,7 @@
         "focusPane": "Přejít na panel ({{side}})",
         "search": "Hledat ({{side}})",
         "toggleHiddenFiles": "Zobrazit/skrýt skryté soubory",
-        "newConnection": "Nové připojení",
+        "newConnection": "Nové připojení ({{side}})",
         "save": "Uložit ({{side}})",
         "openSettings": "Otevřít nastavení",
         "newTab": "Nová karta",
@@ -564,7 +564,6 @@
       "systemModeUnlockHint": "Chcete-li přepnout na systémovou ochranu, odemkněte trezor.",
       "lockNow": "Zamknout nyní",
       "autoLock": "Automatické uzamčení po, min",
-      "autoLockDisabled": "Vypnuto",
       "autoLockHint": "Uzamkne trezor po době nečinnosti a také při uzamčení Windows nebo skrytí okna FTPeach. 0 časovač vypne. Otevřená připojení zůstanou aktivní.",
       "autoLockHint_macos": "Uzamkne trezor po době nečinnosti a také při uzamčení Macu nebo skrytí okna FTPeach. 0 časovač vypne. Otevřená připojení zůstanou aktivní.",
       "autoLockHint_linux": "Uzamkne trezor po době nečinnosti a také při uzamčení relace nebo skrytí okna FTPeach. 0 časovač vypne. Otevřená připojení zůstanou aktivní.",
@@ -815,8 +814,6 @@
       "status": "Stav"
     },
     "empty": "Zde se budou zobrazovat nahrávání a stahování",
-    "newTransfers_one": "{{count}} nový přenos",
-    "newTransfers_other": "{{count}} nových přenosů",
     "status": {
       "queued": "Ve frontě",
       "waiting": "Čekání…",
@@ -849,9 +846,7 @@
     "pauseUnsupportedServerCopy": "Při kopírování na serveru nelze přenos pozastavit",
     "pauseUnsupportedWebdav": "WebDAV nepodporuje pozastavení",
     "retryUnsupportedConnection": "Opakování není k dispozici: připojení bylo uzavřeno",
-    "pauseUnsupportedLocal": "Toto místní kopírování souboru nelze pozastavit.",
-    "newTransfers_few": "{{count}} nové přenosy",
-    "newTransfers_many": "{{count}} nového přenosu"
+    "pauseUnsupportedLocal": "Toto místní kopírování souboru nelze pozastavit."
   },
   "log": {
     "connecting": "Připojování k {{addr}}...",
@@ -1038,7 +1033,7 @@
     "chooseLocalPath": "Vybrat místní složku",
     "importBookmarks": "Importovat…",
     "exportBookmarks": "Exportovat…",
-    "sortMode": "Třídění záložek",
+    "sortMode": "Pořadí řazení",
     "sortManual": "Ručně",
     "sortName": "Podle názvu",
     "sortProtocol": "Podle protokolu",
@@ -1126,7 +1121,7 @@
       "label": "Ověřovat certifikát"
     },
     "cleartextToggle": {
-      "tooltip": "Adresa http:// posílá heslo nešifrovaně. FTPeach nejprve zkusí https:// a bez této volby se nepřihlásí.",
+      "tooltip": "Adresa http:// posílá heslo nešifrovaně. Bez této volby FTPeach odešle heslo pouze tehdy, když server přesměruje na https:// na stejném hostiteli.",
       "label": "Povolit nešifrované přihlášení"
     },
     "authToggle": {
@@ -1212,6 +1207,7 @@
     "orientationNarrow": "Panely nad sebou – okno je příliš úzké na zobrazení vedle sebe",
     "orientationToRow": "Uspořádat panely vedle sebe",
     "orientationToStacked": "Uspořádat panely nad sebe",
+    "pauseUnsupported": "Aktuální přenosy nepodporují pozastavení",
     "pauseUnsupportedWebdav": "WebDAV nepodporuje pozastavení",
     "pauseActive": "Pozastavit aktivní přenosy",
     "resumeAllPaused": "Pokračovat ve všech pozastavených přenosech",

@@ -331,6 +331,7 @@ function FileBrowserPane({
           onLocalPathOpen={(site) => browser.switchPaneToLocal(id, activeTabId, site.localPath)}
           onSaveSite={shell.saveSite(id)}
           terminalActive={Boolean(ownTerminalSession)}
+          terminalCollapsed={ownTerminalSession?.mode === 'collapsed'}
           onToggleTerminal={() => {
             if (pane.connectionId) terminalStore.toggle(pane.connectionId);
           }}

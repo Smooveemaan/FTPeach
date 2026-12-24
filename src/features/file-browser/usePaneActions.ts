@@ -254,10 +254,10 @@ export function usePaneActions({
       const send: MenuItem[] = [
         {
           label:
-            pane.kind === 'local'
-              ? t('paneMenu.uploadToOtherPane')
-              : otherPane.kind === 'remote'
-                ? t('paneMenu.copyToOtherPane')
+            pane.kind === otherPane.kind
+              ? t('paneMenu.copyToOtherPane')
+              : pane.kind === 'local'
+                ? t('paneMenu.uploadToOtherPane')
                 : t('paneMenu.downloadToOtherPane'),
           disabled: !canCopyBetween(pane, otherPane),
           onClick: () =>

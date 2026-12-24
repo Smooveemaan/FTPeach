@@ -939,12 +939,20 @@ function TransferQueue({
                 data-action="transfer-pause-all"
                 data-tooltip={
                   summary.hasActiveTransfers && !summary.hasPausableTransfers
-                    ? t('viewToolbar.pauseUnsupportedWebdav')
+                    ? t(
+                        summary.pauseUnsupportedByWebdav
+                          ? 'viewToolbar.pauseUnsupportedWebdav'
+                          : 'viewToolbar.pauseUnsupported',
+                      )
                     : t('viewToolbar.pauseActive')
                 }
                 aria-label={
                   summary.hasActiveTransfers && !summary.hasPausableTransfers
-                    ? t('viewToolbar.pauseUnsupportedWebdav')
+                    ? t(
+                        summary.pauseUnsupportedByWebdav
+                          ? 'viewToolbar.pauseUnsupportedWebdav'
+                          : 'viewToolbar.pauseUnsupported',
+                      )
                     : t('viewToolbar.pauseActive')
                 }
                 onClick={onPauseAll}

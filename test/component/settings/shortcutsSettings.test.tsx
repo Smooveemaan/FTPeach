@@ -81,3 +81,34 @@ test('a key shared by three actions lists both others', () => {
     .map((button) => button.getAttribute('aria-label'));
   expect(labels.some((label) => label?.split('statusBar.listSeparator').length === 2)).toBe(true);
 });
+
+test('paired new-connection actions render distinct pane-side labels', () => {
+  const { container, rerender } = render(
+    <ShortcutsSettings
+      shortcutOverridesValue={{}}
+      setShortcutOverridesValue={() => {}}
+      paneOrientation="horizontal"
+    />,
+  );
+  const labelFor = (id: string) =>
+    container.querySelector(`[data-shortcut-action="${id}"] .settings-shortcut-label`)?.textContent;
+
+  expect(labelFor('new-connection')).toBe(
+    'settings.shortcuts.actions.newConnection(paneSide.left)',
+  );
+  expect(labelFor('new-connection-secondary')).toBe(
+    'settings.shortcuts.actions.newConnection(paneSide.right)',
+  );
+
+  rerender(
+    <ShortcutsSettings
+      shortcutOverridesValue={{}}
+      setShortcutOverridesValue={() => {}}
+      paneOrientation="vertical"
+    />,
+  );
+  expect(labelFor('new-connection')).toBe('settings.shortcuts.actions.newConnection(paneSide.top)');
+  expect(labelFor('new-connection-secondary')).toBe(
+    'settings.shortcuts.actions.newConnection(paneSide.bottom)',
+  );
+});

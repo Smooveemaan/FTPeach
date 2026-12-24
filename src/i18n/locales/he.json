@@ -504,7 +504,7 @@
         "focusPane": "מקד חלונית ({{side}})",
         "search": "חיפוש ({{side}})",
         "toggleHiddenFiles": "הצג/הסתר קבצים מוסתרים",
-        "newConnection": "חיבור חדש",
+        "newConnection": "חיבור חדש ({{side}})",
         "save": "שמור ({{side}})",
         "openSettings": "פתח הגדרות",
         "newTab": "כרטיסייה חדשה",
@@ -557,7 +557,6 @@
       "systemModeUnlockHint": "בטל את נעילת הכספת כדי לעבור להגנת מערכת.",
       "lockNow": "נעל עכשיו",
       "autoLock": "נעילה אוטומטית לאחר, דקות",
-      "autoLockDisabled": "מושבת",
       "autoLockHint": "נועל את הכספת לאחר פרק זמן של חוסר פעילות, וגם כש-Windows ננעל או כשחלון FTPeach מוסתר. 0 מבטל את הטיימר. חיבורים פתוחים נשארים פעילים.",
       "autoLockHint_macos": "נועל את הכספת לאחר פרק זמן ללא פעילות, וגם כאשר ה-Mac ננעל או חלון FTPeach מוסתר. 0 מכבה את הטיימר. חיבורים פתוחים ממשיכים לפעול.",
       "autoLockHint_linux": "נועל את הכספת לאחר פרק זמן ללא פעילות, וגם כאשר הסשן ננעל או חלון FTPeach מוסתר. 0 מכבה את הטיימר. חיבורים פתוחים ממשיכים לפעול.",
@@ -806,8 +805,6 @@
       "status": "סטטוס"
     },
     "empty": "ההעלאות וההורדות יופיעו כאן",
-    "newTransfers_one": "{{count}} העברה חדשה",
-    "newTransfers_other": "{{count}} העברות חדשות",
     "status": {
       "queued": "בתור",
       "waiting": "ממתין…",
@@ -840,8 +837,7 @@
     "pauseUnsupportedServerCopy": "השהיה אינה נתמכת בהעתקה בשרת",
     "pauseUnsupportedWebdav": "WebDAV אינו תומך בהשהיה",
     "retryUnsupportedConnection": "ניסיון חוזר אינו זמין: החיבור נסגר",
-    "pauseUnsupportedLocal": "לא ניתן להשהות העתקה מקומית זו של קובץ.",
-    "newTransfers_two": "{{count}} העברות חדשות"
+    "pauseUnsupportedLocal": "לא ניתן להשהות העתקה מקומית זו של קובץ."
   },
   "log": {
     "connecting": "מתחבר ל-{{addr}}...",
@@ -1025,7 +1021,7 @@
     "chooseLocalPath": "בחר תיקייה מקומית",
     "importBookmarks": "ייבוא…",
     "exportBookmarks": "ייצוא…",
-    "sortMode": "מיון סימניות",
+    "sortMode": "סדר מיון",
     "sortManual": "ידני",
     "sortName": "לפי שם",
     "sortProtocol": "לפי פרוטוקול",
@@ -1113,7 +1109,7 @@
       "label": "אמת תעודה"
     },
     "cleartextToggle": {
-      "tooltip": "כתובת http:// שולחת את הסיסמה ללא הצפנה. FTPeach מנסה קודם https:// ולא מתחבר בלי האפשרות הזו.",
+      "tooltip": "כתובת http:// שולחת את הסיסמה ללא הצפנה. בלי האפשרות הזו, FTPeach שולח את הסיסמה רק אם השרת מפנה אל https:// באותו מארח.",
       "label": "אפשר כניסה ללא הצפנה"
     },
     "authToggle": {
@@ -1199,6 +1195,7 @@
     "orientationNarrow": "החלוניות מסודרות זו מעל זו — החלון צר מכדי להציגן זו לצד זו",
     "orientationToRow": "סדר חלוניות זו לצד זו",
     "orientationToStacked": "סדר חלוניות זו מעל זו",
+    "pauseUnsupported": "ההעברות הנוכחיות אינן תומכות בהשהיה",
     "pauseUnsupportedWebdav": "WebDAV אינו תומך בהשהיה",
     "pauseActive": "השהה העברות פעילות",
     "resumeAllPaused": "המשך את כל ההעברות המושהות",

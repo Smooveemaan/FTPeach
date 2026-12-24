@@ -283,7 +283,7 @@ test('queue controls stay pinned right of Refresh regardless of Transfers visibi
   fireEvent.click(resumeBtn);
   expect(resumeAllTransfers).toHaveBeenCalledWith(refreshBothPanes);
 
-  // Non-pausable active transfers keep the WebDAV-unsupported Pause slot disabled while Stop stays enabled.
+  // Non-pausable active transfers disable Pause with a generic tooltip unless WebDAV is the reason.
   rerender(
     <ViewToolbar
       {...baseProps}
@@ -291,17 +291,35 @@ test('queue controls stay pinned right of Refresh regardless of Transfers visibi
       hasActiveTransfers
       hasPausedTransfers={false}
       hasPausableTransfers={false}
+      pauseUnsupportedByWebdav={false}
       canResumeAllTransfers={false}
     />,
   );
 
-  const pauseBtn = screen.getByRole<HTMLButtonElement>('button', {
-    name: 'viewToolbar.pauseUnsupportedWebdav',
+  const genericPauseBtn = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'viewToolbar.pauseUnsupported',
   });
-  expect(pauseBtn.disabled).toBe(true);
+  expect(genericPauseBtn.disabled).toBe(true);
   expect(
     screen.getByRole<HTMLButtonElement>('button', { name: 'viewToolbar.stopActive' }).disabled,
   ).toBe(false);
+
+  rerender(
+    <ViewToolbar
+      {...baseProps}
+      showTransferQueue={false}
+      hasActiveTransfers
+      hasPausedTransfers={false}
+      hasPausableTransfers={false}
+      pauseUnsupportedByWebdav
+      canResumeAllTransfers={false}
+    />,
+  );
+
+  const webdavPauseBtn = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'viewToolbar.pauseUnsupportedWebdav',
+  });
+  expect(webdavPauseBtn.disabled).toBe(true);
 });
 
 test('overflow folding keeps the queue group pinned at exact pixel boundaries', () => {

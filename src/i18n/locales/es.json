@@ -504,7 +504,7 @@
         "focusPane": "Enfocar panel ({{side}})",
         "search": "Buscar ({{side}})",
         "toggleHiddenFiles": "Mostrar u ocultar archivos ocultos",
-        "newConnection": "Nueva conexión",
+        "newConnection": "Nueva conexión ({{side}})",
         "save": "Guardar ({{side}})",
         "openSettings": "Abrir configuración",
         "newTab": "Nueva pestaña",
@@ -557,7 +557,6 @@
       "systemModeUnlockHint": "Desbloquea la bóveda para cambiar a la protección del sistema.",
       "lockNow": "Bloquear ahora",
       "autoLock": "Bloqueo automático tras, min",
-      "autoLockDisabled": "Desactivado",
       "autoLockHint": "Bloquea la bóveda tras un periodo de inactividad y también cuando se bloquea Windows o se oculta la ventana de FTPeach. 0 desactiva el temporizador. Las conexiones abiertas siguen activas.",
       "autoLockHint_macos": "Bloquea la bóveda tras un periodo de inactividad y también cuando se bloquea tu Mac o se oculta la ventana de FTPeach. 0 desactiva el temporizador. Las conexiones abiertas siguen activas.",
       "autoLockHint_linux": "Bloquea la bóveda tras un periodo de inactividad y también cuando se bloquea tu sesión o se oculta la ventana de FTPeach. 0 desactiva el temporizador. Las conexiones abiertas siguen activas.",
@@ -806,8 +805,6 @@
       "status": "Estado"
     },
     "empty": "Las subidas y descargas aparecerán aquí",
-    "newTransfers_one": "{{count}} nueva transferencia",
-    "newTransfers_other": "{{count}} nuevas transferencias",
     "status": {
       "queued": "En cola",
       "waiting": "Esperando…",
@@ -840,8 +837,7 @@
     "pauseUnsupportedServerCopy": "No se puede pausar al copiar en el servidor",
     "pauseUnsupportedWebdav": "WebDAV no admite pausar",
     "retryUnsupportedConnection": "No se puede reintentar: la conexión se ha cerrado",
-    "pauseUnsupportedLocal": "Esta copia de archivo local no se puede pausar.",
-    "newTransfers_many": "{{count}} nuevas transferencias"
+    "pauseUnsupportedLocal": "Esta copia de archivo local no se puede pausar."
   },
   "log": {
     "connecting": "Conectando a {{addr}}...",
@@ -1025,7 +1021,7 @@
     "chooseLocalPath": "Elegir carpeta local",
     "importBookmarks": "Importar…",
     "exportBookmarks": "Exportar…",
-    "sortMode": "Ordenación de marcadores",
+    "sortMode": "Orden de clasificación",
     "sortManual": "Manual",
     "sortName": "Por nombre",
     "sortProtocol": "Por protocolo",
@@ -1113,7 +1109,7 @@
       "label": "Verificar certificado"
     },
     "cleartextToggle": {
-      "tooltip": "Una dirección http:// envía la contraseña sin cifrar. FTPeach prueba primero https:// y, sin esta opción, no inicia sesión.",
+      "tooltip": "Una dirección http:// envía la contraseña sin cifrar. Sin esta opción, FTPeach solo envía la contraseña si el servidor redirige a https:// en el mismo host.",
       "label": "Permitir inicio de sesión sin cifrar"
     },
     "authToggle": {
@@ -1199,6 +1195,7 @@
     "orientationNarrow": "Paneles apilados: la ventana es demasiado estrecha para mostrarlos uno al lado del otro",
     "orientationToRow": "Colocar los paneles uno al lado del otro",
     "orientationToStacked": "Apilar los paneles uno encima del otro",
+    "pauseUnsupported": "Las transferencias actuales no admiten pausa",
     "pauseUnsupportedWebdav": "WebDAV no admite pausar",
     "pauseActive": "Pausar las transferencias activas",
     "resumeAllPaused": "Reanudar todas las transferencias en pausa",

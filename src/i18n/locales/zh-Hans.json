@@ -497,7 +497,7 @@
         "focusPane": "聚焦窗格（{{side}}）",
         "search": "搜索（{{side}}）",
         "toggleHiddenFiles": "切换隐藏文件显示",
-        "newConnection": "新连接",
+        "newConnection": "新连接（{{side}}）",
         "save": "保存（{{side}}）",
         "openSettings": "打开设置",
         "newTab": "新标签页",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "请解锁密码库以切换到系统保护。",
       "lockNow": "立即锁定",
       "autoLock": "自动锁定时间（分钟）",
-      "autoLockDisabled": "已禁用",
       "autoLockHint": "闲置一段时间后锁定密码库；Windows 锁定或 FTPeach 窗口隐藏时也会锁定。设置为 0 可关闭计时器。已打开的连接会保持活动状态。",
       "autoLockHint_macos": "闲置一段时间后锁定密码库；Mac 锁定或 FTPeach 窗口隐藏时也会锁定。设置为 0 可关闭计时器。已打开的连接会保持活动状态。",
       "autoLockHint_linux": "闲置一段时间后锁定密码库；会话锁定或 FTPeach 窗口隐藏时也会锁定。设置为 0 可关闭计时器。已打开的连接会保持活动状态。",
@@ -797,8 +796,6 @@
       "status": "状态"
     },
     "empty": "上传和下载将显示在此处",
-    "newTransfers_one": "{{count}} 个新传输",
-    "newTransfers_other": "{{count}} 个新传输",
     "status": {
       "queued": "排队中",
       "waiting": "等待中…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "选择本地文件夹",
     "importBookmarks": "导入…",
     "exportBookmarks": "导出…",
-    "sortMode": "书签排序",
+    "sortMode": "排序方式",
     "sortManual": "手动",
     "sortName": "按名称",
     "sortProtocol": "按协议",
@@ -1100,7 +1097,7 @@
       "label": "验证证书"
     },
     "cleartextToggle": {
-      "tooltip": "http:// 地址会以未加密方式发送密码。FTPeach 会先尝试 https://，未勾选此项时不会登录。",
+      "tooltip": "http:// 地址会以未加密方式发送密码。未勾选此项时，仅当服务器重定向到同一主机上的 https:// 时，FTPeach 才会发送密码。",
       "label": "允许未加密登录"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "窗格已上下排列——窗口太窄，无法并排显示",
     "orientationToRow": "将窗格并排排列",
     "orientationToStacked": "上下排列窗格",
+    "pauseUnsupported": "当前传输不支持暂停",
     "pauseUnsupportedWebdav": "WebDAV 不支持暂停",
     "pauseActive": "暂停正在进行的传输",
     "resumeAllPaused": "继续所有已暂停的传输",

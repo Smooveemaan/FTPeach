@@ -497,7 +497,7 @@
         "focusPane": "Fokusera på panelen ({{side}})",
         "search": "Sök ({{side}})",
         "toggleHiddenFiles": "Visa/dölj dolda filer",
-        "newConnection": "Ny anslutning",
+        "newConnection": "Ny anslutning ({{side}})",
         "save": "Spara ({{side}})",
         "openSettings": "Öppna inställningarna",
         "newTab": "Ny flik",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Lås upp valvet för att byta till systemskydd.",
       "lockNow": "Lås nu",
       "autoLock": "Automatisk låsning efter, min",
-      "autoLockDisabled": "Inaktiverad",
       "autoLockHint": "Låser valvet efter en tids inaktivitet och även när Windows låses eller FTPeach-fönstret döljs. 0 stänger av timern. Öppna anslutningar förblir aktiva.",
       "autoLockHint_macos": "Låser valvet efter en tids inaktivitet och även när din Mac låses eller FTPeach-fönstret döljs. 0 stänger av timern. Öppna anslutningar förblir aktiva.",
       "autoLockHint_linux": "Låser valvet efter en tids inaktivitet och även när din session låses eller FTPeach-fönstret döljs. 0 stänger av timern. Öppna anslutningar förblir aktiva.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Uppladdningar och nedladdningar visas här",
-    "newTransfers_one": "{{count}} ny överföring",
-    "newTransfers_other": "{{count}} nya överföringar",
     "status": {
       "queued": "I kö",
       "waiting": "Väntar…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Välj lokal mapp",
     "importBookmarks": "Importera…",
     "exportBookmarks": "Exportera…",
-    "sortMode": "Sortering av bokmärken",
+    "sortMode": "Sorteringsordning",
     "sortManual": "Manuellt",
     "sortName": "Efter namn",
     "sortProtocol": "Efter protokoll",
@@ -1100,7 +1097,7 @@
       "label": "Verifiera certifikatet"
     },
     "cleartextToggle": {
-      "tooltip": "En http://-adress skickar lösenordet okrypterat. FTPeach försöker först med https:// och loggar inte in utan det här alternativet.",
+      "tooltip": "En http://-adress skickar lösenordet okrypterat. Utan det här alternativet skickar FTPeach bara lösenordet om servern omdirigerar till https:// på samma värd.",
       "label": "Tillåt okrypterad inloggning"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Panelerna staplade – fönstret är för smalt för att visa dem sida vid sida",
     "orientationToRow": "Placera panelerna bredvid varandra",
     "orientationToStacked": "Stapla panelerna ovanpå varandra",
+    "pauseUnsupported": "Aktuella överföringar stöder inte paus",
     "pauseUnsupportedWebdav": "Paus stöds inte av WebDAV",
     "pauseActive": "Pausa aktiva överföringar",
     "resumeAllPaused": "Återuppta alla pausade överföringar",

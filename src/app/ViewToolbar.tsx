@@ -37,6 +37,7 @@ interface ViewToolbarProps {
   hasActiveTransfers: boolean;
   hasPausedTransfers: boolean;
   hasPausableTransfers: boolean;
+  pauseUnsupportedByWebdav?: boolean;
   canResumeAllTransfers: boolean;
   pauseAllTransfers: Action;
   resumeAllTransfers: (refreshTargets?: RefreshAction) => unknown;
@@ -65,6 +66,7 @@ export default function ViewToolbar({
   hasActiveTransfers,
   hasPausedTransfers,
   hasPausableTransfers,
+  pauseUnsupportedByWebdav = false,
   canResumeAllTransfers,
   pauseAllTransfers,
   resumeAllTransfers,
@@ -275,12 +277,20 @@ export default function ViewToolbar({
             data-action="transfer-pause-all"
             data-tooltip={
               hasActiveTransfers && !hasPausableTransfers
-                ? t('viewToolbar.pauseUnsupportedWebdav')
+                ? t(
+                    pauseUnsupportedByWebdav
+                      ? 'viewToolbar.pauseUnsupportedWebdav'
+                      : 'viewToolbar.pauseUnsupported',
+                  )
                 : t('viewToolbar.pauseActive')
             }
             aria-label={
               hasActiveTransfers && !hasPausableTransfers
-                ? t('viewToolbar.pauseUnsupportedWebdav')
+                ? t(
+                    pauseUnsupportedByWebdav
+                      ? 'viewToolbar.pauseUnsupportedWebdav'
+                      : 'viewToolbar.pauseUnsupported',
+                  )
                 : t('viewToolbar.pauseActive')
             }
             onClick={pauseAllTransfers}

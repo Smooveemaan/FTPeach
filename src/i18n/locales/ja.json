@@ -497,7 +497,7 @@
         "focusPane": "ペインにフォーカス（{{side}}）",
         "search": "検索（{{side}}）",
         "toggleHiddenFiles": "隠しファイルの表示を切り替え",
-        "newConnection": "新しい接続",
+        "newConnection": "新しい接続（{{side}}）",
         "save": "保存（{{side}}）",
         "openSettings": "設定を開く",
         "newTab": "新しいタブ",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "システムによる保護に切り替えるには、保管庫のロックを解除してください。",
       "lockNow": "今すぐロック",
       "autoLock": "自動ロックまでの時間（分）",
-      "autoLockDisabled": "無効",
       "autoLockHint": "一定時間操作がないとき、および Windows がロックされたときや FTPeach のウィンドウが非表示になったときに保管庫をロックします。0 でタイマーを無効にします。開いている接続は維持されます。",
       "autoLockHint_macos": "一定時間操作がないとき、Mac がロックされたとき、または FTPeach のウィンドウが非表示になったときに保管庫をロックします。0 にするとタイマーが無効になります。開いている接続はそのまま動作します。",
       "autoLockHint_linux": "一定時間操作がないとき、セッションがロックされたとき、または FTPeach のウィンドウが非表示になったときに保管庫をロックします。0 にするとタイマーが無効になります。開いている接続はそのまま動作します。",
@@ -797,8 +796,6 @@
       "status": "ステータス"
     },
     "empty": "アップロードとダウンロードはここに表示されます",
-    "newTransfers_one": "{{count}} 件の新規転送",
-    "newTransfers_other": "{{count}} 件の新規転送",
     "status": {
       "queued": "待機中",
       "waiting": "待機中…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "ローカルフォルダーを選択",
     "importBookmarks": "インポート…",
     "exportBookmarks": "エクスポート…",
-    "sortMode": "ブックマークの並べ替え",
+    "sortMode": "並べ替え順",
     "sortManual": "手動",
     "sortName": "名前順",
     "sortProtocol": "プロトコル順",
@@ -1100,7 +1097,7 @@
       "label": "証明書を検証"
     },
     "cleartextToggle": {
-      "tooltip": "http:// のアドレスではパスワードが暗号化されずに送信されます。FTPeach はまず https:// を試し、この設定がオンでなければサインインしません。",
+      "tooltip": "http:// のアドレスではパスワードが暗号化されずに送信されます。この設定がオフの場合、FTPeach はサーバーが同じホスト上の https:// にリダイレクトしたときのみパスワードを送信します。",
       "label": "暗号化なしのサインインを許可"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "ペインは上下に並んでいます。ウィンドウの幅が狭いため左右に並べられません",
     "orientationToRow": "ペインを左右に並べる",
     "orientationToStacked": "ペインを上下に並べる",
+    "pauseUnsupported": "実行中の転送は一時停止に対応していません",
     "pauseUnsupportedWebdav": "WebDAV は一時停止に対応していません",
     "pauseActive": "実行中の転送を一時停止",
     "resumeAllPaused": "一時停止中の転送をすべて再開",

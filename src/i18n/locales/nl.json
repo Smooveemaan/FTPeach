@@ -497,7 +497,7 @@
         "focusPane": "Paneel focussen ({{side}})",
         "search": "Zoeken ({{side}})",
         "toggleHiddenFiles": "Verborgen bestanden weergeven of verbergen",
-        "newConnection": "Nieuwe verbinding",
+        "newConnection": "Nieuwe verbinding ({{side}})",
         "save": "Opslaan ({{side}})",
         "openSettings": "Instellingen openen",
         "newTab": "Nieuw tabblad",
@@ -550,7 +550,6 @@
       "systemModeUnlockHint": "Ontgrendel de kluis om over te schakelen naar systeembeveiliging.",
       "lockNow": "Nu vergrendelen",
       "autoLock": "Automatisch vergrendelen na, min",
-      "autoLockDisabled": "Uitgeschakeld",
       "autoLockHint": "Vergrendelt de kluis na een periode van inactiviteit, en ook wanneer Windows wordt vergrendeld of het FTPeach-venster wordt verborgen. 0 schakelt de timer uit. Open verbindingen blijven actief.",
       "autoLockHint_macos": "Vergrendelt de kluis na een periode van inactiviteit, en ook wanneer je Mac wordt vergrendeld of het FTPeach-venster wordt verborgen. 0 schakelt de timer uit. Open verbindingen blijven actief.",
       "autoLockHint_linux": "Vergrendelt de kluis na een periode van inactiviteit, en ook wanneer je sessie wordt vergrendeld of het FTPeach-venster wordt verborgen. 0 schakelt de timer uit. Open verbindingen blijven actief.",
@@ -797,8 +796,6 @@
       "status": "Status"
     },
     "empty": "Uploads en downloads worden hier weergegeven",
-    "newTransfers_one": "{{count}} nieuwe overdracht",
-    "newTransfers_other": "{{count}} nieuwe overdrachten",
     "status": {
       "queued": "In wachtrij",
       "waiting": "Wachten…",
@@ -1012,7 +1009,7 @@
     "chooseLocalPath": "Lokale map kiezen",
     "importBookmarks": "Importeren…",
     "exportBookmarks": "Exporteren…",
-    "sortMode": "Sorteren van bladwijzers",
+    "sortMode": "Sorteervolgorde",
     "sortManual": "Handmatig",
     "sortName": "Op naam",
     "sortProtocol": "Op protocol",
@@ -1100,7 +1097,7 @@
       "label": "Certificaat controleren"
     },
     "cleartextToggle": {
-      "tooltip": "Een http://-adres verstuurt het wachtwoord onversleuteld. FTPeach probeert eerst https:// en meldt zich zonder deze optie niet aan.",
+      "tooltip": "Een http://-adres verstuurt het wachtwoord onversleuteld. Zonder deze optie verstuurt FTPeach het wachtwoord alleen als de server doorverwijst naar https:// op dezelfde host.",
       "label": "Onversleutelde aanmelding toestaan"
     },
     "authToggle": {
@@ -1186,6 +1183,7 @@
     "orientationNarrow": "Panelen boven elkaar — het venster is te smal om ze naast elkaar te tonen",
     "orientationToRow": "Panelen naast elkaar plaatsen",
     "orientationToStacked": "Panelen boven elkaar plaatsen",
+    "pauseUnsupported": "Huidige overdrachten ondersteunen pauzeren niet",
     "pauseUnsupportedWebdav": "Pauzeren wordt niet ondersteund door WebDAV",
     "pauseActive": "Actieve overdrachten pauzeren",
     "resumeAllPaused": "Alle gepauzeerde overdrachten hervatten",

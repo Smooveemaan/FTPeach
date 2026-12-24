@@ -209,7 +209,50 @@ test('PaneSourceSwitcher shows active terminal toggle when connected via SFTP an
   rerender(
     <PaneSourceSwitcher
       {...baseProps}
+      terminalActive={false}
+      pane={{
+        kind: 'remote',
+        status: 'connected',
+        siteLabel: 'SSH',
+        siteId: null,
+        form: { ...initialForm, protocol: 'sftp', host: 'ssh.example.com' },
+      }}
+    />,
+  );
+  const closedSftpBtn = container.querySelector<HTMLButtonElement>(
+    '[data-action="toggle-terminal"]',
+  )!;
+  expect(closedSftpBtn.disabled).toBe(false);
+  expect(closedSftpBtn.getAttribute('aria-label')).toBe('Open SSH terminal');
+  expect(closedSftpBtn.getAttribute('data-tooltip')).toBe('Open SSH terminal');
+  expect(closedSftpBtn.getAttribute('aria-pressed')).toBe('false');
+
+  rerender(
+    <PaneSourceSwitcher
+      {...baseProps}
       terminalActive
+      terminalCollapsed
+      pane={{
+        kind: 'remote',
+        status: 'connected',
+        siteLabel: 'SSH',
+        siteId: null,
+        form: { ...initialForm, protocol: 'sftp', host: 'ssh.example.com' },
+      }}
+    />,
+  );
+  const collapsedSftpBtn = container.querySelector<HTMLButtonElement>(
+    '[data-action="toggle-terminal"]',
+  )!;
+  expect(collapsedSftpBtn.getAttribute('aria-label')).toBe('Expand terminal');
+  expect(collapsedSftpBtn.getAttribute('data-tooltip')).toBe('Expand terminal');
+  expect(collapsedSftpBtn.getAttribute('aria-pressed')).toBe('true');
+
+  rerender(
+    <PaneSourceSwitcher
+      {...baseProps}
+      terminalActive
+      terminalCollapsed={false}
       pane={{
         kind: 'remote',
         status: 'connected',
@@ -221,6 +264,8 @@ test('PaneSourceSwitcher shows active terminal toggle when connected via SFTP an
   );
   const sftpBtn = container.querySelector<HTMLButtonElement>('[data-action="toggle-terminal"]')!;
   expect(sftpBtn.disabled).toBe(false);
+  expect(sftpBtn.getAttribute('aria-label')).toBe('Close terminal');
+  expect(sftpBtn.getAttribute('data-tooltip')).toBe('Close terminal');
   expect(sftpBtn.getAttribute('aria-pressed')).toBe('true');
   expect(sftpBtn.classList.contains('active')).toBe(true);
   fireEvent.click(sftpBtn);

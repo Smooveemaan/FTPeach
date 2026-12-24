@@ -1,6 +1,7 @@
 import { mapWithConcurrency } from '../../../shared/lang.ts';
 import { isolate } from '../../../shared/bidi.ts';
 import { commandResultError } from '../../../shared/errorMessages.ts';
+import { connectionLabel } from '../../../shared/siteContracts.ts';
 import type { FriendlyErrorInput } from '../../../shared/errorMessages.ts';
 import type { ConfirmDefaultFocus } from '../../../components/ConfirmDialog.tsx';
 import type { Translate } from '../components/fileListModel.ts';
@@ -114,6 +115,9 @@ export function createPaneFileOperations({
           : 'confirm.deleteRemoteSelected',
         {
           count: pane.selected.size,
+          ...(pane.kind === 'remote'
+            ? { server: isolate(connectionLabel(pane)), path: isolate(pane.path || '/') }
+            : {}),
           context: hostPlatform(),
         },
       ),
@@ -150,6 +154,9 @@ export function createPaneFileOperations({
           : 'confirm.deleteRemoteEntry',
         {
           name: isolate(entry.name),
+          ...(pane.kind === 'remote'
+            ? { server: isolate(connectionLabel(pane)), path: isolate(pane.path || '/') }
+            : {}),
           context: hostPlatform(),
         },
       ),

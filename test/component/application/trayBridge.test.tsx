@@ -153,6 +153,7 @@ test('a changed summary is sent at once, an unchanged render is not sent again',
   expect(view.lastModel()?.progressPercent).toBe(10);
   expect(view.lastModel()?.transfers).toEqual({
     active: 1,
+    paused: 0,
     canPauseAll: true,
     canResumeAll: false,
   });

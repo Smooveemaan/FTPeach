@@ -9,7 +9,14 @@ export interface PaneBackend {
     path?: string,
     requestKey?: string,
     signal?: AbortSignal,
-  ) => Promise<CommandResult & { path?: string; entries: FileEntry[] }>;
+  ) => Promise<
+    CommandResult & {
+      path?: string;
+      entries: FileEntry[];
+      volumeId?: string;
+      ancestorVolumes?: Record<string, string>;
+    }
+  >;
   mkdir: (path: string) => Promise<CommandResult>;
   createFile: (path: string) => Promise<CommandResult>;
   remove: (path: string, isDir: boolean, permanent?: boolean) => Promise<CommandResult>;

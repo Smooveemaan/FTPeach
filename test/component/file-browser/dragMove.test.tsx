@@ -435,3 +435,153 @@ test('dragging a folder over its own row stays active without forbidden state, w
   expect(result.current.dropMenu).toBeNull();
   expect(drop).not.toHaveBeenCalled();
 });
+
+test('macOS right-drag opens the drop menu using Option as the copy modifier', () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' },
+  });
+  try {
+    const macSource = {
+      ...makePane('a', 'local'),
+      path: '/Users/demo/work',
+      volumeId: 'dev:1',
+      entries: [{ name: 'folder', isDirectory: true, size: 0 }],
+    };
+    const macTarget = {
+      ...makePane('b', 'local'),
+      path: '/Users/demo/other',
+      volumeId: 'dev:1',
+    };
+    document.body.innerHTML =
+      '<div class="pane" data-side="a"><div class="pane-list" data-side="a"><div class="row" data-name="folder"></div></div></div>' +
+      '<div class="pane" data-side="b"><span data-drop-path="/Users/demo/other">other</span></div>';
+    const drop = vi.fn();
+    const { result } = renderHook(() =>
+      useDragMove(drop, {
+        resolveAction: (a, b, folder, names, modifiers) =>
+          resolveDropAction(
+            a === 'a' ? macSource : macTarget,
+            b === 'a' ? macSource : macTarget,
+            folder,
+            names,
+            modifiers,
+            'macos',
+          ),
+      }),
+    );
+    act(() =>
+      result.current.startDrag('a', ['folder'], { name: 'folder', isDirectory: true }, {
+        button: 2,
+        clientX: 0,
+        clientY: 0,
+      } as ReactMouseEvent),
+    );
+    const crumb = document.querySelector<HTMLElement>('[data-side="b"] [data-drop-path]')!;
+    fireEvent.mouseMove(crumb, { clientX: 40, clientY: 40 });
+    fireEvent.mouseUp(crumb, { button: 2, clientX: 40, clientY: 40 });
+    expect(result.current.dropMenu).toMatchObject({ x: 40, y: 40, canMove: true });
+    act(() => result.current.dropMenu!.drop(false));
+    expect(drop).toHaveBeenCalledWith(
+      expect.objectContaining({ targetFolder: '/Users/demo/other', isMove: false }),
+    );
+  } finally {
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+  }
+});
+
+test('POSIX drops onto another volume, mount-point folder row, or cross-volume breadcrumb default to copy', () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    for (const [platform, userAgent] of [
+      ['macos', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)'],
+      ['linux', 'Mozilla/5.0 (X11; Linux x86_64)'],
+    ] as const) {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { userAgent },
+      });
+      const home = {
+        ...makePane('a', 'local'),
+        path: '/Users/demo/work',
+        volumeId: 'dev:100',
+        entries: [{ name: 'notes.txt', isDirectory: false, size: 12 }],
+      };
+      const sameDisk = {
+        ...makePane('b', 'local'),
+        path: '/Users/demo/other',
+        volumeId: 'dev:100',
+      };
+      const externalDisk = {
+        ...makePane('b', 'local'),
+        path: '/Volumes/USB',
+        volumeId: 'dev:200',
+        ancestorVolumes: { '/Volumes': 'dev:100', '/': 'dev:100' },
+      };
+      const volumesDir = {
+        ...makePane('b', 'local'),
+        path: '/Volumes',
+        volumeId: 'dev:100',
+        entries: [{ name: 'USB', isDirectory: true, size: 0, volumeId: 'dev:200' }],
+      };
+
+      // Same volume moves by default; copy modifier copies.
+      expect(resolveDropAction(home, sameDisk, null, ['notes.txt'], keys, platform)).toBe('move');
+      const copyKeys =
+        platform === 'macos'
+          ? { ctrlKey: false, shiftKey: false, altKey: true }
+          : { ctrlKey: true, shiftKey: false, altKey: false };
+      expect(resolveDropAction(home, sameDisk, null, ['notes.txt'], copyKeys, platform)).toBe(
+        'copy',
+      );
+
+      // Different mounted volume copies by default; Shift explicitly moves.
+      expect(resolveDropAction(home, externalDisk, null, ['notes.txt'], keys, platform)).toBe(
+        'copy',
+      );
+      expect(
+        resolveDropAction(
+          home,
+          externalDisk,
+          null,
+          ['notes.txt'],
+          { ...keys, shiftKey: true },
+          platform,
+        ),
+      ).toBe('move');
+
+      // Dropping onto a mount-point directory row inside /Volumes copies by default.
+      expect(resolveDropAction(home, volumesDir, 'USB', ['notes.txt'], keys, platform)).toBe(
+        'copy',
+      );
+
+      // Dropping from a mounted volume onto a parent breadcrumb on the host volume copies by default.
+      const fromUsb = {
+        ...externalDisk,
+        path: '/Volumes/USB/sub',
+        entries: [{ name: 'photo.jpg', isDirectory: false, size: 100 }],
+      };
+      expect(resolveDropAction(fromUsb, fromUsb, '/Volumes', ['photo.jpg'], keys, platform)).toBe(
+        'copy',
+      );
+      expect(resolveDropAction(fromUsb, fromUsb, '/', ['photo.jpg'], keys, platform)).toBe('copy');
+      expect(
+        resolveDropAction(fromUsb, fromUsb, '/Volumes/USB', ['photo.jpg'], keys, platform),
+      ).toBe('move');
+    }
+  } finally {
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+  }
+});
+
+test('Windows verbatim paths match normalized volumeId for same-volume moves', () => {
+  const src = { ...source, volumeId: 'c:' };
+  const dst = { ...target, volumeId: 'c:' };
+  expect(resolveDropAction(src, dst, '\\\\?\\C:\\other', ['folder'], keys, 'windows')).toBe('move');
+  const uncSrc = { ...source, path: '\\\\nas\\one\\work', volumeId: '//nas/one' };
+  const uncDst = { ...target, path: '\\\\nas\\one\\dest', volumeId: '//nas/one' };
+  expect(
+    resolveDropAction(uncSrc, uncDst, '\\\\?\\UNC\\nas\\one\\dest', ['folder'], keys, 'windows'),
+  ).toBe('move');
+});

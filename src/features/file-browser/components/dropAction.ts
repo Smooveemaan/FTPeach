@@ -11,6 +11,37 @@ export interface DropKeys {
   altKey?: boolean;
 }
 
+function localPathVolume(path: string): string | undefined {
+  const stripped = path.startsWith('//?/unc/')
+    ? `//${path.slice('//?/unc/'.length)}`
+    : path.startsWith('//?/')
+      ? path.slice('//?/'.length)
+      : path;
+  return /^([a-z]:|\/\/[^/]+\/[^/]+)/.exec(stripped)?.[1];
+}
+
+function destinationVolume(
+  target: PaneState,
+  folder: string | null,
+  normalizedDestination: string,
+  platform: Platform,
+): string | undefined {
+  if (folder === null) return target.volumeId ?? localPathVolume(normalizedDestination);
+  const isAbsolute =
+    platform === 'windows' ? /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(folder) : folder.startsWith('/');
+  if (!isAbsolute) {
+    const entry = target.entries.find((e) => e.name === folder);
+    return entry?.volumeId ?? target.volumeId ?? localPathVolume(normalizedDestination);
+  }
+  const lookupKey = normalizedDestination || '/';
+  return (
+    target.ancestorVolumes?.[lookupKey] ??
+    (normalizedDestination === normalizeLocalPath(target.path) ? target.volumeId : undefined) ??
+    localPathVolume(normalizedDestination) ??
+    target.volumeId
+  );
+}
+
 export function resolveDropAction(
   source: PaneState,
   target: PaneState,
@@ -44,12 +75,15 @@ export function resolveDropAction(
         return 'invalid';
     }
   }
-  // Like Explorer: with no modifier, a drop onto another disk copies. Shift still moves there.
+  // Like Explorer/Finder: with no modifier, a drop onto another volume copies. Shift still moves there.
   // On macOS (Finder convention), Option (⌥ / altKey) copies.
-  // shortcut: mount points count as their host volume; use filesystem IDs when cross-volume defaults are needed
-  const volume = (path: string) => /^([a-z]:|\/\/[^/]+\/[^/]+)/.exec(path)?.[1] ?? '';
-  const sameVolume =
-    source.kind !== 'local' || volume(normalize(source.path)) === volume(destination);
+  const sourceVolume =
+    source.kind === 'local'
+      ? (source.volumeId ?? localPathVolume(normalize(source.path)))
+      : undefined;
+  const targetVolume =
+    source.kind === 'local' ? destinationVolume(target, folder, destination, platform) : undefined;
+  const sameVolume = source.kind !== 'local' || sourceVolume === targetVolume;
   const move = keys.shiftKey || (!copyModifier && same && sameVolume);
   return move ? (same ? 'move' : 'invalid') : 'copy';
 }

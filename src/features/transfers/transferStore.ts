@@ -146,6 +146,7 @@ export interface TransferSummary {
   activeTransfersCount: number;
   hasPausableTransfers: boolean;
   hasPausedTransfers: boolean;
+  pausedTransfersCount: number;
   canResumeAllTransfers: boolean;
   hasRetryableTransfers: boolean;
   retryableTransfersCount: number;
@@ -177,6 +178,7 @@ function makeSummary(): TransferSummary {
     activeTransfersCount: counts.active,
     hasPausableTransfers: counts.pausable > 0,
     hasPausedTransfers: counts.paused > 0,
+    pausedTransfersCount: counts.paused,
     // Resume-all takes the shared pause button over as soon as nothing still
     // running can be paused, even while such transfers carry on: a WebDAV
     // upload beside the paused rows must not lock them out of resuming. A

@@ -83,6 +83,7 @@ pub(super) async fn resume_at_startup(app: &AppHandle) -> anyhow::Result<bool> {
     if app.state::<crate::session::Sessions>().slot_count() == 0
         && shutdown::quit_route(
             super::super::tray::active_transfers(app),
+            super::super::tray::paused_transfers(app),
             app.state::<crate::local_fs::open_with::OpenWithWatchers>()
                 .unsynced_count(),
         ) == shutdown::QuitRoute::Now

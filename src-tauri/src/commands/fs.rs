@@ -38,11 +38,17 @@ pub async fn fs_validate_copy(
     )?)
 }
 
-/// A local folder's entries, and the path they were listed under.
+/// A local folder's entries, the path they were listed under, and volume IDs
+/// used to tell same-volume moves from cross-volume copies.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FsList {
     path: String,
     entries: Vec<FsEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    volume_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ancestor_volumes: Option<std::collections::HashMap<String, String>>,
 }
 
 #[tauri::command]
@@ -95,23 +101,28 @@ pub async fn fs_list(
                 let approval_target = target.clone();
                 let token = request.token.clone();
                 let scope_for_approval = scope.clone();
-                let entries = tokio::task::spawn_blocking(move || {
-                    let _permit = permit;
-                    approvals.approve_listed_for_scope(
-                        scope_for_approval.as_deref(),
-                        &approval_target,
-                        entries
-                            .iter()
-                            .map(|entry| (entry.name.as_str(), entry.is_reparse_point)),
-                        || token.is_cancelled(),
-                    );
-                    entries
-                })
-                .await
-                .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
+                let (entries, volume_id, ancestor_volumes) =
+                    tokio::task::spawn_blocking(move || {
+                        let _permit = permit;
+                        approvals.approve_listed_for_scope(
+                            scope_for_approval.as_deref(),
+                            &approval_target,
+                            entries
+                                .iter()
+                                .map(|entry| (entry.name.as_str(), entry.is_reparse_point)),
+                            || token.is_cancelled(),
+                        );
+                        let (volume_id, ancestor_volumes) =
+                            fs_listing::directory_volumes(&approval_target);
+                        (entries, volume_id, ancestor_volumes)
+                    })
+                    .await
+                    .map_err(|error| CommandError::new(ErrorCode::Internal, error.to_string()))?;
                 Ok(FsList {
                     path: target.to_string_lossy().into_owned(),
                     entries,
+                    volume_id,
+                    ancestor_volumes,
                 })
             }
             Err(e) => Err(CommandError::from(e)),

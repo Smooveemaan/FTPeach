@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Manage Bookmarks opens as a split tree-and-inspector dialog with a Bookmarks / Local Paths
   switcher, nested folders, Ctrl/Shift multi-selection for drag-and-drop, and inline tree search.
 - The Bookmarks menu and pane bookmark switchers show nested bookmark folders.
+- Permanent remote delete confirmations show the server name and folder path.
+- Quitting or installing an update asks before stopping paused transfers, and switching a
+  connected pane's source asks when transfers, an SSH terminal, or edited server files are active.
+
+### Fixed
+
+- Installing a downloaded update from the status bar asks before interrupting running or paused
+  transfers or unsynced edits.
+- On macOS, right-dragging files opens the Copy/Move menu, and dragging local files onto another
+  volume on macOS or Linux copies by default instead of moving.
 
 ## [0.8.5] - 2026-12-22
 

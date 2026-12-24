@@ -28,6 +28,8 @@ export interface FileEntry {
   owner?: string | null;
   group?: string | null;
   path?: string;
+  /** Filesystem/device identifier for local mount-point directories on Unix. */
+  volumeId?: string;
 }
 
 export interface FolderPropertiesTarget {

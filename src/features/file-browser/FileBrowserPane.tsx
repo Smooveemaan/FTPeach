@@ -11,9 +11,11 @@ import PaneToolbar from './components/PaneToolbar.tsx';
 import { otherPaneId } from './panes/paneModel.ts';
 import type { PaneId } from './panes/paneModel.ts';
 import { FILE_LIST_SCALE_DEFAULT } from '../../shared/contentZoom.ts';
+import { isolate } from '../../shared/bidi.ts';
 import { subscribeDevError } from '../../shared/devError.ts';
 import { dismissErrorItem } from '../../shared/errorStack.ts';
 import { isHiddenEntry, pruneInvisibleSelection } from '../../shared/paneContracts.ts';
+import { connectionLabel } from '../../shared/siteContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { FileSearchHandle } from './components/useFileSearch.ts';
 import { isColumnKey } from './components/fileListModel.ts';
@@ -26,6 +28,7 @@ import { usePaneActions } from './usePaneActions.ts';
 import { folderSizeSlotKey, folderSizeStore, usePaneFolderSizes } from './folderSizeStore.ts';
 import type { PanesModel } from './usePanes.ts';
 import { terminalStore, useTerminalSession } from '../terminal/index.ts';
+import { hasLiveTransfersForConnection } from '../transfers/index.ts';
 import { TerminalPanel } from '../terminal/ui.ts';
 import type { TerminalMoveDirection } from '../terminal/ui.ts';
 
@@ -220,6 +223,36 @@ function FileBrowserPane({
       () => browser.refreshPaneIfAt(id, pane.path),
       () => browser.refreshPaneIfAt(otherId, otherPane.path),
     );
+  // Switching a connected pane's source tears down live transfers, the SSH
+  // terminal and open-with watches; ask first when any of those are active.
+  const confirmActiveSourceSwitch = (message: string, run: () => unknown) => {
+    const requestConfirm = shell.dialogs.requestConfirm;
+    if (
+      !requestConfirm ||
+      pane.kind !== 'remote' ||
+      pane.status !== 'connected' ||
+      !pane.connectionId
+    ) {
+      run();
+      return;
+    }
+    const hasLiveWork =
+      hasLiveTransfersForConnection(pane.connectionId) ||
+      Boolean(ownTerminalSession) ||
+      Object.values(shell.openWith.watches ?? {}).some(
+        (watch) => watch.connectionId === pane.connectionId,
+      );
+    if (!hasLiveWork) {
+      run();
+      return;
+    }
+    requestConfirm(message, run, {
+      title: t('confirm.replaceConnectionTitle'),
+      confirmLabel: t('confirm.replaceConnectionLabel'),
+      danger: true,
+      defaultFocus: 'cancel',
+    });
+  };
 
   return (
     <FilePane
@@ -270,13 +303,31 @@ function FileBrowserPane({
           localPaths={sites.localPaths}
           updatedAt={pane.refreshedAt}
           formatDate={formatDate}
-          onSwitchLocal={() => browser.switchPaneToLocal(id)}
-          onStartConnect={() => browser.startPaneConnect(id)}
+          onSwitchLocal={() =>
+            confirmActiveSourceSwitch(
+              t('confirm.switchToLocalReplaces', { current: isolate(connectionLabel(pane)) }),
+              () => browser.switchPaneToLocal(id),
+            )
+          }
+          onStartConnect={() =>
+            confirmActiveSourceSwitch(
+              t('confirm.newConnectionReplaces', { current: isolate(connectionLabel(pane)) }),
+              () => browser.startPaneConnect(id),
+            )
+          }
           onFormChange={(form) => browser.setPaneForm(id, form)}
           onConnect={actions.connect(id)}
           onDisconnect={() => browser.disconnectPane(id)}
           onCancelConnect={() => browser.cancelConnectPane(id)}
-          onSiteConnect={(site) => browser.siteConnectPane(id, site)}
+          onSiteConnect={(site) =>
+            confirmActiveSourceSwitch(
+              t('confirm.replaceConnection', {
+                current: isolate(connectionLabel(pane)),
+                next: isolate(site.name),
+              }),
+              () => browser.siteConnectPane(id, site),
+            )
+          }
           onLocalPathOpen={(site) => browser.switchPaneToLocal(id, activeTabId, site.localPath)}
           onSaveSite={shell.saveSite(id)}
           terminalActive={Boolean(ownTerminalSession)}

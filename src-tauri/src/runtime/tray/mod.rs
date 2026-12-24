@@ -213,11 +213,27 @@ impl TrayState {
             .map_or(0, |model| model.transfers.active)
     }
 
+    /// How many transfers the renderer last reported as paused.
+    pub fn paused_transfers(&self) -> u32 {
+        self.lock()
+            .model
+            .as_ref()
+            .map_or(0, |model| model.transfers.paused)
+    }
+
     #[cfg(test)]
     pub(crate) fn set_active_transfers_for_test(&self, active: u32) {
         let mut inner = self.lock();
         let mut model = inner.model.clone().unwrap_or_default();
         model.transfers.active = active;
+        inner.model = Some(model);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_paused_transfers_for_test(&self, paused: u32) {
+        let mut inner = self.lock();
+        let mut model = inner.model.clone().unwrap_or_default();
+        model.transfers.paused = paused;
         inner.model = Some(model);
     }
 }
@@ -370,6 +386,11 @@ pub fn set_model(app: &AppHandle, model: TrayModel) {
 /// quitting.
 pub fn active_transfers(app: &AppHandle) -> u32 {
     app.state::<TrayState>().active_transfers()
+}
+
+/// How many transfers the renderer last reported as paused.
+pub fn paused_transfers(app: &AppHandle) -> u32 {
+    app.state::<TrayState>().paused_transfers()
 }
 
 /// Changes whenever the renderer sends a model.

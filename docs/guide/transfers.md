@@ -152,7 +152,7 @@ a new upload. A download can carry on after an exit; see
 [Interrupted downloads](#interrupted-downloads).
 
 <!-- verified-by: pr test/unit/transfers/transferStore.test.ts::a fresh process starts without the previous transfer queue -->
-<!-- verified-by: pr test/component/application/quitWhenIdle.test.tsx::paused and failed transfers do not hold the quit up -->
+<!-- verified-by: pr test/component/application/quitWhenIdle.test.tsx::paused transfers prompt on quit and stay open until confirmed, while quitWhenIdle stops them after active transfers finish -->
 <!-- verified-by: pr src-tauri/src/application/upload_resume_tests.rs::tearing_down_a_connection_deletes_every_staging_it_held -->
 <!-- verified-by: pr test/component/transfers/useTransfers.test.tsx::an upload asks to resume only after a pause, never after a stop -->
 

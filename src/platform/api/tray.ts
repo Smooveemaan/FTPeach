@@ -30,7 +30,7 @@ export interface TrayModel {
   progressPercent: number | null;
   /** Downloaded update version ready to install, or `null` when none is staged. */
   updateVersion: string | null;
-  transfers: { active: number; canPauseAll: boolean; canResumeAll: boolean };
+  transfers: { active: number; paused: number; canPauseAll: boolean; canResumeAll: boolean };
   /** A whole number; one of the presets always matches it. */
   speedLimitKBps: number;
   /** 0 is no limit. Labels are formatted here, not in the backend. */

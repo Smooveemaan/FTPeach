@@ -45,6 +45,9 @@ pub struct TrayLabels {
 pub struct TrayTransfers {
     /// Transfers still running, queued or winding down.
     pub active: u32,
+    /// Transfers currently paused in the queue.
+    #[serde(default)]
+    pub paused: u32,
     pub can_pause_all: bool,
     pub can_resume_all: bool,
 }
@@ -251,7 +254,7 @@ mod tests {
             "appState": "transferring",
             "progressPercent": 42,
             "updateVersion": "0.8.0",
-            "transfers": { "active": 3, "canPauseAll": true, "canResumeAll": false },
+            "transfers": { "active": 3, "paused": 1, "canPauseAll": true, "canResumeAll": false },
             "speedLimitKBps": 512,
             "speedPresets": [
                 { "kbps": 0, "label": "No limit" },
@@ -273,6 +276,7 @@ mod tests {
         assert_eq!(model.update_version.as_deref(), Some("0.8.0"));
         assert_eq!(model.labels.install_update, "Install update 0.8.0");
         assert_eq!(model.transfers.active, 3);
+        assert_eq!(model.transfers.paused, 1);
         assert!(model.transfers.can_pause_all);
         assert_eq!(model.speed_limit_kbps, 512);
         assert_eq!(model.speed_presets[1].label, "512 KB/s");

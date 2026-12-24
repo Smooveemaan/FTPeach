@@ -429,7 +429,8 @@ export function isFileEntry(value: unknown): value is FileEntry {
     nullableString(value.permissions) &&
     nullableString(value.owner) &&
     nullableString(value.group) &&
-    optionalString(value.path)
+    optionalString(value.path) &&
+    optionalString(value.volumeId)
   );
 }
 

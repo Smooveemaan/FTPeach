@@ -1,8 +1,14 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
 import FileBrowserPane from '../../../src/features/file-browser/FileBrowserPane.tsx';
 import { folderSizeStore } from '../../../src/features/file-browser/folderSizeStore.ts';
+import { terminalStore } from '../../../src/features/terminal/index.ts';
+import type { TerminalSessionSnapshot } from '../../../src/features/terminal/index.ts';
+import {
+  resetTransfersStoreForTests,
+  setTransfersStore,
+} from '../../../src/features/transfers/transferStore.ts';
 import * as platform from '../../../src/platform/os.ts';
 import type { FileBrowserPaneProps } from '../../../src/features/file-browser/FileBrowserPane.tsx';
 import type { FilePaneProps } from '../../../src/features/file-browser/FilePane.tsx';
@@ -20,7 +26,7 @@ let lastFilePaneProps: FilePaneProps | null = null;
 vi.mock('../../../src/features/file-browser/FilePane.tsx', () => ({
   default: (props: FilePaneProps) => {
     lastFilePaneProps = props;
-    return null;
+    return <div data-testid="mock-title-slot">{props.titleSlot}</div>;
   },
 }));
 
@@ -338,6 +344,145 @@ describe('FileBrowserPane folder size calculation', () => {
       expect(lastFilePaneProps?.folderSizes?.size ?? 0).toBe(0);
     } finally {
       folderSizeStore.resetForTests();
+    }
+  });
+});
+
+describe('FileBrowserPane source switching guard', () => {
+  test('switches immediately on an idle connected pane, and confirms with safe focus when transfers or open-with edits are live', () => {
+    resetTransfersStoreForTests();
+    try {
+      const switchPaneToLocal = vi.fn();
+      const startPaneConnect = vi.fn();
+      const siteConnectPane = vi.fn();
+      const requestConfirm = vi.fn();
+      const connectedPane = makePane({
+        kind: 'remote',
+        status: 'connected',
+        connectionId: 'conn-live',
+        siteLabel: 'Prod',
+        path: '/var/www',
+      });
+      const nextSite = {
+        id: 'site-stage',
+        kind: 'site' as const,
+        name: 'Staging',
+        protocol: 'sftp' as const,
+        host: 'stage.example.com',
+      };
+
+      const buildProps = (watches?: Record<string, { connectionId: string }>) => {
+        const props = makeProps(connectedPane);
+        props.browser = {
+          ...props.browser,
+          switchPaneToLocal,
+          startPaneConnect,
+          siteConnectPane,
+        } as unknown as PanesModel;
+        props.sites = {
+          ...props.sites,
+          allEntries: [nextSite],
+          orderedSites: [nextSite],
+          connectableSites: [nextSite],
+        };
+        props.shell = {
+          ...props.shell,
+          dialogs: { ...props.shell.dialogs, requestConfirm },
+          openWith: { ...props.shell.openWith, watches },
+        };
+        return props;
+      };
+
+      // 1. Idle connected pane switches to Computer without prompting.
+      const { container, rerender } = render(<FileBrowserPane {...buildProps()} />);
+      fireEvent.click(container.querySelector('.pane-source')!);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'paneSourceSwitcher.local' }));
+      expect(requestConfirm).not.toHaveBeenCalled();
+      expect(switchPaneToLocal).toHaveBeenCalledWith('a');
+
+      // 2. Live transfer on the connection prompts before switching to Computer, Connect to Server, or another bookmark.
+      switchPaneToLocal.mockClear();
+      setTransfersStore({
+        t1: {
+          id: 't1',
+          name: 'dump.sql',
+          status: 'paused',
+          direction: 'down',
+          protocol: 'sftp',
+          connectionId: 'conn-live',
+          remoteFile: '/dump.sql',
+          localTarget: 'C:\\dump.sql',
+          bytes: 10,
+          total: 100,
+          startedAt: 1,
+        },
+      });
+      rerender(<FileBrowserPane {...buildProps()} />);
+      fireEvent.click(container.querySelector('.pane-source')!);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'paneSourceSwitcher.local' }));
+      expect(switchPaneToLocal).not.toHaveBeenCalled();
+      expect(requestConfirm).toHaveBeenCalledTimes(1);
+      expect(requestConfirm.mock.calls[0]![2]).toMatchObject({
+        danger: true,
+        defaultFocus: 'cancel',
+      });
+      // Confirming runs the deferred switch.
+      (requestConfirm.mock.calls[0]![1] as () => void)();
+      expect(switchPaneToLocal).toHaveBeenCalledWith('a');
+
+      // 3. Open-with watch on the connection also guards switching to another bookmark.
+      resetTransfersStoreForTests();
+      requestConfirm.mockClear();
+      rerender(<FileBrowserPane {...buildProps({ w1: { connectionId: 'conn-live' } })} />);
+      fireEvent.click(container.querySelector('.pane-source')!);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Staging' }));
+      expect(siteConnectPane).not.toHaveBeenCalled();
+      expect(requestConfirm).toHaveBeenCalledTimes(1);
+      expect(requestConfirm.mock.calls[0]![2]).toMatchObject({
+        danger: true,
+        defaultFocus: 'cancel',
+      });
+      (requestConfirm.mock.calls[0]![1] as () => void)();
+      expect(siteConnectPane).toHaveBeenCalledWith('a', nextSite);
+
+      // 4. Open SSH terminal (even docked in the opposite pane) guards "Connect to Server".
+      requestConfirm.mockClear();
+      const snapshot = new Map<string, TerminalSessionSnapshot>([
+        [
+          'conn-live',
+          {
+            connectionId: 'conn-live',
+            terminalId: 'term-1',
+            status: 'open',
+            mode: 'split',
+            dock: 'other',
+            message: null,
+            exitCode: null,
+            hostElement: null,
+            hasSelection: false,
+          },
+        ],
+      ]);
+      const termSpy = vi.spyOn(terminalStore, 'getSnapshot').mockReturnValue(snapshot);
+      try {
+        rerender(<FileBrowserPane {...buildProps()} />);
+        fireEvent.click(container.querySelector('.pane-source')!);
+        fireEvent.click(
+          screen.getByRole('menuitemradio', { name: 'paneSourceSwitcher.connectToServer' }),
+        );
+        expect(startPaneConnect).not.toHaveBeenCalled();
+        expect(requestConfirm).toHaveBeenCalledTimes(1);
+        expect(requestConfirm.mock.calls[0]![2]).toMatchObject({
+          danger: true,
+          defaultFocus: 'cancel',
+        });
+        (requestConfirm.mock.calls[0]![1] as () => void)();
+        expect(startPaneConnect).toHaveBeenCalledWith('a');
+      } finally {
+        termSpy.mockRestore();
+      }
+    } finally {
+      resetTransfersStoreForTests();
     }
   });
 });

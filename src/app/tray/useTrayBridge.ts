@@ -134,6 +134,7 @@ export function useTrayBridge({
     hasPausableTransfers,
     canResumeAllTransfers,
     hasPausedTransfers,
+    pausedTransfersCount,
     hasRetryableTransfers,
   } = transfers;
   useEffect(() => {
@@ -145,6 +146,7 @@ export function useTrayBridge({
     hasPausableTransfers,
     canResumeAllTransfers,
     hasPausedTransfers,
+    pausedTransfersCount,
     hasRetryableTransfers,
     transferSpeedLimitKBps,
     preventSleepDuringTransfers,

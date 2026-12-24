@@ -22,7 +22,7 @@ export interface TrayModelInput {
     | 'hasPausedTransfers'
     | 'hasRetryableTransfers'
   > &
-    Partial<Pick<TransferSummary, 'hasActiveTransfers'>>;
+    Partial<Pick<TransferSummary, 'hasActiveTransfers' | 'pausedTransfersCount'>>;
   /** Overall progress of the running transfers, `null` when it is unknown. */
   progressPercent: number | null;
   /** Combined speed of the running transfers in bytes per second, `null` until measured. */
@@ -149,6 +149,7 @@ export function buildTrayModel({
     updateVersion: stagedVersion,
     transfers: {
       active,
+      paused: transfers.pausedTransfersCount ?? (transfers.hasPausedTransfers ? 1 : 0),
       canPauseAll: transfers.hasPausableTransfers,
       canResumeAll: transfers.canResumeAllTransfers,
     },
@@ -251,6 +252,7 @@ export function trayMenuStructure(model: TrayModel): string {
     transfers: {
       ...model.transfers,
       active: model.transfers.active > 0,
+      paused: model.transfers.paused > 0,
     },
   });
 }

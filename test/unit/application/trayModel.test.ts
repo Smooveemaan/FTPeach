@@ -64,7 +64,12 @@ test('an idle queue has no status line and nothing to pause or resume', () => {
   assert.equal(model.progressPercent, null);
   assert.equal(model.updateVersion, null);
   assert.equal(model.labels.installUpdate, '');
-  assert.deepEqual(model.transfers, { active: 0, canPauseAll: false, canResumeAll: false });
+  assert.deepEqual(model.transfers, {
+    active: 0,
+    paused: 0,
+    canPauseAll: false,
+    canResumeAll: false,
+  });
   assert.equal(model.labels.show, 'tray.show');
   assert.equal(model.labels.hideMenuBarIcon, 'tray.hideMenuBarIcon');
 });
@@ -155,7 +160,12 @@ test('running transfers show their count, with progress when it is known', () =>
   const model = buildTrayModel(input({ transfers }));
   assert.equal(model.status, 'tray.transferring{"count":3}');
   assert.equal(model.progressPercent, null);
-  assert.deepEqual(model.transfers, { active: 3, canPauseAll: true, canResumeAll: false });
+  assert.deepEqual(model.transfers, {
+    active: 3,
+    paused: 0,
+    canPauseAll: true,
+    canResumeAll: false,
+  });
 });
 
 test('a measured speed follows the rest of the status line', () => {
@@ -290,6 +300,10 @@ test('the menu structure ignores changing progress numbers but detects state and
   assert.notEqual(
     trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 0 } }),
     trayMenuStructure({ ...running, transfers: { ...running.transfers, active: 1 } }),
+  );
+  assert.notEqual(
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, paused: 0 } }),
+    trayMenuStructure({ ...running, transfers: { ...running.transfers, paused: 2 } }),
   );
   assert.notEqual(
     trayMenuStructure(running),

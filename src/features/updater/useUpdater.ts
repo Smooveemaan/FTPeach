@@ -10,7 +10,7 @@ const PERIODIC_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export interface UpdaterModel {
   status: UpdaterStatus | null;
   checkForUpdates: () => Promise<unknown>;
-  installUpdate: () => Promise<unknown>;
+  installUpdate: (preserveEdits?: boolean) => Promise<unknown>;
   downloadUpdate: () => Promise<unknown>;
 }
 
@@ -39,7 +39,10 @@ export function useUpdater(
   }, []);
 
   const checkForUpdates = useCallback(() => api.updater.check(), []);
-  const installUpdate = useCallback(() => api.updater.install(), []);
+  const installUpdate = useCallback(
+    (preserveEdits = false) => api.updater.install(preserveEdits),
+    [],
+  );
   const downloadUpdate = useCallback(() => api.updater.download(), []);
 
   const autoCheckRef = useRef(autoCheck);

@@ -379,7 +379,11 @@ export function useDragMove(
       if (!target || !target.side) return;
       if (drag.button === 2) {
         const { side: targetSide, folder: targetFolder } = target;
-        if (actionFor(drag, target, { ctrlKey: true, shiftKey: false }) !== 'copy') return;
+        const copyKeys: DropKeys =
+          hostPlatform() === 'macos'
+            ? { ctrlKey: false, shiftKey: false, altKey: true }
+            : { ctrlKey: true, shiftKey: false, altKey: false };
+        if (actionFor(drag, target, copyKeys) !== 'copy') return;
         setDropMenu({
           x: e.clientX,
           y: e.clientY,

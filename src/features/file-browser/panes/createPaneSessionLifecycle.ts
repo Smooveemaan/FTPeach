@@ -121,6 +121,8 @@ export function createPaneSessionLifecycle({
         siteLabel: '',
         siteId: null,
         path: '/',
+        volumeId: undefined,
+        ancestorVolumes: undefined,
         entries: [],
         selected: new Set(),
         filterText: '',
@@ -153,6 +155,9 @@ export function createPaneSessionLifecycle({
       errorOrigin: undefined,
       siteId: null,
       path: targetPath || '',
+      volumeId: staysLocal && previousPath === (targetPath || '') ? pane.volumeId : undefined,
+      ancestorVolumes:
+        staysLocal && previousPath === (targetPath || '') ? pane.ancestorVolumes : undefined,
       ...(!staysLocal || previousPath !== (targetPath || '')
         ? { selected: new Set<string>(), filterText: '' }
         : {}),

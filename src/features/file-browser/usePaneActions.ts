@@ -52,6 +52,16 @@ export interface FileBrowserShell {
     setFolderPropertiesTarget: (target: FolderPropertiesTarget | null) => unknown;
     setShowSiteManagerDialog: (id: PaneId) => unknown;
     setShowLocalPathManagerDialog: (id: PaneId) => unknown;
+    requestConfirm?: (
+      message: string,
+      onConfirm: () => unknown,
+      options: {
+        title: string;
+        confirmLabel: string;
+        danger?: boolean;
+        defaultFocus?: 'confirm' | 'cancel' | undefined;
+      },
+    ) => unknown;
     driveMenu: { id: PaneId } | null;
     setDriveMenu: (
       menu: {
@@ -64,7 +74,10 @@ export interface FileBrowserShell {
     ) => unknown;
   };
   transfers: Pick<TransfersModel, 'copyEntries' | 'handleOsDropFiles'>;
-  openWith: { setTarget: (target: OpenWithTarget) => unknown };
+  openWith: {
+    setTarget: (target: OpenWithTarget) => unknown;
+    watches?: Record<string, { connectionId: string }> | undefined;
+  };
   /** Opens the dialog that saves the pane as a bookmark or a local path. */
   saveSite: (id: PaneId) => () => unknown;
   reportError: (error: FriendlyErrorInput) => unknown;

@@ -293,3 +293,24 @@ test('chooseLocalDir and goPaneHome navigate the originating tab captured before
     ['a', '/home/user', undefined, 'tab'],
   ]);
 });
+
+test('remote delete confirmations name the server and folder path and keep safe focus', () => {
+  const h = harness(undefined, i18n.getFixedT('en'));
+  h.panes.b.siteLabel = 'Production';
+  h.panes.b.path = '/var/www/releases';
+  const entry = { name: 'index.html', isDirectory: false };
+  h.panes.b.entries = [entry];
+  h.panes.b.selected = new Set([entry.name]);
+
+  h.operations.deletePaneEntry('b', entry);
+  assert.ok(h.confirmations[0]!.key.includes('index.html'));
+  assert.ok(h.confirmations[0]!.key.includes('/var/www/releases'));
+  assert.ok(h.confirmations[0]!.key.includes('Production'));
+  assert.equal(h.confirmations[0]!.options.defaultFocus, undefined);
+
+  h.operations.deletePaneSelected('b');
+  assert.ok(h.confirmations[1]!.key.includes('(1)'));
+  assert.ok(h.confirmations[1]!.key.includes('/var/www/releases'));
+  assert.ok(h.confirmations[1]!.key.includes('Production'));
+  assert.equal(h.confirmations[1]!.options.defaultFocus, undefined);
+});

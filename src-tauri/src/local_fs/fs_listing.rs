@@ -216,10 +216,83 @@ pub(crate) struct FsEntry {
     pub(crate) created_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) added_at: Option<String>,
+    /// Populated on Unix only for mount-point directories whose `st_dev`
+    /// differs from their parent directory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) volume_id: Option<String>,
     /// A link, a junction or another reparse point: approving it to be
     /// opened needs its target resolved.
     #[serde(skip)]
     pub(crate) is_reparse_point: bool,
+}
+
+#[cfg(any(windows, test))]
+fn windows_volume_id(path: &Path) -> Option<String> {
+    let raw = path.to_string_lossy();
+    let stripped = raw
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_owned))
+        .unwrap_or_else(|| raw.into_owned());
+    let normalized = stripped.replace('\\', "/");
+    let bytes = normalized.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return Some(format!("{}:", (bytes[0] as char).to_ascii_lowercase()));
+    }
+    if let Some(rest) = normalized.strip_prefix("//") {
+        let mut parts = rest.split('/');
+        let server = parts.next().filter(|s| !s.is_empty())?;
+        let share = parts.next().filter(|s| !s.is_empty())?;
+        return Some(format!(
+            "//{}/{}",
+            server.to_ascii_lowercase(),
+            share.to_ascii_lowercase()
+        ));
+    }
+    None
+}
+
+/// Identifies the volume holding `target` and, on Unix, any ancestor breadcrumb
+/// paths that reside on a different device (`st_dev`) than `target`.
+#[allow(dead_code)] // Standalone examples compile fs_listing.rs without commands/fs.rs.
+pub(crate) fn directory_volumes(
+    target: &Path,
+) -> (
+    Option<String>,
+    Option<std::collections::HashMap<String, String>>,
+) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = std::fs::metadata(target) else {
+            return (None, None);
+        };
+        let target_dev = meta.dev();
+        let mut ancestors = std::collections::HashMap::new();
+        for ancestor in target.ancestors().skip(1) {
+            if let Ok(anc_meta) = std::fs::metadata(ancestor)
+                && anc_meta.dev() != target_dev
+            {
+                ancestors.insert(
+                    ancestor.to_string_lossy().into_owned(),
+                    format!("dev:{}", anc_meta.dev()),
+                );
+            }
+        }
+        (
+            Some(format!("dev:{target_dev}")),
+            (!ancestors.is_empty()).then_some(ancestors),
+        )
+    }
+    #[cfg(windows)]
+    {
+        (windows_volume_id(target), None)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = target;
+        (None, None)
+    }
 }
 
 pub(crate) async fn list_directory(
@@ -270,6 +343,11 @@ fn list_with_metadata(
         ));
     }
     let read_dir = std::fs::read_dir(target)?;
+    #[cfg(unix)]
+    let dir_dev = {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(target).ok().map(|meta| meta.dev())
+    };
     let mut entries = Vec::new();
     let mut bytes = 0usize;
     for next in read_dir {
@@ -335,6 +413,15 @@ fn list_with_metadata(
         };
         #[cfg(not(windows))]
         let is_reparse_point = meta.file_type().is_symlink();
+        #[cfg(unix)]
+        let volume_id = {
+            use std::os::unix::fs::MetadataExt;
+            let dev = meta.dev();
+            (is_directory && !is_reparse_point && dir_dev.is_some_and(|parent| parent != dev))
+                .then(|| format!("dev:{dev}"))
+        };
+        #[cfg(not(unix))]
+        let volume_id = None;
         entries.push(FsEntry {
             name,
             is_directory,
@@ -343,6 +430,7 @@ fn list_with_metadata(
             modified_at,
             created_at,
             added_at,
+            volume_id,
             is_reparse_point,
         });
     }
@@ -516,6 +604,44 @@ mod tests {
         assert!(entries[0].added_at.is_some());
         #[cfg(not(target_os = "macos"))]
         assert!(entries[0].added_at.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn windows_volume_id_normalizes_drive_unc_and_verbatim_paths() {
+        assert_eq!(
+            windows_volume_id(Path::new(r"C:\Work\files")),
+            Some("c:".into())
+        );
+        assert_eq!(
+            windows_volume_id(Path::new(r"\\?\D:\Data")),
+            Some("d:".into())
+        );
+        assert_eq!(
+            windows_volume_id(Path::new(r"\\NAS\Share\sub")),
+            Some("//nas/share".into())
+        );
+        assert_eq!(
+            windows_volume_id(Path::new(r"\\?\UNC\NAS\Share\sub")),
+            Some("//nas/share".into())
+        );
+        assert_eq!(windows_volume_id(Path::new("relative/path")), None);
+    }
+
+    #[test]
+    fn directory_volumes_reports_a_volume_id_for_an_existing_directory() {
+        let root = std::env::temp_dir().join(format!("ftpeach-vol-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let (volume_id, _) = directory_volumes(&root);
+        let volume_id = volume_id.expect("existing directory must report a volume id");
+        if cfg!(unix) {
+            assert!(volume_id.starts_with("dev:"), "{volume_id}");
+        } else if cfg!(windows) {
+            assert!(
+                volume_id.ends_with(':') || volume_id.starts_with("//"),
+                "{volume_id}"
+            );
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 

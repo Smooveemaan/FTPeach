@@ -247,6 +247,7 @@ export default function Application() {
     canResumeAllTransfers,
     activeTransfersCount,
     hasPausedTransfers,
+    pausedTransfersCount,
     hasRetryableTransfers,
     succeededTransfersCount,
     transfersEmpty,
@@ -260,7 +261,12 @@ export default function Application() {
     banner: updateBanner,
   } = useUpdateBanner(settings.updates.autoCheckUpdates, hasActiveTransfers);
 
-  const quitWhenIdle = useQuitWhenIdle({ hasActiveTransfers, installUpdate });
+  const quitWhenIdle = useQuitWhenIdle({
+    hasActiveTransfers,
+    hasPausedTransfers,
+    pausedTransfersCount,
+    installUpdate,
+  });
 
   // `connectTimeout` and `ftpActiveMode` come from the live settings on every
   // render: the settings dialog previews them before they are saved.
@@ -371,6 +377,7 @@ export default function Application() {
       hasPausableTransfers,
       canResumeAllTransfers,
       hasPausedTransfers,
+      pausedTransfersCount,
       hasRetryableTransfers,
     },
     pauseAllTransfers,
@@ -776,7 +783,7 @@ export default function Application() {
           update: (
             <UpdateStatus
               update={updateBanner}
-              onInstall={handler(installUpdate)}
+              onInstall={() => quitWhenIdle.requestInstallUpdate()}
               onDownload={handler(downloadUpdate)}
             />
           ),
@@ -790,6 +797,7 @@ export default function Application() {
       {quitWhenIdle.promptOpen && (
         <QuitDialog
           count={activeTransfersCount}
+          pausedCount={pausedTransfersCount}
           unsyncedEdits={quitWhenIdle.unsyncedEdits}
           onQuitNow={quitWhenIdle.quitNow}
           onQuitWhenIdle={quitWhenIdle.quitWhenIdle}

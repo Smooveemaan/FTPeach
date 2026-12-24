@@ -1,5 +1,7 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import '../../../src/i18n/index.ts';
+import QuitDialog from '../../../src/app/quit/QuitDialog.tsx';
 import { useQuitWhenIdle } from '../../../src/app/quit/useQuitWhenIdle.ts';
 import {
   getTransferSummarySnapshot,
@@ -14,22 +16,34 @@ vi.mock('../../../src/platform/api/index.ts', () => ({ api: {} }));
 function setup(
   hasActiveTransfers: boolean,
   overrides: {
+    hasPausedTransfers?: boolean;
+    pausedTransfersCount?: number;
     quit?: (_preserveEdits: boolean) => Promise<unknown>;
-    installUpdate?: () => Promise<unknown>;
+    installUpdate?: (_preserveEdits: boolean) => Promise<unknown>;
   } = {},
 ) {
   const quit = vi.fn(overrides.quit ?? (async () => ({ ok: true })));
   const installUpdate = vi.fn(overrides.installUpdate ?? (async () => ({ ok: true })));
+  const initialPausedCount =
+    overrides.pausedTransfersCount ?? (overrides.hasPausedTransfers ? 1 : 0);
   const view = renderHook(
-    ({ active }: { active: boolean }) =>
-      useQuitWhenIdle({ hasActiveTransfers: active, quit, installUpdate }),
-    { initialProps: { active: hasActiveTransfers } },
+    ({ active, pausedCount }: { active: boolean; pausedCount: number }) =>
+      useQuitWhenIdle({
+        hasActiveTransfers: active,
+        hasPausedTransfers: pausedCount > 0,
+        pausedTransfersCount: pausedCount,
+        quit,
+        installUpdate,
+      }),
+    { initialProps: { active: hasActiveTransfers, pausedCount: initialPausedCount } },
   );
   return {
     ...view,
     quit,
     installUpdate,
-    setActive: (active: boolean) => view.rerender({ active }),
+    setActive: (active: boolean) => view.rerender({ active, pausedCount: initialPausedCount }),
+    setTransfers: (active: boolean, paused: boolean | number) =>
+      view.rerender({ active, pausedCount: typeof paused === 'number' ? paused : paused ? 1 : 0 }),
   };
 }
 
@@ -119,7 +133,7 @@ test('quitting when idle waits for the transfers, including ones started meanwhi
   expect(view.quit).toHaveBeenCalledOnce();
 });
 
-test('paused and failed transfers do not hold the quit up', () => {
+test('paused transfers prompt on quit and stay open until confirmed, while quitWhenIdle stops them after active transfers finish', () => {
   const row = (id: string, status: TransferRow['status']): TransferRow => ({
     id,
     status,
@@ -134,14 +148,43 @@ test('paused and failed transfers do not hold the quit up', () => {
     startedAt: 0,
   });
   const rows = { paused: row('paused', 'paused'), failed: row('failed', 'error') };
-  const view = setup(true);
-  act(() => view.result.current.request());
-  act(() => view.result.current.quitWhenIdle());
   resetTransfersStoreForTests();
-  setTransfersStore(rows);
-  view.setActive(getTransferSummarySnapshot().hasActiveTransfers);
-  resetTransfersStoreForTests();
-  expect(view.quit).toHaveBeenCalledOnce();
+  try {
+    setTransfersStore(rows);
+    const summary = getTransferSummarySnapshot();
+    expect(summary.hasActiveTransfers).toBe(false);
+    expect(summary.hasPausedTransfers).toBe(true);
+    expect(summary.pausedTransfersCount).toBe(1);
+
+    // Paused-only queue prompts instead of silently exiting (both quit and installUpdate).
+    const pausedOnly = setup(false, { hasPausedTransfers: true });
+    act(() => pausedOnly.result.current.request());
+    expect(pausedOnly.result.current.promptOpen).toBe(true);
+    expect(pausedOnly.quit).not.toHaveBeenCalled();
+    act(() => pausedOnly.result.current.quitNow());
+    expect(pausedOnly.quit).toHaveBeenCalledExactlyOnceWith(false);
+
+    const pausedUpdate = setup(false, { hasPausedTransfers: true });
+    act(() => pausedUpdate.result.current.requestInstallUpdate());
+    expect(pausedUpdate.result.current.promptOpen).toBe(true);
+    expect(pausedUpdate.installUpdate).not.toHaveBeenCalled();
+
+    // Active + paused: leaving the prompt open when active finishes still waits for consent on paused rows.
+    const mixedPrompt = setup(true, { hasPausedTransfers: true });
+    act(() => mixedPrompt.result.current.request());
+    mixedPrompt.setTransfers(false, true);
+    expect(mixedPrompt.result.current.promptOpen).toBe(true);
+    expect(mixedPrompt.quit).not.toHaveBeenCalled();
+
+    // Active + paused: choosing quitWhenIdle exits as soon as active transfers finish.
+    const mixedWait = setup(true, { hasPausedTransfers: true });
+    act(() => mixedWait.result.current.request());
+    act(() => mixedWait.result.current.quitWhenIdle());
+    mixedWait.setTransfers(summary.hasActiveTransfers, summary.hasPausedTransfers);
+    expect(mixedWait.quit).toHaveBeenCalledOnce();
+  } finally {
+    resetTransfersStoreForTests();
+  }
 });
 
 test('cancelling stops waiting', () => {
@@ -240,4 +283,68 @@ test('a quit request overrides an open installUpdate prompt', () => {
   act(() => view.result.current.quitNow());
   expect(view.quit).toHaveBeenCalledOnce();
   expect(view.installUpdate).not.toHaveBeenCalled();
+});
+
+test('installUpdate forwards preserveEdits after consent for unsynced edits', () => {
+  const view = setup(false);
+  act(() => view.result.current.requestInstallUpdate(2));
+  expect(view.result.current.promptOpen).toBe(true);
+  expect(view.installUpdate).not.toHaveBeenCalled();
+  act(() => view.result.current.quitNow());
+  expect(view.installUpdate).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+test('QuitDialog lists paused transfers and keeps initial focus on Cancel whenever paused rows or edits exist', () => {
+  const handlers = { onQuitNow: vi.fn(), onQuitWhenIdle: vi.fn(), onCancel: vi.fn() };
+
+  // Paused only: no wait button, safe focus on Cancel.
+  const pausedOnly = render(<QuitDialog count={0} pausedCount={2} {...handlers} />);
+  expect(screen.queryByRole('button', { name: 'Quit when transfers finish' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByText(/2 transfers are paused/i)).toBeTruthy();
+  pausedOnly.unmount();
+
+  // Active + paused: wait button shown, warning mentions stopping paused transfers, safe focus on Cancel.
+  const mixed = render(<QuitDialog count={1} pausedCount={2} {...handlers} />);
+  expect(screen.getByRole('button', { name: 'Quit when transfers finish' })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByText(/quitting after active transfers finish will stop them/i)).toBeTruthy();
+  mixed.unmount();
+
+  // Active only: wait button is lossless and gets initial focus.
+  const activeOnly = render(<QuitDialog count={2} pausedCount={0} {...handlers} />);
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Quit when transfers finish' }),
+  );
+  // If active transfers are paused while the dialog stays open, focus recovers to Cancel.
+  activeOnly.rerender(<QuitDialog count={0} pausedCount={2} {...handlers} />);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+  activeOnly.unmount();
+});
+
+test('pausing an active transfer while waiting to quit re-opens the prompt instead of exiting silently', () => {
+  const view = setup(true, { pausedTransfersCount: 0 });
+  act(() => view.result.current.request());
+  act(() => view.result.current.quitWhenIdle());
+  expect(view.result.current.pending).toBe(true);
+
+  // User pauses the running transfer instead of letting it finish.
+  view.setTransfers(false, 1);
+  expect(view.quit).not.toHaveBeenCalled();
+  expect(view.result.current.pending).toBe(false);
+  expect(view.result.current.promptOpen).toBe(true);
+});
+
+test('repeated installUpdate clicks while in flight do not overlap, and pending unsynced edits are preserved', () => {
+  const inFlight = setup(false, { installUpdate: () => new Promise(() => {}) });
+  act(() => inFlight.result.current.requestInstallUpdate());
+  act(() => inFlight.result.current.requestInstallUpdate());
+  expect(inFlight.installUpdate).toHaveBeenCalledTimes(1);
+
+  const pendingEdits = setup(true);
+  act(() => pendingEdits.result.current.request(2));
+  act(() => pendingEdits.result.current.quitWhenIdle());
+  act(() => pendingEdits.result.current.requestInstallUpdate());
+  expect(pendingEdits.result.current.promptOpen).toBe(true);
+  expect(pendingEdits.result.current.unsyncedEdits).toBe(2);
 });

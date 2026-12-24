@@ -2,10 +2,12 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import {
   checkedResponse,
   commandFailure,
+  isCommandRecord,
   isFileEntry,
   isFolderStats,
   isFolderStatsProgress,
   isRecord,
+  optionalString,
   voidOutcome,
 } from '../ipcContracts.ts';
 import type {
@@ -22,6 +24,8 @@ import { hostPlatform } from '../os.ts';
 export interface FilesystemListResult extends CommandResult {
   path: string;
   entries: FileEntry[];
+  volumeId?: string;
+  ancestorVolumes?: Record<string, string>;
 }
 
 export interface OsDragDropPayload {
@@ -107,6 +111,12 @@ function setDropAllowed(invoke: InvokeFn, allowed: boolean) {
 interface FilesystemList {
   path: string;
   entries: FileEntry[];
+  volumeId?: string;
+  ancestorVolumes?: Record<string, string>;
+}
+
+function isStringMap(value: unknown): value is Record<string, string> {
+  return isCommandRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');
 }
 
 function isFilesystemList(value: unknown): value is FilesystemList {
@@ -114,7 +124,9 @@ function isFilesystemList(value: unknown): value is FilesystemList {
     isRecord(value) &&
     typeof value.path === 'string' &&
     Array.isArray(value.entries) &&
-    value.entries.every(isFileEntry)
+    value.entries.every(isFileEntry) &&
+    optionalString(value.volumeId) &&
+    (value.ancestorVolumes === undefined || isStringMap(value.ancestorVolumes))
   );
 }
 

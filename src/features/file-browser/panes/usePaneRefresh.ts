@@ -202,6 +202,8 @@ export function usePaneRefresh({
               browseUnavailable: false,
               browseLostMessage: undefined,
               ...(nextPath === undefined ? {} : { path: nextPath }),
+              volumeId: pane.kind === 'local' ? result.volumeId : undefined,
+              ancestorVolumes: pane.kind === 'local' ? result.ancestorVolumes : undefined,
               entries: result.entries,
               ...((nextPath ?? current.path) === current.path
                 ? {
@@ -280,6 +282,8 @@ export function usePaneRefresh({
                 () => ({
                   loading: false,
                   path: fallbackPath,
+                  volumeId: fallback.volumeId,
+                  ancestorVolumes: fallback.ancestorVolumes,
                   entries: fallback.entries,
                   selected: new Set<string>(),
                   filterText: '',

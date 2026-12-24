@@ -91,9 +91,13 @@ pub enum QuitRoute {
     Ask,
 }
 
-/// Running transfers and edits that have not been uploaded both need a decision.
-pub fn quit_route(active_transfers: u32, unsynced_edits: usize) -> QuitRoute {
-    if active_transfers > 0 || unsynced_edits > 0 {
+/// Running or paused transfers and unsynced edits all need a decision before exit.
+pub fn quit_route(
+    active_transfers: u32,
+    paused_transfers: u32,
+    unsynced_edits: usize,
+) -> QuitRoute {
+    if active_transfers > 0 || paused_transfers > 0 || unsynced_edits > 0 {
         QuitRoute::Ask
     } else {
         QuitRoute::Now
@@ -107,7 +111,7 @@ pub enum CloseAction {
     HideToTray,
     /// Window is hidden without quitting (standard macOS behavior).
     HideWindow,
-    /// Prompt user before quitting because of running transfers or unsynced edits.
+    /// Prompt user before quitting because of running/paused transfers or unsynced edits.
     AskQuit,
     /// Shut down the application.
     Shutdown,
@@ -123,13 +127,14 @@ pub fn close_action(
     is_macos: bool,
     close_to_tray: bool,
     active_transfers: u32,
+    paused_transfers: u32,
     unsynced_edits: usize,
 ) -> CloseAction {
     if is_macos {
         CloseAction::HideWindow
     } else if close_to_tray {
         CloseAction::HideToTray
-    } else if quit_route(active_transfers, unsynced_edits) == QuitRoute::Ask {
+    } else if quit_route(active_transfers, paused_transfers, unsynced_edits) == QuitRoute::Ask {
         CloseAction::AskQuit
     } else {
         CloseAction::Shutdown
@@ -145,11 +150,12 @@ fn resolve_close_action<R: Runtime>(
 ) -> CloseAction {
     let close_to_tray = app.state::<tray::TrayState>().close_to_tray();
     let active = app.state::<tray::TrayState>().active_transfers();
+    let paused = app.state::<tray::TrayState>().paused_transfers();
     let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
-    let action = close_action(is_macos, close_to_tray, active, unsynced);
+    let action = close_action(is_macos, close_to_tray, active, paused, unsynced);
     let win_state = window_bounds::describe_window_state(window);
     let msg = format!(
-        "close: action={action:?}; closeToTray={close_to_tray}; active={active}; unsynced={unsynced}; window=[{win_state}]"
+        "close: action={action:?}; closeToTray={close_to_tray}; active={active}; paused={paused}; unsynced={unsynced}; window=[{win_state}]"
     );
     log::info!("{msg}");
     app_log::record_event("lifecycle", &msg);
@@ -210,6 +216,7 @@ pub fn quit(app: &AppHandle) {
     }
     if quit_route(
         tray::active_transfers(app),
+        tray::paused_transfers(app),
         app.state::<OpenWithWatchers>().unsynced_count(),
     ) == QuitRoute::Ask
     {
@@ -228,7 +235,12 @@ pub fn install_update(app: &AppHandle) {
         return;
     }
     let unsynced = app.state::<OpenWithWatchers>().unsynced_count();
-    if quit_route(tray::active_transfers(app), unsynced) == QuitRoute::Ask {
+    if quit_route(
+        tray::active_transfers(app),
+        tray::paused_transfers(app),
+        unsynced,
+    ) == QuitRoute::Ask
+    {
         tray::restore(app);
     }
     tray::ask_to_install_update(app, unsynced);
@@ -562,28 +574,30 @@ mod tests {
 
     #[test]
     fn quitting_asks_for_transfers_or_unsynced_edits() {
-        assert_eq!(quit_route(0, 0), QuitRoute::Now);
-        assert_eq!(quit_route(1, 0), QuitRoute::Ask);
-        assert_eq!(quit_route(u32::MAX, 0), QuitRoute::Ask);
-        assert_eq!(quit_route(0, 1), QuitRoute::Ask);
+        assert_eq!(quit_route(0, 0, 0), QuitRoute::Now);
+        assert_eq!(quit_route(1, 0, 0), QuitRoute::Ask);
+        assert_eq!(quit_route(u32::MAX, 0, 0), QuitRoute::Ask);
+        assert_eq!(quit_route(0, 1, 0), QuitRoute::Ask);
+        assert_eq!(quit_route(0, 0, 1), QuitRoute::Ask);
     }
 
     #[test]
     fn close_action_respects_platform_and_preferences() {
         // On Windows/Linux with closeToTray enabled, closing hides to tray
-        assert_eq!(close_action(false, true, 0, 0), CloseAction::HideToTray);
-        assert_eq!(close_action(false, true, 5, 2), CloseAction::HideToTray);
+        assert_eq!(close_action(false, true, 0, 0, 0), CloseAction::HideToTray);
+        assert_eq!(close_action(false, true, 5, 1, 2), CloseAction::HideToTray);
 
         // On macOS, closing always hides the window without quitting, prompting, or toggling the menu bar icon
-        assert_eq!(close_action(true, true, 0, 0), CloseAction::HideWindow);
-        assert_eq!(close_action(true, true, 5, 2), CloseAction::HideWindow);
-        assert_eq!(close_action(true, false, 0, 0), CloseAction::HideWindow);
-        assert_eq!(close_action(true, false, 5, 2), CloseAction::HideWindow);
+        assert_eq!(close_action(true, true, 0, 0, 0), CloseAction::HideWindow);
+        assert_eq!(close_action(true, true, 5, 1, 2), CloseAction::HideWindow);
+        assert_eq!(close_action(true, false, 0, 0, 0), CloseAction::HideWindow);
+        assert_eq!(close_action(true, false, 5, 1, 2), CloseAction::HideWindow);
 
         // On Windows/Linux without closeToTray, closing shuts down or asks if busy
-        assert_eq!(close_action(false, false, 0, 0), CloseAction::Shutdown);
-        assert_eq!(close_action(false, false, 1, 0), CloseAction::AskQuit);
-        assert_eq!(close_action(false, false, 0, 1), CloseAction::AskQuit);
+        assert_eq!(close_action(false, false, 0, 0, 0), CloseAction::Shutdown);
+        assert_eq!(close_action(false, false, 1, 0, 0), CloseAction::AskQuit);
+        assert_eq!(close_action(false, false, 0, 1, 0), CloseAction::AskQuit);
+        assert_eq!(close_action(false, false, 0, 0, 1), CloseAction::AskQuit);
     }
 
     #[test]
@@ -754,6 +768,20 @@ mod tests {
         );
         app.state::<tray::TrayState>()
             .set_active_transfers_for_test(0);
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::Shutdown
+        );
+
+        // 1b. Paused transfer reported through TrayState also asks before quitting.
+        app.state::<tray::TrayState>()
+            .set_paused_transfers_for_test(2);
+        assert_eq!(
+            resolve_close_action(app.handle(), &window, false),
+            CloseAction::AskQuit
+        );
+        app.state::<tray::TrayState>()
+            .set_paused_transfers_for_test(0);
         assert_eq!(
             resolve_close_action(app.handle(), &window, false),
             CloseAction::Shutdown

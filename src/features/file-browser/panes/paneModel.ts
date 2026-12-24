@@ -27,6 +27,10 @@ export interface PaneState {
   errorMessages: ErrorStackItem[];
   errorOrigin?: PaneErrorOrigin | undefined;
   path: string;
+  /** Filesystem/device identifier of `path` for local panes (`st_dev` on Unix, drive/UNC root on Windows). */
+  volumeId?: string | undefined;
+  /** Ancestor breadcrumb paths residing on a different Unix device than `path`. */
+  ancestorVolumes?: Record<string, string> | undefined;
   entries: FileEntry[];
   loading: boolean;
   selected: Set<string>;

@@ -9,7 +9,7 @@ export function createUpdaterApi(invoke: InvokeFn, onEvent: EventRegistrar) {
     },
     check: () => voidOutcome(invoke, 'updater_check'),
     download: () => voidOutcome(invoke, 'updater_download'),
-    install: () => voidOutcome(invoke, 'updater_install'),
+    install: (preserveEdits = false) => voidOutcome(invoke, 'updater_install', { preserveEdits }),
     onStatus: onEvent('updater:status', isUpdaterStatus),
   };
 }

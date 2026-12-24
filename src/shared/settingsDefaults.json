@@ -49,6 +49,7 @@
   "extendedLoggingUntil": null,
   "logFolder": "",
   "notifyOnTransferComplete": true,
+  "preserveTimestamps": true,
   "overwriteAction": "ask",
   "openWithUploadAction": "ask",
   "showTransferOverallProgress": true,

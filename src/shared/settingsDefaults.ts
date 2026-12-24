@@ -3,6 +3,9 @@ import defaults from './settingsDefaults.json' with { type: 'json' };
 export const TRANSFER_OVERALL_PROGRESS_DETAILS = ['count', 'bytes', 'speed', 'remaining'] as const;
 export type TransferOverallProgressDetail = (typeof TRANSFER_OVERALL_PROGRESS_DETAILS)[number];
 
+export type OverwriteAction =
+  'ask' | 'skip' | 'overwrite' | 'overwriteIfNewer' | 'overwriteIfNewerOrDifferentSize';
+
 export function normalizeTransferOverallProgressDetails(
   value: unknown,
 ): TransferOverallProgressDetail[] {

@@ -23,11 +23,20 @@ fn validate_relative_path(name: &str) -> Result<()> {
 
 /// Enumerated when Explorer requests descriptors, never before DoDragDrop.
 /// Keep directory descriptors (including empty ones) and stable content indices.
-pub async fn expand(pool: &TransferPool, roots: Vec<DragOutFile>) -> Result<Vec<DragOutFile>> {
+pub async fn expand(
+    pool: &TransferPool,
+    mut roots: Vec<DragOutFile>,
+    preserve_timestamps: bool,
+) -> Result<Vec<DragOutFile>> {
     ensure!(
         roots.len() <= 100_000,
         "Drag directory contains too many entries"
     );
+    if !preserve_timestamps {
+        for root in &mut roots {
+            root.modified_at = None;
+        }
+    }
     let mut root_names = HashSet::new();
     for root in &roots {
         validate_name(&root.name)?;
@@ -77,6 +86,9 @@ pub async fn expand(pool: &TransferPool, roots: Vec<DragOutFile>) -> Result<Vec<
                                 Some(child.size)
                             },
                             is_directory: child.is_directory,
+                            modified_at: preserve_timestamps
+                                .then(|| child.exact_modified_at().map(str::to_owned))
+                                .flatten(),
                         });
                     }
                 }

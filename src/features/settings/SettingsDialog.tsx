@@ -225,6 +225,8 @@ export default function SettingsDialog({
                   speedLimitInvalid={draft.validationErrors.speedLimit}
                   notifyValue={draft.notifyValue}
                   setNotifyValue={draft.setNotifyValue}
+                  preserveTimestampsValue={draft.preserveTimestampsValue}
+                  setPreserveTimestampsValue={draft.setPreserveTimestampsValue}
                   overwriteActionValue={draft.overwriteActionValue}
                   setOverwriteActionValue={draft.setOverwriteActionValue}
                   openWithUploadActionValue={draft.openWithUploadActionValue}

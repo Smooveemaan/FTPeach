@@ -19,7 +19,9 @@ export type DateFormatter = (date: string | number | Date | null | undefined) =>
 export function createDateFormatter(
   preference: unknown,
   hourCycle: 'h12' | 'h23' | null,
+  options?: { includeSeconds?: boolean },
 ): DateFormatter {
+  const includeSeconds = Boolean(options?.includeSeconds);
   const resolved = typeof preference === 'string' ? preference : 'locale';
   if (resolved === 'locale') {
     const localeFormatter = new Intl.DateTimeFormat(undefined, {
@@ -28,6 +30,7 @@ export function createDateFormatter(
       year: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
+      ...(includeSeconds ? { second: '2-digit' } : {}),
       ...(hourCycle ? { hourCycle } : {}),
     });
     return (date) => {
@@ -38,7 +41,8 @@ export function createDateFormatter(
     };
   }
   const pad = (n: number) => String(n).padStart(2, '0');
-  const pattern = resolved === 'iso' ? "yyyy-MM-dd'T'HH:mm" : resolved;
+  const basePattern = resolved === 'iso' ? "yyyy-MM-dd'T'HH:mm" : resolved;
+  const pattern = includeSeconds ? basePattern.replace(/mm/, 'mm:ss') : basePattern;
   return (date) => {
     if (!date) return '—';
     const value = new Date(date);
@@ -52,10 +56,11 @@ export function createDateFormatter(
       HH: pad(hour24),
       hh: pad(hour12),
       mm: pad(value.getMinutes()),
+      ss: pad(value.getSeconds()),
       a: hour24 < 12 ? 'AM' : 'PM',
     };
     return pattern.replace(
-      /yyyy|MM|dd|HH|hh|mm|a|'([^']*)'/g,
+      /yyyy|MM|dd|HH|hh|mm|ss|a|'([^']*)'/g,
       (token: string, literal: string | undefined) => literal ?? replacements[token] ?? token,
     );
   };
@@ -148,6 +153,7 @@ export function createLogTimeFormatter(
  * without touching this store at all.
  */
 let formatter: DateFormatter = createDateFormatter('locale', null);
+let exactFormatter: DateFormatter = createDateFormatter('locale', null, { includeSeconds: true });
 let logTimeFormatter: LogTimeFormatter = createLogTimeFormatter('locale', null);
 let preference = 'locale';
 let systemHourCycle: 'h12' | 'h23' | null = null;
@@ -162,6 +168,7 @@ export function setDateFormatPreference(
   preference = resolved;
   systemHourCycle = hourCycle;
   formatter = createDateFormatter(preference, systemHourCycle);
+  exactFormatter = createDateFormatter(preference, systemHourCycle, { includeSeconds: true });
   logTimeFormatter = createLogTimeFormatter(preference, systemHourCycle);
   for (const notify of subscribers) notify();
 }
@@ -179,6 +186,15 @@ export function useDateFormatter(): DateFormatter {
     subscribe,
     () => formatter,
     () => formatter,
+  );
+}
+
+/** Date formatter with seconds for exact conflict comparisons. */
+export function useExactDateFormatter(): DateFormatter {
+  return useSyncExternalStore(
+    subscribe,
+    () => exactFormatter,
+    () => exactFormatter,
   );
 }
 

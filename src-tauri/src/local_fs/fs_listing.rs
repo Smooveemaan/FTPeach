@@ -213,6 +213,8 @@ pub(crate) struct FsEntry {
     pub(crate) is_hidden: bool,
     pub(crate) size: u64,
     pub(crate) modified_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) modified_at_precision: Option<&'static str>,
     pub(crate) created_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) added_at: Option<String>,
@@ -388,6 +390,7 @@ fn list_with_metadata(
         let is_directory = meta.is_dir();
         let size = meta.len();
         let modified_at = iso(meta.modified());
+        let modified_at_precision = modified_at.as_ref().map(|_| "exact");
         let created_at = iso(meta.created());
         #[cfg(target_os = "macos")]
         let added_at = read_added_time(&next.path());
@@ -428,6 +431,7 @@ fn list_with_metadata(
             is_hidden,
             size,
             modified_at,
+            modified_at_precision,
             created_at,
             added_at,
             volume_id,

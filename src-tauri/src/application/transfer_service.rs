@@ -82,6 +82,11 @@ async fn upload_staged(
         let before =
             crate::application::recursive_transfer::identity::capture_async(local.to_path_buf())
                 .await?;
+        let source_mtime = tokio::fs::metadata(local)
+            .await
+            .ok()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|time| jiff::Timestamp::try_from(time).ok());
         let uploaded = backend.upload(local, partial, resume, staged_sink).await;
         // A save of another length fails the length check first; either way
         // the source is what changed. Any other failure says what it is.
@@ -104,6 +109,11 @@ async fn upload_staged(
             );
         }
         uploaded?;
+        if crate::protocol::preserve_timestamps_enabled()
+            && let Some(mtime) = source_mtime
+        {
+            backend.set_modified_time(partial, mtime).await;
+        }
         *confirmed_receipt.lock().unwrap() = Some(before);
         staged_whole.store(true, std::sync::atomic::Ordering::SeqCst);
         // A server that will not replace sets the old file aside; never delete-then-rename.
@@ -264,14 +274,19 @@ async fn relay_staged(
     partial: &str,
     target: &str,
     reader: tokio::io::DuplexStream,
-    total: tokio::sync::oneshot::Receiver<Option<u64>>,
+    meta: tokio::sync::oneshot::Receiver<crate::transfer::relay::RelayMetadata>,
     complete: tokio::sync::oneshot::Receiver<bool>,
 ) -> anyhow::Result<()> {
-    crate::transfer::relay::relay_upload(backend, partial, reader, total).await?;
+    let source_mtime = crate::transfer::relay::relay_upload(backend, partial, reader, meta).await?;
     anyhow::ensure!(
         complete.await.unwrap_or(false),
         "Relay source did not complete successfully"
     );
+    if crate::protocol::preserve_timestamps_enabled()
+        && let Some(mtime) = source_mtime
+    {
+        backend.set_modified_time(partial, mtime).await;
+    }
     if crate::protocol::overwrite_allowed() {
         backend.rename(partial, target).await
     } else {

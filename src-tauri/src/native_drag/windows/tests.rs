@@ -11,18 +11,21 @@ mod descriptor_tests {
                 name: "folder".into(),
                 size: Some(999),
                 is_directory: true,
+                modified_at: None,
             },
             DragOutFile {
                 remote_path: "/folder/empty".into(),
                 name: "folder\\empty".into(),
                 size: None,
                 is_directory: true,
+                modified_at: None,
             },
             DragOutFile {
                 remote_path: "/folder/file.txt".into(),
                 name: "folder\\file.txt".into(),
                 size: Some(42),
                 is_directory: false,
+                modified_at: Some("2024-03-15T10:20:30Z".into()),
             },
         ];
         let handle = build_descriptor_hglobal(&files).unwrap();
@@ -45,15 +48,39 @@ mod descriptor_tests {
                 );
                 let name = descriptor.cFileName;
                 assert_eq!(name, utf16_name(&file.name));
+                assert_eq!(
+                    descriptor.dwFlags & FD_WRITESTIME.0 as u32 != 0,
+                    file.modified_at.is_some()
+                );
                 if !file.is_directory {
                     let size = descriptor.nFileSizeLow;
                     assert_eq!(size, 42);
+                    // 2024-03-15T10:20:30Z = 0x01DA_76C2_67EA_6B00 (Windows FILETIME)
+                    let ft = descriptor.ftLastWriteTime;
+                    assert_eq!(ft.dwHighDateTime, 0x01DA_76C2);
+                    assert_eq!(ft.dwLowDateTime, 0x67EA_6B00);
                 }
             }
             GlobalUnlock(handle).unwrap();
             // GlobalFree returns NULL on success, which windows 0.61 maps to Err.
             let _ = GlobalFree(Some(handle));
         }
+    }
+
+    #[test]
+    fn timestamp_to_filetime_handles_epoch_pre1970_fractional_and_pre1601() {
+        // 1970-01-01T00:00:00Z = 0x019D_B1DE_D53E_8000
+        let epoch = timestamp_to_filetime("1970-01-01T00:00:00Z").unwrap();
+        assert_eq!(epoch.dwHighDateTime, 0x019D_B1DE);
+        assert_eq!(epoch.dwLowDateTime, 0xD53E_8000);
+
+        // 1969-12-31T23:59:59.5Z = 0x019D_B1DE_D4F2_34C0
+        let pre1970 = timestamp_to_filetime("1969-12-31T23:59:59.5Z").unwrap();
+        assert_eq!(pre1970.dwHighDateTime, 0x019D_B1DE);
+        assert_eq!(pre1970.dwLowDateTime, 0xD4F2_34C0);
+
+        // Before 1601-01-01 cannot be represented in Windows FILETIME.
+        assert!(timestamp_to_filetime("1600-12-31T23:59:59Z").is_none());
     }
 }
 
@@ -66,6 +93,7 @@ mod folder_row_tests {
             name: name.into(),
             size,
             is_directory,
+            modified_at: None,
         }
     }
 

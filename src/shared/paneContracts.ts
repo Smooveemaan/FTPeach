@@ -4,16 +4,91 @@ export type PaneId = 'a' | 'b';
 export type PaneStatus = 'idle' | 'connecting' | 'connected' | 'error';
 
 export type NameConflictKind = 'file' | 'folder';
-export type NameConflictAction = 'overwrite' | 'copy' | 'skip' | 'mergeSkip';
+export type NameConflictAction =
+  'overwrite' | 'overwriteIfNewer' | 'copy' | 'skip' | 'mergeSkip' | 'resume';
 export interface NameConflictDecision {
   action: NameConflictAction;
   applyToAll?: boolean;
+}
+export interface ConflictFileDetails {
+  path: string;
+  size?: number | null | undefined;
+  modifiedAt?: string | number | null | undefined;
+  modifiedAtPrecision?: 'exact' | 'coarse' | null | undefined;
+}
+export type ConflictTimeRelation = 'sourceNewer' | 'targetNewer' | 'ambiguous' | 'unknown';
+export type ConflictSizeRelation = 'sourceLarger' | 'targetLarger' | 'same' | 'unknown';
+export interface ConflictComparison {
+  timeRelation: ConflictTimeRelation;
+  sizeRelation: ConflictSizeRelation;
+}
+
+/**
+ * Parses an entry's modification time in epoch seconds only when it is known
+ * to carry exact UTC seconds (rejecting coarse FTP `LIST` dates and missing values).
+ */
+export function exactModifiedSeconds(
+  entry: Pick<ConflictFileDetails, 'modifiedAt' | 'modifiedAtPrecision'> | null | undefined,
+): number | null {
+  if (!entry || entry.modifiedAtPrecision !== 'exact') return null;
+  const raw = entry.modifiedAt;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const ms = typeof raw === 'number' ? raw : Date.parse(raw);
+  return Number.isFinite(ms) ? Math.trunc(ms / 1000) : null;
+}
+
+/**
+ * Compares source and destination metadata under ADR 0005's 1-second boundary:
+ * timestamps within 1 second (or missing/coarse) are never treated as strictly newer.
+ */
+export function compareConflictFiles(
+  source:
+    Pick<ConflictFileDetails, 'size' | 'modifiedAt' | 'modifiedAtPrecision'> | null | undefined,
+  destination:
+    Pick<ConflictFileDetails, 'size' | 'modifiedAt' | 'modifiedAtPrecision'> | null | undefined,
+): ConflictComparison {
+  const srcSec = exactModifiedSeconds(source);
+  const dstSec = exactModifiedSeconds(destination);
+  let timeRelation: ConflictTimeRelation;
+  if (srcSec === null || dstSec === null) {
+    timeRelation = 'unknown';
+  } else {
+    const diff = srcSec - dstSec;
+    if (diff > 1) timeRelation = 'sourceNewer';
+    else if (diff < -1) timeRelation = 'targetNewer';
+    else timeRelation = 'ambiguous';
+  }
+
+  const srcSize =
+    typeof source?.size === 'number' && Number.isFinite(source.size) ? source.size : null;
+  const dstSize =
+    typeof destination?.size === 'number' && Number.isFinite(destination.size)
+      ? destination.size
+      : null;
+  let sizeRelation: ConflictSizeRelation;
+  if (srcSize === null || dstSize === null) {
+    sizeRelation = 'unknown';
+  } else if (srcSize > dstSize) {
+    sizeRelation = 'sourceLarger';
+  } else if (srcSize < dstSize) {
+    sizeRelation = 'targetLarger';
+  } else {
+    sizeRelation = 'same';
+  }
+
+  return { timeRelation, sizeRelation };
 }
 export interface NameConflictPromptOptions {
   kind?: NameConflictKind;
   /** False when moving a remote folder via native rename, which cannot merge or replace. */
   allowMerge?: boolean;
   remainingIncludesFolders?: boolean;
+  source?: ConflictFileDetails | undefined;
+  destination?: ConflictFileDetails | undefined;
+  /** Verified FTPeach partial/staging bytes; when > 0, offers Resume. */
+  resumableBytes?: number | undefined;
+  /** True when an automatic "if newer" rule fell back to asking due to missing/coarse/1s mtime. */
+  uncertainTimestamp?: boolean | undefined;
 }
 
 export interface FileEntry {
@@ -22,6 +97,7 @@ export interface FileEntry {
   isHidden?: boolean;
   size?: number;
   modifiedAt?: string | number | null;
+  modifiedAtPrecision?: 'exact' | 'coarse' | null;
   addedAt?: string | number | null;
   createdAt?: string | number | null;
   permissions?: string | null;

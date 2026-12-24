@@ -402,6 +402,7 @@ export const visualTestApi = {
     cancelConnect: () => resolved(ok),
     disconnect: () => resolved(ok),
     list: () => resolved({ ok: true, entries: remoteEntries }),
+    fileMtime: () => resolved(null),
     folderStats: () =>
       resolved({
         ok: true,
@@ -424,6 +425,7 @@ export const visualTestApi = {
   },
   transfer: {
     upload: () => resolved(ok),
+    checkResumable: () => resolved(null),
     download: () => resolved(ok),
     remoteCopy: () => resolved(ok),
     cancel: () => resolved(ok),

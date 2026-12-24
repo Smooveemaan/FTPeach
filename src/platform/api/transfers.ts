@@ -11,6 +11,9 @@ import type { EventRegistrar, InvokeFn } from '../ipcContracts.ts';
 
 export type RecursiveEndpoint =
   { kind: 'local'; path: string } | { kind: 'remote'; path: string; connectionId: string };
+export type RecursiveConflictPolicy =
+  'overwrite' | 'skip' | 'overwriteIfNewer' | 'overwriteIfNewerOrDifferentSize';
+
 export interface RecursiveIntent {
   id: string;
   source: RecursiveEndpoint;
@@ -18,6 +21,7 @@ export interface RecursiveIntent {
   moving: boolean;
   overwrite: boolean;
   skipExisting?: boolean;
+  conflictPolicy?: RecursiveConflictPolicy | undefined;
   /** The paused attempt whose journal this walk carries on from. */
   resumeFrom?: string;
 }
@@ -134,6 +138,25 @@ export function createTransferApi(invoke: InvokeFn, onEvent: EventRegistrar) {
         targetConnectionId,
         moving,
       }),
+    /** Verified partial bytes owned by FTPeach for this exact source and destination, else null. */
+    checkResumable: (
+      direction: 'download' | 'upload',
+      connectionId: string,
+      localPath: string,
+      remotePath: string,
+      expectedSize?: number,
+    ): Promise<number | null> =>
+      invoke('transfer_check_resumable', {
+        direction,
+        connectionId,
+        localPath,
+        remotePath,
+        ...(expectedSize === undefined ? {} : { expectedSize }),
+      })
+        .then((value) =>
+          typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null,
+        )
+        .catch(() => null),
     upload: (
       connectionId: string,
       transferId: string,

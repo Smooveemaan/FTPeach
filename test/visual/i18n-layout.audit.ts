@@ -588,11 +588,24 @@ const SCREENS: Record<
             ...result,
             entries: [
               ...result.entries,
-              { name: 'release-notes.md', isDirectory: false },
-              { name: 'ftpeach-backup.zip', isDirectory: false },
+              {
+                name: 'release-notes.md',
+                isDirectory: false,
+                size: 12_288,
+                modifiedAt: '2026-08-31T09:30:00Z',
+                modifiedAtPrecision: 'exact',
+              },
+              {
+                name: 'ftpeach-backup.zip',
+                isDirectory: false,
+                size: 4_194_304,
+                modifiedAt: '2026-08-27T18:42:00Z',
+                modifiedAtPrecision: 'exact',
+              },
             ],
           };
         };
+        window.api.transfer.checkResumable = async () => 4096;
       });
       const target = page.locator('.pane[data-side="b"]');
       await target.locator(ROW).first().press('F5');

@@ -78,6 +78,11 @@ fn push_children(
             } else {
                 child.modified_at
             },
+            modified_precision: if child.is_directory {
+                None
+            } else {
+                child.modified_at_precision
+            },
         })?;
     }
     Ok(())
@@ -93,6 +98,7 @@ fn scan_local(root: &str, skip_artifacts: bool, token: &CancellationToken) -> Re
         directory: true,
         size: 0,
         modified: None,
+        modified_precision: None,
     })?;
     // Validate the root once; every child directory inside it shares its ancestors.
     safety::validate_read_source_sync(Path::new(root))
@@ -138,6 +144,7 @@ async fn scan_remote(
         directory: true,
         size: 0,
         modified: None,
+        modified_precision: None,
     })?;
     let mut level_start = 0usize;
     while level_start < manifest.entries.len() {

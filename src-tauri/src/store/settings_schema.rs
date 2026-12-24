@@ -162,7 +162,16 @@ pub(crate) fn validate_settings(patch: &JsonMap, allow_secrets: bool) -> Result<
     for (key, allowed) in [
         ("theme", &["dark", "light", "system"][..]),
         ("colorScheme", COLOR_SCHEMES),
-        ("overwriteAction", &["ask", "skip", "overwrite"][..]),
+        (
+            "overwriteAction",
+            &[
+                "ask",
+                "skip",
+                "overwrite",
+                "overwriteIfNewer",
+                "overwriteIfNewerOrDifferentSize",
+            ][..],
+        ),
         ("openWithUploadAction", &["ask", "upload"][..]),
         ("proxyType", &["socks4", "socks5", "http"][..]),
         ("paneOrientation", &["horizontal", "vertical"][..]),
@@ -562,6 +571,30 @@ mod tests {
                     "{invalid}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn overwrite_action_accepts_smart_policies_and_rejects_unknown_values() {
+        for valid in [
+            "ask",
+            "overwrite",
+            "overwriteIfNewer",
+            "overwriteIfNewerOrDifferentSize",
+            "skip",
+        ] {
+            let patch = serde_json::json!({ "overwriteAction": valid });
+            assert!(
+                validate_settings(patch.as_object().unwrap(), false).is_ok(),
+                "{valid}"
+            );
+        }
+        for invalid in ["resume", "overwriteIfDifferentSize", "always", ""] {
+            let patch = serde_json::json!({ "overwriteAction": invalid });
+            assert!(
+                validate_settings(patch.as_object().unwrap(), false).is_err(),
+                "{invalid}"
+            );
         }
     }
 }

@@ -8,7 +8,10 @@ import { clampFileListScale, clampTerminalFontSize } from '../../shared/contentZ
 import SETTINGS_DEFAULTS, {
   normalizeTransferOverallProgressDetails,
 } from '../../shared/settingsDefaults.ts';
-import type { TransferOverallProgressDetail } from '../../shared/settingsDefaults.ts';
+import type {
+  OverwriteAction,
+  TransferOverallProgressDetail,
+} from '../../shared/settingsDefaults.ts';
 import { isValidBinding } from '../../shortcuts/bindings.ts';
 import { SHORTCUT_ACTIONS } from '../../shortcuts/registry.ts';
 
@@ -17,9 +20,8 @@ export type ColumnWidths = Record<string, number>;
 export type PaneColumnWidths = Record<'a' | 'b', ColumnWidths>;
 export type ShortcutOverrides = Record<string, string>;
 export type PaneOrientation = 'horizontal' | 'vertical';
-export type OverwriteAction = 'ask' | 'skip' | 'overwrite';
 export type OpenWithUploadAction = 'ask' | 'upload';
-export type { TransferOverallProgressDetail };
+export type { OverwriteAction, TransferOverallProgressDetail };
 
 /**
  * One field per persisted setting, flat, exactly as the backend stores them
@@ -39,6 +41,7 @@ export interface SettingsValues {
   concurrency: number;
   connectTimeout: number;
   notifyOnTransferComplete: boolean;
+  preserveTimestamps: boolean;
   overwriteAction: OverwriteAction;
   openWithUploadAction: OpenWithUploadAction;
   showTransferOverallProgress: boolean;
@@ -145,6 +148,7 @@ export const SETTING_GROUPS = {
   transfers: [
     'concurrency',
     'notifyOnTransferComplete',
+    'preserveTimestamps',
     'overwriteAction',
     'openWithUploadAction',
     'showTransferOverallProgress',
@@ -316,9 +320,13 @@ function normalizeValues(settings: AppSettings): SettingsValues {
     typeof value === 'string' && value ? value : fallback;
   const proxyHost = stringSetting(s.proxyHost, SETTINGS_DEFAULTS.proxyHost);
   const proxyPort = typeof s.proxyPort === 'number' ? s.proxyPort : SETTINGS_DEFAULTS.proxyPort;
-  const overwriteAction: OverwriteAction = ['ask', 'skip', 'overwrite'].includes(
-    String(s.overwriteAction),
-  )
+  const overwriteAction: OverwriteAction = [
+    'ask',
+    'skip',
+    'overwrite',
+    'overwriteIfNewer',
+    'overwriteIfNewerOrDifferentSize',
+  ].includes(String(s.overwriteAction))
     ? (s.overwriteAction as OverwriteAction)
     : (SETTINGS_DEFAULTS.overwriteAction as OverwriteAction);
   const openWithUploadAction: OpenWithUploadAction =
@@ -348,6 +356,7 @@ function normalizeValues(settings: AppSettings): SettingsValues {
     connectTimeout:
       typeof s.connectTimeout === 'number' ? s.connectTimeout : SETTINGS_DEFAULTS.connectTimeout,
     notifyOnTransferComplete: s.notifyOnTransferComplete !== false,
+    preserveTimestamps: s.preserveTimestamps !== false,
     overwriteAction,
     openWithUploadAction,
     showTransferOverallProgress: s.showTransferOverallProgress !== false,

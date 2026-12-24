@@ -108,6 +108,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `session_create_file` | app | Yes | No |
 | `session_delete` | app | Yes | No |
 | `session_disconnect` | app | Yes | No |
+| `session_file_mtime` | app | Yes | No |
 | `session_folder_stats` | app | Yes | No |
 | `session_list` | app | Yes | No |
 | `session_mkdir` | app | Yes | No |
@@ -140,6 +141,7 @@ that follow explain security behavior rather than repeat command groupings.
 | `transfer_cancel` | app | Yes | No |
 | `transfer_cancel_recursive` | app | Yes | No |
 | `transfer_cancel_remote_copy` | app | Yes | No |
+| `transfer_check_resumable` | app | Yes | No |
 | `transfer_discard_recursive` | app | Yes | No |
 | `transfer_download` | app | Yes | No |
 | `transfer_recursive` | app | Yes | No |

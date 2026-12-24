@@ -1232,6 +1232,7 @@ mod tests {
                     moving: false,
                     overwrite: false,
                     skip_existing: false,
+                    conflict_policy: None,
                     resume_from: None,
                 },
             )

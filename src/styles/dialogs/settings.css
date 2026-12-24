@@ -747,6 +747,13 @@
   font-weight: 500;
   color: var(--text-secondary);
 }
+.settings-overwrite-condition {
+  margin-top: 4px;
+}
+.settings-overwrite-condition .settings-segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
 .section-panel-header.settings-overall-preview {
   justify-content: flex-start;
   height: auto;

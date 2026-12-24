@@ -63,6 +63,57 @@ pub async fn transfer_discard_recursive(
     crate::application::recursive_transfer::discard(&sessions, &id).await
 }
 
+/// Returns the verified resumable byte count for a single file transfer only
+/// when FTPeach owns a matching incomplete `.part` / staging artifact for this
+/// exact source and destination.
+#[tauri::command]
+pub async fn transfer_check_resumable(
+    approved_paths: State<'_, ApprovedLocalPaths>,
+    sessions: State<'_, Sessions>,
+    direction: String,
+    connection_id: String,
+    local_path: String,
+    remote_path: String,
+    expected_size: Option<u64>,
+) -> CommandResult<Option<u64>> {
+    approved_paths.preflight(Path::new(&local_path))?;
+    if !crate::security::connection_guard::is_safe_remote_path_argument(&remote_path) {
+        return Ok(None);
+    }
+    match direction.as_str() {
+        "download" => {
+            let server = sessions.server_for(&connection_id).await;
+            if server.is_empty() {
+                return Ok(None);
+            }
+            let local = std::path::PathBuf::from(local_path);
+            let len = tokio::task::spawn_blocking(move || {
+                crate::protocol::transfer_file::resumable_len_for_source(
+                    &local,
+                    &server,
+                    &remote_path,
+                    expected_size,
+                )
+            })
+            .await
+            .ok()
+            .flatten();
+            Ok(len)
+        }
+        "upload" => {
+            let key = crate::transfer::upload_staging::Key {
+                connection_id,
+                remote_path,
+            };
+            Ok(
+                crate::transfer::upload_staging::resumable_upload_len(&key, Path::new(&local_path))
+                    .await,
+            )
+        }
+        _ => Ok(None),
+    }
+}
+
 #[tauri::command]
 pub fn transfer_validate_remote_copy(
     source_path: String,
@@ -210,6 +261,7 @@ mod tests {
             moving: false,
             overwrite: false,
             skip_existing: false,
+            conflict_policy: None,
             resume_from: None,
         };
 

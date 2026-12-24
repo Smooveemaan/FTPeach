@@ -30,6 +30,8 @@ pub struct DragOutFile {
     pub size: Option<u64>,
     #[serde(default)]
     pub is_directory: bool,
+    #[serde(default)]
+    pub modified_at: Option<String>,
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

@@ -4,6 +4,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- "Preserve file modification timestamps" in Settings > Transfers (on by default) keeps original
+  modification times on downloads, native drag-out, local and server-to-server copies, and uploads
+  to SFTP and MFMT-capable FTP/FTPS servers.
+- Smart name conflict policies under Settings > Transfers > On name conflict > Overwrite ("Always",
+  "If newer", and "Newer or different size"), unified side-by-side Source and Destination
+  comparison with exact seconds and size/date highlights in the conflict dialog, folder merge mode
+  selector ("Keep existing", "Overwrite if newer", "Overwrite all"), and verified "Resume" when an
+  incomplete FTPeach transfer exists.
+
 ### Changed
 
 - Manage Bookmarks opens as a split tree-and-inspector dialog with a Bookmarks / Local Paths

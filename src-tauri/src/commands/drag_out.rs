@@ -45,14 +45,28 @@ pub async fn drag_out_start(
         // The address without the account, so a drop target can mark what
         // it writes as having come from this server.
         let origin_base = sessions.origin_base_for(&connection_id).await;
+        let preserve_timestamps = crate::protocol::preserve_timestamps_enabled();
+        let mut files = files;
+        if !preserve_timestamps {
+            for file in &mut files {
+                file.modified_at = None;
+            }
+        }
         let reporter = crate::native_drag::report::TransferReporter::new(
             app,
             progress.inner().clone(),
             connection_id,
             protocol,
         );
-        match crate::native_drag::windows::start_drag(window, reporter, pool, files, origin_base)
-            .await
+        match crate::native_drag::windows::start_drag(
+            window,
+            reporter,
+            pool,
+            files,
+            origin_base,
+            preserve_timestamps,
+        )
+        .await
         {
             Ok(()) => Ok(()),
             Err(err) => Err(CommandError::from_anyhow(&err)),
@@ -154,6 +168,7 @@ pub async fn drag_out_start(
                                         moving: false,
                                         overwrite: false,
                                         skip_existing: false,
+                                        conflict_policy: None,
                                         resume_from: None,
                                     },
                                     Some(observer),

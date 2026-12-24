@@ -161,6 +161,53 @@ pub async fn session_list(
     .await
 }
 
+/// Queries the exact UTC modification time of a single remote file (FTP `MDTM`,
+/// SFTP `stat`, WebDAV `HEAD`/`PROPFIND`) for single-file conflict checks when
+/// the directory listing only carried a coarse FTP `LIST` date.
+#[tauri::command]
+pub async fn session_file_mtime(
+    sessions: State<'_, Sessions>,
+    connecting: State<'_, ConnectingClients>,
+    terminals: State<'_, Terminals>,
+    connection_id: String,
+    remote_path: String,
+) -> CommandResult<Option<String>> {
+    if let Err(error) = crate::protocol::validate_remote_path(&remote_path) {
+        return Err(CommandError::from_anyhow(&error));
+    }
+    if !is_safe_path(&remote_path) {
+        return Err(invalid_path());
+    }
+    let slot = sessions.lookup_slot(&connection_id);
+    let mut guard = slot.lock().await;
+    let Some(session) = guard.as_mut() else {
+        return Err(CommandError::new(ErrorCode::ConnectionLost, NO_SESSION));
+    };
+    let timeout_ms = session.browse_timeout_ms;
+    let token = connecting.start(&connection_id);
+    let outcome = with_browse_timeout(timeout_ms, &token, async {
+        let reconnected = session.ensure_browse_connected().await?;
+        refresh_ssh_if_reconnected(&sessions, &slot, &connection_id, session, reconnected).await;
+        Ok(session.browse_client.modified_time(&remote_path).await)
+    })
+    .await;
+    connecting.finish(&connection_id);
+    let result = match outcome {
+        BrowseOutcome::Completed(Ok(mtime)) => Ok(mtime.map(|ts| ts.to_string())),
+        BrowseOutcome::Completed(Err(err)) => Err(CommandError::from_anyhow(&err)),
+        BrowseOutcome::TimedOut => {
+            disconnect_unresponsive_browse(session, timeout_ms).await;
+            Err(CommandError::new(ErrorCode::TimedOut, BROWSE_TIMEOUT_MSG))
+        }
+        BrowseOutcome::Cancelled => {
+            Err(finish_cancelled_browse(&sessions, &terminals, &mut guard, &connection_id).await)
+        }
+    };
+    drop(guard);
+    sessions.remove_if_empty(&connection_id, &slot);
+    result
+}
+
 macro_rules! run_unit_browse_operation {
     ($sessions:expr_2021, $connecting:expr_2021, $terminals:expr_2021, $connection_id:expr_2021, $method:ident $(, $argument:expr_2021)* $(,)?) => {{
         let slot = $sessions.lookup_slot(&$connection_id);

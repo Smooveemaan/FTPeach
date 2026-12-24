@@ -1,10 +1,58 @@
 // Name matching and copy-name generation for transfer conflict resolution.
 
 import { hostPlatform, type Platform } from '../../platform/os.ts';
+import {
+  compareConflictFiles,
+  exactModifiedSeconds,
+  type ConflictComparison,
+  type ConflictFileDetails,
+  type ConflictSizeRelation,
+  type ConflictTimeRelation,
+} from '../../shared/paneContracts.ts';
+import type { OverwriteAction } from '../../shared/settingsDefaults.ts';
+
+export { compareConflictFiles, exactModifiedSeconds };
+export type {
+  ConflictComparison,
+  ConflictSizeRelation as SizeRelation,
+  ConflictTimeRelation as TimeRelation,
+};
 
 export interface FileEntryLike {
   name?: string;
   isDirectory?: boolean;
+}
+
+export interface PolicyEvaluation {
+  decision: 'overwrite' | 'skip' | 'ask';
+  uncertainTimestamp?: boolean;
+}
+
+/**
+ * Fail-closed policy evaluator for single-file conflicts. Missing, coarse, or
+ * within-1-second timestamps never overwrite silently under "if newer".
+ */
+export function evaluateOverwritePolicy(
+  policy: OverwriteAction,
+  source:
+    Pick<ConflictFileDetails, 'size' | 'modifiedAt' | 'modifiedAtPrecision'> | null | undefined,
+  destination:
+    Pick<ConflictFileDetails, 'size' | 'modifiedAt' | 'modifiedAtPrecision'> | null | undefined,
+): PolicyEvaluation {
+  if (policy === 'overwrite') return { decision: 'overwrite' };
+  if (policy === 'skip') return { decision: 'skip' };
+  if (policy === 'ask') return { decision: 'ask' };
+
+  const { timeRelation, sizeRelation } = compareConflictFiles(source, destination);
+  if (
+    policy === 'overwriteIfNewerOrDifferentSize' &&
+    (sizeRelation === 'sourceLarger' || sizeRelation === 'targetLarger')
+  ) {
+    return { decision: 'overwrite' };
+  }
+  if (timeRelation === 'sourceNewer') return { decision: 'overwrite' };
+  if (timeRelation === 'targetNewer') return { decision: 'skip' };
+  return { decision: 'ask', uncertainTimestamp: true };
 }
 
 export function transferNameKey(

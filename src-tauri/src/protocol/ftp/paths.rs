@@ -125,32 +125,129 @@ impl FtpBackend {
         error.context(crate::ipc::CommandError::new(code, message))
     }
 
-    /// What the server says about the file: its size and MDTM.
+    /// Queries the server's exact UTC modification time for one file via `MDTM`.
+    pub(super) async fn mdtm_time(&mut self, remote_path: &str) -> Option<Timestamp> {
+        let path = remote_path.to_string();
+        let timeout = self.command_timeout;
+        self.with_stream(move |s| {
+            Box::pin(async move {
+                let reply = tokio::time::timeout(timeout, s.mdtm(&path))
+                    .await
+                    .context("FTP MDTM command timed out")?;
+                Ok(optional_reply(reply)?
+                    .and_then(|date| jiff::tz::Offset::UTC.to_timestamp(date).ok()))
+            })
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    /// Sets a remote file's UTC modification time via `MFMT` when supported.
+    /// Unsupported servers are noted once per session; errors never fail a transfer.
+    pub(super) async fn set_mfmt(&mut self, remote_path: &str, mtime: Timestamp) {
+        if remote_path.contains(['\r', '\n']) {
+            return;
+        }
+        let log_unsupported_once = |this: &Self| {
+            if !this
+                .shared
+                .mfmt_unsupported_logged
+                .swap(true, Ordering::SeqCst)
+            {
+                this.logger
+                    .event("mfmtUnsupported", serde_json::json!({}), LogKind::Status);
+            }
+        };
+        if !self.mfmt || self.shared.mfmt_unsupported.load(Ordering::Acquire) {
+            log_unsupported_once(self);
+            return;
+        }
+        let Some(stamp) = format_mfmt_timestamp(mtime) else {
+            log::warn!("Skipping FTP MFMT for {remote_path}: timestamp {mtime} out of range");
+            return;
+        };
+        enum MfmtOutcome {
+            Applied,
+            Unsupported,
+            Refused(String),
+        }
+        let command = format!("MFMT {stamp} {remote_path}");
+        let timeout = self.command_timeout;
+        let outcome = self
+            .with_stream(move |s| {
+                Box::pin(async move {
+                    let reply = tokio::time::timeout(
+                        timeout,
+                        s.custom_command(
+                            command,
+                            &[
+                                Status::File,
+                                Status::RequestedFileActionOk,
+                                Status::CommandOk,
+                            ],
+                        ),
+                    )
+                    .await
+                    .context("FTP MFMT command timed out")?;
+                    match reply {
+                        Ok(_) => Ok(MfmtOutcome::Applied),
+                        Err(suppaftp::FtpError::UnexpectedResponse(response))
+                            if response.status != Status::NotAvailable =>
+                        {
+                            // 501 BadArguments can be per-file (path/date syntax); only
+                            // 500/502/504 mean the server does not implement MFMT at all.
+                            if matches!(
+                                response.status,
+                                Status::BadCommand
+                                    | Status::NotImplemented
+                                    | Status::NotImplementedParameter
+                            ) {
+                                Ok(MfmtOutcome::Unsupported)
+                            } else {
+                                Ok(MfmtOutcome::Refused(
+                                    String::from_utf8_lossy(&response.body).trim().to_owned(),
+                                ))
+                            }
+                        }
+                        Err(error) => Err(error.into()),
+                    }
+                })
+            })
+            .await;
+        match outcome {
+            Ok(MfmtOutcome::Applied) => {}
+            Ok(MfmtOutcome::Unsupported) => {
+                self.mfmt = false;
+                self.shared.mfmt_unsupported.store(true, Ordering::Release);
+                log_unsupported_once(self);
+            }
+            Ok(MfmtOutcome::Refused(reply)) => {
+                log::warn!("FTP MFMT refused for {remote_path}: {reply}");
+            }
+            Err(error) => {
+                log::warn!("FTP MFMT failed for {remote_path}: {error:#}");
+            }
+        }
+    }
+
+    /// What the server says about the file: its size and exact UTC MDTM.
     async fn source_identity(
         &mut self,
         remote_path: &str,
-    ) -> crate::protocol::transfer_file::SourceIdentity {
+    ) -> (
+        crate::protocol::transfer_file::SourceIdentity,
+        Option<Timestamp>,
+    ) {
         let remote_size = self.known_size(remote_path).await;
-        let version_path = remote_path.to_string();
-        let timeout = self.command_timeout;
-        let version = self
-            .with_stream(move |s| {
-                Box::pin(async move {
-                    let reply = tokio::time::timeout(timeout, s.mdtm(&version_path))
-                        .await
-                        .context("FTP MDTM command timed out")?;
-                    Ok(optional_reply(reply)?.map(|date| date.to_string()))
-                })
-            })
-            .await
-            .ok()
-            .flatten();
-        crate::protocol::transfer_file::SourceIdentity {
+        let modified_at = self.mdtm_time(remote_path).await;
+        let source = crate::protocol::transfer_file::SourceIdentity {
             endpoint: self.endpoint.clone(),
             remote_path: remote_path.to_string(),
             size: remote_size,
-            version,
-        }
+            version: modified_at.map(|date| date.to_string()),
+        };
+        (source, modified_at)
     }
 
     pub(super) async fn download_file(
@@ -161,10 +258,13 @@ impl FtpBackend {
         progress: &ProgressSink,
     ) -> BackendResult<()> {
         let target = crate::protocol::transfer_file::DownloadTarget::reserve(local_path).await?;
-        let source = self.source_identity(remote_path).await;
+        let (source, modified_at) = self.source_identity(remote_path).await;
         let remote_size = source.size;
         let origin = crate::local_fs::provenance::Origin::for_url(&self.origin_base, remote_path);
-        let Some(download) = target.prepare(resume, source.clone(), origin).await? else {
+        let Some(download) = target
+            .prepare(resume, source.clone(), origin, modified_at)
+            .await?
+        else {
             return Ok(());
         };
 
@@ -241,8 +341,8 @@ impl FtpBackend {
             Err(error) => Err(self.explain_refusal(remote_path, error).await),
             done => done,
         };
-        let written = crate::protocol::transfer_file::unless_changed(written, &source, || {
-            self.source_identity(remote_path)
+        let written = crate::protocol::transfer_file::unless_changed(written, &source, || async {
+            self.source_identity(remote_path).await.0
         })
         .await;
         download.finish(written, remote_size).await

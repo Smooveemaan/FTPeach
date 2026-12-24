@@ -327,6 +327,7 @@ mod tests {
             name: "a.txt".into(),
             is_directory: false,
             size: Some(12),
+            modified_at: None,
         };
         reporter.started("t1", &file, Some(12));
         reporter.started_at("t2", &file, Some(12), Some("/tmp/a.txt".into()));

@@ -64,9 +64,9 @@ use windows::{
         System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS},
         UI::Shell::{
             BHID_DataObject, CFSTR_FILECONTENTS, CFSTR_FILEDESCRIPTORW, Common::ITEMIDLIST,
-            FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE, FILEDESCRIPTORW, IDataObjectAsyncCapability,
-            IDataObjectAsyncCapability_Impl, IShellItemArray, SHCreateShellItemArrayFromIDLists,
-            SHCreateStdEnumFmtEtc, SHParseDisplayName,
+            FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE, FD_WRITESTIME, FILEDESCRIPTORW,
+            IDataObjectAsyncCapability, IDataObjectAsyncCapability_Impl, IShellItemArray,
+            SHCreateShellItemArrayFromIDLists, SHCreateStdEnumFmtEtc, SHParseDisplayName,
         },
     },
     core::*,
@@ -129,6 +129,22 @@ fn build_bytes_hglobal(bytes: &[u8]) -> windows::core::Result<HGLOBAL> {
     Ok(handle)
 }
 
+/// Converts an RFC 3339 UTC timestamp string to a Windows `FILETIME`
+/// (100-nanosecond ticks since 1601-01-01T00:00:00Z).
+fn timestamp_to_filetime(iso: &str) -> Option<FILETIME> {
+    const WINDOWS_EPOCH_OFFSET_NANOS: i128 = 11_644_473_600 * 1_000_000_000;
+    let ts: jiff::Timestamp = iso.parse().ok()?;
+    let nanos_since_1601 = ts.as_nanosecond().checked_add(WINDOWS_EPOCH_OFFSET_NANOS)?;
+    if nanos_since_1601 < 0 {
+        return None;
+    }
+    let ticks = u64::try_from(nanos_since_1601.div_euclid(100)).ok()?;
+    Some(FILETIME {
+        dwLowDateTime: (ticks & 0xFFFF_FFFF) as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    })
+}
+
 /// Builds the `CFSTR_FILEDESCRIPTORW` payload: a `FILEGROUPDESCRIPTORW`
 /// (`cItems` + a packed `FILEDESCRIPTORW[]`) in a `GMEM_FIXED` block, the
 /// same construction style `tauri-plugin-drag`'s vendored `drag` crate used
@@ -153,6 +169,10 @@ fn build_descriptor_hglobal(files: &[DragOutFile]) -> windows::core::Result<HGLO
                 descriptor.dwFlags |= FD_FILESIZE.0 as u32;
                 descriptor.nFileSizeHigh = (size >> 32) as u32;
                 descriptor.nFileSizeLow = (size & 0xFFFF_FFFF) as u32;
+            }
+            if let Some(ft) = file.modified_at.as_deref().and_then(timestamp_to_filetime) {
+                descriptor.dwFlags |= FD_WRITESTIME.0 as u32;
+                descriptor.ftLastWriteTime = ft;
             }
             let entry_ptr = base.add(4 + i * entry_size) as *mut FILEDESCRIPTORW;
             std::ptr::write_unaligned(entry_ptr, descriptor);
@@ -297,6 +317,7 @@ struct VirtualDataObject {
     batch: StdMutex<Option<DragOutBatchGuard>>,
     async_mode: AtomicBool,
     in_operation: AtomicBool,
+    preserve_timestamps: bool,
     /// Dropped with the object; the keeper thread's `recv` on the other end
     /// is how it learns every reference (ours and Explorer's) is gone and
     /// the apartment can be torn down.
@@ -358,8 +379,12 @@ impl VirtualDataObject {
 
     fn expanded_files(&self) -> windows::core::Result<&[DragOutFile]> {
         match self.manifest.get_or_init(|| {
-            tauri::async_runtime::block_on(super::manifest::expand(&self.pool, self.files.clone()))
-                .map_err(|error| error.to_string())
+            tauri::async_runtime::block_on(super::manifest::expand(
+                &self.pool,
+                self.files.clone(),
+                self.preserve_timestamps,
+            ))
+            .map_err(|error| error.to_string())
         }) {
             Ok(files) => Ok(files),
             Err(message) => Err(Error::new(E_FAIL, message.as_str())),
@@ -656,6 +681,7 @@ pub async fn start_drag(
     pool: TransferPool,
     files: Vec<DragOutFile>,
     origin_base: String,
+    preserve_timestamps: bool,
 ) -> anyhow::Result<()> {
     let (marshal_tx, marshal_rx) = mpsc::channel::<anyhow::Result<RawInterface>>();
     let (keep_tx, keep_rx) = mpsc::channel::<()>();
@@ -693,6 +719,7 @@ pub async fn start_drag(
                     batch: StdMutex::new(None),
                     async_mode: AtomicBool::new(true),
                     in_operation: AtomicBool::new(false),
+                    preserve_timestamps,
                     _keepalive: keep_tx,
                 }
                 .into();

@@ -711,7 +711,13 @@ for (const targetKind of ['local', 'remote'] as const) {
               1,
               'files left by Stop need fresh merge consent',
             );
-            assert.deepEqual(confirmOverwrite.mock.calls[0]?.[2], { kind: 'folder' });
+            assert.deepEqual(confirmOverwrite.mock.calls[0]?.[2], {
+              kind: 'folder',
+              source: { path: 'C:\\source\\folder' },
+              destination: {
+                path: targetKind === 'remote' ? '/target/folder' : 'C:\\target\\folder',
+              },
+            });
             assert.equal(recursive.mock.calls.length, 1, 'no upload starts before consent');
             assert.equal(getSnapshot()[row.id]?.bytes, 0, 'a fresh attempt starts at zero once');
             if (decision === 'stop') await act(() => getApi().stopTransfer(row.id));
@@ -1108,6 +1114,7 @@ function makeMockApi() {
           dragOutBatchListener = null;
         });
       },
+      checkResumable: async () => null,
       upload: (connectionId, id, localFile, remoteTarget, resume, overwrite) => {
         calls.upload.push({ connectionId, id, localFile, remoteTarget, resume, overwrite });
         return api._nextUpload.promise;
@@ -1124,6 +1131,7 @@ function makeMockApi() {
     session: {
       ...tauriApi.session,
       list: async () => ({ ok: true, entries: [] }),
+      fileMtime: async () => null,
       delete: (connectionId, path, isDir) => {
         calls.sessionDelete.push({ connectionId, path, isDir });
         return Promise.resolve({ ok: true });
@@ -1376,7 +1384,16 @@ test('batch approval is requested once and never repeated by the upload', async 
           [{ path: 'D:\\drop\\file.bin', name: 'file.bin', isDirectory: false }],
         );
       });
-      assert.deepEqual(confirm.mock.calls, [['file.bin', 0]]);
+      assert.deepEqual(confirm.mock.calls, [
+        [
+          'file.bin',
+          0,
+          {
+            source: { path: 'D:\\drop\\file.bin' },
+            destination: { path: '/upload/file.bin', size: 1 },
+          },
+        ],
+      ]);
       assert.equal(calls.upload.length, 1);
       assert.equal(calls.upload[0]?.overwrite, true);
     },
@@ -3403,7 +3420,13 @@ test('batch names preserve remote case and resolve folder conflicts upfront by m
     const sources = [{ name: 'exists', isDirectory: false }, folderEntry];
     assert.deepEqual(
       await result.current.approveBatch(target, undefined, ['exists', 'folder'], sources),
-      { names: ['exists', 'folder'], overwrites: [], skipExisting: ['folder'], copies: {} },
+      {
+        names: ['exists', 'folder'],
+        overwrites: [],
+        skipExisting: ['folder'],
+        conflictPolicies: { folder: 'skip' },
+        copies: {},
+      },
     );
     assert.deepEqual(confirm.mock.calls, [['folder', 0, { kind: 'folder' }]]);
     // Native rename (Move to) never merges existing folders.
@@ -3485,7 +3508,16 @@ for (const kind of ['local', 'remote'] as const) {
         await act(async () => {
           await getApi().moveWithinPane(pane, ['one', 'two'], 'target', refresh);
         });
-        assert.deepEqual(confirm.mock.calls, [['one', 0]]);
+        assert.deepEqual(confirm.mock.calls, [
+          [
+            'one',
+            0,
+            {
+              source: { path: local ? 'C:\\root\\one' : '/root/one' },
+              destination: { path: local ? 'C:\\root\\target\\one' : '/root/target/one' },
+            },
+          ],
+        ]);
         assert.deepEqual(
           rename.mock.calls,
           local
@@ -3653,7 +3685,17 @@ test('mixed file and folder conflicts resolve upfront in one flow before transfe
         await Promise.resolve();
       });
       // First prompt warns that remaining conflicts include a folder; nothing starts yet.
-      assert.deepEqual(prompts, [['file.txt', 1, { remainingIncludesFolders: true }]]);
+      assert.deepEqual(prompts, [
+        [
+          'file.txt',
+          1,
+          {
+            remainingIncludesFolders: true,
+            source: { path: 'C:\\source\\file.txt', size: 1 },
+            destination: { path: 'C:\\target\\file.txt', size: 1 },
+          },
+        ],
+      ]);
       assert.equal(copy.mock.calls.length, 0);
       assert.equal(recursive.mock.calls.length, 0);
 
@@ -3662,7 +3704,15 @@ test('mixed file and folder conflicts resolve upfront in one flow before transfe
         firstAnswer.resolve({ action: 'overwrite', applyToAll: false });
         await Promise.resolve();
       });
-      assert.deepEqual(prompts[1], ['v1.2', 0, { kind: 'folder' }]);
+      assert.deepEqual(prompts[1], [
+        'v1.2',
+        0,
+        {
+          kind: 'folder',
+          source: { path: 'C:\\source\\v1.2' },
+          destination: { path: 'C:\\target\\v1.2' },
+        },
+      ]);
       assert.equal(copy.mock.calls.length, 0);
       assert.equal(recursive.mock.calls.length, 0);
 
@@ -3735,8 +3785,24 @@ for (const scenario of [
         assert.deepEqual(
           confirmCalls[0],
           scenario.order === 'fileFirst'
-            ? ['file.txt', 1, { remainingIncludesFolders: true }]
-            : ['v1.2', 1, { kind: 'folder' }],
+            ? [
+                'file.txt',
+                1,
+                {
+                  remainingIncludesFolders: true,
+                  source: { path: 'C:\\source\\file.txt', size: 1 },
+                  destination: { path: 'C:\\target\\file.txt', size: 1 },
+                },
+              ]
+            : [
+                'v1.2',
+                1,
+                {
+                  kind: 'folder',
+                  source: { path: 'C:\\source\\v1.2' },
+                  destination: { path: 'C:\\target\\v1.2' },
+                },
+              ],
         );
         if (scenario.action === 'overwrite') {
           assert.deepEqual(copy.mock.calls, [
@@ -3880,8 +3946,25 @@ test('mixed remote folder move warns of folders, never overwrites an existing re
       // First prompt warns of remaining folder; second still prompts explicitly with allowMerge: false
       // because file overwrite must never recursively wipe a WebDAV folder via MOVE Overwrite: T.
       assert.deepEqual(promptCalls, [
-        ['a.txt', 1, { remainingIncludesFolders: true }],
-        ['v1.2', 0, { kind: 'folder', allowMerge: false }],
+        [
+          'a.txt',
+          1,
+          {
+            remainingIncludesFolders: true,
+            source: { path: '/source/a.txt', size: 1 },
+            destination: { path: '/target/a.txt', size: 1 },
+          },
+        ],
+        [
+          'v1.2',
+          0,
+          {
+            kind: 'folder',
+            allowMerge: false,
+            source: { path: '/source/v1.2' },
+            destination: { path: '/target/v1.2' },
+          },
+        ],
       ]);
       assert.deepEqual(rename.mock.calls, [['c1', '/source/a.txt', '/target/a.txt', true]]);
       assert.equal(submitted.length, 1);
@@ -3931,7 +4014,16 @@ test('retrying a stopped dotted remote folder move preserves dots in the copy na
         await getApi().retryTransfer('r1');
       });
       assert.deepEqual(confirmOverwrite.mock.calls, [
-        ['/target/v1.2', 0, { kind: 'folder', allowMerge: false }],
+        [
+          '/target/v1.2',
+          0,
+          {
+            kind: 'folder',
+            allowMerge: false,
+            source: { path: '/source/v1.2' },
+            destination: { path: '/target/v1.2' },
+          },
+        ],
       ]);
       assert.equal(submitted[0]?.target.path, '/target/v1.2 (copy)');
       assert.equal(submitted[0]?.overwrite, false);
@@ -4040,7 +4132,11 @@ test('retryAllTransfers shares one applyToAll decision across stopped files and 
       assert.deepEqual(confirmCalls[0], [
         'C:\\target\\a.txt',
         1,
-        { remainingIncludesFolders: true },
+        {
+          remainingIncludesFolders: true,
+          source: { path: '/a.txt', size: 10 },
+          destination: { path: 'C:\\target\\a.txt', size: 1 },
+        },
       ]);
       assert.deepEqual(downloads, [{ target: 'C:\\target\\a.txt', overwrite: true }]);
       assert.equal(recursives.length, 1);
@@ -5622,4 +5718,479 @@ test('dispatched remote transfer stays in waiting state until bytes move', async
     });
     assert.equal(getSnapshot()[row.id]?.status, 'done');
   });
+});
+
+test('overwriteIfNewer upgrades coarse FTP mtime via fileMtime, fails closed on uncertain timestamps, and forwards conflictPolicy to folder merges', async () => {
+  const prompts: Array<[string, number, NameConflictPromptOptions | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, remaining: number, options?: NameConflictPromptOptions) => {
+      prompts.push([name, remaining, options]);
+      return { action: 'skip' as const };
+    },
+  );
+  await withHarness(
+    async ({ getApi, mockApi, calls }) => {
+      const mtimeRequests: string[] = [];
+      mockApi.session.fileMtime = async (_conn, path) => {
+        mtimeRequests.push(path);
+        // Server supports MDTM for coarse-upgraded.txt (older than source -> auto-overwrite),
+        // but returns null for coarse-unknown.txt (must fail closed and ask).
+        if (path === '/srv/coarse-upgraded.txt') return '2026-06-01T10:00:00Z';
+        return null;
+      };
+      const sourceEntries = [
+        {
+          name: 'newer.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:10Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'older.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-01T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'within-1s.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:01Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'coarse-upgraded.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'coarse-unknown.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        { name: 'docs', isDirectory: true },
+      ];
+      const targetEntries = [
+        {
+          name: 'newer.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'older.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'within-1s.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'coarse-upgraded.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-01T00:00:00Z',
+          modifiedAtPrecision: 'coarse' as const,
+        },
+        {
+          name: 'coarse-unknown.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-01T00:00:00Z',
+          modifiedAtPrecision: 'coarse' as const,
+        },
+        { name: 'docs', isDirectory: true },
+      ];
+      mockApi.session.list = async () => ({ ok: true, entries: targetEntries });
+      mockApi.transfer.upload = async (
+        connectionId,
+        id,
+        localFile,
+        remoteTarget,
+        resume,
+        overwrite,
+      ) => {
+        calls.upload.push({ connectionId, id, localFile, remoteTarget, resume, overwrite });
+        return { ok: true };
+      };
+      const submittedFolders: RecursiveIntent[] = [];
+      mockApi.transfer.recursive = async (intent) => {
+        submittedFolders.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      await act(async () => {
+        await getApi().copyEntries({
+          sourcePane: { ...localDropTarget, path: 'C:\\src', entries: sourceEntries },
+          targetPane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 'ftp1',
+            protocol: 'ftp',
+            path: '/srv',
+            entries: targetEntries,
+          },
+          names: sourceEntries.map((e) => e.name),
+        });
+      });
+      // fileMtime queried ONLY for the two coarse remote files, never for exact ones.
+      assert.deepEqual(mtimeRequests.sort(), [
+        '/srv/coarse-unknown.txt',
+        '/srv/coarse-upgraded.txt',
+      ]);
+      // Only the 1s-boundary file and the still-coarse file prompted, both flagged uncertainTimestamp.
+      assert.deepEqual(
+        prompts.map(([name, remaining, opts]) => [name, remaining, opts?.uncertainTimestamp]),
+        [
+          ['within-1s.txt', 1, true],
+          ['coarse-unknown.txt', 0, true],
+        ],
+      );
+      // Strictly newer and MDTM-upgraded files auto-overwrote; older and skipped uncertain files did not.
+      assert.deepEqual(calls.upload.map((u) => [u.remoteTarget, u.overwrite]).sort(), [
+        ['/srv/coarse-upgraded.txt', true],
+        ['/srv/newer.txt', true],
+      ]);
+      // Mergeable folder passed conflictPolicy directly without upfront prompt.
+      assert.equal(submittedFolders.length, 1);
+      assert.equal(submittedFolders[0]?.conflictPolicy, 'overwriteIfNewer');
+      assert.equal(submittedFolders[0]?.overwrite, false);
+    },
+    { overwriteAction: 'overwriteIfNewer', confirmOverwrite },
+  );
+});
+
+test('verified resumable partials offer Resume, route resume=true on Resume and false on Overwrite, and applyToAll Resume never skips verification', async () => {
+  const prompts: Array<[string, number | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, _remaining: number, options?: NameConflictPromptOptions) => {
+      prompts.push([name, options?.resumableBytes]);
+      if (name === 'a.bin') return { action: 'resume' as const, applyToAll: true };
+      return { action: 'overwrite' as const, applyToAll: false };
+    },
+  );
+  await withHarness(
+    async ({ getApi, mockApi, calls }) => {
+      mockApi.transfer.checkResumable = async (_dir, _conn, _local, remotePath) =>
+        remotePath === '/srv/a.bin' ? 4096 : null;
+      mockApi.transfer.download = async (connectionId, id, remoteFile, localTarget, resume) => {
+        calls.download.push({ connectionId, id, remoteFile, localTarget, resume });
+        return { ok: true };
+      };
+      const entries = [
+        {
+          name: 'a.bin',
+          isDirectory: false,
+          size: 8192,
+          modifiedAt: '2026-06-01T10:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'b.bin',
+          isDirectory: false,
+          size: 8192,
+          modifiedAt: '2026-06-01T10:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+      ];
+      await act(async () => {
+        await getApi().copyEntries({
+          sourcePane: {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 's1',
+            protocol: 'sftp',
+            path: '/srv',
+            entries,
+          },
+          targetPane: { ...localDropTarget, path: 'C:\\dst', entries },
+          names: ['a.bin', 'b.bin'],
+        });
+      });
+      // a.bin had verified partial (4096) and chose Resume+applyToAll; b.bin had no partial so it still prompted!
+      assert.deepEqual(prompts, [
+        ['a.bin', 4096],
+        ['b.bin', undefined],
+      ]);
+      assert.deepEqual(calls.download.map((d) => [d.remoteFile, d.resume]).sort(), [
+        ['/srv/a.bin', true],
+        ['/srv/b.bin', false],
+      ]);
+    },
+    { overwriteAction: 'ask', confirmOverwrite },
+  );
+});
+
+test('dialog overwriteIfNewer with applyToAll re-evaluates remaining files fail-closed and merges remaining folders with overwriteIfNewer', async () => {
+  const prompted: Array<[string, boolean | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, _remaining: number, options?: NameConflictPromptOptions) => {
+      prompted.push([name, options?.uncertainTimestamp]);
+      if (name === 'first.txt') return { action: 'overwriteIfNewer' as const, applyToAll: true };
+      return { action: 'skip' as const };
+    },
+  );
+  await withHarness(
+    async ({ getApi, mockApi }) => {
+      const copy = vi.fn().mockResolvedValue({ ok: true });
+      const submittedFolders: RecursiveIntent[] = [];
+      mockApi.fsLocal.copyFile = copy;
+      mockApi.fsLocal.validateCopy = async () => ({ ok: true });
+      mockApi.transfer.recursive = async (intent) => {
+        submittedFolders.push(intent);
+        return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+      };
+      const sourceEntries = [
+        {
+          name: 'first.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:10Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'second-newer.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:10Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'third-older.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-01T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'fourth-same-sec.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:01Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        { name: 'sub', isDirectory: true },
+      ];
+      const targetEntries = [
+        {
+          name: 'first.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'second-newer.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'third-older.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'fourth-same-sec.txt',
+          isDirectory: false,
+          size: 10,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        { name: 'sub', isDirectory: true },
+      ];
+      mockApi.fsLocal.list = async (path = '') => ({ ok: true, path, entries: targetEntries });
+      await act(async () => {
+        await getApi().copyEntries({
+          sourcePane: { ...localDropTarget, path: 'C:\\src', entries: sourceEntries },
+          targetPane: { ...localDropTarget, path: 'C:\\dst', entries: targetEntries },
+          names: sourceEntries.map((e) => e.name),
+        });
+      });
+      // first.txt prompted once; second-newer auto-overwrote; third-older auto-skipped;
+      // fourth-same-sec STILL prompted (fail-closed!); sub auto-merged with overwriteIfNewer.
+      assert.deepEqual(prompted, [
+        ['first.txt', undefined],
+        ['fourth-same-sec.txt', true],
+      ]);
+      assert.deepEqual(copy.mock.calls.map((c) => [c[1], c[2]]).sort(), [
+        ['C:\\dst\\first.txt', true],
+        ['C:\\dst\\second-newer.txt', true],
+      ]);
+      assert.equal(submittedFolders.length, 1);
+      assert.equal(submittedFolders[0]?.conflictPolicy, 'overwriteIfNewer');
+    },
+    { overwriteAction: 'ask', confirmOverwrite },
+  );
+});
+
+test('retrying a stopped folder merge clears stale conflictPolicy when user chooses Merge and replace or Create a copy', async () => {
+  for (const choice of ['overwrite', 'copy'] as const) {
+    const confirmOverwrite = vi.fn().mockResolvedValue({ action: choice });
+    await withHarness(
+      async ({ getApi, setSnapshot, mockApi }) => {
+        const submitted: RecursiveIntent[] = [];
+        mockApi.fsLocal.list = async (path = '') => ({
+          ok: true,
+          path,
+          entries: [{ name: 'docs', isDirectory: true }],
+        });
+        mockApi.transfer.recursive = async (intent) => {
+          submitted.push(intent);
+          return { ok: true, outcome: 'complete', scanned: 1, completed: 1, errors: [] };
+        };
+        setSnapshot(() => ({
+          r1: {
+            id: 'r1',
+            direction: 'recursive',
+            name: 'C:\\src\\docs',
+            intent: {
+              id: 'r1',
+              source: { kind: 'local', path: 'C:\\src\\docs' },
+              target: { kind: 'local', path: 'C:\\dst\\docs' },
+              moving: false,
+              overwrite: false,
+              skipExisting: false,
+              conflictPolicy: 'overwriteIfNewer',
+            },
+            bytes: 0,
+            status: 'stopped',
+            startedAt: 1,
+          },
+        }));
+        await act(async () => {
+          await getApi().retryTransfer('r1');
+        });
+        assert.equal(submitted.length, 1);
+        assert.equal(submitted[0]?.conflictPolicy, undefined);
+        assert.equal(submitted[0]?.overwrite, choice === 'overwrite');
+        assert.equal(
+          submitted[0]?.target.path,
+          choice === 'overwrite' ? 'C:\\dst\\docs' : 'C:\\dst\\docs (copy)',
+        );
+      },
+      { overwriteAction: 'ask', confirmOverwrite },
+    );
+  }
+});
+
+test('overwriteIfNewerOrDifferentSize replaces size-different files, fails closed on equal-size uncertain files, and enriches OS-dropped local files', async () => {
+  const prompted: Array<[string, boolean | undefined]> = [];
+  const confirmOverwrite = vi.fn(
+    async (name: string, _remaining: number, options?: NameConflictPromptOptions) => {
+      prompted.push([name, options?.uncertainTimestamp]);
+      return { action: 'skip' as const };
+    },
+  );
+  await withHarness(
+    async ({ getApi, mockApi, calls }) => {
+      mockApi.fsLocal.list = async (path = '') => ({
+        ok: true,
+        path,
+        entries: [
+          {
+            name: 'diff-size.bin',
+            isDirectory: false,
+            size: 2048,
+            modifiedAt: '2026-06-01T10:00:00Z',
+            modifiedAtPrecision: 'exact' as const,
+          },
+          {
+            name: 'same-size-newer.bin',
+            isDirectory: false,
+            size: 1024,
+            modifiedAt: '2026-06-02T12:00:10Z',
+            modifiedAtPrecision: 'exact' as const,
+          },
+          {
+            name: 'same-size-uncertain.bin',
+            isDirectory: false,
+            size: 1024,
+            modifiedAt: '2026-06-02T12:00:00Z',
+            modifiedAtPrecision: 'exact' as const,
+          },
+        ],
+      });
+      mockApi.transfer.upload = async (
+        connectionId,
+        id,
+        localFile,
+        remoteTarget,
+        resume,
+        overwrite,
+      ) => {
+        calls.upload.push({ connectionId, id, localFile, remoteTarget, resume, overwrite });
+        return { ok: true };
+      };
+      const targetEntries = [
+        {
+          name: 'diff-size.bin',
+          isDirectory: false,
+          size: 1024,
+          modifiedAt: '2026-06-05T10:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'same-size-newer.bin',
+          isDirectory: false,
+          size: 1024,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'exact' as const,
+        },
+        {
+          name: 'same-size-uncertain.bin',
+          isDirectory: false,
+          size: 1024,
+          modifiedAt: '2026-06-02T12:00:00Z',
+          modifiedAtPrecision: 'coarse' as const,
+        },
+      ];
+      await act(async () => {
+        await getApi().handleOsDropFiles(
+          {
+            kind: 'remote',
+            status: 'connected',
+            connectionId: 's1',
+            protocol: 'ftp',
+            path: '/srv',
+            entries: targetEntries,
+          },
+          [
+            { path: 'D:\\drop\\diff-size.bin', name: 'diff-size.bin', isDirectory: false },
+            {
+              path: 'D:\\drop\\same-size-newer.bin',
+              name: 'same-size-newer.bin',
+              isDirectory: false,
+            },
+            {
+              path: 'D:\\drop\\same-size-uncertain.bin',
+              name: 'same-size-uncertain.bin',
+              isDirectory: false,
+            },
+          ],
+        );
+      });
+      assert.deepEqual(prompted, [['same-size-uncertain.bin', true]]);
+      assert.deepEqual(calls.upload.map((u) => [u.remoteTarget, u.overwrite]).sort(), [
+        ['/srv/diff-size.bin', true],
+        ['/srv/same-size-newer.bin', true],
+      ]);
+    },
+    { overwriteAction: 'overwriteIfNewerOrDifferentSize', confirmOverwrite },
+  );
 });

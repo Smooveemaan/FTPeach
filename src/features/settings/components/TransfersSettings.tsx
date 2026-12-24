@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../components/Icon.tsx';
 import type { OpenWithRowError } from '../hooks/useSettingsDraft.ts';
@@ -27,6 +27,17 @@ const OVERALL_PROGRESS_DETAIL_KEY: Record<TransferOverallProgressDetail, string>
   remaining: 'settings.transferOverallProgressDetailRemaining',
 };
 
+type OverwriteTopMode = 'ask' | 'overwrite' | 'skip';
+type OverwriteCondition = 'overwrite' | 'overwriteIfNewer' | 'overwriteIfNewerOrDifferentSize';
+
+const OVERWRITE_HINT_KEY: Record<OverwriteAction, string> = {
+  ask: 'settings.overwriteHintAsk',
+  skip: 'settings.overwriteHintSkip',
+  overwrite: 'settings.overwriteHintAlways',
+  overwriteIfNewer: 'settings.overwriteHintIfNewer',
+  overwriteIfNewerOrDifferentSize: 'settings.overwriteHintIfNewerOrDifferentSize',
+};
+
 const PREVIEW_BYTES = 48 * 1024 * 1024;
 const PREVIEW_TOTAL = 151 * 1024 * 1024;
 const PREVIEW_SPEED = 490 * 1024;
@@ -46,6 +57,8 @@ interface TransfersSettingsProps {
   speedLimitInvalid?: boolean;
   notifyValue: boolean;
   setNotifyValue: (value: boolean) => void;
+  preserveTimestampsValue: boolean;
+  setPreserveTimestampsValue: (value: boolean) => void;
   overwriteActionValue: OverwriteAction;
   setOverwriteActionValue: (value: OverwriteAction) => void;
   openWithUploadActionValue: OpenWithUploadAction;
@@ -78,6 +91,8 @@ export default function TransfersSettings({
   speedLimitInvalid = false,
   notifyValue,
   setNotifyValue,
+  preserveTimestampsValue,
+  setPreserveTimestampsValue,
   overwriteActionValue,
   setOverwriteActionValue,
   openWithUploadActionValue,
@@ -99,9 +114,32 @@ export default function TransfersSettings({
   const { t } = useTranslation();
   const concurrencyId = useId();
   const speedLimitId = useId();
-  const overwriteLabelId = useId();
+  const overwriteActionLabelId = useId();
+  const overwriteConditionLabelId = useId();
   const openWithUploadLabelId = useId();
   const overallProgressDetailsId = useId();
+  const isOverwriteMode =
+    overwriteActionValue === 'overwrite' ||
+    overwriteActionValue === 'overwriteIfNewer' ||
+    overwriteActionValue === 'overwriteIfNewerOrDifferentSize';
+  const lastOverwriteConditionRef = useRef<OverwriteCondition>(
+    isOverwriteMode ? overwriteActionValue : 'overwrite',
+  );
+  if (isOverwriteMode) {
+    lastOverwriteConditionRef.current = overwriteActionValue;
+  }
+  const overwriteMode: OverwriteTopMode = isOverwriteMode ? 'overwrite' : overwriteActionValue;
+  const handleOverwriteModeChange = (mode: OverwriteTopMode) => {
+    if (mode === 'overwrite') {
+      setOverwriteActionValue(lastOverwriteConditionRef.current);
+    } else {
+      setOverwriteActionValue(mode);
+    }
+  };
+  const handleOverwriteConditionChange = (condition: OverwriteCondition) => {
+    lastOverwriteConditionRef.current = condition;
+    setOverwriteActionValue(condition);
+  };
   const openWithErrorMessages = useMemo(() => {
     const rows = Object.values(openWithRowErrors);
     if (rows.length === 0) return [];
@@ -195,11 +233,11 @@ export default function TransfersSettings({
       </div>
       <div className="settings-option-group">
         <div className="settings-field">
-          <span id={overwriteLabelId}>{t('settings.overwriteActionLabel')}</span>
+          <span id={overwriteActionLabelId}>{t('settings.overwriteActionLabel')}</span>
           <SegmentedControl
-            labelledBy={overwriteLabelId}
-            value={overwriteActionValue}
-            onChange={setOverwriteActionValue}
+            labelledBy={overwriteActionLabelId}
+            value={overwriteMode}
+            onChange={handleOverwriteModeChange}
             options={[
               { value: 'ask', label: t('settings.overwriteAsk') },
               { value: 'overwrite', label: t('settings.overwriteOverwrite') },
@@ -207,6 +245,27 @@ export default function TransfersSettings({
             ]}
           />
         </div>
+        {isOverwriteMode && (
+          <div className="settings-metric-chips-group settings-overwrite-condition">
+            <span id={overwriteConditionLabelId} className="settings-sub-label">
+              {t('settings.overwriteConditionLabel')}
+            </span>
+            <SegmentedControl
+              labelledBy={overwriteConditionLabelId}
+              value={overwriteActionValue}
+              onChange={handleOverwriteConditionChange}
+              options={[
+                { value: 'overwrite', label: t('settings.overwriteAlways') },
+                { value: 'overwriteIfNewer', label: t('settings.overwriteIfNewer') },
+                {
+                  value: 'overwriteIfNewerOrDifferentSize',
+                  label: t('settings.overwriteIfNewerOrDifferentSize'),
+                },
+              ]}
+            />
+          </div>
+        )}
+        <p className="settings-hint">{t(OVERWRITE_HINT_KEY[overwriteActionValue])}</p>
       </div>
       <div className="settings-option-group">
         <div className="settings-field">
@@ -296,6 +355,17 @@ export default function TransfersSettings({
           {t('settings.compactTransferRowsShow')}
         </label>
         <p className="settings-hint">{t('settings.compactTransferRowsHint')}</p>
+      </div>
+      <div className="settings-option-group">
+        <label className="secure-toggle settings-toggle">
+          <input
+            type="checkbox"
+            checked={preserveTimestampsValue}
+            onChange={(e) => setPreserveTimestampsValue(e.target.checked)}
+          />
+          {t('settings.preserveTimestamps')}
+        </label>
+        <p className="settings-hint">{t('settings.preserveTimestampsHint')}</p>
       </div>
       <div className="settings-option-group">
         <label className="secure-toggle settings-toggle">

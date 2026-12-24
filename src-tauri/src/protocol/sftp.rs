@@ -174,28 +174,28 @@ impl SftpBackend {
         }
     }
 
-    /// What the server says about the file: its size and modification time.
+    /// What the server says about the file: its size and exact UTC mtime.
     async fn source_identity(
         &self,
         raw: &RawSftpSession,
         remote_path: &str,
-    ) -> super::transfer_file::SourceIdentity {
+    ) -> (super::transfer_file::SourceIdentity, Option<Timestamp>) {
         let attrs = raw
             .stat(remote_path.to_string())
             .await
             .ok()
             .map(|a| a.attrs);
         let remote_size = attrs.as_ref().and_then(|a| a.size);
-        let version = attrs
-            .as_ref()
-            .and_then(|a| a.mtime)
-            .map(|mtime| mtime.to_string());
-        super::transfer_file::SourceIdentity {
+        let mtime_secs = attrs.as_ref().and_then(|a| a.mtime);
+        let version = mtime_secs.map(|mtime| mtime.to_string());
+        let modified_at = mtime_secs.and_then(|t| Timestamp::from_second(i64::from(t)).ok());
+        let source = super::transfer_file::SourceIdentity {
             endpoint: self.endpoint.clone(),
             remote_path: remote_path.to_string(),
             size: remote_size,
             version,
-        }
+        };
+        (source, modified_at)
     }
 
     async fn download_file(
@@ -207,10 +207,13 @@ impl SftpBackend {
     ) -> BackendResult<()> {
         let target = super::transfer_file::DownloadTarget::reserve(local_path).await?;
         let raw = self.sftp()?;
-        let source = self.source_identity(&raw, remote_path).await;
+        let (source, modified_at) = self.source_identity(&raw, remote_path).await;
         let remote_size = source.size;
         let origin = crate::local_fs::provenance::Origin::for_url(&self.origin_base, remote_path);
-        let Some(download) = target.prepare(resume, source.clone(), origin).await? else {
+        let Some(download) = target
+            .prepare(resume, source.clone(), origin, modified_at)
+            .await?
+        else {
             return Ok(());
         };
 
@@ -244,8 +247,8 @@ impl SftpBackend {
             Ok(offset)
         }
         .await;
-        let written = super::transfer_file::unless_changed(written, &source, || {
-            self.source_identity(&raw, remote_path)
+        let written = super::transfer_file::unless_changed(written, &source, || async {
+            self.source_identity(&raw, remote_path).await.0
         })
         .await;
         download.finish(written, remote_size).await
@@ -463,15 +466,19 @@ impl SftpBackend {
                 }
             }
 
+            let modified_at = file
+                .attrs
+                .mtime
+                .and_then(|t| Timestamp::from_second(t as i64).ok())
+                .map(|d| d.to_string());
             entries.push(EntryInfo {
                 name: file.filename,
                 is_directory,
                 size: file.attrs.size.unwrap_or(0),
-                modified_at: file
-                    .attrs
-                    .mtime
-                    .and_then(|t| Timestamp::from_second(t as i64).ok())
-                    .map(|d| d.to_string()),
+                modified_at_precision: modified_at
+                    .as_ref()
+                    .map(|_| super::TimestampPrecision::Exact),
+                modified_at,
                 permissions,
                 owner,
                 group,
@@ -788,6 +795,34 @@ impl ProtocolBackend for SftpBackend {
             .await
             .ok()
             .and_then(|a| a.attrs.size)
+    }
+
+    async fn modified_time(&mut self, path: &str) -> Option<Timestamp> {
+        let _busy = BusyGuard::enter(&self.busy);
+        let Ok(raw) = self.sftp() else { return None };
+        raw.stat(path.to_string())
+            .await
+            .ok()
+            .and_then(|a| a.attrs.mtime)
+            .and_then(|t| Timestamp::from_second(i64::from(t)).ok())
+    }
+
+    async fn set_modified_time(&mut self, path: &str, mtime: Timestamp) {
+        let _busy = BusyGuard::enter(&self.busy);
+        let Ok(secs) = u32::try_from(mtime.as_second()) else {
+            log::warn!("Skipping SFTP mtime for {path}: timestamp {mtime} out of range");
+            return;
+        };
+        let Ok(raw) = self.sftp() else {
+            return;
+        };
+        let mut attrs = FileAttributes::empty();
+        // SFTP v3 packs atime and mtime together under SSH_FILEXFER_ATTR_ACMODTIME.
+        attrs.atime = Some(secs);
+        attrs.mtime = Some(secs);
+        if let Err(error) = raw.setstat(path.to_string(), attrs).await {
+            log::warn!("SFTP setstat mtime failed for {path}: {error}");
+        }
     }
 
     async fn read_range(&mut self, path: &str, offset: u64, len: usize) -> BackendResult<Vec<u8>> {

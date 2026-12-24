@@ -11,7 +11,7 @@ use self::io::{Stamp, copy_file, listing, mkdir, remote_task, reserve, stamp_loc
 use self::journal::{Journal, Paused};
 pub(crate) use self::manifest::Entry;
 use self::model::check_cancel;
-pub use self::model::{Endpoint, Intent, Report};
+pub use self::model::{ConflictPolicy, Endpoint, Intent, Report};
 use self::scan::scan;
 use self::stages::{Walk, copy_files, make_directories, remove_source};
 use crate::application::transfer_service::{self, CancelIntent};

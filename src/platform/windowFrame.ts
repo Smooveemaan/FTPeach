@@ -28,6 +28,8 @@ const FALLBACK_BORDER: Channels = [41, 38, 34];
 
 let preference = 'system';
 let openDialogs = 0;
+let scrimDimmed = false;
+let scrimReleaseFrameId: number | null = null;
 let lastPushedKey: string | null = null;
 let displayedBorder: Channels | null = null;
 let frameAnimationId: number | null = null;
@@ -82,6 +84,13 @@ function cancelFrameAnimation(): void {
   if (frameAnimationId !== null) {
     window.cancelAnimationFrame(frameAnimationId);
     frameAnimationId = null;
+  }
+}
+
+function cancelScrimRelease(): void {
+  if (scrimReleaseFrameId !== null) {
+    window.cancelAnimationFrame(scrimReleaseFrameId);
+    scrimReleaseFrameId = null;
   }
 }
 
@@ -193,11 +202,11 @@ function push(allowTransition: boolean): void {
   // call in interfaceScale.ts.
   if (!('__TAURI_INTERNALS__' in window)) return;
   cancelFrameAnimation();
-  const borderToken = openDialogs > 0 ? 'var(--window-border-dimmed)' : 'var(--window-border)';
+  const borderToken = scrimDimmed ? 'var(--window-border-dimmed)' : 'var(--window-border)';
   const light = document.documentElement.dataset.theme === 'light';
   const colorScheme = document.documentElement.dataset.colorScheme ?? 'peach';
   if (
-    openDialogs === 0 &&
+    !scrimDimmed &&
     startupMatch !== null &&
     lastPushedKey === startupMatch.key &&
     preference === startupMatch.preference &&
@@ -246,6 +255,10 @@ function push(allowTransition: boolean): void {
  */
 export function applyWindowTheme(themePreference: string): void {
   seedFromStartupIfNeeded();
+  if (openDialogs === 0 && scrimReleaseFrameId !== null) {
+    cancelScrimRelease();
+    scrimDimmed = false;
+  }
   preference = themePreference;
   push(true);
 }
@@ -255,16 +268,39 @@ export function applyWindowTheme(themePreference: string): void {
  * overlay paints over the app and `.title-bar::after` paints over the bar.
  * Returns the release, so a caller can pair it with the mount that took it;
  * dialogs stack, hence a depth rather than a flag.
+ *
+ * Releasing the last dialog waits one animation frame before restoring the
+ * undimmed border, so back-to-back modals (e.g. ConfirmDialog -> VaultUnlock
+ * or sequential prompts) keep the native window border dimmed continuously
+ * without flashing bright between mounts.
  */
 export function holdDialogScrim(): () => void {
   seedFromStartupIfNeeded();
   openDialogs += 1;
-  if (openDialogs === 1) push(false);
+  cancelScrimRelease();
+  if (!scrimDimmed) {
+    scrimDimmed = true;
+    push(false);
+  }
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    openDialogs -= 1;
-    if (openDialogs === 0) push(false);
+    openDialogs = Math.max(0, openDialogs - 1);
+    if (openDialogs === 0 && scrimDimmed) {
+      if (typeof window.requestAnimationFrame === 'function') {
+        cancelScrimRelease();
+        scrimReleaseFrameId = window.requestAnimationFrame(() => {
+          scrimReleaseFrameId = null;
+          if (openDialogs === 0 && scrimDimmed) {
+            scrimDimmed = false;
+            push(false);
+          }
+        });
+      } else {
+        scrimDimmed = false;
+        push(false);
+      }
+    }
   };
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,7 +10,7 @@ import PromptDialog from '../components/PromptDialog.tsx';
 import type { PaneId } from '../shared/paneContracts.ts';
 import { folderSizeStore } from '../features/file-browser/index.ts';
 import type { PaneState, usePanes } from '../features/file-browser/index.ts';
-import { useDateFormatter } from '../features/settings/index.ts';
+import { useDateFormatter, useExactDateFormatter } from '../features/settings/index.ts';
 import type { FolderStatsApi } from '../components/FolderPropertiesDialog.tsx';
 import type { useAppDialogs } from './useAppDialogs.ts';
 import type { RecoveredEditsModel, useOpenWithLifecycle } from '../features/open-with/index.ts';
@@ -192,6 +192,17 @@ export function OpenWithChangedPrompt({
 }) {
   const { t } = useTranslation();
   const [autoUploadFile, setAutoUploadFile] = useState(initialAutoUpload);
+  const previousChangeId = useRef(change.id);
+
+  // Reset the checkbox when moving to a different queued file while keeping
+  // the user's tick if another revision of the same file arrives, and keeping
+  // the modal mounted so the backdrop does not flicker between files.
+  useEffect(() => {
+    if (previousChangeId.current === change.id) return;
+    previousChangeId.current = change.id;
+    setAutoUploadFile(initialAutoUpload);
+  }, [change.id, initialAutoUpload]);
+
   return (
     <ConfirmDialog
       title={t('openWithChanged.title')}
@@ -248,6 +259,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
 
   const { t } = useTranslation();
   const formatDate = useDateFormatter();
+  const formatExactDate = useExactDateFormatter();
   const {
     settings,
     dialogs,
@@ -394,7 +406,6 @@ export default function AppDialogs({ model }: AppDialogsProps) {
         )}
         {changedWatch && changed && (
           <OpenWithChangedPrompt
-            key={changed.id}
             change={changed}
             name={changedWatch.name}
             initialAutoUpload={Boolean(changedWatch.autoUpload)}
@@ -503,21 +514,23 @@ export default function AppDialogs({ model }: AppDialogsProps) {
         )}
         {dialogs.nameConflict && (
           <NameConflictDialog
-            key={dialogs.nameConflict.id}
+            conflictId={dialogs.nameConflict.id}
             name={dialogs.nameConflict.name}
             remaining={dialogs.nameConflict.remaining}
             kind={dialogs.nameConflict.kind}
             allowMerge={dialogs.nameConflict.allowMerge}
             remainingIncludesFolders={dialogs.nameConflict.remainingIncludesFolders}
+            source={dialogs.nameConflict.source}
+            destination={dialogs.nameConflict.destination}
+            resumableBytes={dialogs.nameConflict.resumableBytes}
+            uncertainTimestamp={dialogs.nameConflict.uncertainTimestamp}
+            formatDate={formatDate}
+            formatExactDate={formatExactDate}
             onDecision={(decision) => {
-              const current = dialogs.nameConflict;
-              dialogs.setNameConflict((prev) => (prev === current ? null : prev));
-              current?.onDecision(decision);
+              dialogs.nameConflict?.onDecision(decision);
             }}
             onClose={() => {
-              const current = dialogs.nameConflict;
-              dialogs.setNameConflict((prev) => (prev === current ? null : prev));
-              current?.onDecision({ action: 'skip' });
+              dialogs.nameConflict?.onDecision({ action: 'skip' });
             }}
           />
         )}

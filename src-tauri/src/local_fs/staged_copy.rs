@@ -155,7 +155,19 @@ pub(crate) async fn copy_file(
         output.flush().await?;
         reach(Stage::Sync)?;
         output.sync_all().await?;
-        drop(staged.take().unwrap().into_std().await);
+        let std_file = staged.take().unwrap().into_std().await;
+        let preserve_mtime = crate::protocol::preserve_timestamps_enabled()
+            .then(|| before.modified().ok())
+            .flatten();
+        if let Some(mtime) = preserve_mtime {
+            let target_path = target.to_path_buf();
+            tokio::task::spawn_blocking(move || {
+                transfer_file::apply_modified_time(&std_file, &target_path, Some(mtime));
+            })
+            .await?;
+        } else {
+            drop(std_file);
+        }
         reach(Stage::Synced)?;
         if token.is_cancelled() {
             return Err(cancelled());
@@ -412,5 +424,58 @@ mod tests {
             std::fs::read(&fixture.source).unwrap()
         );
         assert_eq!(fixture.names(), ["source.bin", "target.bin"]);
+    }
+
+    #[tokio::test]
+    async fn copy_preserves_modification_time_when_enabled_and_skips_when_disabled() {
+        let expected: jiff::Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+        let expected_sys = std::time::SystemTime::try_from(expected).unwrap();
+        let token = CancellationToken::new();
+
+        let fixture = Fixture::new(None);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&fixture.source)
+            .unwrap()
+            .set_modified(expected_sys)
+            .unwrap();
+        crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+            .scope(
+                true,
+                copy_file(&fixture.source, &fixture.target, false, &token),
+            )
+            .await
+            .unwrap();
+        let copied = jiff::Timestamp::try_from(
+            std::fs::metadata(&fixture.target)
+                .unwrap()
+                .modified()
+                .unwrap(),
+        )
+        .unwrap();
+        assert!((copied.as_second() - expected.as_second()).abs() <= 1);
+
+        let fixture2 = Fixture::new(None);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&fixture2.source)
+            .unwrap()
+            .set_modified(expected_sys)
+            .unwrap();
+        crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+            .scope(
+                false,
+                copy_file(&fixture2.source, &fixture2.target, false, &token),
+            )
+            .await
+            .unwrap();
+        let copied2 = jiff::Timestamp::try_from(
+            std::fs::metadata(&fixture2.target)
+                .unwrap()
+                .modified()
+                .unwrap(),
+        )
+        .unwrap();
+        assert!((copied2.as_second() - expected.as_second()).abs() > 3600);
     }
 }

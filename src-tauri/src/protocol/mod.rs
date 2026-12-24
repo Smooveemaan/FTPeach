@@ -29,11 +29,25 @@ pub mod transport;
 pub mod webdav;
 
 use async_trait::async_trait;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncRead, AsyncWrite};
+
+static PRESERVE_TIMESTAMPS: AtomicBool = AtomicBool::new(true);
+tokio::task_local! { pub static PRESERVE_TIMESTAMPS_OVERRIDE: bool; }
+
+/// Controls whether transfers preserve the source file's modification time.
+pub fn set_preserve_timestamps(enabled: bool) {
+    PRESERVE_TIMESTAMPS.store(enabled, Ordering::Release);
+}
+
+pub fn preserve_timestamps_enabled() -> bool {
+    PRESERVE_TIMESTAMPS_OVERRIDE
+        .try_with(|value| *value)
+        .unwrap_or_else(|_| PRESERVE_TIMESTAMPS.load(Ordering::Acquire))
+}
 
 /// RAII counter for in-flight backend operations so keepalive tasks skip active sessions.
 struct BusyGuard(Arc<AtomicUsize>);
@@ -337,6 +351,7 @@ mod log_safety_tests {
             is_directory: false,
             size: 0,
             modified_at: None,
+            modified_at_precision: None,
             permissions: None,
             owner: None,
             group: None,
@@ -403,6 +418,7 @@ mod log_safety_tests {
             is_directory: false,
             size: 0,
             modified_at: None,
+            modified_at_precision: None,
             permissions: None,
             owner: None,
             group: None,
@@ -412,6 +428,16 @@ mod log_safety_tests {
     }
 }
 
+/// Whether a directory entry's `modified_at` carries exact UTC seconds
+/// (`MLSD`, `MDTM`, SFTP, WebDAV, local FS) or a coarse FTP `LIST` date
+/// (missing seconds, missing time for older files, or server-local timezone).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TimestampPrecision {
+    Exact,
+    Coarse,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryInfo {
@@ -419,9 +445,20 @@ pub struct EntryInfo {
     pub is_directory: bool,
     pub size: u64,
     pub modified_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modified_at_precision: Option<TimestampPrecision>,
     pub permissions: Option<String>,
     pub owner: Option<String>,
     pub group: Option<String>,
+}
+
+impl EntryInfo {
+    /// Returns `modified_at` only when it is known to carry exact UTC seconds.
+    pub fn exact_modified_at(&self) -> Option<&str> {
+        matches!(self.modified_at_precision, Some(TimestampPrecision::Exact))
+            .then_some(self.modified_at.as_deref())
+            .flatten()
+    }
 }
 
 /// Result of listing one remote folder for read-only size/item counting.
@@ -540,6 +577,18 @@ pub trait ProtocolBackend: Send {
     /// Preserves the distinction between an unknown length and a real
     /// zero-byte file for transfer integrity checks.
     async fn known_size(&mut self, path: &str) -> Option<u64>;
+
+    /// Exact UTC modification time of a single remote file (SFTP `stat`,
+    /// FTP `MDTM`, WebDAV `HEAD`/`PROPFIND`), without spamming per-entry
+    /// lookups during directory listings.
+    async fn modified_time(&mut self, _path: &str) -> Option<jiff::Timestamp> {
+        None
+    }
+
+    /// Best-effort modification time update after upload (SFTP `setstat`,
+    /// FTP `MFMT`). Must never fail a completed transfer; protocol and server
+    /// limitations are logged calmly.
+    async fn set_modified_time(&mut self, _path: &str, _mtime: jiff::Timestamp) {}
 
     /// Reads at most `len` bytes at `offset`, returning fewer only at EOF.
     ///

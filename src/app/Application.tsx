@@ -226,6 +226,7 @@ export default function Application() {
     overwriteAction: settings.transfers.overwriteAction,
     confirmOverwrite: (path, remaining, options) =>
       new Promise((resolve) => requestNameConflict(path, remaining, resolve, options)),
+    onOverwriteSessionEnd: () => dialogs.setNameConflict(null),
   });
   const {
     runUpload,

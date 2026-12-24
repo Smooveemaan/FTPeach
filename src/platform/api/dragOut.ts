@@ -15,6 +15,7 @@ export interface DragOutFile {
   name: string;
   size?: number | undefined;
   isDirectory?: boolean | undefined;
+  modifiedAt?: string | undefined;
 }
 
 export function createDragOutApi(invoke: InvokeFn, onEvent: EventRegistrar) {

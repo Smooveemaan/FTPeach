@@ -2,6 +2,7 @@ import { useCallback, useMemo, useReducer, useRef } from 'react';
 import type { ConfirmDefaultFocus } from '../components/ConfirmDialog.tsx';
 import type { MenuItem } from '../components/MenuItems.tsx';
 import type {
+  ConflictFileDetails,
   FileEntry,
   FolderPropertiesTarget,
   NameConflictDecision,
@@ -28,6 +29,10 @@ interface NameConflictState {
   kind: NameConflictKind;
   allowMerge: boolean;
   remainingIncludesFolders: boolean;
+  source?: ConflictFileDetails | undefined;
+  destination?: ConflictFileDetails | undefined;
+  resumableBytes?: number | undefined;
+  uncertainTimestamp?: boolean | undefined;
   onDecision: (decision: NameConflictDecision) => unknown;
 }
 export interface MoveToTarget {
@@ -224,6 +229,10 @@ export function useAppDialogs(): AppDialogs {
           kind: options?.kind ?? 'file',
           allowMerge: options?.allowMerge ?? true,
           remainingIncludesFolders: Boolean(options?.remainingIncludesFolders),
+          source: options?.source,
+          destination: options?.destination,
+          resumableBytes: options?.resumableBytes,
+          uncertainTimestamp: options?.uncertainTimestamp,
           onDecision: decide,
         },
       });

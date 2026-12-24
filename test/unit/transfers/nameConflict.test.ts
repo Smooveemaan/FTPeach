@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   availableCopyName,
   availableCopyNameFromKeys,
+  compareConflictFiles,
+  evaluateOverwritePolicy,
   namesMatchForTransfer,
   transferNameKey,
 } from '../../../src/features/transfers/nameConflict.ts';
@@ -56,4 +58,95 @@ test('availableCopyNameFromKeys reserves generated copy names in O(1) per probe 
   occupiedKeys.add(transferNameKey('local', first, 'windows'));
   const second = availableCopyNameFromKeys('DOC-0.TXT', occupiedKeys, 'local', 'windows');
   assert.equal(second, 'DOC-0 (copy 2).TXT');
+});
+
+test('evaluateOverwritePolicy enforces exact precision and the 1-second boundary for overwriteIfNewer', () => {
+  const base = Date.parse('2026-06-01T12:00:00Z');
+  const exact = (offsetSec: number, size = 100) => ({
+    size,
+    modifiedAt: new Date(base + offsetSec * 1000).toISOString(),
+    modifiedAtPrecision: 'exact' as const,
+  });
+
+  // Strictly newer (> 1s) overwrites; strictly older (< -1s) skips.
+  assert.deepEqual(evaluateOverwritePolicy('overwriteIfNewer', exact(2), exact(0)), {
+    decision: 'overwrite',
+  });
+  assert.deepEqual(evaluateOverwritePolicy('overwriteIfNewer', exact(-2), exact(0)), {
+    decision: 'skip',
+  });
+
+  // Within the 1-second boundary (+1s, 0s, -1s): fail closed by asking.
+  for (const delta of [1, 0, -1]) {
+    assert.deepEqual(evaluateOverwritePolicy('overwriteIfNewer', exact(delta), exact(0)), {
+      decision: 'ask',
+      uncertainTimestamp: true,
+    });
+  }
+
+  // Coarse FTP LIST date or missing mtime on either side never overwrites silently.
+  assert.deepEqual(
+    evaluateOverwritePolicy(
+      'overwriteIfNewer',
+      { size: 100, modifiedAt: '2026-06-02T12:00:00Z', modifiedAtPrecision: 'coarse' },
+      exact(0),
+    ),
+    { decision: 'ask', uncertainTimestamp: true },
+  );
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewer', exact(3600), {
+      size: 100,
+      modifiedAt: '2026-06-01T12:00:00Z',
+      modifiedAtPrecision: 'coarse',
+    }),
+    { decision: 'ask', uncertainTimestamp: true },
+  );
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewer', exact(3600), { size: 100, modifiedAt: null }),
+    { decision: 'ask', uncertainTimestamp: true },
+  );
+});
+
+test('evaluateOverwritePolicy handles overwriteIfNewerOrDifferentSize across sizes, precision and boundaries', () => {
+  const base = Date.parse('2026-06-01T12:00:00Z');
+  const exact = (offsetSec: number, size: number) => ({
+    size,
+    modifiedAt: new Date(base + offsetSec * 1000).toISOString(),
+    modifiedAtPrecision: 'exact' as const,
+  });
+
+  // Different known sizes overwrite even when timestamps are coarse or older.
+  assert.deepEqual(
+    evaluateOverwritePolicy(
+      'overwriteIfNewerOrDifferentSize',
+      { size: 250, modifiedAt: null },
+      { size: 100, modifiedAt: null },
+    ),
+    { decision: 'overwrite' },
+  );
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewerOrDifferentSize', exact(-60, 50), exact(0, 100)),
+    { decision: 'overwrite' },
+  );
+
+  // Equal sizes fall back to strict overwriteIfNewer semantics (including fail-closed on 1s/coarse).
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewerOrDifferentSize', exact(5, 100), exact(0, 100)),
+    { decision: 'overwrite' },
+  );
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewerOrDifferentSize', exact(-5, 100), exact(0, 100)),
+    { decision: 'skip' },
+  );
+  assert.deepEqual(
+    evaluateOverwritePolicy('overwriteIfNewerOrDifferentSize', exact(1, 100), exact(0, 100)),
+    { decision: 'ask', uncertainTimestamp: true },
+  );
+  assert.deepEqual(
+    compareConflictFiles(
+      { size: 2048, modifiedAt: '2026-06-01T12:00:10Z', modifiedAtPrecision: 'exact' },
+      { size: 1024, modifiedAt: '2026-06-01T12:00:00Z', modifiedAtPrecision: 'exact' },
+    ),
+    { timeRelation: 'sourceNewer', sizeRelation: 'sourceLarger' },
+  );
 });

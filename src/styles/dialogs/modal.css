@@ -192,8 +192,139 @@ body.native-confirmation-visible::after {
   max-width: min(420px, calc(var(--app-viewport-w) - 40px));
 }
 
-.modal-confirm.modal-confirm-folder {
-  max-width: min(600px, calc(var(--app-viewport-w) - 40px));
+.modal-confirm.modal-confirm-compare {
+  width: min(540px, calc(var(--app-viewport-w) - 40px));
+  max-width: min(580px, calc(var(--app-viewport-w) - 40px));
+}
+
+.modal-confirm.modal-confirm-compare .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(var(--app-viewport-h) - 160px);
+  overflow-y: auto;
+}
+
+.modal-confirm.modal-confirm-compare .modal-body p {
+  margin: 0;
+}
+
+.name-conflict-lead {
+  color: var(--text-secondary);
+}
+
+/* Unified two-pane split echoing FTPeach's dual-pane layout: one calm container,
+   one center seam, zero internal horizontal rules. */
+.name-conflict-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.name-conflict-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+.name-conflict-pane + .name-conflict-pane {
+  border-inline-start: 1px solid var(--border-soft);
+}
+
+.name-conflict-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name-conflict-pane-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.name-conflict-dir {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.name-conflict-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.name-conflict-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.name-conflict-subvalue {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.name-conflict-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  min-height: 17px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  background: var(--accent-primary-dim);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.name-conflict-badge.is-newer {
+  color: var(--accent-green);
+  background: var(--accent-green-dim);
+}
+
+.name-conflict-merge-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.name-conflict-merge-group .settings-segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.name-conflict-note {
+  margin: 0;
+}
+
+@media (max-width: 500px) {
+  .name-conflict-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .name-conflict-pane + .name-conflict-pane {
+    border-inline-start: none;
+    border-top: 1px solid var(--border-soft);
+  }
 }
 
 .name-conflict-apply-all {

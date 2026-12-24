@@ -263,6 +263,10 @@ export function useFileClipboard({ browser, transfers }: FileClipboardOptions): 
         name: entry.name,
         size: entry.size,
         isDirectory: entry.isDirectory,
+        modifiedAt:
+          typeof entry.modifiedAt === 'string' && entry.modifiedAtPrecision !== 'coarse'
+            ? entry.modifiedAt
+            : undefined,
       });
     }
     outboundDragRef.current = true;

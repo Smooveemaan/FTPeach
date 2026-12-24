@@ -424,6 +424,10 @@ export function isFileEntry(value: unknown): value is FileEntry {
     optionalBoolean(value.isHidden) &&
     (value.size === undefined || (optionalNumber(value.size) && (value.size as number) >= 0)) &&
     nullableTime(value.modifiedAt) &&
+    (value.modifiedAtPrecision === undefined ||
+      value.modifiedAtPrecision === null ||
+      value.modifiedAtPrecision === 'exact' ||
+      value.modifiedAtPrecision === 'coarse') &&
     nullableTime(value.addedAt) &&
     nullableTime(value.createdAt) &&
     nullableString(value.permissions) &&

@@ -124,6 +124,13 @@ fn header_content_length(headers: &reqwest::header::HeaderMap) -> Option<u64> {
         .and_then(|value| value.trim().parse::<u64>().ok())
 }
 
+fn header_last_modified(headers: &reqwest::header::HeaderMap) -> Option<jiff::Timestamp> {
+    headers
+        .get(reqwest::header::LAST_MODIFIED)
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_http_date)
+}
+
 const PROPFIND_BODY: &str = r#"<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/></D:prop></D:propfind>"#;
 
 struct UploadBody {
@@ -229,32 +236,59 @@ impl WebDavBackend {
         })
     }
 
-    /// What the server says about the file: its size and a strong ETag or
-    /// a modification time. Uses a single `HEAD`, falling back to `PROPFIND`
-    /// only when `HEAD` fails (e.g. `405`) or omits `Content-Length`.
-    async fn source_identity(&mut self, remote_path: &str) -> transfer_file::SourceIdentity {
+    /// What the server says about the file: its size, a strong ETag or
+    /// modification time for resume matching, and the exact UTC `Last-Modified`.
+    /// Uses a single `HEAD`, falling back to `PROPFIND` only when `HEAD` fails
+    /// (e.g. `405`) or omits `Content-Length`.
+    async fn source_identity(
+        &mut self,
+        remote_path: &str,
+    ) -> (transfer_file::SourceIdentity, Option<jiff::Timestamp>) {
         let head = match self.request(Method::HEAD, remote_path) {
             Ok(request) => request.send().await.ok(),
             Err(_) => None,
         }
         .filter(|response| response.status().is_success());
-        let (head_size, version) = match head {
+        let (head_size, version, head_modified) = match head {
             Some(response) => (
                 header_content_length(response.headers()),
                 resume_version(response.headers()),
+                header_last_modified(response.headers()),
             ),
-            None => (None, None),
+            None => (None, None, None),
         };
-        let remote_size = match head_size {
-            Some(size) => Some(size),
-            None => self.known_size(remote_path).await,
+        let (remote_size, modified_at) = match (head_size, head_modified) {
+            (Some(size), modified) => (Some(size), modified),
+            (None, modified) => {
+                let prop = self.propfind_entry(remote_path).await;
+                let size = prop.as_ref().and_then(|e| e.size);
+                let prop_modified = prop
+                    .as_ref()
+                    .and_then(|e| e.last_modified.as_deref())
+                    .and_then(parse_http_date);
+                (size, modified.or(prop_modified))
+            }
         };
-        transfer_file::SourceIdentity {
+        let source = transfer_file::SourceIdentity {
             endpoint: serde_json::json!(["webdav", self.base_url, self.user]).to_string(),
             remote_path: remote_path.to_string(),
             size: remote_size,
             version,
-        }
+        };
+        (source, modified_at)
+    }
+
+    async fn propfind_entry(&self, path: &str) -> Option<response::RawEntry> {
+        let client = self.client().ok()?.clone();
+        let url = self.build_url(path);
+        let (user, password) = {
+            let (user, password) = self.credentials();
+            (user.to_owned(), password.to_owned())
+        };
+        let xml = Self::propfind(&client, url, 0, &user, &password)
+            .await
+            .ok()?;
+        parse_propfind(&xml).ok().and_then(|v| v.into_iter().next())
     }
 
     async fn download_file(
@@ -285,6 +319,7 @@ impl WebDavBackend {
                 return Err(response::status_error(res.status().as_u16(), "GET"));
             }
             let version = resume_version(res.headers());
+            let modified_at = header_last_modified(res.headers());
             let body_len = res
                 .content_length()
                 .or_else(|| header_content_length(res.headers()));
@@ -298,7 +333,10 @@ impl WebDavBackend {
                 size: remote_size,
                 version,
             };
-            let Some(download) = target.prepare(false, source.clone(), origin).await? else {
+            let Some(download) = target
+                .prepare(false, source.clone(), origin, modified_at)
+                .await?
+            else {
                 return Ok(());
             };
             let expected_length = body_len.or(remote_size);
@@ -327,16 +365,19 @@ impl WebDavBackend {
                 Ok(transferred)
             }
             .await;
-            let written = transfer_file::unless_changed(written, &source, || {
-                self.source_identity(remote_path)
+            let written = transfer_file::unless_changed(written, &source, || async {
+                self.source_identity(remote_path).await.0
             })
             .await;
             return download.finish(written, expected_length).await;
         }
 
-        let source = self.source_identity(remote_path).await;
+        let (source, modified_at) = self.source_identity(remote_path).await;
         let (remote_size, version) = (source.size, source.version.clone());
-        let Some(download) = target.prepare(resume, source.clone(), origin).await? else {
+        let Some(download) = target
+            .prepare(resume, source.clone(), origin, modified_at)
+            .await?
+        else {
             return Ok(());
         };
 
@@ -422,9 +463,10 @@ impl WebDavBackend {
             Ok(transferred)
         }
         .await;
-        let written =
-            transfer_file::unless_changed(written, &source, || self.source_identity(remote_path))
-                .await;
+        let written = transfer_file::unless_changed(written, &source, || async {
+            self.source_identity(remote_path).await.0
+        })
+        .await;
         download.finish(written, expected_length).await
     }
 
@@ -610,15 +652,19 @@ impl ProtocolBackend for WebDavBackend {
                 );
                 continue;
             }
+            let modified_at = raw
+                .last_modified
+                .as_deref()
+                .and_then(parse_http_date)
+                .map(|d| d.to_string());
             entries.push(EntryInfo {
                 name,
                 is_directory: raw.is_dir,
                 size: raw.size.unwrap_or(0),
-                modified_at: raw
-                    .last_modified
-                    .as_deref()
-                    .and_then(parse_http_date)
-                    .map(|d| d.to_string()),
+                modified_at_precision: modified_at
+                    .as_ref()
+                    .map(|_| super::TimestampPrecision::Exact),
+                modified_at,
                 // WebDAV has no Unix rwx/owner/group concept.
                 permissions: None,
                 owner: None,
@@ -755,21 +801,26 @@ impl ProtocolBackend for WebDavBackend {
     }
 
     async fn known_size(&mut self, path: &str) -> Option<u64> {
-        let Ok(client) = self.client().cloned() else {
-            return None;
-        };
-        let url = self.build_url(path);
-        let (user, password) = {
-            let (user, password) = self.credentials();
-            (user.to_owned(), password.to_owned())
-        };
-        let Ok(xml) = Self::propfind(&client, url, 0, &user, &password).await else {
-            return None;
-        };
-        parse_propfind(&xml)
-            .ok()
-            .and_then(|v| v.into_iter().next())
-            .and_then(|e| e.size)
+        self.propfind_entry(path).await.and_then(|e| e.size)
+    }
+
+    async fn modified_time(&mut self, path: &str) -> Option<jiff::Timestamp> {
+        let head = match self.request(Method::HEAD, path) {
+            Ok(request) => request.send().await.ok(),
+            Err(_) => None,
+        }
+        .filter(|response| response.status().is_success());
+        if let Some(modified) = head
+            .as_ref()
+            .and_then(|response| header_last_modified(response.headers()))
+        {
+            return Some(modified);
+        }
+        self.propfind_entry(path)
+            .await
+            .and_then(|e| e.last_modified)
+            .as_deref()
+            .and_then(parse_http_date)
     }
 
     async fn upload(

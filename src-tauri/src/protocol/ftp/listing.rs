@@ -130,7 +130,8 @@ impl FtpBackend {
         } else {
             path.to_string()
         };
-        let already_verified = !resolve_links && self.real_folders.lock().unwrap().remove(&target);
+        let already_verified =
+            !resolve_links && self.shared.real_folders.lock().unwrap().remove(&target);
         if !resolve_links && !already_verified {
             self.refuse_linked_folder(&target, mode).await?;
         }
@@ -187,7 +188,7 @@ impl FtpBackend {
         if !resolve_links {
             // Each of these was listed as a folder, not a link, so the walk
             // entering it next needs no check of its own.
-            let mut folders = self.real_folders.lock().unwrap();
+            let mut folders = self.shared.real_folders.lock().unwrap();
             if folders.len() > MAX_REAL_FOLDERS {
                 folders.clear();
             }
@@ -303,6 +304,13 @@ impl FtpBackend {
                 is_directory: raw.is_directory,
                 size: raw.size,
                 modified_at: raw.modified_at.map(|d| d.to_string()),
+                modified_at_precision: raw.modified_at.map(|_| {
+                    if self.mlsd {
+                        crate::protocol::TimestampPrecision::Exact
+                    } else {
+                        crate::protocol::TimestampPrecision::Coarse
+                    }
+                }),
                 permissions: raw.permissions,
                 owner: raw.owner,
                 group: raw.group,
@@ -716,9 +724,9 @@ mod tests {
         })
         .await;
 
-        let shared: SharedRealFolders = Arc::default();
-        let mut worker_a = FtpBackend::with_shared_real_folders(shared.clone());
-        let mut worker_b = FtpBackend::with_shared_real_folders(shared);
+        let shared: SharedFtpSession = Arc::default();
+        let mut worker_a = FtpBackend::with_shared_session(shared.clone());
+        let mut worker_b = FtpBackend::with_shared_session(shared);
         let cfg = connect_config(port, false);
         worker_a.connect(&cfg).await.unwrap();
         worker_b.connect(&cfg).await.unwrap();

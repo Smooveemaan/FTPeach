@@ -396,6 +396,22 @@ pub fn staged_len(key: &Key) -> Option<u64> {
     state.paused.get(key).map(|entry| entry.staged)
 }
 
+/// Returns the staged byte length for `key` only when FTPeach holds a paused
+/// upload staging file for this exact unchanged `local_path` with `staged > 0`.
+pub async fn resumable_upload_len(key: &Key, local_path: &Path) -> Option<u64> {
+    let local_str = local_path.to_string_lossy();
+    let (expected_pin, staged) = {
+        let state = state().lock().unwrap();
+        let entry = state.paused.get(key)?;
+        if entry.staged == 0 || entry.local_path != local_str {
+            return None;
+        }
+        (entry.pin, entry.staged)
+    };
+    let current = pin(local_path).await?;
+    (current == expected_pin && staged < current.size()).then_some(staged)
+}
+
 /// Exact path for a recursive journal; naming alone never authorizes deletion.
 pub(crate) fn staged_path(key: &Key) -> Option<String> {
     state()
@@ -815,5 +831,61 @@ pub fn retain_for_connection(connection_id: &str) {
         if !crate::protocol::strand_set_aside(&staging_path, &server) {
             strand(&server, &staging_path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn resumable_upload_len_verifies_local_path_pin_and_incomplete_bounds() {
+        let root =
+            std::env::temp_dir().join(format!("ftpeach-upload-staging-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let local = root.join("payload.bin");
+        let other = root.join("other.bin");
+        std::fs::write(&local, b"0123456789").unwrap();
+        std::fs::write(&other, b"0123456789").unwrap();
+        let initial_pin = pin(&local).await.unwrap();
+
+        let key = Key {
+            connection_id: format!("conn-{}", uuid::Uuid::new_v4()),
+            remote_path: "/srv/payload.bin".into(),
+        };
+        let insert = |staged: u64| {
+            state().lock().unwrap().paused.insert(
+                key.clone(),
+                Paused {
+                    staging_path: "/srv/.ftpeach-part-1".into(),
+                    server: "sftp".into(),
+                    local_path: local.to_string_lossy().into_owned(),
+                    pin: initial_pin,
+                    staged,
+                    attempt: "attempt-1".into(),
+                },
+            );
+        };
+
+        // Valid incomplete paused upload returns its staged byte count.
+        insert(4);
+        assert_eq!(resumable_upload_len(&key, &local).await, Some(4));
+
+        // Different local source path is rejected.
+        assert_eq!(resumable_upload_len(&key, &other).await, None);
+
+        // 0-byte or already-complete staging is not offered for Resume.
+        insert(0);
+        assert_eq!(resumable_upload_len(&key, &local).await, None);
+        insert(10);
+        assert_eq!(resumable_upload_len(&key, &local).await, None);
+
+        // Editing the local file invalidates the recorded SourcePin.
+        insert(4);
+        std::fs::write(&local, b"0123456789-modified").unwrap();
+        assert_eq!(resumable_upload_len(&key, &local).await, None);
+
+        state().lock().unwrap().paused.remove(&key);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

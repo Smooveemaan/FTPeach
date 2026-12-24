@@ -68,6 +68,11 @@ fn apply_transfer_limits(settings: &JsonMap) {
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
     crate::transfer::rate_limiter::shared().set_rate(kbps * 1024);
+    let preserve_timestamps = settings
+        .get("preserveTimestamps")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    crate::protocol::set_preserve_timestamps(preserve_timestamps);
 }
 
 fn apply_prevent_sleep(settings: &JsonMap) {
@@ -109,7 +114,8 @@ mod tests {
                 "dateFormat": "iso",
                 "logFolder": LOGS,
                 "closeToTray": true,
-                "minimizeToTray": true
+                "minimizeToTray": true,
+                "preserveTimestamps": false
             })),
             &store,
             &emitter,
@@ -122,6 +128,7 @@ mod tests {
         );
         assert!(tray.close_to_tray());
         assert!(tray.minimize_to_tray());
+        assert!(!crate::protocol::preserve_timestamps_enabled());
         apply(
             &settings(serde_json::json!({"logToFile": false})),
             &store,
@@ -135,6 +142,7 @@ mod tests {
         );
         assert!(!tray.close_to_tray());
         assert!(!tray.minimize_to_tray());
+        assert!(crate::protocol::preserve_timestamps_enabled());
         let _ = std::fs::remove_dir_all(root);
     }
 

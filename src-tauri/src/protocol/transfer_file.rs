@@ -335,18 +335,20 @@ impl DownloadTarget {
         resume: bool,
         source: SourceIdentity,
         origin: crate::local_fs::provenance::Origin,
+        modified_at: Option<jiff::Timestamp>,
     ) -> Result<Option<LocalDownload>> {
         let expected = source.size;
         let _mutation = crate::local_fs::mutations::guard().read().await;
         let (partial, start) = prepare(&self.destination, resume, source, origin).await?;
         validate_resume_offset(start, expected)?;
-        if commit_if_complete(&partial, &self.destination, start, expected).await? {
+        if commit_if_complete(&partial, &self.destination, start, expected, modified_at).await? {
             return Ok(None);
         }
         Ok(Some(LocalDownload {
             target: self,
             partial,
             start,
+            modified_at,
         }))
     }
 }
@@ -356,6 +358,7 @@ pub struct LocalDownload {
     target: DownloadTarget,
     partial: PathBuf,
     start: u64,
+    modified_at: Option<jiff::Timestamp>,
 }
 
 /// Disk I/O buffer size for buffered transfer reads and writes (256 KiB).
@@ -457,7 +460,7 @@ impl LocalDownload {
         let _mutation = crate::local_fs::mutations::guard().read().await;
         let result = match written {
             Ok(length) => match validate_length(length, expected) {
-                Ok(()) => commit(&self.partial, &self.target.destination).await,
+                Ok(()) => commit(&self.partial, &self.target.destination, self.modified_at).await,
                 Err(error) => Err(error),
             },
             Err(error) => Err(error),
@@ -570,11 +573,12 @@ pub async fn commit_if_complete(
     destination: &Path,
     start: u64,
     expected: Option<u64>,
+    modified_at: Option<jiff::Timestamp>,
 ) -> Result<bool> {
     if expected != Some(start) || tokio::fs::metadata(partial).await.is_err() {
         return Ok(false);
     }
-    commit(partial, destination).await?;
+    commit(partial, destination, modified_at).await?;
     Ok(true)
 }
 
@@ -595,7 +599,29 @@ async fn rename_into_place(partial: &Path, destination: &Path, label: &str) -> R
     Ok(())
 }
 
-pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
+/// Applies `modified_at` to an open file handle. Filesystem or permission
+/// failures warn without failing the transfer.
+pub(crate) fn apply_modified_time(
+    file: &std::fs::File,
+    destination: &Path,
+    modified_at: Option<std::time::SystemTime>,
+) {
+    let Some(mtime) = modified_at else {
+        return;
+    };
+    if let Err(error) = file.set_modified(mtime) {
+        log::warn!(
+            "Could not preserve modification time for {}: {error}",
+            destination.display()
+        );
+    }
+}
+
+pub async fn commit(
+    partial: &Path,
+    destination: &Path,
+    modified_at: Option<jiff::Timestamp>,
+) -> Result<()> {
     // The partial is a sibling on the same volume. Native rename replaces the
     // destination in one step (MoveFileExW with REPLACE_EXISTING on Windows).
     // Never move or delete the old file first: a failed commit leaves it intact,
@@ -603,10 +629,18 @@ pub async fn commit(partial: &Path, destination: &Path) -> Result<()> {
     // A virus scanner or a search indexer reading the partial holds it
     // only for a moment; waiting it out saves the download. A destination
     // held by another program fails access denied, so it is not waited for.
+    let target_mtime = super::preserve_timestamps_enabled()
+        .then(|| modified_at.and_then(|ts| std::time::SystemTime::try_from(ts).ok()))
+        .flatten();
     while_busy(|| async {
         let partial = partial.to_path_buf();
+        let destination = destination.to_path_buf();
         tokio::task::spawn_blocking(move || -> Result<()> {
-            open_artifact(&partial, false)?.sync_all()?;
+            let file = open_artifact(&partial, false)?;
+            file.sync_all()?;
+            // Set on the partial after sync and before atomic rename so the
+            // destination never appears with a transient "now" timestamp.
+            apply_modified_time(&file, &destination, target_mtime);
             Ok(())
         })
         .await
@@ -783,6 +817,55 @@ pub fn resumable_len(destination: &Path) -> Option<u64> {
         .ok()
         .filter(|metadata| metadata.is_file())
         .map(|metadata| metadata.len())
+}
+
+fn endpoint_matches_server(endpoint: &str, server: &str) -> bool {
+    if endpoint == server {
+        return true;
+    }
+    let (Ok(serde_json::Value::Array(ep)), Ok(serde_json::Value::Array(srv))) =
+        (serde_json::from_str(endpoint), serde_json::from_str(server))
+    else {
+        return false;
+    };
+    if ep.len() == 3
+        && srv.len() == 3
+        && ep[0] == "webdav"
+        && srv[0] == "webdav"
+        && ep[2] == srv[2]
+        && let (Some(ep_url), Some(srv_url)) = (ep[1].as_str(), srv[1].as_str())
+    {
+        return ep_url.trim_end_matches('/') == srv_url.trim_end_matches('/');
+    }
+    !srv.is_empty() && ep.len() >= srv.len() && ep[..srv.len()] == srv[..]
+}
+
+/// Returns the verified partial byte length beside `destination` only when
+/// FTPeach owns a resumable `.ftpeach-resume.json` sidecar + regular `.part`
+/// artifact for `server` + `remote_path` (with versioned identity and non-zero
+/// incomplete bytes). Never treats an existing completed file as resumable.
+pub fn resumable_len_for_source(
+    destination: &Path,
+    server: &str,
+    remote_path: &str,
+    expected_size: Option<u64>,
+) -> Option<u64> {
+    let record = read_record(&sidecar(destination))?;
+    if !endpoint_matches_server(&record.source.endpoint, server)
+        || record.source.remote_path != remote_path
+        || record.source.version.is_none()
+    {
+        return None;
+    }
+    let source_size = record.source.size?;
+    if expected_size.is_some_and(|size| size != source_size) {
+        return None;
+    }
+    let len = std::fs::symlink_metadata(artifact_path(destination, record.artifact))
+        .ok()
+        .filter(|metadata| metadata.is_file())
+        .map(|metadata| metadata.len())?;
+    (len > 0 && len < source_size).then_some(len)
 }
 
 /// Whether a resume sidecar may exist beside `destination`. Only returns

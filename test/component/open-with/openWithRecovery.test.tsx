@@ -470,6 +470,42 @@ test('OpenWithChangedPrompt passes the per-file auto-upload choice only on Uploa
   expect(screen.queryByRole('checkbox', { name: 'openWithChanged.autoUploadFile' })).toBeNull();
 });
 
+test('OpenWithChangedPrompt resets per-file auto-upload when advancing to another file without unmounting the modal overlay', () => {
+  const onUpload = vi.fn();
+  const { container, rerender } = render(
+    <OpenWithChangedPrompt
+      change={{ id: 'a', revision: '1' }}
+      name="first.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={true}
+      onUpload={onUpload}
+      onLater={vi.fn()}
+    />,
+  );
+  const overlayBefore = container.querySelector('.modal-overlay');
+  const checkbox = screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'openWithChanged.autoUploadFile',
+  });
+  fireEvent.click(checkbox);
+  expect(checkbox.checked).toBe(true);
+
+  rerender(
+    <OpenWithChangedPrompt
+      change={{ id: 'b', revision: '1' }}
+      name="second.html"
+      initialAutoUpload={false}
+      showAutoUploadOption={true}
+      onUpload={onUpload}
+      onLater={vi.fn()}
+    />,
+  );
+  expect(container.querySelector('.modal-overlay')).toBe(overlayBefore);
+  expect(
+    screen.getByRole<HTMLInputElement>('checkbox', { name: 'openWithChanged.autoUploadFile' })
+      .checked,
+  ).toBe(false);
+});
+
 test('a delayed failed markSynced settles before a newer queued save starts so the stale revision never resurfaces', async () => {
   let resolveMarkSynced!: (_result: { ok: boolean; error?: string }) => void;
   const uploadCopy = vi.fn().mockResolvedValue({ ok: true });

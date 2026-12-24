@@ -238,9 +238,11 @@ impl FtpBackend {
         self.logger
             .event("connected", serde_json::json!({}), LogKind::Response);
         self.mlsd = feat_offers_mlsd(&feat);
+        self.mfmt = feat_offers_mfmt(&feat);
         log::debug!(
-            "ftp: connected; secure={secure}; active={active_mode}; listing={}",
-            if self.mlsd { "MLSD" } else { "LIST" }
+            "ftp: connected; secure={secure}; active={active_mode}; listing={}; mfmt={}",
+            if self.mlsd { "MLSD" } else { "LIST" },
+            self.mfmt
         );
         self.command_timeout = command_timeout;
         self.data = Some(data);

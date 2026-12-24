@@ -23,6 +23,7 @@ export type SettingsDraftValues = Pick<
   | 'concurrency'
   | 'connectTimeout'
   | 'notifyOnTransferComplete'
+  | 'preserveTimestamps'
   | 'overwriteAction'
   | 'openWithUploadAction'
   | 'showTransferOverallProgress'
@@ -126,6 +127,7 @@ interface SettingsDraft {
   concurrencyValue: string;
   timeoutValue: string;
   notifyValue: SettingsValues['notifyOnTransferComplete'];
+  preserveTimestampsValue: SettingsValues['preserveTimestamps'];
   overwriteActionValue: SettingsValues['overwriteAction'];
   openWithUploadActionValue: SettingsValues['openWithUploadAction'];
   showTransferOverallProgressValue: SettingsValues['showTransferOverallProgress'];
@@ -268,6 +270,7 @@ function createDraft(settings: SettingsDraftValues): SettingsDraft {
     concurrencyValue: settings.concurrency ? String(settings.concurrency) : '',
     timeoutValue: settings.connectTimeout ? String(Math.round(settings.connectTimeout / 1000)) : '',
     notifyValue: settings.notifyOnTransferComplete,
+    preserveTimestampsValue: settings.preserveTimestamps !== false,
     overwriteActionValue: settings.overwriteAction,
     openWithUploadActionValue: settings.openWithUploadAction,
     showTransferOverallProgressValue: settings.showTransferOverallProgress,
@@ -353,6 +356,7 @@ function buildPatch(draft: SettingsDraft): SettingsPatch {
     concurrency,
     connectTimeout: timeoutSec * 1000,
     notifyOnTransferComplete: draft.notifyValue,
+    preserveTimestamps: draft.preserveTimestampsValue,
     overwriteAction: draft.overwriteActionValue,
     openWithUploadAction: draft.openWithUploadActionValue,
     showTransferOverallProgress: draft.showTransferOverallProgressValue,
@@ -717,6 +721,7 @@ export function useSettingsDraft(options: UseSettingsDraftOptions): SettingsDraf
     setConcurrencyValue: setter('concurrencyValue'),
     setTimeoutValue: setter('timeoutValue'),
     setNotifyValue: setter('notifyValue'),
+    setPreserveTimestampsValue: setter('preserveTimestampsValue'),
     setOverwriteActionValue: setter('overwriteActionValue'),
     setOpenWithUploadActionValue: setter('openWithUploadActionValue'),
     setShowTransferOverallProgressValue: setter('showTransferOverallProgressValue'),

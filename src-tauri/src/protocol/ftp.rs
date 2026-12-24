@@ -82,6 +82,32 @@ fn feat_offers_mlsd(feat: &str) -> bool {
     })
 }
 
+/// Whether FEAT announced RFC draft-somers-ftp-mfxx `MFMT` for setting upload
+/// modification times in UTC.
+fn feat_offers_mfmt(feat: &str) -> bool {
+    feat.lines().any(|line| {
+        let feature = line.split_whitespace().next().unwrap_or_default();
+        feature.eq_ignore_ascii_case("MFMT")
+    })
+}
+
+/// Formats `mtime` as UTC `YYYYMMDDHHMMSS` for FTP `MFMT`.
+fn format_mfmt_timestamp(mtime: Timestamp) -> Option<String> {
+    let dt = jiff::tz::Offset::UTC.to_datetime(mtime);
+    if !(1970..=9999).contains(&dt.year()) {
+        return None;
+    }
+    Some(format!(
+        "{:04}{:02}{:02}{:02}{:02}{:02}",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second(),
+    ))
+}
+
 /// The server turned PORT or EPRT away, or could not connect back: pure-ftpd
 /// "500 I won't open a connection to", vsftpd "500 Illegal PORT command", or a
 /// 425. An unknown listing command, "500 Unknown command", is not one.
@@ -188,16 +214,25 @@ fn refused_by_server(error: &anyhow::Error) -> bool {
     })
 }
 
-pub type SharedRealFolders = Arc<std::sync::Mutex<std::collections::HashSet<String>>>;
+#[derive(Default)]
+pub struct FtpSessionState {
+    real_folders: std::sync::Mutex<std::collections::HashSet<String>>,
+    mfmt_unsupported: AtomicBool,
+    mfmt_unsupported_logged: AtomicBool,
+}
+
+pub type SharedFtpSession = Arc<FtpSessionState>;
 
 pub struct FtpBackend {
     stream: Arc<AsyncMutex<Option<AsyncRustlsFtpStream>>>,
     data: Option<DataChannel>,
-    real_folders: SharedRealFolders,
+    shared: SharedFtpSession,
     connected: Arc<AtomicBool>,
     /// Listings come by MLSD, which names every entry, rather than by LIST,
     /// which many servers print without the names that start with a dot.
     mlsd: bool,
+    /// Server advertised `MFMT` in `FEAT` and has not refused it as unsupported.
+    mfmt: bool,
     busy: Arc<AtomicUsize>,
     command_timeout: Duration,
     keep_alive_handle: Option<tokio::task::JoinHandle<()>>,
@@ -223,8 +258,9 @@ impl Default for FtpBackend {
             stream: Arc::new(AsyncMutex::new(None)),
             connected: Arc::new(AtomicBool::new(false)),
             mlsd: false,
+            mfmt: false,
             data: None,
-            real_folders: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
+            shared: Arc::default(),
             busy: Arc::new(AtomicUsize::new(0)),
             command_timeout: TRANSFER_STALL_TIMEOUT,
             keep_alive_handle: None,
@@ -241,9 +277,9 @@ impl FtpBackend {
         Self::default()
     }
 
-    pub fn with_shared_real_folders(real_folders: SharedRealFolders) -> Self {
+    pub fn with_shared_session(shared: SharedFtpSession) -> Self {
         let mut backend = Self::default();
-        backend.real_folders = real_folders;
+        backend.shared = shared;
         backend
     }
 
@@ -730,6 +766,14 @@ impl ProtocolBackend for FtpBackend {
         .await
         .ok()
         .flatten()
+    }
+
+    async fn modified_time(&mut self, path: &str) -> Option<Timestamp> {
+        self.mdtm_time(path).await
+    }
+
+    async fn set_modified_time(&mut self, path: &str, mtime: Timestamp) {
+        self.set_mfmt(path, mtime).await;
     }
 
     async fn upload(

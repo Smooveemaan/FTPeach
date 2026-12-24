@@ -1,4 +1,9 @@
-export { setDateFormatPreference, useDateFormatter, useLogTimeFormatter } from './dateFormat.ts';
+export {
+  setDateFormatPreference,
+  useDateFormatter,
+  useExactDateFormatter,
+  useLogTimeFormatter,
+} from './dateFormat.ts';
 export type { DateFormatter, LogTimeFormatter } from './dateFormat.ts';
 export { resetLayoutFromApi } from './layoutReset.ts';
 export { useSettings } from './useSettings.ts';

@@ -312,6 +312,7 @@ fn fixture() -> (std::path::PathBuf, Intent) {
         moving: true,
         overwrite: false,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     (root, intent)
@@ -834,6 +835,7 @@ fn listed(name: &str, is_directory: bool, size: u64) -> crate::protocol::EntryIn
         is_directory,
         size,
         modified_at: Some("2024-01-01T00:00:00+00:00".into()),
+        modified_at_precision: Some(crate::protocol::TimestampPrecision::Exact),
         permissions: None,
         owner: None,
         group: None,
@@ -1119,7 +1121,7 @@ impl crate::protocol::ProtocolBackend for FakeBackend {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         drop(file);
-        transfer_file::commit(&partial, local).await?;
+        transfer_file::commit(&partial, local, None).await?;
         self.0.landed().await;
         Ok(())
     }
@@ -1398,6 +1400,7 @@ async fn download_of_src(server: &Arc<Server>, root: &Path) -> (Sessions, Intent
         moving: false,
         overwrite: false,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     (sessions, intent)
@@ -1869,6 +1872,7 @@ async fn paused_upload(
         moving: false,
         overwrite: false,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     *server.pause_at.lock().unwrap() = Some((intent.id.clone(), UPLOAD_PAUSE_AT));
@@ -2230,6 +2234,7 @@ async fn a_walk_says_queued_while_its_next_step_waits_for_a_transfer_connection(
         moving: false,
         overwrite: false,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     // Another transfer holds the server's only transfer connection.
@@ -2445,6 +2450,7 @@ fn remote_download_intent(connection_id: String, root: &Path, overwrite: bool) -
         moving: false,
         overwrite,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     }
 }
@@ -2698,6 +2704,7 @@ async fn invalid_intent_id_is_rejected_and_remote_move_uses_direct_rename() {
         moving: true,
         overwrite: false,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     let bad_report = run(&sessions, None, bad).await;
@@ -2719,6 +2726,7 @@ async fn invalid_intent_id_is_rejected_and_remote_move_uses_direct_rename() {
             moving: true,
             overwrite,
             skip_existing: false,
+            conflict_policy: None,
             resume_from: None,
         };
         let report = run(&sessions, None, intent).await;
@@ -2753,6 +2761,7 @@ async fn same_connection_remote_copy_and_observer_error_cancel_remaining_in_flig
         moving: false,
         overwrite: true,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     let progress = ProgressEmitter::for_tests(|_| {});
@@ -2842,6 +2851,7 @@ async fn stages_source_receipt_verification_and_missing_source_paths() {
         moving: false,
         overwrite: true,
         skip_existing: false,
+        conflict_policy: None,
         resume_from: None,
     };
     let delete_target = file_a.clone();
@@ -2893,12 +2903,14 @@ async fn stages_source_receipt_verification_and_missing_source_paths() {
             directory: false,
             size: 5,
             modified: None,
+            modified_precision: None,
         },
         manifest::Entry {
             relative: "b.txt".into(),
             directory: false,
             size: 12,
             modified: None,
+            modified_precision: None,
         },
     ];
     let token = CancellationToken::new();
@@ -2914,7 +2926,7 @@ async fn stages_source_receipt_verification_and_missing_source_paths() {
         &walk,
         &manifest,
         2,
-        &HashSet::new(),
+        &HashMap::new(),
         &mut journal,
         &mut resume_report,
     )
@@ -2953,4 +2965,170 @@ async fn make_directories_caches_existing_parent_listing_instead_of_listing_per_
         list_calls <= 2,
         "expected O(1) LIST per existing parent, got {list_calls} LIST calls for 30 subdirs"
     );
+}
+
+#[test]
+fn should_overwrite_in_merge_enforces_exact_precision_and_one_second_boundary() {
+    use crate::protocol::TimestampPrecision;
+    use stages::{TargetFileMeta, should_overwrite_in_merge};
+
+    let src = |size: u64, modified: Option<&str>, precision: Option<TimestampPrecision>| Entry {
+        relative: "a.txt".into(),
+        directory: false,
+        size,
+        modified: modified.map(str::to_owned),
+        modified_precision: precision,
+    };
+    let dst =
+        |size: u64, modified: Option<&str>, precision: Option<TimestampPrecision>| TargetFileMeta {
+            size,
+            modified: modified.map(str::to_owned),
+            modified_precision: precision,
+        };
+
+    let t0 = Some("2024-03-15T10:20:30Z");
+    let t_plus_1 = Some("2024-03-15T10:20:31Z");
+    let t_plus_2 = Some("2024-03-15T10:20:32Z");
+    let t_minus_2 = Some("2024-03-15T10:20:28Z");
+    let exact = Some(TimestampPrecision::Exact);
+    let coarse = Some(TimestampPrecision::Coarse);
+
+    // OverwriteIfNewer: requires Exact on both sides and diff > 1s.
+    assert!(should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t_plus_2, exact),
+        &dst(10, t0, exact),
+    ));
+    // 1-second boundary (diff == 0 or diff == 1) and older are fail-closed (skipped).
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t_plus_1, exact),
+        &dst(10, t0, exact),
+    ));
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t0, exact),
+        &dst(10, t0, exact),
+    ));
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t_minus_2, exact),
+        &dst(10, t0, exact),
+    ));
+    // Coarse FTP LIST or missing mtime never overwrites silently.
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t_plus_2, coarse),
+        &dst(10, t0, exact),
+    ));
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, t_plus_2, exact),
+        &dst(10, t0, coarse),
+    ));
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewer,
+        &src(10, None, None),
+        &dst(10, t0, exact),
+    ));
+
+    // OverwriteIfNewerOrDifferentSize: overwrites when size differs, or strictly newer.
+    assert!(should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewerOrDifferentSize,
+        &src(12, t_minus_2, exact),
+        &dst(10, t0, exact),
+    ));
+    assert!(should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewerOrDifferentSize,
+        &src(10, t_plus_2, exact),
+        &dst(10, t0, exact),
+    ));
+    // Same size + within 1s or coarse -> still fail-closed (skipped).
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewerOrDifferentSize,
+        &src(10, t_plus_1, exact),
+        &dst(10, t0, exact),
+    ));
+    assert!(!should_overwrite_in_merge(
+        ConflictPolicy::OverwriteIfNewerOrDifferentSize,
+        &src(10, t_plus_2, coarse),
+        &dst(10, t0, exact),
+    ));
+}
+
+#[tokio::test]
+async fn local_folder_merge_with_overwrite_if_newer_overwrites_only_strictly_newer_files() {
+    let root = std::env::temp_dir().join(format!("ftpeach-merge-newer-{}", uuid::Uuid::new_v4()));
+    let src_dir = root.join("src");
+    let dst_dir = root.join("dst");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::create_dir_all(&dst_dir).unwrap();
+
+    let set_mtime = |path: &Path, iso: &str| {
+        let ts: jiff::Timestamp = iso.parse().unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::try_from(ts).unwrap())
+            .unwrap();
+    };
+
+    // newer.txt: source 10s newer -> overwritten
+    std::fs::write(src_dir.join("newer.txt"), b"new-content").unwrap();
+    std::fs::write(dst_dir.join("newer.txt"), b"old-content").unwrap();
+    set_mtime(&dst_dir.join("newer.txt"), "2024-03-15T10:20:20Z");
+    set_mtime(&src_dir.join("newer.txt"), "2024-03-15T10:20:30Z");
+
+    // older.txt: source 10s older -> skipped
+    std::fs::write(src_dir.join("older.txt"), b"old-source").unwrap();
+    std::fs::write(dst_dir.join("older.txt"), b"keep-newer").unwrap();
+    set_mtime(&src_dir.join("older.txt"), "2024-03-15T10:20:10Z");
+    set_mtime(&dst_dir.join("older.txt"), "2024-03-15T10:20:20Z");
+
+    // boundary.txt: source only 1s newer -> fail-closed (skipped)
+    std::fs::write(src_dir.join("boundary.txt"), b"src-1s").unwrap();
+    std::fs::write(dst_dir.join("boundary.txt"), b"dst-keep").unwrap();
+    set_mtime(&dst_dir.join("boundary.txt"), "2024-03-15T10:20:20Z");
+    set_mtime(&src_dir.join("boundary.txt"), "2024-03-15T10:20:21Z");
+
+    // fresh.txt: does not exist in dst -> copied
+    std::fs::write(src_dir.join("fresh.txt"), b"brand-new").unwrap();
+
+    let sessions = Sessions::default();
+    let intent = Intent {
+        id: uuid::Uuid::new_v4().to_string(),
+        source: Endpoint::Local {
+            path: src_dir.to_string_lossy().into_owned(),
+        },
+        target: Endpoint::Local {
+            path: dst_dir.to_string_lossy().into_owned(),
+        },
+        moving: false,
+        overwrite: true,
+        skip_existing: false,
+        conflict_policy: Some(ConflictPolicy::OverwriteIfNewer),
+        resume_from: None,
+    };
+    let report = run(&sessions, None, intent).await;
+    assert!(report.ok, "{:?}", report.errors);
+    assert_eq!(report.completed, 2);
+    assert_eq!(report.skipped, 2);
+    assert_eq!(
+        std::fs::read(dst_dir.join("newer.txt")).unwrap(),
+        b"new-content"
+    );
+    assert_eq!(
+        std::fs::read(dst_dir.join("older.txt")).unwrap(),
+        b"keep-newer"
+    );
+    assert_eq!(
+        std::fs::read(dst_dir.join("boundary.txt")).unwrap(),
+        b"dst-keep"
+    );
+    assert_eq!(
+        std::fs::read(dst_dir.join("fresh.txt")).unwrap(),
+        b"brand-new"
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

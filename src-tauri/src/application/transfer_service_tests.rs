@@ -458,7 +458,12 @@ async fn relay_does_not_commit_after_source_failure_or_disconnect() {
         writer.write_all(b"new").await.unwrap();
         drop(writer);
         let (total_tx, total_rx) = tokio::sync::oneshot::channel();
-        total_tx.send(Some(3)).unwrap();
+        total_tx
+            .send(crate::transfer::relay::RelayMetadata {
+                size: Some(3),
+                modified_at: None,
+            })
+            .unwrap();
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
         if let Some(done) = completion {
             done_tx.send(done).unwrap();
@@ -691,4 +696,117 @@ async fn stopped_upload_when_both_connections_fail_strands_staging_for_next_conn
     assert_eq!(remote.files.lock().unwrap().len(), 1);
     assert_old(&remote);
     pool.destroy().await;
+}
+
+#[tokio::test]
+async fn upload_and_relay_propagate_source_mtime_when_enabled() {
+    let expected: jiff::Timestamp = "2023-07-20T08:15:45Z".parse().unwrap();
+
+    // Local upload -> remote target preserves local file's modification time.
+    let source = Source::new();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&source.0)
+        .unwrap()
+        .set_modified(std::time::SystemTime::try_from(expected).unwrap())
+        .unwrap();
+    let remote = Arc::new(Remote::default());
+    let mut backend = backend(&remote);
+    let partial = remote_partial_path("/uploaded");
+    let staged_whole = std::sync::atomic::AtomicBool::new(false);
+    let confirmed = std::sync::Mutex::new(None);
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(
+            true,
+            crate::protocol::ALLOW_OVERWRITE.scope(
+                true,
+                upload_staged(
+                    &mut backend,
+                    &source.0,
+                    &partial,
+                    "/uploaded",
+                    false,
+                    Arc::new(|_| {}),
+                    &staged_whole,
+                    &confirmed,
+                ),
+            ),
+        )
+        .await
+        .unwrap();
+    let uploaded_mtime = remote
+        .mtimes
+        .lock()
+        .unwrap()
+        .get("/uploaded")
+        .copied()
+        .unwrap();
+    assert!((uploaded_mtime.as_second() - expected.as_second()).abs() <= 1);
+
+    // Disabled override leaves remote mtime unset.
+    let partial2 = remote_partial_path("/uploaded-no-mtime");
+    let staged_whole2 = std::sync::atomic::AtomicBool::new(false);
+    let confirmed2 = std::sync::Mutex::new(None);
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(
+            false,
+            crate::protocol::ALLOW_OVERWRITE.scope(
+                true,
+                upload_staged(
+                    &mut backend,
+                    &source.0,
+                    &partial2,
+                    "/uploaded-no-mtime",
+                    false,
+                    Arc::new(|_| {}),
+                    &staged_whole2,
+                    &confirmed2,
+                ),
+            ),
+        )
+        .await
+        .unwrap();
+    assert!(
+        !remote
+            .mtimes
+            .lock()
+            .unwrap()
+            .contains_key("/uploaded-no-mtime")
+    );
+
+    // Server -> Server relay preserves source mtime onto the renamed target.
+    let partial3 = remote_partial_path("/relayed");
+    let (mut writer, reader) = tokio::io::duplex(64);
+    writer.write_all(b"abc").await.unwrap();
+    drop(writer);
+    let (meta_tx, meta_rx) = tokio::sync::oneshot::channel();
+    meta_tx
+        .send(crate::transfer::relay::RelayMetadata {
+            size: Some(3),
+            modified_at: Some(expected),
+        })
+        .unwrap();
+    let (done_tx, done_rx) = tokio::sync::oneshot::channel();
+    done_tx.send(true).unwrap();
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(
+            true,
+            crate::protocol::ALLOW_OVERWRITE.scope(
+                true,
+                relay_staged(
+                    &mut backend,
+                    &partial3,
+                    "/relayed",
+                    reader,
+                    meta_rx,
+                    done_rx,
+                ),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        remote.mtimes.lock().unwrap().get("/relayed"),
+        Some(&expected)
+    );
 }

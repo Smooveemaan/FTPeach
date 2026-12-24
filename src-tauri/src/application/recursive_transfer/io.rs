@@ -49,15 +49,19 @@ pub(super) fn list_local_dir(dir: &Path, token: &CancellationToken) -> Result<Ve
             entries.len() < super::manifest::MAX_ENTRIES,
             "Directory exceeds entry budget"
         );
+        let modified_at = metadata
+            .modified()
+            .ok()
+            .and_then(|time| jiff::Timestamp::try_from(time).ok())
+            .map(|time| time.to_string());
         entries.push(EntryInfo {
             name,
             is_directory: metadata.is_dir(),
             size: metadata.len(),
-            modified_at: metadata
-                .modified()
-                .ok()
-                .and_then(|time| jiff::Timestamp::try_from(time).ok())
-                .map(|time| time.to_string()),
+            modified_at_precision: modified_at
+                .as_ref()
+                .map(|_| crate::protocol::TimestampPrecision::Exact),
+            modified_at,
             permissions: None,
             owner: None,
             group: None,
@@ -265,6 +269,13 @@ async fn copy_local(
         })
 }
 
+/// Per-file transfer flags decided by the merge policy and resume journal.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CopyOptions {
+    pub(super) overwrite: bool,
+    pub(super) resume: bool,
+}
+
 /// Copies one file using the explicit overwrite policy. `resume` carries a
 /// download on from the partial an interrupted attempt
 /// kept, or an upload from its staging file.
@@ -274,12 +285,12 @@ pub(super) async fn copy_file(
     intent: &Intent,
     file_id: String,
     relative: &str,
-    resume: bool,
+    options: CopyOptions,
     token: &CancellationToken,
 ) -> Result<Option<super::identity::Receipt>> {
+    let CopyOptions { overwrite, resume } = options;
     let source = intent.source.path(relative);
     let target = intent.target.path(relative);
-    let overwrite = intent.overwrite;
     match (&intent.source, &intent.target) {
         (Endpoint::Local { .. }, Endpoint::Local { .. }) => {
             copy_local(&source, &target, overwrite, token).await?;

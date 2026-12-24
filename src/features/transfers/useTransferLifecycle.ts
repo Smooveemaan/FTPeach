@@ -3,6 +3,7 @@ import { mapWithConcurrency } from '../../shared/lang.ts';
 import type {
   BatchOverwriteSession,
   OverwriteApproval,
+  TargetApproval,
   TransferTarget,
 } from './useOverwriteApproval.ts';
 import { useTranslation } from 'react-i18next';
@@ -83,6 +84,8 @@ export interface TransferLifecycleModel {
     _localSize?: number,
     /** Pre-approval from batch routing (`true` overwrites, `'create'` creates without replacing). */
     overwriteApproved?: PreApprovedOverwrite,
+    /** Resume a verified FTPeach staging upload when chosen in NameConflictDialog. */
+    resume?: boolean,
   ) => Promise<
     | (CommandResult & Settled)
     | { ok: boolean; alreadyRunning: boolean; skipped?: never }
@@ -150,6 +153,7 @@ export function useTransferLifecycle(
   approveTarget: OverwriteApproval = (target) =>
     Promise.resolve({ path: target.path, overwrite: false }),
   withdrawErrorMessage: (message: string, owner: string) => void = () => undefined,
+  onOverwriteSessionEnd?: () => void,
 ): TransferLifecycleModel {
   const { t } = useTranslation();
   // What each failed row contributed to the aggregated error banner, taken back when
@@ -308,10 +312,15 @@ export function useTransferLifecycle(
     keepBytes?: boolean | ((row: TransferRow) => boolean);
     total?: number | undefined;
     start: (path: string, overwrite: boolean) => { id: string; attemptId: string };
-    run: (attemptId: string, overwrite: boolean, path: string) => Promise<CommandResult>;
+    run: (
+      attemptId: string,
+      overwrite: boolean,
+      path: string,
+      resumeOverride?: boolean,
+    ) => Promise<CommandResult>;
   }) => {
     if (activeTransferForTarget(targetKey(target.path))) return { ok: false, alreadyRunning: true };
-    const approval =
+    const approval: TargetApproval | null =
       overwriteApproved === true
         ? { path: target.path, overwrite: true }
         : overwriteApproved === 'create'
@@ -334,12 +343,18 @@ export function useTransferLifecycle(
       // Keep the row attached to its running backend attempt.
       return { ok: false, alreadyRunning: true };
     }
+    const resumeOverride = approval.resume;
     let id: string;
     let attemptId: string;
     if (existing) {
       id = existing.id;
       attemptId = requeueAttempt(id, {
-        keepBytes: typeof keepBytes === 'function' ? keepBytes(existing) : keepBytes,
+        keepBytes:
+          resumeOverride !== undefined
+            ? resumeOverride && existing.status === 'paused'
+            : typeof keepBytes === 'function'
+              ? keepBytes(existing)
+              : keepBytes,
         overwrite: approval.overwrite,
         ...(total === undefined ? {} : { total }),
       });
@@ -348,7 +363,7 @@ export function useTransferLifecycle(
     }
     let result: CommandResult;
     try {
-      result = await run(attemptId, approval.overwrite, approval.path);
+      result = await run(attemptId, approval.overwrite, approval.path, resumeOverride);
     } catch (error) {
       result = failureResult(error);
     }
@@ -364,10 +379,21 @@ export function useTransferLifecycle(
     remoteTargetDir: string,
     localSize?: number,
     overwriteApproved: PreApprovedOverwrite = false,
+    resume = false,
   ) => {
     const remoteTarget = joinRemotePath(remoteTargetDir, name);
     return runFileTransfer({
-      target: { kind: 'remote', connectionId, path: remoteTarget },
+      target: {
+        kind: 'remote',
+        connectionId,
+        path: remoteTarget,
+        source: {
+          kind: 'local',
+          path: localFile,
+          size: knownByteSize(localSize),
+          needsLocalStat: true,
+        },
+      },
       targetKey: (path) => `remote:${connectionId}:${path}`,
       overwriteApproved,
       reuse: (row, path) =>
@@ -375,6 +401,7 @@ export function useTransferLifecycle(
         row.connectionId === connectionId &&
         row.localFile === localFile &&
         row.remoteTarget === path,
+      keepBytes: (row) => resume && row.status === 'paused',
       total: knownByteSize(localSize),
       start: (path, overwrite) =>
         startAttempt(
@@ -389,11 +416,17 @@ export function useTransferLifecycle(
           },
           overwrite,
         ),
-      // Starting an upload always stages fresh, superseding anything a
-      // previous paused attempt left for this destination. Resuming is
-      // retryTransfer's.
-      run: (attemptId, overwrite, path) =>
-        api.transfer.upload(connectionId, attemptId, localFile, path, false, overwrite),
+      // Starting an upload stages fresh unless the conflict dialog explicitly
+      // chose Resume for a verified FTPeach staging file.
+      run: (attemptId, overwrite, path, resumeOverride) =>
+        api.transfer.upload(
+          connectionId,
+          attemptId,
+          localFile,
+          path,
+          resumeOverride ?? resume,
+          overwrite,
+        ),
     });
   };
 
@@ -410,7 +443,16 @@ export function useTransferLifecycle(
     validateWindowsDownloadName(name);
     const localTarget = joinLocalPath(localTargetDir, name);
     return runFileTransfer({
-      target: { kind: 'local', path: localTarget },
+      target: {
+        kind: 'local',
+        path: localTarget,
+        source: {
+          kind: 'remote',
+          connectionId,
+          path: remoteFile,
+          size: knownByteSize(remoteSize),
+        },
+      },
       targetKey: (path) => `local:${normalizeLocalPath(path)}`,
       overwriteApproved,
       reuse: (row, path) =>
@@ -439,8 +481,15 @@ export function useTransferLifecycle(
           },
           overwrite,
         ),
-      run: (attemptId, overwrite, path) =>
-        api.transfer.download(connectionId, attemptId, remoteFile, path, resume, overwrite),
+      run: (attemptId, overwrite, path, resumeOverride) =>
+        api.transfer.download(
+          connectionId,
+          attemptId,
+          remoteFile,
+          path,
+          resumeOverride ?? (overwriteApproved === false && overwrite ? false : resume),
+          overwrite,
+        ),
     });
   };
 
@@ -522,7 +571,19 @@ export function useTransferLifecycle(
             intent.target.kind === 'remote'
           );
           const approval = await approveTarget(
-            { ...intent.target, isDirectory: true, merge: canMerge, transferId: id },
+            {
+              ...intent.target,
+              isDirectory: true,
+              merge: canMerge,
+              transferId: id,
+              source: {
+                kind: intent.source.kind,
+                path: intent.source.path,
+                ...(intent.source.kind === 'remote'
+                  ? { connectionId: intent.source.connectionId }
+                  : {}),
+              },
+            },
             batch,
           );
           waiting.signal.throwIfAborted();
@@ -533,11 +594,13 @@ export function useTransferLifecycle(
             cancelIntentRef.current[id] = 'stopped';
             throw new Error('Folder transfer retry cancelled');
           }
+          const { conflictPolicy: _previousPolicy, ...baseIntent } = intent;
           intent = {
-            ...intent,
+            ...baseIntent,
             target: { ...intent.target, path: approval.path },
             overwrite: approval.overwrite,
             skipExisting: approval.skipExisting ?? false,
+            ...(approval.conflictPolicy ? { conflictPolicy: approval.conflictPolicy } : {}),
           };
           setTransfersStore((previous) => {
             const row = previous[id];
@@ -666,7 +729,16 @@ export function useTransferLifecycle(
     if (transfer.direction === 'local') {
       // Reserve the row before asking, so repeated Retry cannot start competing copies.
       const attemptId = requeueAttempt(id, { keepBytes: false });
-      const target = { kind: 'local' as const, path: transfer.localTarget };
+      const target: TransferTarget = {
+        kind: 'local',
+        path: transfer.localTarget,
+        source: {
+          kind: 'local',
+          path: transfer.localFile,
+          ...(transfer.total === undefined ? {} : { size: transfer.total }),
+          needsLocalStat: true,
+        },
+      };
       try {
         const approval = await approveTarget(target, batch);
         if (getTransferRow(id)?.attemptId !== attemptId) return;
@@ -762,7 +834,7 @@ export function useTransferLifecycle(
           (transfer.status === 'error' && transfer.errorCode !== 'integrityMismatch')
         : transfer.direction === 'up' && canPauseTransfer(transfer) && transfer.status === 'paused';
     const attemptId = requeueAttempt(id, { keepBytes: resume });
-    let approval;
+    let approval: TargetApproval | null;
     try {
       // A resumed pause carries on under the answer its first attempt got: the
       // file there may be what that attempt was allowed to replace.
@@ -774,7 +846,16 @@ export function useTransferLifecycle(
             }
           : await approveTarget(
               transfer.direction === 'down'
-                ? { kind: 'local', path: downTarget }
+                ? {
+                    kind: 'local',
+                    path: downTarget,
+                    source: {
+                      kind: 'remote',
+                      connectionId: transfer.connectionId,
+                      path: transfer.remoteFile,
+                      ...(transfer.total === undefined ? {} : { size: transfer.total }),
+                    },
+                  }
                 : {
                     kind: 'remote',
                     connectionId:
@@ -783,6 +864,20 @@ export function useTransferLifecycle(
                         : transfer.targetConnectionId,
                     path: transfer.remoteTarget,
                     transferId: id,
+                    source:
+                      transfer.direction === 'up'
+                        ? {
+                            kind: 'local',
+                            path: transfer.localFile,
+                            ...(transfer.total === undefined ? {} : { size: transfer.total }),
+                            needsLocalStat: true,
+                          }
+                        : {
+                            kind: 'remote',
+                            connectionId: transfer.sourceConnectionId,
+                            path: transfer.sourcePath,
+                            ...(transfer.total === undefined ? {} : { size: transfer.total }),
+                          },
                   },
               batch,
             );
@@ -809,6 +904,7 @@ export function useTransferLifecycle(
     }
     const targetPath = approval.path;
     const overwrite = approval.overwrite;
+    const effectiveResume = approval.resume ?? resume;
     setTransfersStore((previous) => {
       const current = previous[id];
       if (current?.attemptId !== attemptId) return previous;
@@ -851,7 +947,7 @@ export function useTransferLifecycle(
           attemptId,
           transfer.localFile,
           targetPath,
-          resume,
+          effectiveResume,
           overwrite,
         );
       } else if (transfer.direction === 'copy') {
@@ -870,7 +966,7 @@ export function useTransferLifecycle(
           attemptId,
           transfer.remoteFile,
           targetPath,
-          resume,
+          effectiveResume,
           overwrite,
         );
       }
@@ -1110,6 +1206,7 @@ export function useTransferLifecycle(
       });
     } finally {
       batch.end();
+      onOverwriteSessionEnd?.();
       refreshTargets?.();
     }
   };

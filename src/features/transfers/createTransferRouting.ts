@@ -1,5 +1,6 @@
 import i18n from '../../i18n/index.ts';
 import { api } from '../../platform/api/index.ts';
+import type { RecursiveConflictPolicy } from '../../platform/api/transfers.ts';
 import type {
   PreApprovedOverwrite,
   TransferLifecycleModel,
@@ -123,14 +124,31 @@ export function createTransferRouting(
     skipExisting: ReadonlySet<string>,
     batchApproved: boolean,
     canMerge: boolean,
-  ): { overwrite: boolean; skipExisting: boolean } | false => {
+  ):
+    | { overwrite: boolean; skipExisting: boolean; conflictPolicy?: RecursiveConflictPolicy }
+    | false => {
     if (!batchApproved) return false;
     if (Object.hasOwn(approval.copies, key)) return { overwrite: false, skipExisting: false };
+    const explicitPolicy = approval.conflictPolicies?.[key];
+    if (canMerge && explicitPolicy) {
+      return {
+        overwrite: explicitPolicy === 'overwrite',
+        skipExisting: explicitPolicy === 'skip',
+        conflictPolicy: explicitPolicy,
+      };
+    }
     if (canMerge && (overwrites.has(key) || overwriteAction === 'overwrite')) {
       return { overwrite: true, skipExisting: false };
     }
     if (canMerge && (skipExisting.has(key) || overwriteAction === 'skip')) {
       return { overwrite: false, skipExisting: true };
+    }
+    if (
+      canMerge &&
+      (overwriteAction === 'overwriteIfNewer' ||
+        overwriteAction === 'overwriteIfNewerOrDifferentSize')
+    ) {
+      return { overwrite: false, skipExisting: false, conflictPolicy: overwriteAction };
     }
     return { overwrite: false, skipExisting: false };
   };
@@ -142,7 +160,9 @@ export function createTransferRouting(
     targetPath: string,
     moving = false,
     refreshTarget?: RefreshCallback,
-    folderApproval: { overwrite: boolean; skipExisting: boolean } | false = false,
+    folderApproval:
+      | { overwrite: boolean; skipExisting: boolean; conflictPolicy?: RecursiveConflictPolicy }
+      | false = false,
   ): Promise<TransferItemOutcome> => {
     const canMerge = !(moving && source.kind === 'remote' && target.kind === 'remote');
     const approved =
@@ -150,13 +170,22 @@ export function createTransferRouting(
         ? { path: targetPath, ...folderApproval }
         : overwriteAction === 'skip' && canMerge
           ? { path: targetPath, overwrite: false, skipExisting: true }
-          : await approveTarget({
-              kind: target.kind,
-              path: targetPath,
-              isDirectory: true,
-              merge: canMerge,
-              ...(target.connectionId ? { connectionId: target.connectionId } : {}),
-            });
+          : (overwriteAction === 'overwriteIfNewer' ||
+                overwriteAction === 'overwriteIfNewerOrDifferentSize') &&
+              canMerge
+            ? {
+                path: targetPath,
+                overwrite: false,
+                skipExisting: false,
+                conflictPolicy: overwriteAction,
+              }
+            : await approveTarget({
+                kind: target.kind,
+                path: targetPath,
+                isDirectory: true,
+                merge: canMerge,
+                ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+              });
     if (approved === null) return 'skipped';
     const report = await runRecursive(
       {
@@ -172,6 +201,7 @@ export function createTransferRouting(
         moving,
         overwrite: approved.overwrite,
         skipExisting: Boolean(approved.skipExisting) || (overwriteAction === 'skip' && canMerge),
+        ...(approved.conflictPolicy ? { conflictPolicy: approved.conflictPolicy } : {}),
       },
       undefined,
       undefined,
@@ -201,7 +231,9 @@ export function createTransferRouting(
     name: string,
     targetDir: string,
     refreshTarget?: RefreshCallback,
-    folderApproval: { overwrite: boolean; skipExisting: boolean } | false = false,
+    folderApproval:
+      | { overwrite: boolean; skipExisting: boolean; conflictPolicy?: RecursiveConflictPolicy }
+      | false = false,
   ) =>
     recursiveFolder(
       localEndpoint(sourcePath),
@@ -478,12 +510,14 @@ export function createTransferRouting(
       return results;
     }
 
+    const resumes = new Set(approval.resumes);
     results.push(
       ...(await runItems(names, TRANSFER_ADMISSION_LIMIT, !!move, stopped, async (name) => {
         const entry = sourceEntriesByName.get(name);
         if (!entry) return 'skipped';
         const destinationName = copyNameOf(approval.copies, name) ?? name;
         const overwrite = preApprovedOverwrite(name, approval, overwrites, batchApproved);
+        const resumeDownload = overwrites.has(name) ? resumes.has(name) : true;
         const report =
           targetPane.kind === 'remote'
             ? await runUpload(
@@ -494,6 +528,7 @@ export function createTransferRouting(
                 targetDir,
                 entry.size,
                 overwrite,
+                resumes.has(name),
               )
             : await runDownload(
                 sourcePane.connectionId!,
@@ -501,7 +536,7 @@ export function createTransferRouting(
                 joinRemotePath(sourcePane.path, name),
                 destinationName,
                 targetDir,
-                true,
+                resumeDownload,
                 overwrite,
                 entry.size,
               );
@@ -525,6 +560,7 @@ export function createTransferRouting(
     const targetDir = dropDestinationPath(targetPane.kind, targetPane.path, targetFolder);
     const overwrites = new Set(approval.overwrites);
     const skipExistingSet = new Set(approval.skipExisting);
+    const resumes = new Set(approval.resumes);
     const limit = targetPane.kind === 'local' ? RENDERER_FANOUT_LIMIT : TRANSFER_ADMISSION_LIMIT;
     // Duplicate basenames with overwrite target the same destination; serialize
     // writes per destination key so two transfers never race on one target file.
@@ -553,7 +589,11 @@ export function createTransferRouting(
             const key =
               Object.hasOwn(approval.copies, file.path) ||
               overwrites.has(file.path) ||
-              skipExistingSet.has(file.path)
+              skipExistingSet.has(file.path) ||
+              resumes.has(file.path) ||
+              Boolean(
+                approval.conflictPolicies && Object.hasOwn(approval.conflictPolicies, file.path),
+              )
                 ? file.path
                 : file.name;
             if (targetPane.kind === 'local') {
@@ -597,6 +637,7 @@ export function createTransferRouting(
               targetDir,
               file.size,
               overwrite,
+              resumes.has(key),
             );
             return outcomeOf(report, 'copied');
           }),

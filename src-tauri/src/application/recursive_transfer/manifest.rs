@@ -12,6 +12,7 @@ pub struct Entry {
     pub directory: bool,
     pub size: u64,
     pub modified: Option<String>,
+    pub modified_precision: Option<crate::protocol::TimestampPrecision>,
 }
 
 #[derive(Default)]
@@ -53,6 +54,7 @@ mod tests {
                     directory: false,
                     size: 0,
                     modified: None,
+                    modified_precision: None,
                 })
                 .unwrap();
         }
@@ -63,7 +65,8 @@ mod tests {
                     relative: "extra".into(),
                     directory: false,
                     size: 0,
-                    modified: None
+                    modified: None,
+                    modified_precision: None,
                 })
                 .is_err()
         );
@@ -74,7 +77,8 @@ mod tests {
                     relative: "x".repeat(MAX_MANIFEST_BYTES),
                     directory: false,
                     size: 0,
-                    modified: None
+                    modified: None,
+                    modified_precision: None,
                 })
                 .is_err()
         );

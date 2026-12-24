@@ -58,16 +58,66 @@ fn target_key(fold_case: bool, relative: &str) -> String {
     }
 }
 
+/// Metadata captured from the existing target directory listing during
+/// `make_directories`, reused for conditional folder-merge conflict checks
+/// without extra listings or interactive pauses mid-transfer.
+#[derive(Clone, Debug)]
+pub(super) struct TargetFileMeta {
+    pub(super) size: u64,
+    pub(super) modified: Option<String>,
+    pub(super) modified_precision: Option<crate::protocol::TimestampPrecision>,
+}
+
+/// Fail-closed timestamp comparison: returns `true` only when both entries
+/// carry exact UTC timestamps and `source` is strictly more than 1 second
+/// newer than `target` (respecting ADR 0005's 1-second boundary).
+fn is_strictly_newer(source: &Entry, target: &TargetFileMeta) -> bool {
+    if source.modified_precision != Some(crate::protocol::TimestampPrecision::Exact)
+        || target.modified_precision != Some(crate::protocol::TimestampPrecision::Exact)
+    {
+        return false;
+    }
+    let (Some(src_str), Some(dst_str)) = (source.modified.as_deref(), target.modified.as_deref())
+    else {
+        return false;
+    };
+    let (Ok(src_ts), Ok(dst_ts)) = (
+        src_str.parse::<jiff::Timestamp>(),
+        dst_str.parse::<jiff::Timestamp>(),
+    ) else {
+        return false;
+    };
+    src_ts.as_second() - dst_ts.as_second() > 1
+}
+
+/// Decides whether an existing file inside a merged folder may be overwritten.
+/// Missing, coarse, or within-1-second timestamps never overwrite silently
+/// under `OverwriteIfNewer` (or equal-size `OverwriteIfNewerOrDifferentSize`).
+pub(super) fn should_overwrite_in_merge(
+    policy: ConflictPolicy,
+    source: &Entry,
+    target: &TargetFileMeta,
+) -> bool {
+    match policy {
+        ConflictPolicy::Overwrite => true,
+        ConflictPolicy::Skip => false,
+        ConflictPolicy::OverwriteIfNewer => is_strictly_newer(source, target),
+        ConflictPolicy::OverwriteIfNewerOrDifferentSize => {
+            source.size != target.size || is_strictly_newer(source, target)
+        }
+    }
+}
+
 /// Creates the walk's folders on the target, recording the ones it made, and
-/// returns the names already there when existing files are replaced or
-/// skipped.
+/// returns the metadata of files already there when existing files are
+/// conditionally or unconditionally replaced or skipped.
 pub(super) async fn make_directories(
     walk: &Walk<'_>,
     manifest: &self::manifest::Manifest,
     first_file: &Option<FolderFile>,
     journal: &mut Journal,
     wrote_target: &mut bool,
-) -> Result<HashSet<String>> {
+) -> Result<HashMap<String, TargetFileMeta>> {
     let Walk {
         sessions,
         progress,
@@ -75,9 +125,10 @@ pub(super) async fn make_directories(
         token,
         ..
     } = *walk;
-    let note_existing = intent.overwrite || intent.skip_existing;
+    let note_existing =
+        intent.overwrite || intent.skip_existing || intent.conflict_policy.is_some();
     let fold_case = note_existing && target_ignores_case(&intent.target);
-    let mut existing_targets = HashSet::new();
+    let mut existing_targets: HashMap<String, TargetFileMeta> = HashMap::new();
     let mut conflict_bytes = 0usize;
     // Folders this attempt made: one an earlier attempt made may already hold more.
     let mut made_now = HashSet::new();
@@ -192,13 +243,21 @@ pub(super) async fn make_directories(
                 } else {
                     format!("{}/{}", entry.relative, child.name)
                 };
-                conflict_bytes =
-                    conflict_bytes.saturating_add(relative.len() + std::mem::size_of::<String>());
+                conflict_bytes = conflict_bytes
+                    .saturating_add(relative.len() + std::mem::size_of::<TargetFileMeta>())
+                    .saturating_add(child.modified_at.as_ref().map_or(0, String::len));
                 anyhow::ensure!(
                     conflict_bytes <= self::manifest::MAX_MANIFEST_BYTES,
                     "Destination conflict manifest exceeds memory budget"
                 );
-                existing_targets.insert(target_key(fold_case, &relative));
+                existing_targets.insert(
+                    target_key(fold_case, &relative),
+                    TargetFileMeta {
+                        size: child.size,
+                        modified: child.modified_at,
+                        modified_precision: child.modified_at_precision,
+                    },
+                );
                 anyhow::ensure!(
                     existing_targets.len() <= self::manifest::MAX_ENTRIES,
                     "Destination conflict manifest exceeds entry budget"
@@ -310,7 +369,7 @@ pub(super) async fn copy_files(
     walk: &Walk<'_>,
     manifest: &self::manifest::Manifest,
     file_count: u64,
-    existing_targets: &HashSet<String>,
+    existing_targets: &HashMap<String, TargetFileMeta>,
     journal: &mut Journal,
     report: &mut Report,
 ) -> Result<()> {
@@ -463,12 +522,29 @@ pub(super) async fn copy_files(
                 // A receipt check cannot make a later unconditional rename safe
                 // against external writers; never silently broaden consent.
                 let ours = journal.created_files.contains(&entry.relative);
-                let existed =
-                    !ours && existing_targets.contains(&target_key(fold_case, &entry.relative));
-                if intent.skip_existing && existed {
-                    report.skipped += 1;
-                    continue;
+                let existing_meta = if ours {
+                    None
+                } else {
+                    existing_targets.get(&target_key(fold_case, &entry.relative))
+                };
+                let existed = existing_meta.is_some();
+                let merge_policy = intent.effective_conflict_policy();
+                if let Some(target_meta) = existing_meta {
+                    let allow = match merge_policy {
+                        ConflictPolicy::Overwrite => intent.overwrite,
+                        other => should_overwrite_in_merge(other, entry, target_meta),
+                    };
+                    if !allow && (intent.skip_existing || intent.conflict_policy.is_some()) {
+                        report.skipped += 1;
+                        continue;
+                    }
                 }
+                let file_overwrite = match merge_policy {
+                    ConflictPolicy::Overwrite => intent.overwrite,
+                    ConflictPolicy::Skip => false,
+                    ConflictPolicy::OverwriteIfNewer
+                    | ConflictPolicy::OverwriteIfNewerOrDifferentSize => existed,
+                };
                 // A download the pause cut short kept its partial; carry on from it.
                 let resume = journal.in_flight.contains(&entry.relative);
                 // Remote uploads verify and return the source receipt inside
@@ -538,7 +614,7 @@ pub(super) async fn copy_files(
                         std::fs::symlink_metadata(intent.target.path(&entry.relative)).is_err()
                     }
                     // Without overwrite, a name already taken would have failed the copy.
-                    Endpoint::Remote { .. } => !intent.overwrite,
+                    Endpoint::Remote { .. } => !file_overwrite,
                 };
                 active_ids.insert(file_id.clone());
                 active_keys.insert(collision_key.clone());
@@ -560,7 +636,10 @@ pub(super) async fn copy_files(
                             &task_intent,
                             file_id.clone(),
                             &relative,
-                            resume,
+                            super::io::CopyOptions {
+                                overwrite: file_overwrite,
+                                resume,
+                            },
                             &task_token,
                         )
                         .await;

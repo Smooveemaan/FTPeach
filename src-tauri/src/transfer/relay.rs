@@ -47,6 +47,13 @@ impl AsyncWrite for CountingWriter {
     }
 }
 
+/// Metadata read from the relay source before streaming bytes to the target.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RelayMetadata {
+    pub size: Option<u64>,
+    pub modified_at: Option<jiff::Timestamp>,
+}
+
 /// Pipes the source into the bounded relay stream and preserves unknown size
 /// separately from an empty file. EOF alone does not authorize commit: the
 /// application service also waits for successful source completion.
@@ -54,11 +61,19 @@ pub async fn relay_download(
     source_backend: &mut BoxBackend,
     source_path: &str,
     writer: DuplexStream,
-    total_tx: oneshot::Sender<Option<u64>>,
+    meta_tx: oneshot::Sender<RelayMetadata>,
     progress: ProgressSink,
 ) -> BackendResult<()> {
     let total = source_backend.known_size(source_path).await;
-    let _ = total_tx.send(total);
+    let modified_at = if crate::protocol::preserve_timestamps_enabled() {
+        source_backend.modified_time(source_path).await
+    } else {
+        None
+    };
+    let _ = meta_tx.send(RelayMetadata {
+        size: total,
+        modified_at,
+    });
     let mut counting = CountingWriter {
         inner: writer,
         partner_gone: false,
@@ -87,13 +102,13 @@ impl std::fmt::Display for PartnerGone {
 }
 
 /// Target-side half: pipes `reader` into `target_path`, then verifies the
-/// full file actually landed.
+/// full file actually landed and returns the source's modification time.
 pub async fn relay_upload(
     target_backend: &mut BoxBackend,
     target_path: &str,
     reader: DuplexStream,
-    total_rx: oneshot::Receiver<Option<u64>>,
-) -> BackendResult<()> {
+    meta_rx: oneshot::Receiver<RelayMetadata>,
+) -> BackendResult<Option<jiff::Timestamp>> {
     let mut reader = reader;
     crate::transfer::rate_limiter::prepaid(
         target_backend.upload_from_reader(&mut reader, target_path),
@@ -101,13 +116,13 @@ pub async fn relay_upload(
     .await?;
     drop(reader);
 
-    let total = total_rx.await.map_err(|_| {
+    let meta = meta_rx.await.map_err(|_| {
         crate::protocol::fail(
             crate::ipc::ErrorCode::Cancelled,
             "Relay source did not report metadata",
         )
     })?;
-    if let Some(total) = total
+    if let Some(total) = meta.size
         && let Some(target_size) = target_backend.known_size(target_path).await
         && target_size != total
     {
@@ -118,7 +133,7 @@ pub async fn relay_upload(
             ),
         ));
     }
-    Ok(())
+    Ok(meta.modified_at)
 }
 
 #[cfg(test)]
@@ -131,6 +146,7 @@ mod tests {
 
     struct FakeBackend {
         data: Arc<StdMutex<Vec<u8>>>,
+        mtime: Option<jiff::Timestamp>,
         // Simulates a server silently truncating a write (the exact failure
         // remote_upload's post-transfer size check exists to catch).
         truncate_upload_at: Option<usize>,
@@ -174,6 +190,9 @@ mod tests {
         }
         async fn known_size(&mut self, _path: &str) -> Option<u64> {
             Some(self.data.lock().unwrap().len() as u64)
+        }
+        async fn modified_time(&mut self, _path: &str) -> Option<jiff::Timestamp> {
+            self.mtime
         }
         async fn upload(
             &mut self,
@@ -227,6 +246,7 @@ mod tests {
     fn boxed(data: Arc<StdMutex<Vec<u8>>>, truncate_upload_at: Option<usize>) -> BoxBackend {
         Box::new(FakeBackend {
             data,
+            mtime: None,
             truncate_upload_at,
         })
     }
@@ -234,7 +254,11 @@ mod tests {
     async fn run_relay(
         payload: Vec<u8>,
         truncate_upload_at: Option<usize>,
-    ) -> (BackendResult<()>, BackendResult<()>, Vec<u8>) {
+    ) -> (
+        BackendResult<()>,
+        BackendResult<Option<jiff::Timestamp>>,
+        Vec<u8>,
+    ) {
         let target_data = Arc::new(StdMutex::new(Vec::new()));
         let mut source = boxed(Arc::new(StdMutex::new(payload)), None);
         let mut target = boxed(target_data.clone(), truncate_upload_at);
@@ -247,6 +271,33 @@ mod tests {
         );
         let written = target_data.lock().unwrap().clone();
         (dl, ul, written)
+    }
+
+    #[tokio::test]
+    async fn relays_source_mtime_when_preservation_is_enabled() {
+        let expected = "2024-03-15T10:20:30Z".parse::<jiff::Timestamp>().unwrap();
+        for (preserve, want) in [(true, Some(expected)), (false, None)] {
+            let target_data = Arc::new(StdMutex::new(Vec::new()));
+            let mut source: BoxBackend = Box::new(FakeBackend {
+                data: Arc::new(StdMutex::new(b"timed".to_vec())),
+                mtime: Some(expected),
+                truncate_upload_at: None,
+            });
+            let mut target = boxed(target_data, None);
+            let (writer, reader) = tokio::io::duplex(RELAY_BUF_SIZE);
+            let (meta_tx, meta_rx) = oneshot::channel();
+            let progress: ProgressSink = Arc::new(|_| {});
+            let (dl, ul) = crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+                .scope(preserve, async {
+                    tokio::join!(
+                        relay_download(&mut source, "/src", writer, meta_tx, progress),
+                        relay_upload(&mut target, "/dst", reader, meta_rx),
+                    )
+                })
+                .await;
+            dl.unwrap();
+            assert_eq!(ul.unwrap(), want);
+        }
     }
 
     #[tokio::test]
@@ -276,7 +327,11 @@ mod tests {
             writer.write_all(bytes).await.unwrap();
             drop(writer);
             let (tx, rx) = oneshot::channel();
-            tx.send(total).unwrap();
+            tx.send(RelayMetadata {
+                size: total,
+                modified_at: None,
+            })
+            .unwrap();
             let result = relay_upload(&mut target, "/dst", reader, rx).await;
             assert_eq!(result.is_ok(), valid);
             assert_eq!(data.lock().unwrap().as_slice(), bytes);

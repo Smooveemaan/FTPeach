@@ -41,13 +41,42 @@ way. For a first upload or download, follow [Your first transfer](getting-starte
 
 Before sending files with names already at the destination, check
 **Edit > Settings > Transfers > On name conflict**:
-**Ask** requests your decision, **Overwrite** allows replacement without that
-question, and **Skip** leaves matching files alone. Start with **Ask** if you
-want to review replacements. See [Everyday settings](interface.md#everyday-settings) to change the policy.
+**Ask** requests your decision, **Overwrite** replaces matching files without
+asking (**When to overwrite**: **Always**, **If newer** — only when the source
+has an exact modification time strictly newer than the destination by more than
+1 second — or **Newer or different size**, which also replaces when file sizes
+differ), and **Skip** leaves matching files alone. If either side lacks exact seconds
+(for example, a coarse FTP `LIST` timestamp when the server does not support
+`MDTM`) or both files were modified within 1 second, **If newer**
+never overwrites silently: single files open the conflict dialog before starting,
+and folder merges safely skip uncertain files. Start with **Ask** if you want to
+review replacements. See [Everyday settings](interface.md#everyday-settings) to change the policy.
 
-For each existing file, **Ask** offers **Overwrite**, **Create a copy** and **Skip**.
-For an existing folder, the same dialog offers **Merge and replace**, **Merge without replacing**,
-**Create a copy** and **Skip**; merging keeps other files already inside that folder.
+By default, **Edit > Settings > Transfers > Preserve file modification timestamps**
+keeps original modification times on downloads (including native drag-out),
+local copies, server-to-server copies, and uploads to SFTP servers or FTP/FTPS
+servers that support `MFMT`. Standard WebDAV servers set their own upload
+modification time, while WebDAV downloads keep the server's `Last-Modified` date.
+
+<!-- verified-by: pr test/component/settings/settingsDialog.test.tsx::Transfers saves speed, concurrency and conflict handling and Updates checks on request -->
+<!-- verified-by: pr src-tauri/src/protocol/transfer_file_tests.rs::download_commit_preserves_modification_time_and_respects_setting -->
+<!-- verified-by: pr src-tauri/src/protocol/ftp_tests.rs::ftp_precision_mdtm_download_and_mfmt_upload_and_unsupported_log_once -->
+<!-- verified-by: pr src-tauri/src/application/transfer_service_tests.rs::upload_and_relay_propagate_source_mtime_when_enabled -->
+<!-- verified-by: pr src-tauri/src/application/recursive_transfer/tests.rs::should_overwrite_in_merge_enforces_exact_precision_and_one_second_boundary -->
+<!-- verified-by: pr src-tauri/src/application/recursive_transfer/tests.rs::local_folder_merge_with_overwrite_if_newer_overwrites_only_strictly_newer_files -->
+
+For each existing file, the conflict dialog compares **Source** and **Destination**
+side by side (folder path, readable and exact byte size, modification date with
+exact seconds, and badges showing which file is newer or larger) and offers
+**Overwrite**, **Only if newer** (for multi-file batches when timestamps can be
+compared), **Create a copy**, **Skip**, and **Resume** (shown only when FTPeach
+owns a verified incomplete partial or upload staging file for that exact source
+and destination).
+For an existing folder, the same dialog shows **Source** and **Destination**,
+lets you choose how to handle **Matching files inside** (**Keep existing**,
+**Overwrite if newer**, or **Overwrite all**), and offers **Merge**,
+**Create a copy**, and **Skip**; merging always keeps other files already inside
+that folder.
 Copies are named `file (copy).txt` or `folder (copy)`, then `(copy 2)` and so on, without
 replacing existing entries. When a selection has several conflicts, **Apply to all remaining conflicts**
 reuses your choice across the rest of the selection before transfers begin, and notes when remaining

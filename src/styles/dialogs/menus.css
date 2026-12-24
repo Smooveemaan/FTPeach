@@ -96,6 +96,8 @@
 .select-menu-fit {
   display: grid;
   width: max-content;
+  max-width: 100%;
+  min-width: 0;
 }
 .select-menu-fit > button {
   grid-area: 1 / 1;

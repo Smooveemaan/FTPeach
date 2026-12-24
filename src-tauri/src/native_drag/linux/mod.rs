@@ -271,6 +271,7 @@ fn test_file(name: &str, is_directory: bool, size: Option<u64>) -> super::DragOu
         remote_path: format!("/{name}"),
         size,
         is_directory,
+        modified_at: None,
     }
 }
 

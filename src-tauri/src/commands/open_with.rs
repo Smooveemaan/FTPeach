@@ -142,8 +142,15 @@ pub async fn open_with_start(
     let local_path_task = local_path.clone();
     let task: TaskFn = Box::new(move |backend| {
         Box::pin(async move {
-            backend
-                .download(&remote_path_task, &local_path_task, false, sink)
+            // Scratch copies live under edit-sessions and are checked against
+            // edit_recovery's 30-day retention budget right after download, so
+            // they must keep their fresh local write time rather than a
+            // historical server mtime.
+            crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+                .scope(
+                    false,
+                    backend.download(&remote_path_task, &local_path_task, false, sink),
+                )
                 .await
         })
     });

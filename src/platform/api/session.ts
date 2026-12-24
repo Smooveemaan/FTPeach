@@ -101,6 +101,11 @@ export function createSessionApi(invoke: InvokeFn) {
         isFileEntryArray,
         (raw): SessionListResult => ({ ...commandFailure('session_list', raw), entries: [] }),
       ).then((entries) => (Array.isArray(entries) ? { ok: true, entries } : entries)),
+    /** Single-file exact UTC mtime lookup (FTP MDTM, SFTP stat, WebDAV HEAD/PROPFIND). */
+    fileMtime: (connectionId: string, remotePath: string): Promise<string | null> =>
+      invoke('session_file_mtime', { connectionId, remotePath })
+        .then((value) => (typeof value === 'string' && value ? value : null))
+        .catch(() => null),
     folderStats: (
       requestId: string,
       connectionId: string,

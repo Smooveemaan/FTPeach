@@ -41,6 +41,17 @@ impl Endpoint {
     }
 }
 
+/// How existing destination files inside a merged folder are handled without
+/// interactive pauses mid-transfer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConflictPolicy {
+    Overwrite,
+    Skip,
+    OverwriteIfNewer,
+    OverwriteIfNewerOrDifferentSize,
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Intent {
@@ -51,10 +62,27 @@ pub struct Intent {
     pub overwrite: bool,
     #[serde(default)]
     pub skip_existing: bool,
+    #[serde(default)]
+    pub conflict_policy: Option<ConflictPolicy>,
     /// The paused attempt this one carries on from. Its journal says what is
     /// already in place, so this attempt copies only the rest.
     #[serde(default)]
     pub resume_from: Option<String>,
+}
+
+impl Intent {
+    pub(super) fn effective_conflict_policy(&self) -> ConflictPolicy {
+        if let Some(policy) = self.conflict_policy {
+            return policy;
+        }
+        if self.skip_existing {
+            ConflictPolicy::Skip
+        } else if self.overwrite {
+            ConflictPolicy::Overwrite
+        } else {
+            ConflictPolicy::Skip
+        }
+    }
 }
 
 #[derive(Default, Serialize)]

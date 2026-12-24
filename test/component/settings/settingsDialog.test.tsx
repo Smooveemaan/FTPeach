@@ -22,6 +22,7 @@ function renderDialog(overrides: Partial<SettingsDialogProps> = {}) {
     concurrency: 0,
     connectTimeout: 0,
     notifyOnTransferComplete: false,
+    preserveTimestamps: true,
     overwriteAction: 'ask',
     openWithUploadAction: 'ask',
     showTransferOverallProgress: true,
@@ -793,7 +794,21 @@ describe('SettingsDialog unsaved-changes gate', () => {
       await user.clear(input);
       await user.type(input, value!);
     }
+    await user.click(screen.getByRole('radio', { name: 'settings.overwriteOverwrite' }));
+    expect(screen.getByRole('radio', { name: 'settings.overwriteAlways' })).toBeTruthy();
+    await user.click(screen.getByRole('radio', { name: 'settings.overwriteIfNewer' }));
+    expect(screen.getByText('settings.overwriteHintIfNewer')).toBeTruthy();
+    await user.click(
+      screen.getByRole('radio', { name: 'settings.overwriteIfNewerOrDifferentSize' }),
+    );
+    expect(screen.getByText('settings.overwriteHintIfNewerOrDifferentSize')).toBeTruthy();
     await user.click(screen.getByRole('radio', { name: 'settings.overwriteSkip' }));
+    expect(screen.queryByRole('radio', { name: 'settings.overwriteAlways' })).toBeNull();
+    const preserveTimestamps = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'settings.preserveTimestamps',
+    });
+    expect(preserveTimestamps.checked).toBe(true);
+    await user.click(preserveTimestamps);
     await user.click(screen.getByRole('button', { name: 'settings.categories.updates' }));
     await user.click(screen.getByRole('button', { name: 'settings.checkNow' }));
     expect(props.checkForUpdates).toHaveBeenCalledOnce();
@@ -803,6 +818,7 @@ describe('SettingsDialog unsaved-changes gate', () => {
       transferSpeedLimitKBps: 1024,
       concurrency: 2,
       overwriteAction: 'skip',
+      preserveTimestamps: false,
       autoCheckUpdates: false,
     });
   });

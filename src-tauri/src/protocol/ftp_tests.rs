@@ -2163,6 +2163,7 @@ mod recursive_stop_tests {
             moving: false,
             overwrite: false,
             skip_existing: false,
+            conflict_policy: None,
             resume_from: None,
         }
     }
@@ -2898,5 +2899,257 @@ async fn browse_timeout_does_not_destroy_transfer_pool() {
     );
 
     pool.destroy().await;
+    server.abort();
+}
+
+#[test]
+fn feat_mfmt_and_timestamp_formatting_cover_utc_and_bounds() {
+    assert!(feat_offers_mfmt(
+        "211-Features:\r\n MFMT\r\n UTF8\r\n211 End"
+    ));
+    assert!(feat_offers_mfmt("211-Features:\r\n mfmt\r\n211 End"));
+    assert!(!feat_offers_mfmt(
+        "211-Features:\r\n MDTM\r\n MLST type*;size*;\r\n211 End"
+    ));
+
+    let ts: Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+    assert_eq!(format_mfmt_timestamp(ts).as_deref(), Some("20240315102030"));
+    let pre_epoch: Timestamp = "1969-12-31T23:59:59Z".parse().unwrap();
+    assert_eq!(format_mfmt_timestamp(pre_epoch), None);
+}
+
+#[tokio::test]
+async fn ftp_precision_mdtm_download_and_mfmt_upload_and_unsupported_log_once() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    async fn spawn_mtime_ftp_server(
+        offer_mlsd_and_mfmt: bool,
+    ) -> (
+        u16,
+        Arc<std::sync::Mutex<Vec<String>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mfmt_commands: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+        let recorded = mfmt_commands.clone();
+        let server = tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let recorded = recorded.clone();
+                tokio::spawn(async move {
+                    let (reader, mut writer) = socket.into_split();
+                    let mut lines = BufReader::new(reader).lines();
+                    let _ = writer.write_all(b"220 ready\r\n").await;
+                    let mut data_listener: Option<TcpListener> = None;
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let cmd = line
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_ascii_uppercase();
+                        match cmd.as_str() {
+                            "USER" => {
+                                let _ = writer.write_all(b"331 pass\r\n").await;
+                            }
+                            "PASS" => {
+                                let _ = writer.write_all(b"230 ok\r\n").await;
+                            }
+                            "SYST" => {
+                                let _ = writer.write_all(b"215 UNIX\r\n").await;
+                            }
+                            "FEAT" => {
+                                let body = if offer_mlsd_and_mfmt {
+                                    b"211-Features\r\n MLST type*;size*;modify*;\r\n MFMT\r\n MDTM\r\n UTF8\r\n211 End\r\n".as_slice()
+                                } else {
+                                    b"211-Features\r\n UTF8\r\n211 End\r\n".as_slice()
+                                };
+                                let _ = writer.write_all(body).await;
+                            }
+                            "OPTS" | "TYPE" | "NOOP" => {
+                                let _ = writer.write_all(b"200 ok\r\n").await;
+                            }
+                            "EPSV" => {
+                                let dl = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                                let dp = dl.local_addr().unwrap().port();
+                                data_listener = Some(dl);
+                                let _ = writer
+                                    .write_all(
+                                        format!("229 Extended Passive (|||{dp}|)\r\n").as_bytes(),
+                                    )
+                                    .await;
+                            }
+                            "PASV" => {
+                                let dl = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                                let dp = dl.local_addr().unwrap().port();
+                                data_listener = Some(dl);
+                                let _ = writer
+                                    .write_all(
+                                        format!(
+                                            "227 Passive (127,0,0,1,{},{})\r\n",
+                                            dp / 256,
+                                            dp % 256
+                                        )
+                                        .as_bytes(),
+                                    )
+                                    .await;
+                            }
+                            "MLSD" => {
+                                let dl = data_listener.take().unwrap();
+                                let _ = writer.write_all(b"150 opening\r\n").await;
+                                if let Ok((mut ds, _)) = dl.accept().await {
+                                    let _ = ds
+                                        .write_all(
+                                            b"type=file;size=5;modify=20240315102030; a.txt\r\n",
+                                        )
+                                        .await;
+                                }
+                                let _ = writer.write_all(b"226 done\r\n").await;
+                            }
+                            "LIST" => {
+                                let dl = data_listener.take().unwrap();
+                                let _ = writer.write_all(b"150 opening\r\n").await;
+                                if let Ok((mut ds, _)) = dl.accept().await {
+                                    let _ = ds
+                                        .write_all(b"-rw-r--r-- 1 u g 5 Mar 15 2024 a.txt\r\n")
+                                        .await;
+                                }
+                                let _ = writer.write_all(b"226 done\r\n").await;
+                            }
+                            "SIZE" => {
+                                let _ = writer.write_all(b"213 5\r\n").await;
+                            }
+                            "MDTM" => {
+                                let _ = writer.write_all(b"213 20240315102030\r\n").await;
+                            }
+                            "RETR" => {
+                                let dl = data_listener.take().unwrap();
+                                let _ = writer.write_all(b"150 opening\r\n").await;
+                                if let Ok((mut ds, _)) = dl.accept().await {
+                                    let _ = ds.write_all(b"hello").await;
+                                }
+                                let _ = writer.write_all(b"226 done\r\n").await;
+                            }
+                            "MFMT" => {
+                                recorded.lock().unwrap().push(line.clone());
+                                if offer_mlsd_and_mfmt {
+                                    let _ = writer
+                                        .write_all(b"213 Modify=20240315102030; /a.txt\r\n")
+                                        .await;
+                                } else {
+                                    let _ =
+                                        writer.write_all(b"502 Command not implemented\r\n").await;
+                                }
+                            }
+                            "QUIT" => {
+                                let _ = writer.write_all(b"221 bye\r\n").await;
+                                return;
+                            }
+                            _ => {
+                                let _ = writer.write_all(b"500 unknown\r\n").await;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        (port, mfmt_commands, server)
+    }
+
+    let expected: Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+
+    // 1. Server with MLSD + MFMT + MDTM
+    let (port, mfmt_commands, server) = spawn_mtime_ftp_server(true).await;
+    let cfg = crate::protocol::config::ConnectionConfig::for_test(
+        serde_json::json!({
+            "protocol": "ftp",
+            "host": "127.0.0.1",
+            "port": port,
+            "user": "u",
+            "password": "p",
+        })
+        .as_object()
+        .unwrap(),
+    )
+    .unwrap();
+    let mut backend = FtpBackend::new();
+    backend.connect(&cfg).await.unwrap();
+    let entries = backend.list("/").await.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].modified_at_precision,
+        Some(crate::protocol::TimestampPrecision::Exact)
+    );
+    assert_eq!(backend.modified_time("/a.txt").await, Some(expected));
+
+    let root = std::env::temp_dir().join(format!("ftpeach-ftp-mtime-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let dest = root.join("a.txt");
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(
+            true,
+            backend.download("/a.txt", &dest, false, Arc::new(|_| {})),
+        )
+        .await
+        .unwrap();
+    let actual =
+        Timestamp::try_from(std::fs::metadata(&dest).unwrap().modified().unwrap()).unwrap();
+    assert!((actual.as_second() - expected.as_second()).abs() <= 1);
+
+    backend.set_modified_time("/a.txt", expected).await;
+    assert_eq!(
+        mfmt_commands.lock().unwrap().as_slice(),
+        &["MFMT 20240315102030 /a.txt"]
+    );
+    backend.disconnect().await.unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+    server.abort();
+
+    // 2. Server without MLSD or MFMT: coarse LIST precision, mfmtUnsupported logged strictly once per session.
+    let (port, _, server) = spawn_mtime_ftp_server(false).await;
+    let cfg = crate::protocol::config::ConnectionConfig::for_test(
+        serde_json::json!({
+            "protocol": "ftp",
+            "host": "127.0.0.1",
+            "port": port,
+            "user": "u",
+            "password": "p",
+        })
+        .as_object()
+        .unwrap(),
+    )
+    .unwrap();
+    let shared = SharedFtpSession::default();
+    let logged_keys: Arc<std::sync::Mutex<Vec<&'static str>>> = Arc::default();
+    let sink_keys = logged_keys.clone();
+    let sink: LogSink = Arc::new(move |text, _| {
+        if let LogText::Key { key, .. } = text {
+            sink_keys.lock().unwrap().push(key);
+        }
+    });
+    let mut worker_a = FtpBackend::with_shared_session(shared.clone());
+    worker_a.set_log_sink(Some(sink.clone()));
+    worker_a.connect(&cfg).await.unwrap();
+    let mut worker_b = FtpBackend::with_shared_session(shared);
+    worker_b.set_log_sink(Some(sink));
+    worker_b.connect(&cfg).await.unwrap();
+
+    let entries = worker_a.list("/").await.unwrap();
+    assert_eq!(
+        entries[0].modified_at_precision,
+        Some(crate::protocol::TimestampPrecision::Coarse)
+    );
+    worker_a.set_modified_time("/a.txt", expected).await;
+    worker_b.set_modified_time("/b.txt", expected).await;
+    let unsupported_count = logged_keys
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|&&k| k == "mfmtUnsupported")
+        .count();
+    assert_eq!(unsupported_count, 1);
+
+    worker_a.disconnect().await.unwrap();
+    worker_b.disconnect().await.unwrap();
     server.abort();
 }

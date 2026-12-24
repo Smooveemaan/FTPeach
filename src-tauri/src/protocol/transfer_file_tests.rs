@@ -30,7 +30,7 @@ async fn start(
 ) -> Result<Option<LocalDownload>> {
     DownloadTarget::reserve(destination)
         .await?
-        .prepare(resume, source, test_origin())
+        .prepare(resume, source, test_origin(), None)
         .await
 }
 
@@ -387,7 +387,7 @@ async fn a_committed_download_forgets_only_its_own_resume_record() {
         .unwrap();
     std::fs::write(&partial, b"complete").unwrap();
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap();
     assert_eq!(std::fs::read(&destination).unwrap(), b"complete");
@@ -399,7 +399,7 @@ async fn a_committed_download_forgets_only_its_own_resume_record() {
     let copied = root.join(".ftpeach-copy.part");
     std::fs::write(&copied, b"replaced").unwrap();
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&copied, &destination))
+        .scope(true, commit(&copied, &destination, None))
         .await
         .unwrap();
     assert!(sidecar(&destination).exists());
@@ -432,10 +432,10 @@ async fn no_replace_commit_preserves_a_target_created_after_preflight() {
     std::fs::write(&partial, b"new").unwrap();
     std::fs::write(&destination, b"racing writer").unwrap();
     // Missing task-local consent must be just as safe as explicit refusal.
-    assert!(commit(&partial, &destination).await.is_err());
+    assert!(commit(&partial, &destination, None).await.is_err());
     assert!(
         crate::protocol::ALLOW_OVERWRITE
-            .scope(false, commit(&partial, &destination))
+            .scope(false, commit(&partial, &destination, None))
             .await
             .is_err()
     );
@@ -503,7 +503,7 @@ async fn no_replace_on_fat_needs_no_hard_links() {
         .await
         .unwrap();
     std::fs::write(&partial, b"complete").unwrap();
-    commit(&partial, &destination).await.unwrap();
+    commit(&partial, &destination, None).await.unwrap();
     assert_eq!(std::fs::read(&destination).unwrap(), b"complete");
     assert!(!partial.exists());
     assert!(!sidecar(&destination).exists());
@@ -542,7 +542,7 @@ async fn interrupted_before_commit_leaves_old_destination_and_recoverable_partia
     let partial = partial_path(&destination);
     assert_eq!(std::fs::read(&partial).unwrap(), b"verified");
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap();
     assert_eq!(std::fs::read(&destination).unwrap(), b"verified");
@@ -564,7 +564,7 @@ async fn a_file_another_program_holds_is_reported_in_use_not_forbidden() {
         .open(&destination)
         .unwrap();
     let error = crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap_err();
     assert_eq!(
@@ -589,7 +589,7 @@ async fn commit_preserves_user_backup_names_and_independent_extensions() {
         tokio::fs::write(&destination, b"old").await.unwrap();
         tokio::fs::write(&partial, name.as_bytes()).await.unwrap();
         crate::protocol::ALLOW_OVERWRITE
-            .scope(true, commit(&partial, &destination))
+            .scope(true, commit(&partial, &destination, None))
             .await
             .unwrap();
         assert_eq!(tokio::fs::read(destination).await.unwrap(), name.as_bytes());
@@ -604,11 +604,15 @@ async fn commit_preserves_user_backup_names_and_independent_extensions() {
     let partial = partial_path(&destination);
     tokio::fs::write(&partial, b"new backup").await.unwrap();
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap();
     assert_eq!(tokio::fs::read(&destination).await.unwrap(), b"new backup");
-    assert!(commit(&root.join("missing"), &destination).await.is_err());
+    assert!(
+        commit(&root.join("missing"), &destination, None)
+            .await
+            .is_err()
+    );
     assert_eq!(tokio::fs::read(&destination).await.unwrap(), b"new backup");
     tokio::fs::remove_dir_all(root).await.unwrap();
 }
@@ -630,7 +634,7 @@ async fn failed_native_replace_keeps_both_old_file_and_verified_partial() {
         .unwrap();
     assert!(
         crate::protocol::ALLOW_OVERWRITE
-            .scope(true, commit(&partial, &destination))
+            .scope(true, commit(&partial, &destination, None))
             .await
             .is_err()
     );
@@ -638,7 +642,7 @@ async fn failed_native_replace_keeps_both_old_file_and_verified_partial() {
     assert_eq!(std::fs::read(&partial).unwrap(), b"verified");
     drop(lock);
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap();
     std::fs::remove_dir_all(root).unwrap();
@@ -669,7 +673,7 @@ async fn verified_partial_replaces_destination() {
     tokio::fs::write(&destination, b"old").await.unwrap();
     tokio::fs::write(&partial, b"verified").await.unwrap();
     crate::protocol::ALLOW_OVERWRITE
-        .scope(true, commit(&partial, &destination))
+        .scope(true, commit(&partial, &destination, None))
         .await
         .unwrap();
     assert_eq!(tokio::fs::read(&destination).await.unwrap(), b"verified");
@@ -686,7 +690,7 @@ async fn complete_partial_is_committed_without_another_transfer() {
     tokio::fs::write(&partial, b"complete").await.unwrap();
 
     assert!(
-        commit_if_complete(&partial, &destination, 8, Some(8))
+        commit_if_complete(&partial, &destination, 8, Some(8), None)
             .await
             .unwrap()
     );
@@ -779,7 +783,7 @@ async fn already_exists_commit_cleans_up_partial_and_resume_record() {
     let download = DownloadTarget::reserve(&destination)
         .await
         .unwrap()
-        .prepare(false, identity(Some(4), Some("v1")), test_origin())
+        .prepare(false, identity(Some(4), Some("v1")), test_origin(), None)
         .await
         .unwrap()
         .unwrap();
@@ -845,5 +849,202 @@ async fn stopped_download_with_sidecar_discards_partial_without_orphans() {
         std::fs::read_dir(&root).unwrap().next().is_none(),
         "discard must remove both .part and .ftpeach-resume.json"
     );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn download_commit_preserves_modification_time_and_respects_setting() {
+    let expected: jiff::Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+
+    // Enabled: destination receives the remote modification time before atomic rename.
+    let (root, destination) = scratch();
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(true, async {
+            let download = DownloadTarget::reserve(&destination)
+                .await
+                .unwrap()
+                .prepare(
+                    false,
+                    identity(Some(4), Some("v1")),
+                    test_origin(),
+                    Some(expected),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            let written = write(&download, 0, b"data").await;
+            finish(download, written, Some(4)).await.unwrap();
+        })
+        .await;
+    let actual =
+        jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
+            .unwrap();
+    assert!((actual.as_second() - expected.as_second()).abs() <= 1);
+    std::fs::remove_dir_all(root).unwrap();
+
+    // Complete partial resumed via commit_if_complete also preserves modification time.
+    let (root, destination) = scratch();
+    let partial = partial_path(&destination);
+    std::fs::write(&partial, b"complete").unwrap();
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(true, async {
+            assert!(
+                commit_if_complete(&partial, &destination, 8, Some(8), Some(expected))
+                    .await
+                    .unwrap()
+            );
+        })
+        .await;
+    let actual =
+        jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
+            .unwrap();
+    assert!((actual.as_second() - expected.as_second()).abs() <= 1);
+    std::fs::remove_dir_all(root).unwrap();
+
+    // Disabled: destination keeps its current write time rather than the remote timestamp.
+    let (root, destination) = scratch();
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(false, async {
+            let download = DownloadTarget::reserve(&destination)
+                .await
+                .unwrap()
+                .prepare(
+                    false,
+                    identity(Some(4), Some("v1")),
+                    test_origin(),
+                    Some(expected),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+            let written = write(&download, 0, b"data").await;
+            finish(download, written, Some(4)).await.unwrap();
+        })
+        .await;
+    let actual =
+        jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
+            .unwrap();
+    assert!(
+        (actual.as_second() - expected.as_second()).abs() > 3600,
+        "disabled preserveTimestamps must not stamp historical mtime: {actual}"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn resumable_len_for_source_verifies_server_path_version_and_incomplete_partial() {
+    let (root, destination) = scratch();
+    let server = r#"["sftp","files.example.com",22,"alice"]"#;
+    let source = SourceIdentity {
+        endpoint: server.into(),
+        remote_path: "/dir/archive.bin".into(),
+        size: Some(10),
+        version: Some("1710498030".into()),
+    };
+    let download = begin(&destination, true, source).await;
+    write(&download, 0, b"1234").await.unwrap();
+    cancel(download).await;
+
+    assert_eq!(
+        resumable_len_for_source(&destination, server, "/dir/archive.bin", Some(10)),
+        Some(4)
+    );
+    assert!(endpoint_matches_server(
+        r#"["ftp","ftp.example.com",21,"alice",true]"#,
+        r#"["ftp","ftp.example.com",21,"alice"]"#
+    ));
+    assert!(endpoint_matches_server(
+        r#"["webdav","https://dav.example.com/root","alice"]"#,
+        r#"["webdav","https://dav.example.com/root/","alice"]"#
+    ));
+    assert!(!endpoint_matches_server(
+        r#"["webdav","https://dav.example.com/root","alice"]"#,
+        r#"["webdav","https://dav.example.com/other/","alice"]"#
+    ));
+    assert_eq!(
+        resumable_len_for_source(
+            &destination,
+            r#"["sftp","other.example.com",22,"alice"]"#,
+            "/dir/archive.bin",
+            Some(10)
+        ),
+        None
+    );
+    assert_eq!(
+        resumable_len_for_source(&destination, server, "/dir/other.bin", Some(10)),
+        None
+    );
+    assert_eq!(
+        resumable_len_for_source(&destination, server, "/dir/archive.bin", Some(12)),
+        None
+    );
+
+    // A plain existing file without a sidecar is never resumable.
+    let plain = root.join("plain.bin");
+    std::fs::write(&plain, b"already-finished").unwrap();
+    assert_eq!(
+        resumable_len_for_source(&plain, server, "/dir/plain.bin", Some(16)),
+        None
+    );
+
+    // An empty (0-byte) partial is not offered for Resume.
+    let zero_dest = root.join("zero.bin");
+    let zero_dl = begin(
+        &zero_dest,
+        true,
+        SourceIdentity {
+            endpoint: server.into(),
+            remote_path: "/dir/zero.bin".into(),
+            size: Some(10),
+            version: Some("v1".into()),
+        },
+    )
+    .await;
+    cancel(zero_dl).await;
+    assert_eq!(
+        resumable_len_for_source(&zero_dest, server, "/dir/zero.bin", Some(10)),
+        None
+    );
+
+    // An already-complete partial (len == source_size) is not offered for Resume.
+    let full_dest = root.join("full.bin");
+    let full_dl = begin(
+        &full_dest,
+        true,
+        SourceIdentity {
+            endpoint: server.into(),
+            remote_path: "/dir/full.bin".into(),
+            size: Some(4),
+            version: Some("v1".into()),
+        },
+    )
+    .await;
+    write(&full_dl, 0, b"1234").await.unwrap();
+    cancel(full_dl).await;
+    assert_eq!(
+        resumable_len_for_source(&full_dest, server, "/dir/full.bin", Some(4)),
+        None
+    );
+
+    // A sidecar without a server version cannot verify the remote file has not changed.
+    let unversioned_dest = root.join("unversioned.bin");
+    let unversioned_dl = begin(
+        &unversioned_dest,
+        true,
+        SourceIdentity {
+            endpoint: server.into(),
+            remote_path: "/dir/unversioned.bin".into(),
+            size: Some(10),
+            version: None,
+        },
+    )
+    .await;
+    write(&unversioned_dl, 0, b"1234").await.unwrap();
+    cancel(unversioned_dl).await;
+    assert_eq!(
+        resumable_len_for_source(&unversioned_dest, server, "/dir/unversioned.bin", Some(10)),
+        None
+    );
+
     std::fs::remove_dir_all(root).unwrap();
 }

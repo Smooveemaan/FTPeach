@@ -13,6 +13,8 @@ pub(crate) type UploadLocalHook = Box<dyn Fn(&std::path::Path) + Send>;
 #[derive(Default)]
 pub(crate) struct Remote {
     pub(crate) files: Mutex<HashMap<String, Vec<u8>>>,
+    /// Per-path modification times observed or set via `set_modified_time`.
+    pub(crate) mtimes: Mutex<HashMap<String, jiff::Timestamp>>,
     /// Directory entries returned by `list` when a test inspects recursive work.
     pub(crate) entries: Mutex<Vec<EntryInfo>>,
     /// Per-path listings for tests exercising multi-folder walks and stats.
@@ -194,6 +196,10 @@ impl ProtocolBackend for MemoryBackend {
         let mut files = self.remote.files.lock().unwrap();
         let bytes = files.remove(old).unwrap();
         files.insert(new.into(), bytes);
+        let mut mtimes = self.remote.mtimes.lock().unwrap();
+        if let Some(mtime) = mtimes.remove(old) {
+            mtimes.insert(new.into(), mtime);
+        }
         Ok(())
     }
     async fn rename_no_replace(&mut self, old: &str, new: &str) -> BackendResult<()> {
@@ -221,6 +227,10 @@ impl ProtocolBackend for MemoryBackend {
             ));
         };
         files.insert(new.into(), bytes);
+        let mut mtimes = self.remote.mtimes.lock().unwrap();
+        if let Some(mtime) = mtimes.remove(old) {
+            mtimes.insert(new.into(), mtime);
+        }
         Ok(())
     }
     async fn known_size(&mut self, path: &str) -> Option<u64> {
@@ -233,6 +243,21 @@ impl ProtocolBackend for MemoryBackend {
             .unwrap()
             .get(path)
             .map(|bytes| bytes.len() as u64)
+    }
+    async fn modified_time(&mut self, path: &str) -> Option<jiff::Timestamp> {
+        if !self.is_connected() {
+            return None;
+        }
+        self.remote.mtimes.lock().unwrap().get(path).copied()
+    }
+    async fn set_modified_time(&mut self, path: &str, mtime: jiff::Timestamp) {
+        if self.is_connected() {
+            self.remote
+                .mtimes
+                .lock()
+                .unwrap()
+                .insert(path.into(), mtime);
+        }
     }
     async fn read_range(&mut self, path: &str, offset: u64, len: usize) -> BackendResult<Vec<u8>> {
         self.remote.ranges.lock().unwrap().push((offset, len));

@@ -2376,7 +2376,7 @@ async fn source_identity_falls_back_to_propfind_when_head_omits_content_length()
         }
     });
     let mut backend = backend_at(address);
-    let identity = backend.source_identity("/file").await;
+    let (identity, _) = backend.source_identity("/file").await;
     server.await.unwrap();
     assert_eq!(identity.size, Some(42));
     assert_eq!(identity.version.as_deref(), Some("\"v9\""));
@@ -2616,5 +2616,88 @@ async fn connect_rejects_303_see_other_redirect() {
         crate::ipc::CommandError::from_anyhow(&err).code,
         ErrorCode::WebdavRedirect
     );
+    server.abort();
+}
+
+#[tokio::test]
+async fn webdav_download_preserves_last_modified_and_modified_time_falls_back_to_propfind() {
+    use tokio::io::AsyncWriteExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut req_num = 0usize;
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let head = read_request(&mut socket).await;
+            req_num += 1;
+            let reply: String = match req_num {
+                // 1: fresh GET for download (carries Last-Modified)
+                1 => {
+                    assert!(head.starts_with("GET /file"));
+                    concat!(
+                        "HTTP/1.1 200 OK\r\n",
+                        "Content-Length: 5\r\n",
+                        "Date: Fri, 15 Mar 2024 12:00:00 GMT\r\n",
+                        "Last-Modified: Fri, 15 Mar 2024 10:20:30 GMT\r\n",
+                        "Connection: close\r\n\r\n",
+                        "hello",
+                    )
+                    .into()
+                }
+                // 2: post-GET unless_changed HEAD
+                2 => {
+                    assert!(head.starts_with("HEAD /file"));
+                    concat!(
+                        "HTTP/1.1 200 OK\r\n",
+                        "Content-Length: 5\r\n",
+                        "Date: Fri, 15 Mar 2024 12:00:00 GMT\r\n",
+                        "Last-Modified: Fri, 15 Mar 2024 10:20:30 GMT\r\n",
+                        "Connection: close\r\n\r\n",
+                    )
+                    .into()
+                }
+                // 3: modified_time HEAD returns 405 -> falls back to PROPFIND
+                3 => {
+                    assert!(head.starts_with("HEAD /file"));
+                    "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .into()
+                }
+                4 => {
+                    assert!(head.starts_with("PROPFIND /file"));
+                    let xml = concat!(
+                        r#"<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response>"#,
+                        "<D:href>/file</D:href><D:propstat><D:prop>",
+                        "<D:getcontentlength>5</D:getcontentlength>",
+                        "<D:getlastmodified>Fri, 15 Mar 2024 10:20:30 GMT</D:getlastmodified>",
+                        "</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>",
+                        "</D:response></D:multistatus>",
+                    );
+                    format!(
+                        "HTTP/1.1 207 Multi-Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{xml}",
+                        xml.len()
+                    )
+                }
+                _ => break,
+            };
+            let _ = socket.write_all(reply.as_bytes()).await;
+        }
+    });
+
+    let expected: jiff::Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+    let mut backend = backend_at(address);
+    let root = std::env::temp_dir().join(format!("ftpeach-dav-mtime-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let dest = root.join("file.txt");
+    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+        .scope(
+            true,
+            backend.download("/file", &dest, false, std::sync::Arc::new(|_| {})),
+        )
+        .await
+        .unwrap();
+    let actual =
+        jiff::Timestamp::try_from(std::fs::metadata(&dest).unwrap().modified().unwrap()).unwrap();
+    assert!((actual.as_second() - expected.as_second()).abs() <= 1);
+    assert_eq!(backend.modified_time("/file").await, Some(expected));
+    std::fs::remove_dir_all(root).unwrap();
     server.abort();
 }

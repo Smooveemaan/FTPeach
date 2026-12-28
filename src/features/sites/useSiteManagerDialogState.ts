@@ -14,7 +14,6 @@ export interface SiteDeleteTarget {
 export type PendingSiteDelete = SiteDeleteTarget | SiteDeleteTarget[];
 
 export interface SiteManagerDialogState {
-  editingId: string | null;
   form: SiteForm;
   error: string;
   errors: ErrorStackItem[];
@@ -41,7 +40,6 @@ type SiteManagerSetters = {
 };
 
 const initialState = (form?: SiteForm): SiteManagerDialogState => ({
-  editingId: form ? '__new__' : null,
   form: form ? { ...form, password: '', keyPassphrase: '' } : createSiteForm(),
   error: '',
   errors: [],
@@ -109,7 +107,6 @@ export function useSiteManagerDialogState(initialForm?: SiteForm): SiteManagerDi
     () => ({
       setAddingFolder: set('addingFolder'),
       setAddingFolderParentId: set('addingFolderParentId'),
-      setEditingId: set('editingId'),
       setError: set('error'),
       setForm: set('form'),
       setNewFolderName: set('newFolderName'),

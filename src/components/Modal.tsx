@@ -46,6 +46,7 @@ function syncInertBackground() {
         sibling === node ||
         sibling.classList.contains('title-bar') ||
         sibling.classList.contains('select-menu-portal') ||
+        sibling.classList.contains('menu-portal') ||
         sibling.classList.contains('context-menu')
       ) {
         continue;
@@ -87,7 +88,8 @@ function isFocusableNow(element: HTMLElement): boolean {
 
 interface ModalFooterActionsProps {
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm?: () => void;
+  confirmForm?: string;
   confirmLabel?: ReactNode;
   cancelLabel?: ReactNode;
   danger?: boolean;
@@ -100,6 +102,7 @@ interface ModalFooterActionsProps {
 export function ModalFooterActions({
   onCancel,
   onConfirm,
+  confirmForm,
   confirmLabel,
   cancelLabel,
   danger = false,
@@ -122,9 +125,10 @@ export function ModalFooterActions({
       </button>
       <button
         ref={confirmRef}
-        type="button"
+        type={confirmForm ? 'submit' : 'button'}
+        form={confirmForm}
         className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
-        onClick={onConfirm}
+        onClick={confirmForm ? undefined : onConfirm}
         disabled={confirmDisabled}
       >
         {confirmLabel ?? t('common.save')}

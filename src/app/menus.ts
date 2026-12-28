@@ -99,8 +99,7 @@ export interface ApplicationCommandContext {
     AppDialogs,
     | 'setShowSettings'
     | 'setShowAbout'
-    | 'setShowSiteManagerDialog'
-    | 'setShowLocalPathManagerDialog'
+    | 'setSiteManagerDialog'
     | 'setShowExportSettings'
     | 'setShowImportSettings'
     | 'requestConfirm'
@@ -557,12 +556,12 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
         {
           id: 'manage-bookmarks',
           label: t('menu.file.manageBookmarks'),
-          onClick: () => dialogs.setShowSiteManagerDialog(true),
+          onClick: () => dialogs.setSiteManagerDialog({ kind: 'bookmarks' }),
         },
         {
           id: 'manage-local-paths',
           label: t('siteManagerDialog.manageLocalPaths'),
-          onClick: () => dialogs.setShowLocalPathManagerDialog(true),
+          onClick: () => dialogs.setSiteManagerDialog({ kind: 'localPaths' }),
         },
         { separator: true },
         ...saveSiteItems,
@@ -579,7 +578,7 @@ export function buildMenus(ctx: ApplicationCommandContext): MenuBarEntry[] {
             overflowItem: {
               id: 'bookmarks-more',
               label: t('siteManagerDialog.moreInManageBookmarks'),
-              onClick: () => dialogs.setShowSiteManagerDialog(true),
+              onClick: () => dialogs.setSiteManagerDialog({ kind: 'bookmarks' }),
             },
           });
           return bookmarkItems.length > 0 ? [{ separator: true }, ...bookmarkItems] : [];

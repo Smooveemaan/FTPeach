@@ -125,7 +125,8 @@ export function normalizeSiteForm(
     protocol: form.protocol,
     host: form.host.trim(),
     // Form controls expose strings, but the typed Rust contract expects a JSON number.
-    port: Number(form.port.trim() || defaultPort),
+    // WebDAV takes its port from the URL rather than a separate port field.
+    port: form.protocol === 'webdav' ? null : Number(form.port.trim() || defaultPort),
     webdavUrl: form.webdavUrl.trim(),
     user: form.user.trim(),
     remotePath: form.remotePath.trim() || '/',
@@ -183,10 +184,6 @@ export function validateSiteForm(form: SiteForm): SiteFormErrors {
     errors.maxConnections = 'siteManagerDialog.validation.invalidConnections';
   }
   return errors;
-}
-
-export function canSubmitSiteForm(form: SiteForm): boolean {
-  return Object.keys(validateSiteForm(form)).length === 0;
 }
 
 export interface SiteForm {

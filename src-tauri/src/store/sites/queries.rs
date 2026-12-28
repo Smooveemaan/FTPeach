@@ -150,11 +150,13 @@ impl Store {
             self.migrate_plaintext_secrets().await?;
         }
         if needs_split || needs_migration {
-            sites = self.read_json(&self.sites_file(), Vec::new()).await;
+            sites = self
+                .read_json_for_write(&self.sites_file(), Vec::new())
+                .await?;
         }
         sites.extend(
-            self.read_json::<Vec<JsonMap>>(&self.local_paths_file(), Vec::new())
-                .await,
+            self.read_json_for_write::<Vec<JsonMap>>(&self.local_paths_file(), Vec::new())
+                .await?,
         );
         Ok(sites
             .into_iter()
@@ -245,8 +247,12 @@ impl Store {
                 ));
             }
             let credentials = Credentials {
-                password: Self::decrypt_secret(site, "enc", "plain").into(),
-                key_passphrase: Some(Self::decrypt_secret(site, "keyEnc", "keyPlain").into()),
+                password: Self::decrypt_secret(site, "enc", "plain").as_str().into(),
+                key_passphrase: Some(
+                    Self::decrypt_secret(site, "keyEnc", "keyPlain")
+                        .as_str()
+                        .into(),
+                ),
             };
             return Ok((server, credentials));
         }
@@ -301,7 +307,7 @@ impl Store {
         if secret.is_empty() {
             anyhow::bail!("saved secret could not be decrypted");
         }
-        Ok(Some(secret))
+        Ok(Some(secret.to_string()))
     }
 
     /// `confirmed` is the password move the user approved for this save, as
@@ -365,8 +371,10 @@ impl Store {
         input.insert("id".into(), Value::String(id.clone()));
 
         validate_site_input(&input)?;
-        self.snapshot_sites_for_import().await?;
-        let sites: Vec<JsonMap> = self.read_json(&self.sites_file(), Vec::new()).await;
+        let sites_path = self.sites_file();
+        self.ensure_storage_split().await?;
+        let sites: Vec<JsonMap> = self.read_json_for_write(&sites_path, Vec::new()).await?;
+        self.ensure_writable(&sites_path).await?;
         let existing = sites
             .iter()
             .find(|site| site.get("id").and_then(Value::as_str) == Some(&id));
@@ -380,8 +388,21 @@ impl Store {
             confirmed,
             false,
         )?;
-        let mut has_password = existing.is_some_and(has_saved_password);
-        let mut has_key_passphrase = existing.is_some_and(has_saved_key_passphrase);
+        let (old_password, old_key) = if vault_untouched {
+            (None, None)
+        } else {
+            (
+                vault.get_secret(&id, "password").await?,
+                vault.get_secret(&id, "keyPassphrase").await?,
+            )
+        };
+        // Only secrets actually present in the vault set `hasPassword` /
+        // `hasKeyPassphrase`; an unreadable legacy DPAPI blob stays untouched
+        // until the user replaces or removes it.
+        let mut has_password = old_password.is_some();
+        let mut has_key_passphrase = old_key.is_some();
+        let mut strip_legacy_password = old_password.is_some();
+        let mut strip_legacy_key = old_key.is_some();
 
         let password = input
             .get("password")
@@ -408,6 +429,7 @@ impl Store {
                 field: "password",
             });
             has_password = false;
+            strip_legacy_password = true;
         } else if !password.is_empty() {
             updates.push(SecretUpdate::Set {
                 site_id: &id,
@@ -415,6 +437,7 @@ impl Store {
                 value: password,
             });
             has_password = true;
+            strip_legacy_password = true;
         }
         if remove_key {
             updates.push(SecretUpdate::Delete {
@@ -422,6 +445,7 @@ impl Store {
                 field: "keyPassphrase",
             });
             has_key_passphrase = false;
+            strip_legacy_key = true;
         } else if !key_passphrase.is_empty() {
             updates.push(SecretUpdate::Set {
                 site_id: &id,
@@ -429,25 +453,23 @@ impl Store {
                 value: key_passphrase,
             });
             has_key_passphrase = true;
+            strip_legacy_key = true;
         }
-        let (old_password, old_key) = if vault_untouched {
-            (None, None)
-        } else {
-            let old_password = vault.get_secret(&id, "password").await?;
-            let old_key = vault.get_secret(&id, "keyPassphrase").await?;
+        let vault_changed = !vault_untouched && !updates.is_empty();
+        if vault_changed {
             vault.apply_secret_updates(&updates).await?;
-            (old_password, old_key)
-        };
+        }
 
         input.insert("password".into(), Value::String(String::new()));
         input.insert("keyPassphrase".into(), Value::String(String::new()));
-        input.insert("removePassword".into(), Value::Bool(true));
-        input.insert("removeKeyPassphrase".into(), Value::Bool(true));
-        input.insert("hasPassword".into(), Value::Bool(has_password));
-        input.insert("hasKeyPassphrase".into(), Value::Bool(has_key_passphrase));
-        match self.save_site(input).await {
+        input.insert("removePassword".into(), Value::Bool(strip_legacy_password));
+        input.insert("removeKeyPassphrase".into(), Value::Bool(strip_legacy_key));
+        match self
+            .save_site_with_vault_flags(input, (has_password, has_key_passphrase))
+            .await
+        {
             Ok(saved) => Ok(saved),
-            Err(error) if vault_untouched => Err(error),
+            Err(error) if !vault_changed => Err(error),
             Err(error) => {
                 restore_secrets(vault, &id, old_password.as_deref(), old_key.as_deref())
                     .await
@@ -499,59 +521,70 @@ impl Store {
             .await?;
         }
 
-        for site in &mut sites {
+        struct PendingMigration {
+            site_idx: usize,
+            id: String,
+            password: zeroize::Zeroizing<String>,
+            key_passphrase: zeroize::Zeroizing<String>,
+        }
+        let mut pending = Vec::new();
+        for (site_idx, site) in sites.iter().enumerate() {
             let Some(id) = site.get("id").and_then(Value::as_str).map(str::to_owned) else {
                 continue;
             };
             if site.get("kind").and_then(Value::as_str) == Some("folder") {
                 continue;
             }
-            let mut password = Self::decrypt_secret(site, "enc", "plain");
-            let mut key_passphrase = Self::decrypt_secret(site, "keyEnc", "keyPlain");
-            let mut updates = Vec::new();
-            if !password.is_empty() {
-                updates.push(SecretUpdate::Set {
-                    site_id: &id,
-                    field: "password",
-                    value: password.as_bytes(),
-                });
-            }
-            if !key_passphrase.is_empty() {
-                updates.push(SecretUpdate::Set {
-                    site_id: &id,
-                    field: "keyPassphrase",
-                    value: key_passphrase.as_bytes(),
-                });
-            }
-            if updates.is_empty() {
+            let password = Self::decrypt_secret(site, "enc", "plain");
+            let key_passphrase = Self::decrypt_secret(site, "keyEnc", "keyPlain");
+            if password.is_empty() && key_passphrase.is_empty() {
                 continue;
             }
-            vault.apply_secret_updates(&updates).await?;
-            if !password.is_empty() {
-                site.insert("hasPassword".into(), Value::Bool(true));
-                site.remove("enc");
-                site.remove("plain");
-            }
-            if !key_passphrase.is_empty() {
-                site.insert("hasKeyPassphrase".into(), Value::Bool(true));
-                site.remove("keyEnc");
-                site.remove("keyPlain");
-            }
-            password.zeroize();
-            key_passphrase.zeroize();
-            migrated += 1;
+            pending.push(PendingMigration {
+                site_idx,
+                id,
+                password,
+                key_passphrase,
+            });
         }
-        if migrated > 0
-            && let Err(error) = self.write_json(&path, &sites).await
-        {
-            if backup.exists()
-                && let Ok(original) = self
-                    .read_json_for_write::<Vec<JsonMap>>(&backup, Vec::new())
-                    .await
-            {
-                let _ = self.write_json(&path, &original).await;
+        if !pending.is_empty() {
+            let mut updates = Vec::with_capacity(pending.len() * 2);
+            for item in &pending {
+                if !item.password.is_empty() {
+                    updates.push(SecretUpdate::Set {
+                        site_id: &item.id,
+                        field: "password",
+                        value: item.password.as_bytes(),
+                    });
+                }
+                if !item.key_passphrase.is_empty() {
+                    updates.push(SecretUpdate::Set {
+                        site_id: &item.id,
+                        field: "keyPassphrase",
+                        value: item.key_passphrase.as_bytes(),
+                    });
+                }
             }
-            return Err(error).context("committing Stronghold migration");
+            vault.apply_secret_updates(&updates).await?;
+            for item in &pending {
+                let site = &mut sites[item.site_idx];
+                if !item.password.is_empty() {
+                    site.insert("hasPassword".into(), Value::Bool(true));
+                    site.remove("enc");
+                    site.remove("plain");
+                }
+                if !item.key_passphrase.is_empty() {
+                    site.insert("hasKeyPassphrase".into(), Value::Bool(true));
+                    site.remove("keyEnc");
+                    site.remove("keyPlain");
+                }
+                migrated += 1;
+            }
+        }
+        if migrated > 0 {
+            self.write_json(&path, &sites)
+                .await
+                .context("committing Stronghold migration")?;
         }
         let site_legacy_remains = sites.iter().any(|site| {
             Self::has_saved_secret(site, "enc", "plain")
@@ -639,11 +672,14 @@ impl Store {
         let lock = self.lock_for(&path).await;
         let _guard = lock.lock().await;
         let mut sites: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
+        let mut changed = false;
         for site in &mut sites {
-            site.remove("hasPassword");
-            site.remove("hasKeyPassphrase");
+            changed |= site.remove("hasPassword").is_some();
+            changed |= site.remove("hasKeyPassphrase").is_some();
         }
-        self.write_json(&path, &sites).await?;
+        if changed {
+            self.write_json(&path, &sites).await?;
+        }
         // The backup goes too: left alone, it would be read back as the marker.
         let marker = self.vault_migration_file();
         for file in [marker.with_extension("last-good.bak"), marker] {
@@ -702,14 +738,23 @@ impl Store {
 
     pub async fn delete_site_with_vault(&self, id: String, vault: &Vault) -> Result<()> {
         self.ensure_storage_split().await?;
-        let local: Vec<JsonMap> = self
-            .read_json_for_write(&self.local_paths_file(), Vec::new())
+        let sites: Vec<JsonMap> = self
+            .read_json_for_write(&self.sites_file(), Vec::new())
             .await?;
-        if local
+        let in_sites = sites
             .iter()
-            .any(|s| s.get("id").and_then(Value::as_str) == Some(&id))
-        {
-            return self.delete_site(&id).await;
+            .any(|s| s.get("id").and_then(Value::as_str) == Some(&id));
+        if !in_sites {
+            let local: Vec<JsonMap> = self
+                .read_json_for_write(&self.local_paths_file(), Vec::new())
+                .await?;
+            if local
+                .iter()
+                .any(|s| s.get("id").and_then(Value::as_str) == Some(&id))
+            {
+                return self.delete_site(&id).await;
+            }
+            return Ok(());
         }
         let store = self.clone();
         let vault = vault.clone();
@@ -718,19 +763,27 @@ impl Store {
             if !vault.is_configured() {
                 return store.delete_site(&id).await;
             }
-            if !vault.is_unlocked().await {
-                let sites: Vec<JsonMap> = store
-                    .read_json_for_write(&store.sites_file(), Vec::new())
-                    .await?;
-                if sites.iter().any(|site| {
-                    site.get("id").and_then(Value::as_str) == Some(&id)
-                        && !has_saved_password(site)
-                        && !has_saved_key_passphrase(site)
-                }) {
-                    return store.delete_site(&id).await;
-                }
+            let sites_path = store.sites_file();
+            let sites: Vec<JsonMap> = store.read_json_for_write(&sites_path, Vec::new()).await?;
+            let Some(target) = sites
+                .iter()
+                .find(|site| site.get("id").and_then(Value::as_str) == Some(&id))
+            else {
+                return Ok(());
+            };
+            if target.get("kind").and_then(Value::as_str) == Some("folder") {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "Cannot delete a folder with delete_site",
+                ));
             }
-            let _snapshot = store.snapshot_sites_for_import().await?;
+            if !vault.is_unlocked().await
+                && !has_saved_password(target)
+                && !has_saved_key_passphrase(target)
+            {
+                return store.delete_site(&id).await;
+            }
+            store.ensure_writable(&sites_path).await?;
             let old_password = vault.get_secret(&id, "password").await?;
             let old_key = vault.get_secret(&id, "keyPassphrase").await?;
             vault

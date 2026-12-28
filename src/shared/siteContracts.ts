@@ -99,12 +99,12 @@ export interface ManagedSite extends Partial<ServerSettings> {
   kind?: SiteKind;
   name: string;
   parentId?: string | null;
-  managerScope?: 'bookmarks' | 'localPaths';
+  managerScope?: 'bookmarks' | 'localPaths' | null;
   localPath?: string;
   hasPassword?: boolean;
   hasKeyPassphrase?: boolean;
-  icon?: string;
-  color?: string;
+  icon?: string | null;
+  color?: string | null;
 }
 
 /** The public connection address, without credentials. */

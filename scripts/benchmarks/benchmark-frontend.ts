@@ -7,9 +7,11 @@ import {
 } from '../../src/features/file-browser/components/fileListModel.ts';
 import type { FileEntry } from '../../src/shared/paneContracts.ts';
 import type { Translate } from '../../src/shared/translate.ts';
-import { createSiteSearchIndex, searchSites } from '../../src/features/sites/siteSearchModel.ts';
 import { mergeLogBatch } from '../../src/features/logs/logBuffer.ts';
-import { sortManagedEntries } from '../../src/features/sites/siteManagerModel.ts';
+import {
+  buildVisibleTreeRows,
+  sortManagedEntries,
+} from '../../src/features/sites/siteManagerModel.ts';
 import { formatBytes } from '../../src/shared/format.ts';
 
 const SIZES = [10_000, 50_000, 100_000];
@@ -45,8 +47,8 @@ function createEntries(size: number): FileEntry[] {
   }));
 }
 
-console.log('\nSite search and bounded log batches (median of 5 warm runs)');
-console.log('entries\tsearch index\tsearch query\tlog append');
+console.log('\nSite tree search and bounded log batches (median of 5 warm runs)');
+console.log('entries\ttree search\tlog append');
 for (const size of SIZES) {
   const entries = Array.from({ length: size }, (_, index) => ({
     id: String(index),
@@ -54,15 +56,11 @@ for (const size of SIZES) {
     host: `server-${index}.example.test`,
     user: 'user',
   }));
-  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
-  const index = createSiteSearchIndex(entries, entriesById);
+  const expanded = new Set<string>();
   const batch = entries.map((entry, seq) => ({ seq, message: entry.host }));
   const run = () => ({
-    index: measure(() => {
-      createSiteSearchIndex(entries, entriesById);
-    }),
     query: measure(() => {
-      searchSites(index, 'server-7');
+      buildVisibleTreeRows(entries, expanded, 'server-7');
     }),
     log: measure(() => {
       mergeLogBatch([], batch, -1);
@@ -71,7 +69,7 @@ for (const size of SIZES) {
   run();
   const samples = Array.from({ length: RUNS }, run);
   console.log(
-    `${size}\t${formatMs(median(samples.map((sample) => sample.index)))}\t${formatMs(median(samples.map((sample) => sample.query)))}\t${formatMs(median(samples.map((sample) => sample.log)))}`,
+    `${size}\t${formatMs(median(samples.map((sample) => sample.query)))}\t${formatMs(median(samples.map((sample) => sample.log)))}`,
   );
 }
 

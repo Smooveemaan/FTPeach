@@ -10,6 +10,8 @@ const PROTOCOLS: ReadonlyArray<{ value: SiteProtocol; label: string }> = [
 ];
 
 interface ProtocolSelectProps {
+  id?: string | undefined;
+  labelledBy?: string | undefined;
   value: SiteProtocol;
   onChange: (protocol: SiteProtocol) => void;
   disabled?: boolean;

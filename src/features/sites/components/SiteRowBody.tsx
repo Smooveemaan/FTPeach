@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import Icon from '../../../components/Icon.tsx';
 import type { IconName } from '../../../components/Icon.tsx';
 import TruncatedText from '../../../components/TruncatedText.tsx';
@@ -10,7 +11,7 @@ interface RowRenameInputProps {
   placeholder?: string | undefined;
   value: string;
   onChange: (name: string) => void;
-  onCommit: () => void;
+  onCommit: () => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -23,6 +24,15 @@ export function RowRenameInput({
   onCommit,
   onCancel,
 }: RowRenameInputProps) {
+  const committingRef = useRef(false);
+  const cancelledRef = useRef(false);
+  const runCommit = () => {
+    if (committingRef.current || cancelledRef.current) return;
+    committingRef.current = true;
+    void Promise.resolve(onCommit()).finally(() => {
+      committingRef.current = false;
+    });
+  };
   return (
     <input
       type="text"
@@ -33,16 +43,17 @@ export function RowRenameInput({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      onBlur={onCommit}
+      onBlur={runCommit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           e.stopPropagation();
-          e.currentTarget.blur();
+          runCommit();
         }
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
+          cancelledRef.current = true;
           onCancel();
         }
       }}
@@ -57,7 +68,7 @@ interface SiteRowBodyProps {
   isRenaming: boolean;
   renameName: string;
   onRenameNameChange: (name: string) => void;
-  onCommitRename: () => void;
+  onCommitRename: () => void | Promise<void>;
   onCancelRename: () => void;
   onConnect: (site: ManagedSite) => void;
   onDuplicate: (site: ManagedSite) => void;
@@ -119,9 +130,9 @@ export function FolderRowBody({
         <Icon name="folder" size={14} />
       </span>
       <div className="site-info">
-        <div className="site-name">
+        <TruncatedText as="div" className="site-name">
           <bdi>{name}</bdi>
-        </div>
+        </TruncatedText>
       </div>
     </>
   );

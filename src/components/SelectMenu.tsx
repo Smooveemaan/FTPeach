@@ -26,6 +26,8 @@ export interface SelectMenuOption<T extends string | number> {
 }
 
 interface SelectMenuProps<T extends string | number> {
+  id?: string | undefined;
+  labelledBy?: string | undefined;
   value: T;
   options: readonly SelectMenuOption<T>[];
   onChange: (value: T) => void;
@@ -40,6 +42,8 @@ interface SelectMenuProps<T extends string | number> {
 }
 
 export default function SelectMenu<T extends string | number>({
+  id,
+  labelledBy,
   value,
   options,
   onChange,
@@ -208,9 +212,11 @@ export default function SelectMenu<T extends string | number>({
       )}
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         className={`${triggerClassName} ${isOpen ? 'active' : ''}`}
-        aria-label={label}
+        aria-labelledby={labelledBy}
+        aria-label={labelledBy ? undefined : label}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         disabled={disabled}
@@ -240,7 +246,12 @@ export default function SelectMenu<T extends string | number>({
             style={portalStyle}
             onClick={(event) => event.preventDefault()}
           >
-            <div className="menu-items" role="listbox" aria-label={label}>
+            <div
+              className="menu-items"
+              role="listbox"
+              aria-labelledby={labelledBy}
+              aria-label={labelledBy ? undefined : label}
+            >
               {options.map((option, index) => (
                 <button
                   ref={(element) => {

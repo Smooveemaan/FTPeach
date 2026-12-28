@@ -215,6 +215,7 @@ test('site manager list errors animate upward inside the inspector column withou
   await openBookmarks(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await dialog.locator('.site-manage-row.is-site').first().click();
   const body = dialog.locator('.bm-body');
   const inspector = dialog.locator('.bm-inspector');
   const scroll = dialog.locator('.bm-inspector-scroll');

@@ -52,12 +52,18 @@ export function useSiteTreeNavigation({
   onToggleFolder,
 }: UseSiteTreeNavigationOptions): SiteTreeNavigationModel {
   const rowNodesRef = useRef(new Map<string, HTMLElement>());
-  const registerFocusNode =
-    (id: string) =>
-    (node: HTMLElement | null): void => {
-      if (node) rowNodesRef.current.set(id, node);
-      else rowNodesRef.current.delete(id);
-    };
+  const focusCallbacksRef = useRef(new Map<string, (node: HTMLElement | null) => void>());
+  const registerFocusNode = (id: string) => {
+    let cb = focusCallbacksRef.current.get(id);
+    if (!cb) {
+      cb = (node: HTMLElement | null): void => {
+        if (node) rowNodesRef.current.set(id, node);
+        else rowNodesRef.current.delete(id);
+      };
+      focusCallbacksRef.current.set(id, cb);
+    }
+    return cb;
+  };
 
   const focusRowById = (id: string) => {
     onFocusRow(id);

@@ -295,7 +295,17 @@ pub(super) async fn plan_site_save(
     target: &str,
     locale: String,
 ) -> CommandResult<Plan> {
-    let input: JsonMap =
+    plan_site_save_with_portable_root(store, target, locale, crate::local_fs::portable::root())
+        .await
+}
+
+pub(crate) async fn plan_site_save_with_portable_root(
+    store: &Store,
+    target: &str,
+    locale: String,
+    portable_root: Option<&std::path::Path>,
+) -> CommandResult<Plan> {
+    let mut input: JsonMap =
         serde_json::from_str(target).map_err(|_| denied("Invalid bookmark request"))?;
     // The request names a new password by `true` or `false` only; a sent
     // secret or a kind `sites_save` does not write is refused here as well
@@ -303,6 +313,7 @@ pub(super) async fn plan_site_save(
     if !is_site_kind(&input) || !matches!(input.get("password"), None | Some(Value::Bool(_))) {
         return Err(denied("Invalid bookmark request"));
     }
+    crate::local_fs::portable::normalize_site_paths(&mut input, portable_root);
     let transfer = match input.get("id").and_then(Value::as_str) {
         Some(id) => site_request_transfer(store.saved_site_credentials(id).await.as_ref(), &input),
         None => None,

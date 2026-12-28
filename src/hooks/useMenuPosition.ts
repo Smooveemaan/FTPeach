@@ -137,7 +137,13 @@ export function useAnchoredMenu(): AnchoredMenu {
   const panelRef = useRef<HTMLDivElement>(null);
   const panelPos = useAnchoredOverlay(open, triggerRef, panelRef);
   const dismiss = useCallback(() => setOpen(false), []);
-  useDismissableOverlay({ open, rootRef, onDismiss: dismiss, restoreFocusRef: triggerRef });
+  useDismissableOverlay({
+    open,
+    rootRef,
+    portalRef: panelRef,
+    onDismiss: dismiss,
+    restoreFocusRef: triggerRef,
+  });
   return { open, setOpen, rootRef, triggerRef, panelRef, panelPos };
 }
 
@@ -149,12 +155,14 @@ interface MenuGrid {
   padding: number;
   maxRows: number;
   scrollbarWidth: number;
+  portalRef?: RefObject<HTMLElement | null>;
+  onScrollOut?: () => void;
 }
 
 export function useMenuPosition(
   anchor: RefObject<HTMLElement | null>,
   open: boolean,
-  { count, columns, cell, gap, padding, maxRows, scrollbarWidth }: MenuGrid,
+  { count, columns, cell, gap, padding, maxRows, scrollbarWidth, portalRef, onScrollOut }: MenuGrid,
 ): MenuPosition | null {
   const [position, setPosition] = useState<MenuPosition | null>(null);
   useLayoutEffect(() => {
@@ -179,9 +187,38 @@ export function useMenuPosition(
         left: viewport.rtl ? viewport.width / viewport.scale - inlineStart - width : inlineStart,
       });
     };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && portalRef?.current?.contains(target)) return;
+      if (target instanceof Element && anchor.current && target.contains(anchor.current)) {
+        const containerRect = target.getBoundingClientRect();
+        const anchorRect = anchor.current.getBoundingClientRect();
+        if (anchorRect.bottom <= containerRect.top || anchorRect.top >= containerRect.bottom) {
+          onScrollOut?.();
+          return;
+        }
+      }
+      update();
+    };
     update();
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [anchor, open, count, columns, cell, gap, padding, maxRows, scrollbarWidth]);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [
+    anchor,
+    open,
+    count,
+    columns,
+    cell,
+    gap,
+    padding,
+    maxRows,
+    scrollbarWidth,
+    portalRef,
+    onScrollOut,
+  ]);
   return open ? position : null;
 }

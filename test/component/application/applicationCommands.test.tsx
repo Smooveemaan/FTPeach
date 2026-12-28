@@ -118,8 +118,7 @@ function mount(h: Harness) {
     dialogs: {
       setShowSettings: h.dialogs.setShowSettings,
       setShowAbout: menuOnly,
-      setShowSiteManagerDialog: menuOnly,
-      setShowLocalPathManagerDialog: menuOnly,
+      setSiteManagerDialog: menuOnly,
       setShowExportSettings: menuOnly,
       requestConfirm: h.dialogs.requestConfirm,
       setShowImportSettings: menuOnly,

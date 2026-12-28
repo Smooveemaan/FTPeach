@@ -49,8 +49,8 @@ write pixel dimensions back into inherited root custom properties from JavaScrip
   behavior; secret values stay in DOM refs and never enter React form state. `SiteTree` composes
   tree data and drag/drop orchestration, `components/SiteTreeRows` owns row and overlay rendering,
   and `useSiteTreeNavigation` owns roving focus and keyboard commands over the dependency-free
-  ordering model in `siteDragModel`. `siteSearchModel` builds normalized search text once per
-  site snapshot; `useSiteSearch` owns query and focus state. Sortable contexts disable reordering
+  ordering model in `siteDragModel`. `buildVisibleTreeRows` in `siteManagerModel` builds the
+  filtered hierarchy for tree search. Sortable contexts disable reordering
   in automatic sort modes while the sensor list remains stable;
 - `features/transfers/` owns queue state, progress and notifications, `transferStore.ts`
   included — file-browser reads the snapshot through `features/transfers/index.ts` rather than

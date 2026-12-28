@@ -679,6 +679,7 @@ const SCREENS: Record<
       await searchToggle.click();
       await snap('sites/search-open');
       await searchToggle.click();
+      await dialog(page).locator('.site-manage-row.is-site').first().click();
       const color = dialog(page).getByRole('button', {
         name: t('siteManagerDialog.fields.color'),
         exact: true,
@@ -982,6 +983,7 @@ const SCREENS: Record<
         });
       });
       await menuItem(page, MENU.bookmarks, 'manage-bookmarks');
+      await dialog(page).locator('.site-manage-row.is-site').first().click();
       const nameInput = dialog(page).getByLabel(t('siteManagerDialog.fields.name'), {
         exact: true,
       });

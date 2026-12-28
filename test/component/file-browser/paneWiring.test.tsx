@@ -130,8 +130,7 @@ function harness({ a, b, sites = [bookmark], driveMenu = null }: HarnessOptions 
     setMoveToTarget: vi.fn(),
     setChmodTarget: vi.fn(),
     setFolderPropertiesTarget: vi.fn(),
-    setShowSiteManagerDialog: vi.fn(),
-    setShowLocalPathManagerDialog: vi.fn(),
+    setSiteManagerDialog: vi.fn(),
   };
   const transfers = { copyEntries: vi.fn(), handleOsDropFiles: vi.fn() };
   const openWith = { setTarget: vi.fn() };
@@ -528,8 +527,14 @@ describe('the actions a pane passes on unchanged', () => {
     expect(h.browser.siteConnectPane).toHaveBeenCalledWith('b', bookmark);
     expect(h.saveSite).toHaveBeenCalledWith('b');
     expect(h.saveNow).toHaveBeenCalledOnce();
-    expect(h.dialogs.setShowSiteManagerDialog).toHaveBeenCalledWith('b');
-    expect(h.dialogs.setShowLocalPathManagerDialog).toHaveBeenCalledWith('b');
+    expect(h.dialogs.setSiteManagerDialog).toHaveBeenNthCalledWith(1, {
+      kind: 'bookmarks',
+      paneId: 'b',
+    });
+    expect(h.dialogs.setSiteManagerDialog).toHaveBeenNthCalledWith(2, {
+      kind: 'localPaths',
+      paneId: 'b',
+    });
   });
 
   test('the clipboard and the context menu act on this pane', () => {

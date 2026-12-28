@@ -26,6 +26,14 @@ test('site summaries distinguish protocols and translated missing users', async 
     siteMeta({ ...site, protocol: 'webdav' }),
     `WEBDAV · ${i18n.t('common.noLoginUser')} · `,
   );
+  assert.equal(
+    siteMeta({ id: 's2', name: 'NoPort', protocol: 'sftp', host: 'example.org', user: 'alice' }),
+    'SFTP · alice@example.org:22',
+  );
+  assert.equal(
+    siteMeta({ id: 's3', name: 'NoPortFtp', host: 'example.org' }),
+    `FTP · ${i18n.t('common.anonymousUser')}@example.org:21`,
+  );
 });
 
 test('site palette has a no-color default and unique choices with valid label overrides', () => {

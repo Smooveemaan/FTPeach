@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef } from 'react';
-import Icon from '../../components/Icon.tsx';
 import SelectMenu from '../../components/SelectMenu.tsx';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { Translate } from '../../shared/translate.ts';
+import type { SiteDeleteTarget } from './useSiteManagerDialogState.ts';
 import {
   canCreateSubfolder,
   folderBranchStats,
+  formatBranchSummary,
   MAX_FOLDER_DEPTH,
   maxSubtreeDepth,
   orderedFolderOptions,
@@ -17,6 +18,8 @@ export interface FolderDraft {
 }
 
 interface FolderInspectorProps {
+  formId?: string | undefined;
+  onSubmit?: (() => void) | undefined;
   folder: ManagedSite;
   draft: FolderDraft;
   error?: string | undefined;
@@ -28,10 +31,13 @@ interface FolderInspectorProps {
   onChange: (next: FolderDraft) => void;
   onCreateItemHere: (folderId: string) => void;
   onCreateSubfolderHere: (folderId: string) => void;
+  onRequestDelete?: ((target: SiteDeleteTarget) => void) | undefined;
   t: Translate;
 }
 
 export default function FolderInspector({
+  formId,
+  onSubmit,
   folder,
   draft,
   error,
@@ -43,10 +49,13 @@ export default function FolderInspector({
   onChange,
   onCreateItemHere,
   onCreateSubfolderHere,
+  onRequestDelete,
   t,
 }: FolderInspectorProps) {
   const idPrefix = useId();
   const nameId = `${idPrefix}-folder-name`;
+  const parentId = `${idPrefix}-folder-parent`;
+  const parentLabelId = `${idPrefix}-folder-parent-label`;
   const errorId = `${idPrefix}-folder-error`;
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -56,21 +65,12 @@ export default function FolderInspector({
 
   const stats = folderBranchStats(folder.id, entries);
   const canSubfolder = canCreateSubfolder(folder.id, entriesById);
-  const summaryText = (() => {
-    if (stats.subfolders === 0 && stats.totalItems === 0) {
-      return t('filePane.emptyFolder');
-    }
-    const itemKey = isLocalPathManager
-      ? 'siteManagerDialog.folderInspector.localPaths'
-      : 'siteManagerDialog.folderInspector.bookmarks';
-    if (stats.subfolders === 0) return t(itemKey, { count: stats.totalItems });
-    const foldersText = t('filePane.summaryFolders', { count: stats.subfolders });
-    if (stats.totalItems === 0) return foldersText;
-    return t('filePane.summaryFoldersAndFiles', {
-      folders: foldersText,
-      files: t(itemKey, { count: stats.totalItems }),
-    });
-  })();
+  const summaryText = formatBranchSummary(
+    stats.subfolders,
+    stats.totalItems,
+    isLocalPathManager,
+    t,
+  );
   const maxAllowedParentDepth = MAX_FOLDER_DEPTH - maxSubtreeDepth(folder.id, entries);
   const parentOptions = [
     { value: '', label: t('siteManagerDialog.noFolder') },
@@ -84,7 +84,15 @@ export default function FolderInspector({
 
   return (
     <div className="bm-inspector-scroll">
-      <div className="site-edit-form">
+      <form
+        id={formId}
+        className="site-edit-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit?.();
+        }}
+      >
         <div className="site-field-group">
           <div className="settings-field">
             <label htmlFor={nameId}>{t('siteManagerDialog.folderInspector.nameLabel')}</label>
@@ -105,8 +113,12 @@ export default function FolderInspector({
             </p>
           )}
           <div className="settings-field">
-            <span>{t('siteManagerDialog.folderInspector.parentLabel')}</span>
+            <label id={parentLabelId} htmlFor={parentId}>
+              {t('siteManagerDialog.folderInspector.parentLabel')}
+            </label>
             <SelectMenu
+              id={parentId}
+              labelledBy={parentLabelId}
               label={t('siteManagerDialog.folderInspector.parentLabel')}
               value={draft.parentId ?? ''}
               onChange={(value) => onChange({ ...draft, parentId: value || null })}
@@ -122,40 +134,52 @@ export default function FolderInspector({
             <span>{t('siteManagerDialog.folderInspector.summaryLabel')}</span>
             <span className="folder-summary-value">{summaryText}</span>
           </div>
-        </div>
-
-        <div className="folder-actions-row">
-          <button
-            type="button"
-            className="btn"
-            data-action="new-item-in-folder"
-            disabled={saving}
-            onClick={() => onCreateItemHere(folder.id)}
-          >
-            <Icon name="starPlus" size={14} />
-            <span>
-              {t(
-                isLocalPathManager
-                  ? 'siteManagerDialog.newLocalPathInFolder'
-                  : 'siteManagerDialog.newBookmarkInFolder',
+          <div className="settings-field folder-actions-field">
+            <span aria-hidden="true" />
+            <div className="folder-actions-row">
+              <button
+                type="button"
+                className="btn"
+                data-action="new-item-in-folder"
+                disabled={saving}
+                onClick={() => onCreateItemHere(folder.id)}
+              >
+                {t(
+                  isLocalPathManager
+                    ? 'siteManagerDialog.newLocalPathInFolder'
+                    : 'siteManagerDialog.newBookmarkInFolder',
+                )}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-action="new-subfolder-in-folder"
+                disabled={saving || !canSubfolder}
+                data-tooltip={
+                  canSubfolder ? undefined : t('siteManagerDialog.folderInspector.maxDepthHint')
+                }
+                onClick={() => onCreateSubfolderHere(folder.id)}
+              >
+                {t('siteManagerDialog.newSubfolder')}
+              </button>
+              {onRequestDelete && (
+                <button
+                  type="button"
+                  className="btn btn-danger-reveal"
+                  data-action="delete-folder"
+                  disabled={saving}
+                  onClick={() =>
+                    onRequestDelete({ kind: 'folder', id: folder.id, name: folder.name })
+                  }
+                >
+                  {t('paneMenu.delete')}
+                </button>
               )}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="btn"
-            data-action="new-subfolder-in-folder"
-            disabled={saving || !canSubfolder}
-            data-tooltip={
-              canSubfolder ? undefined : t('siteManagerDialog.folderInspector.maxDepthHint')
-            }
-            onClick={() => onCreateSubfolderHere(folder.id)}
-          >
-            <Icon name="folderPlus" size={14} />
-            <span>{t('siteManagerDialog.newSubfolder')}</span>
-          </button>
+            </div>
+          </div>
         </div>
-      </div>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
     </div>
   );
 }

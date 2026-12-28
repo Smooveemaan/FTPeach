@@ -11,7 +11,12 @@ import type {
   PaneId,
 } from '../shared/paneContracts.ts';
 import type { SettingsCategoryId } from '../features/settings/index.ts';
-import type { SiteForm } from '../features/sites/index.ts';
+import type { SiteForm, SiteManagerKind } from '../features/sites/index.ts';
+
+export interface SiteManagerDialogRequest {
+  kind: SiteManagerKind;
+  paneId?: PaneId | undefined;
+}
 
 interface ConfirmState {
   title: string;
@@ -56,8 +61,7 @@ export interface DialogState {
   showSettings: boolean | SettingsCategoryId;
   showAbout: boolean;
   showSaveSite: SiteForm | false;
-  showSiteManagerDialog: PaneId | true | false;
-  showLocalPathManagerDialog: PaneId | true | false;
+  siteManagerDialog: SiteManagerDialogRequest | null;
   showExportSettings: boolean;
   showImportSettings: boolean;
   newFolderTarget: PaneId | null;
@@ -83,8 +87,7 @@ export const INITIAL_DIALOG_STATE: DialogState = {
   showSettings: false,
   showAbout: false,
   showSaveSite: false,
-  showSiteManagerDialog: false,
-  showLocalPathManagerDialog: false,
+  siteManagerDialog: null,
   showExportSettings: false,
   showImportSettings: false,
   newFolderTarget: null,

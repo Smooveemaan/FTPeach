@@ -76,7 +76,11 @@ pub fn site_scope(site: &JsonMap) -> CredentialScope {
         }
         .into(),
         host: server.host.trim().to_ascii_lowercase(),
-        port: server.port.map_or(0, u64::from),
+        port: if server.protocol == Protocol::Webdav {
+            0
+        } else {
+            server.port.map_or(0, u64::from)
+        },
         account: server.user.trim().to_owned(),
         url: server.webdav_url.trim().to_owned(),
         secure: server.protocol == Protocol::Ftps,

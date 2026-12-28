@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
+import { commandResultError, errorMessage, friendlyError } from '../../shared/errorMessages.ts';
 import { setNativeInputValue } from '../../shared/nativeInput.ts';
 import type { SiteFormSecrets } from './siteForm.ts';
 import { api } from '../../platform/api/index.ts';
@@ -25,9 +25,6 @@ export interface SiteSecretsController {
   revealSavedSecret: (field: SecretField) => Promise<boolean>;
   secretsChanged: (field?: SecretField) => boolean;
 }
-
-const causeMessage = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
 
 export function useSiteSecrets({
   editingId,
@@ -167,7 +164,7 @@ export function useSiteSecrets({
         return !!value;
       } catch (cause) {
         if (superseded()) return false;
-        setError(causeMessage(cause) || revealFailedMessage);
+        setError(errorMessage(cause) || revealFailedMessage);
         return false;
       }
     },

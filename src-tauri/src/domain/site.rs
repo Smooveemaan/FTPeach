@@ -8,8 +8,8 @@ pub struct SavedSite(pub JsonMap);
 /// One entry in a full drag-and-drop layout committed by
 /// [`Store::apply_layout`].
 ///
-/// Vector order becomes the persisted flat order. `parent_id` is ignored for
-/// folders, which are always stored at the root.
+/// Vector order becomes the persisted flat order, and `parent_id` sets the
+/// parent folder for both bookmarks and nested folders (up to `MAX_FOLDER_DEPTH`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteLayoutEntry {

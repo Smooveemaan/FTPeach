@@ -70,8 +70,7 @@ function harness() {
     dialogs: {
       setShowSettings: record('settings'),
       setShowAbout: record('about'),
-      setShowSiteManagerDialog: record('sites'),
-      setShowLocalPathManagerDialog: record('paths'),
+      setSiteManagerDialog: record('sites'),
       setShowExportSettings: record('export'),
       setShowImportSettings: record('import'),
       requestConfirm: record('confirm'),
@@ -494,7 +493,7 @@ test('Bookmarks menu renders cascading folders, empty placeholder, overflow cap 
   assert.ok(overflow);
   assert.equal(overflow.label, i18n.t('siteManagerDialog.moreInManageBookmarks'));
   overflow.onClick!();
-  assert.deepEqual(h.calls.at(-1), ['sites', true]);
+  assert.deepEqual(h.calls.at(-1), ['sites', { kind: 'bookmarks' }]);
 
   // A non-empty folder landing at the 200-node boundary is omitted rather than
   // falsely rendered as "(Empty folder)".

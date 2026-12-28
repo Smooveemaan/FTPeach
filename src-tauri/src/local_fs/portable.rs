@@ -82,6 +82,21 @@ pub fn resolved_path(path: &str, root: Option<&Path>) -> String {
     }
 }
 
+/// Normalizes manually typed `keyPath` and `caCertPath` into paths relative to
+/// a portable copy so bookmarks travel when the portable folder moves.
+pub(crate) fn normalize_site_paths(
+    site: &mut serde_json::Map<String, serde_json::Value>,
+    portable_root: Option<&Path>,
+) {
+    for key in ["keyPath", "caCertPath"] {
+        if let Some(serde_json::Value::String(path)) = site.get_mut(key)
+            && !path.is_empty()
+        {
+            *path = stored_path(path, portable_root);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

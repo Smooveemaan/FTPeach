@@ -56,11 +56,10 @@
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  transition: color 0.12s ease;
 }
 
-.bm-scope-tab:first-child {
-  border-inline-end: 1px solid var(--border-soft);
+.bm-scope-tab + .bm-scope-tab {
+  border-inline-start: 1px solid var(--border-soft);
 }
 
 .bm-scope-tab:hover:not(.active) {
@@ -243,7 +242,7 @@
 
 .menu-dropdown.bm-more-dropdown {
   position: fixed;
-  z-index: 420;
+  z-index: 2620;
   min-width: 196px;
 }
 
@@ -264,6 +263,12 @@
   gap: 0;
   min-height: 100%;
   box-sizing: border-box;
+}
+
+/* Clip transformed rows during drag so downward translateY on the last row
+   cannot expand .site-manage-list's scrollHeight and feed infinite auto-scroll. */
+.site-manage-list.is-dragging .site-manage-content {
+  overflow: clip;
 }
 
 .site-manage-folder-group {
@@ -294,12 +299,19 @@
 }
 
 /* Tree geometry (16px nesting step, icons aligned on one vertical axis):
-   - Every depth-0 icon (folders, empty folders, and root bookmarks) aligns at
-     22px — straight beneath the magnifying glass inside the 16px search button.
-   - Non-empty folder chevrons hang in the left gutter (8px + d*16px) so folders
-     and bookmarks share one straight column and empty folders never shift.
+   - Flat lists (no folders) align depth-0 icons at --modal-inset + 6px (22px),
+     straight beneath the magnifying glass inside the search button.
+   - When folders exist (.has-folders), depth-0 chevrons sit inside the
+     --modal-inset rail (center at +4.5px) and all depth-0 icons (folders,
+     empty folders, and root bookmarks) share one column at +14px (30px).
    - Each nesting level steps by +16px and draws a rounded 1px branch from the
-     center of its parent folder's chevron (14px + (d-1)*16px) into the row. */
+     center of its parent folder's chevron (+4px + (d-1)*16px) into the row. */
+.site-manage-list.has-folders,
+.site-manage-row-overlay.has-folders,
+.site-manage-folder-overlay.has-folders {
+  --bm-tree-base: 14px;
+}
+
 .site-manage-row {
   position: relative;
   -webkit-user-select: none;
@@ -309,9 +321,9 @@
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  padding-block: 3px;
+  padding-block: 2px;
   padding-inline-end: var(--modal-inset);
-  padding-inline-start: calc(var(--modal-inset) + 6px + var(--depth, 0) * 16px);
+  padding-inline-start: calc(var(--modal-inset) + var(--bm-tree-base, 6px) + var(--depth, 0) * 16px);
   color: var(--text-primary);
   min-width: 0;
 }
@@ -319,9 +331,9 @@
 .site-manage-folder-children > :is(.site-manage-row, .site-manage-folder-group)::after {
   content: '';
   position: absolute;
-  inset-inline-start: calc(var(--modal-inset) - 2px + (var(--depth, 1) - 1) * 16px);
+  inset-inline-start: calc(var(--modal-inset) + 4px + (var(--depth, 1) - 1) * 16px);
   top: 0;
-  width: 19px;
+  width: 21px;
   height: 15px;
   border-inline-start: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -330,17 +342,17 @@
   z-index: 1;
 }
 
-/* Stop the branch cleanly ahead of a non-empty subfolder's hanging chevron. */
+/* Stop the branch cleanly ahead of a non-empty subfolder's chevron. */
 .site-manage-folder-children
   > .site-manage-folder-group:has(> .site-manage-row > .site-manage-chevron:not(.is-empty))::after {
-  width: 10px;
+  width: 8px;
 }
 
 .site-manage-folder-children
   > :is(.site-manage-row, .site-manage-folder-group):not(:last-child)::before {
   content: '';
   position: absolute;
-  inset-inline-start: calc(var(--modal-inset) - 2px + (var(--depth, 1) - 1) * 16px);
+  inset-inline-start: calc(var(--modal-inset) + 4px + (var(--depth, 1) - 1) * 16px);
   top: 9px;
   bottom: 0;
   width: 1px;
@@ -358,12 +370,12 @@
 }
 
 .site-manage-folder-children:has(> .site-manage-row.dragging:not(:last-child))::before,
-.site-manage-folder-children:has(> .site-manage-row.dragging:last-child):not(
-    :has(> .dragging:first-child)
+.site-manage-folder-children:has(
+    > [data-drag-shifted] + .site-manage-row.dragging:not(.collapse-source):last-child
   )::before {
   content: '';
   position: absolute;
-  inset-inline-start: calc(var(--modal-inset) - 2px + var(--depth, 0) * 16px);
+  inset-inline-start: calc(var(--modal-inset) + 4px + var(--depth, 0) * 16px);
   top: 0;
   bottom: 19px;
   width: 1px;
@@ -372,13 +384,18 @@
   z-index: 1;
 }
 
-.site-manage-folder-children:has(> .site-manage-row.dragging:last-child):not(
-    :has(> .dragging:first-child)
-  ):not(:has(> [style*='transform'] + .dragging:last-child))::before {
-  bottom: 47px;
+.site-manage-folder-children:has(> .site-manage-row.dragging:not(:last-child)):has(
+    > [data-drag-shifted]:last-child
+  )::before {
+  bottom: calc(19px + var(--bm-row-height, 28px));
 }
 
-.site-manage-row:not(.site-manage-row-overlay):hover {
+.site-manage-folder-children > .site-manage-folder-group.dragging:not(:last-child)::before {
+  top: 0;
+  visibility: visible;
+}
+
+.site-manage-row:not(.site-manage-row-overlay):not(.drop-target):hover {
   background: var(--btn-ghost-hover);
 }
 
@@ -392,11 +409,25 @@
   font-weight: 600;
 }
 
-.site-manage-list.is-dragging {
-  cursor: grabbing;
+body.site-drag-active {
+  cursor: grabbing !important;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.site-manage-list.is-dragging .site-manage-row:hover {
+body.site-drag-active * {
+  cursor: grabbing !important;
+  pointer-events: none !important;
+}
+
+/* Keep the tree scroll container scrollable via mouse wheel while blocking
+   incidental hover highlights and tooltips on every row, button, tab, and field. */
+body.site-drag-active .site-manage-list {
+  pointer-events: auto !important;
+}
+
+.site-manage-list.is-dragging .site-manage-row:not(.drop-target):hover,
+.site-manage-list.is-dragging .site-manage-row.is-selected:not(.drop-target) {
   background: transparent;
 }
 
@@ -419,15 +450,8 @@
   pointer-events: none;
 }
 
-.site-manage-row.is-drop-before {
-  box-shadow: inset 0 2px 0 0 var(--accent-primary);
-}
-
-.site-manage-row.is-drop-after {
-  box-shadow: inset 0 -2px 0 0 var(--accent-primary);
-}
-
-.site-manage-row.drop-target {
+.site-manage-list .site-manage-row.drop-target,
+.site-manage-list .site-manage-row.drop-target:hover {
   background: var(--accent-primary-dim);
   box-shadow: inset 0 0 0 1px var(--control-border-active);
 }
@@ -435,19 +459,11 @@
 .bm-drag-count {
   flex: 0 0 auto;
   margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--accent-fill);
-  color: var(--accent-fill-text);
+  padding-inline-start: 6px;
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  color: var(--text-secondary);
 }
 
 .site-manage-root-zone {
@@ -464,15 +480,24 @@
 
 .site-manage-row-overlay,
 .site-manage-folder-overlay {
-  z-index: 400;
+  z-index: 2600;
   background: var(--bg-raised);
-  border-radius: var(--radius-sm);
   box-shadow: var(--popover-shadow);
+  opacity: 0.78;
   pointer-events: none;
+  will-change: transform;
+  contain: layout style;
+}
+
+.site-manage-row-overlay.is-narrow,
+.site-manage-folder-overlay.is-narrow {
+  --modal-inset: 14px;
 }
 
 .site-manage-folder-overlay .site-manage-row-overlay {
+  background: transparent;
   box-shadow: none;
+  opacity: 1;
 }
 
 .bm-row-icon {
@@ -529,11 +554,12 @@
 
 .bm-folder-count {
   flex: 0 0 auto;
+  min-width: 14px;
+  text-align: center;
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
-  padding-inline-start: 4px;
 }
 
 .bm-row-actions {
@@ -555,9 +581,9 @@
 }
 
 .site-manage-row .site-manage-row-btn {
-  min-width: 22px;
-  width: 22px;
-  height: 22px;
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   background: transparent;
   border-color: transparent;
@@ -570,37 +596,34 @@
   border-color: transparent;
 }
 
-.site-manage-row .site-manage-row-btn.site-manage-row-delete:hover {
+.site-manage-row .site-manage-row-btn.site-manage-row-delete:hover,
+.site-manage-row .site-manage-row-btn.site-manage-row-delete:active {
   color: var(--status-error);
-  background: var(--status-error-dim);
+  background: transparent;
+  border-color: transparent;
 }
 
-/* Folder chevron: hangs in the left gutter so folder & bookmark icons share one axis. */
+/* Folder chevron: sits inside the --modal-inset rail with a 24px-wide full-height hit target
+   centered on the +4.5px tree rail (WCAG 2.2 AA 2.5.8). */
 .site-manage-chevron {
   position: absolute;
-  inset-inline-start: calc(var(--modal-inset) - 8px + var(--depth, 0) * 16px);
-  top: 50%;
-  transform: translateY(-50%);
-  width: 13px;
-  height: 18px;
+  inset-inline-start: calc(var(--modal-inset) - 7.5px + var(--depth, 0) * 16px);
+  top: 0;
+  bottom: 0;
+  width: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   border: none;
-  border-radius: 3px;
   color: var(--text-faint);
   cursor: pointer;
   padding: 0;
+  z-index: 2;
 }
 
 .site-manage-chevron:hover:not(:disabled) {
   color: var(--text-primary);
-  background: var(--btn-ghost-hover);
-}
-
-.site-manage-chevron svg {
-  transition: transform 0.12s ease;
 }
 
 .site-manage-chevron:is([aria-expanded='true'], [data-expanded='true']) svg {
@@ -648,31 +671,9 @@
   min-height: 0;
   overflow-y: auto;
   padding: 14px var(--modal-inset);
-}
-
-.bm-dirty-label {
-  flex: 0 1 auto;
-  font-size: 11.5px;
-  color: var(--status-warning);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.bm-dirty-label > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.bm-dirty-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--status-warning);
-  flex: 0 0 auto;
+  /* Own composited layer so fractional modal centering at 125%/200% zoom
+     cannot shift scrolled controls 1px when an inner field repaints on hover. */
+  will-change: transform;
 }
 
 .bm-footer-btns {
@@ -700,18 +701,33 @@
   margin-bottom: 12px;
 }
 
+.folder-actions-field {
+  margin-top: 4px;
+  align-items: flex-start;
+}
+
 .folder-actions-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-soft);
+  min-width: 0;
 }
 
-.folder-actions-row .btn {
+.folder-actions-row .btn,
+.bm-multi-actions .btn {
+  font-weight: 500;
+}
+
+.bm-dropdown-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.bm-dropdown-caret {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
 }
 
 .folder-safe-note {
@@ -724,19 +740,12 @@
 .bm-multi-header {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
 }
 
 .bm-multi-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  line-height: 1.4;
-}
-
-.bm-multi-sub {
-  font-size: 11.5px;
-  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Empty inspector state */
@@ -895,6 +904,37 @@
   margin-top: -6px;
 }
 
+.site-attached-file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-top: -6px;
+  padding-inline-start: calc(var(--site-label-width) + 10px);
+}
+
+.site-attached-file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.site-attached-file-clear {
+  flex: 0 0 auto;
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--text-faint);
+}
+
 .site-toggle {
   display: inline-flex;
   align-items: center;
@@ -980,14 +1020,6 @@
   line-height: 1.3;
 }
 
-.pane-source-wrap .connection-bar:has(> .conn-error) {
-  padding-bottom: 4px;
-}
-
-.pane-source-wrap .connection-bar > .conn-error {
-  margin-top: -2px;
-}
-
 .saved-secret-control .password-input {
   flex: 1 1 auto;
 }
@@ -1028,6 +1060,8 @@
   min-width: 0;
   width: auto;
   padding: 5px;
+  /* Above overlay scrollbars (.app-scrollbar is 2500). */
+  z-index: 2600;
 }
 
 .site-appearance-color {
@@ -1090,8 +1124,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bm-scope-tab,
-  .site-manage-chevron svg,
   .site-advanced > summary svg {
     transition: none;
   }

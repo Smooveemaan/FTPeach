@@ -566,7 +566,7 @@ pub async fn app_import_apply(
     staged: State<'_, StagedImport>,
     password: Option<String>,
 ) -> CommandResult<ImportResult> {
-    import_apply_inner(
+    let result = import_apply_inner(
         &window,
         &authorization,
         &authorization_token,
@@ -586,7 +586,14 @@ pub async fn app_import_apply(
             crate::runtime::vault_auto_lock::apply_idle_timeout(next, &auto_lock);
         },
     )
-    .await
+    .await;
+    if result.is_ok()
+        && let Some(prefetch) =
+            tauri::Manager::try_state::<crate::runtime::startup_prefetch::StartupPrefetch>(&app)
+    {
+        prefetch.invalidate_sites();
+    }
+    result
 }
 
 #[allow(clippy::too_many_arguments)]

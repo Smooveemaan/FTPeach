@@ -255,15 +255,32 @@ fn site_identity_key(record: &JsonMap) -> String {
     if kind(record) == Some("local") {
         return format!("local|{}", normalize_identity_part(text("localPath")));
     }
-    let protocol = text("protocol");
+    let protocol = if text("protocol") == "ftp"
+        && record.get("secure").and_then(Value::as_bool) == Some(true)
+    {
+        "ftps"
+    } else {
+        text("protocol")
+    };
     let address = if protocol == "webdav" {
         text("webdavUrl")
     } else {
         text("host")
     };
-    let port = match record.get("port").and_then(Value::as_i64) {
-        Some(port) if port != 0 => port.to_string(),
-        _ => String::new(),
+    let port = if protocol == "webdav" {
+        String::new()
+    } else {
+        match record.get("port") {
+            Some(Value::Number(number)) => match number.as_i64() {
+                Some(port) if port != 0 => port.to_string(),
+                _ => String::new(),
+            },
+            Some(Value::String(raw)) => match raw.trim().parse::<i64>() {
+                Ok(port) if port != 0 => port.to_string(),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        }
     };
     format!(
         "{protocol}|{}|{port}|{}",
@@ -312,7 +329,7 @@ impl Store {
                     readable = false;
                     None
                 } else {
-                    Some(Zeroizing::new(Self::decrypt_secret(site, enc, plain)))
+                    Some(Self::decrypt_secret(site, enc, plain))
                 };
                 let value = value.filter(|value| !value.is_empty());
                 if index == 0 {

@@ -194,7 +194,7 @@ describe('Site Manager workflows', () => {
         expect.objectContaining({
           protocol,
           host: initialForm.host,
-          port: 2222,
+          port: protocol === 'webdav' ? null : 2222,
           webdavUrl: initialForm.webdavUrl,
           user: 'draft-user',
           remotePath: '/uploads/current',
@@ -336,8 +336,8 @@ describe('Site Manager workflows', () => {
       value: 'revealed-bookmark-secret',
     });
     renderManager();
+    await user.click(rowById('site-1'));
 
-    // Production is auto-selected in the master-detail inspector.
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     expect(input.value).toBe('');
 
@@ -361,6 +361,7 @@ describe('Site Manager workflows', () => {
       value: 'revealed-bookmark-secret',
     });
     renderManager();
+    await user.click(rowById('site-1'));
     const settings = renderHook(useVaultSettings);
 
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
@@ -378,11 +379,12 @@ describe('Site Manager workflows', () => {
     const user = userEvent.setup({ delay: null });
     vi.mocked(window.api.sites.revealSecret).mockResolvedValue({ ok: true, value: 'saved-secret' });
     const { props } = renderManager();
+    await user.click(rowById('site-1'));
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     const edit = screen.getByRole('button', { name: 'siteManagerDialog.changeSavedPassword' });
     expect(input.readOnly).toBe(true);
     expect(screen.queryByText('siteManagerDialog.savedSecretHint')).toBeNull();
-    expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
     // While locked, Show Password reveals the saved password read-only without marking dirty.
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
@@ -425,6 +427,7 @@ describe('Site Manager workflows', () => {
   test('a password typed right after removing the saved one is taken in full', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
+    await user.click(rowById('site-1'));
     await user.click(screen.getByRole('button', { name: 'siteManagerDialog.removeSavedPassword' }));
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     await user.type(input, 'new-secret');
@@ -439,6 +442,7 @@ describe('Site Manager workflows', () => {
   test('limits connections only when a limit is chosen', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
+    await user.click(rowById('site-1'));
     expect(screen.queryByLabelText('siteManagerDialog.connectionLimit.count')).toBeNull();
     expect(screen.queryByText('siteManagerDialog.maxConnectionsHint')).toBeNull();
     expect(screen.queryByText('siteManagerDialog.maxConnectionsChanged')).toBeNull();
@@ -500,6 +504,7 @@ describe('Site Manager workflows', () => {
     const password = () => screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
 
     // Asked for Production, answered after switching selection to Staging.
+    await user.click(rowById('site-1'));
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     await user.click(rowById('site-3'));
     act(() => pending[0]?.({ ok: true, value: 'secret-of-production' }));
@@ -530,6 +535,7 @@ describe('Site Manager workflows', () => {
       () => new Promise((resolve) => (answer = resolve)),
     );
     renderManager();
+    await user.click(rowById('site-1'));
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
     window.dispatchEvent(new Event('blur'));
     act(() => answer({ ok: true, value: 'revealed' }));
@@ -605,6 +611,10 @@ describe('Site Manager workflows', () => {
       'siteManagerDialog.addBookmark',
     );
 
+    // Nothing is selected on open; select site-1 first to test dirty protection on tab switch.
+    expect(within(inspectorContainer()).getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
+    await user.click(rowById('site-1'));
+
     // Dirty edit blocks silent scope switch and opens UnsavedChangesDialog (Cancel focused).
     await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), ' edited');
     await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeLocalPaths' }));
@@ -619,6 +629,11 @@ describe('Site Manager workflows', () => {
     expect(toolbarButton('add-item').getAttribute('aria-label')).toBe(
       'siteManagerDialog.addLocalBookmark',
     );
+    // First visit to Local Paths leaves the right panel empty with a hint until an item is clicked.
+    expect(
+      within(inspectorContainer()).getByText('siteManagerDialog.selectLocalPathHint'),
+    ).toBeTruthy();
+    await user.click(rowById('local-1'));
     expect(
       screen.getByRole('textbox', { name: 'siteManagerDialog.fields.localPath' }),
     ).toBeTruthy();
@@ -966,7 +981,7 @@ describe('Site Manager workflows', () => {
     const onVaultUnlockRequired = vi.fn((retry: () => void) => {
       pendingRetry = retry;
     });
-    renderManager({ onSaveFolder, onSave, onVaultUnlockRequired });
+    const { props } = renderManager({ onSaveFolder, onSave, onVaultUnlockRequired });
 
     await user.click(toolbarButton('add-item'));
     await user.type(screen.getByLabelText('siteManagerDialog.fields.name'), 'Client FTP');
@@ -985,7 +1000,8 @@ describe('Site Manager workflows', () => {
       screen.getByRole('button', { name: 'siteManagerDialog.fields.folder' }).textContent,
     ).toContain('Clients');
 
-    // Save creates the folder once, then vaultLocked triggers retry without creating a duplicate folder.
+    // Save creates the folder, rolls it back on vaultLocked so cancelling unlock
+    // leaves no stray empty folder, and recreates it cleanly on retry.
     await user.click(screen.getByRole('button', { name: 'common.save' }));
     await waitFor(() => expect(onVaultUnlockRequired).toHaveBeenCalledOnce());
     expect(onSaveFolder).toHaveBeenCalledOnce();
@@ -995,12 +1011,13 @@ describe('Site Manager workflows', () => {
       managerScope: 'bookmarks',
     });
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ parentId: 'folder-new' }));
+    expect(props.onDeleteFolder).toHaveBeenCalledWith('folder-new');
 
     await act(async () => {
       pendingRetry?.();
     });
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
-    expect(onSaveFolder).toHaveBeenCalledOnce();
+    expect(onSaveFolder).toHaveBeenCalledTimes(2);
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ parentId: 'folder-new' }));
   });
 
@@ -1066,7 +1083,7 @@ describe('Site Manager tree: selection, keyboard model, dirty guards and quick a
     expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
       'Docs Bucket',
     );
-    expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
     await user.dblClick(rowById('site-2'));
     expect(props.onConnect).toHaveBeenCalledWith(expect.objectContaining({ id: 'site-2' }));
@@ -1120,6 +1137,7 @@ describe('Site Manager tree: selection, keyboard model, dirty guards and quick a
   test('asks before Escape or a click outside drops an edited bookmark, with Cancel focused', async () => {
     const user = userEvent.setup({ delay: null });
     const { props, container } = renderManager();
+    await user.click(rowById('site-1'));
 
     const name = screen.getByRole<HTMLInputElement>('textbox', {
       name: 'siteManagerDialog.fields.name',
@@ -1147,6 +1165,7 @@ describe('Site Manager tree: selection, keyboard model, dirty guards and quick a
   test('saves an edited bookmark from the unsaved-changes prompt', async () => {
     const user = userEvent.setup({ delay: null });
     const { props } = renderManager();
+    await user.click(rowById('site-1'));
 
     await user.type(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' }), ' 2');
     await user.click(screen.getByRole('button', { name: 'common.close' }));
@@ -1164,6 +1183,7 @@ describe('Site Manager tree: selection, keyboard model, dirty guards and quick a
     const user = userEvent.setup({ delay: null });
     vi.mocked(window.api.sites.revealSecret).mockResolvedValue({ ok: true, value: 'revealed' });
     const { props } = renderManager();
+    await user.click(rowById('site-1'));
 
     const input = screen.getByLabelText<HTMLInputElement>('connectionBar.fields.password');
     await user.click(screen.getByRole('button', { name: 'common.showPassword' }));
@@ -1316,7 +1336,8 @@ describe('Site Manager tree: selection, keyboard model, dirty guards and quick a
     const { props } = renderManager({ entries: searchEntries });
     expect(screen.queryByRole('button', { name: 'toolbarOverflowMenu.more' })).toBeNull();
 
-    // Production (site-1) is selected in the inspector.
+    // Select Production (site-1) in the inspector.
+    await user.click(rowById('site-1'));
     expect(screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
       'Production',
     );
@@ -1481,7 +1502,7 @@ test('the footer stays quiet at rest and reports an import from More menu', asyn
   );
 });
 
-test('local path inspector shows location path with quiet footer when clean', () => {
+test('local path inspector shows location path with quiet footer when clean', async () => {
   installSiteManagerApiMocks();
   const localOnly: ManagedSite[] = [
     {
@@ -1492,9 +1513,15 @@ test('local path inspector shows location path with quiet footer when clean', ()
       parentId: null,
     },
   ];
+  const user = userEvent.setup({ delay: null });
   renderManager({ managerKind: 'localPaths', entries: localOnly });
+  expect(
+    within(inspectorContainer()).getByText('siteManagerDialog.selectLocalPathHint'),
+  ).toBeTruthy();
+  await user.click(rowById('local-1'));
   expect(within(inspectorContainer()).getByDisplayValue('C:\\Workspace')).toBeTruthy();
-  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+  expect(document.querySelector('.modal-footer [data-action="close-manager"]')).not.toBeNull();
 });
 
 test('editor save failures dock in StatusStripMessage outside the form and dismiss cleanly', async () => {
@@ -1532,13 +1559,25 @@ test('empty local paths list shows local-path empty copy once and CTA to add a l
   expect(screen.getByRole('textbox', { name: 'siteManagerDialog.fields.name' })).toBeTruthy();
 });
 
-test('switching Servers <-> Local Paths preserves editingId so saving updates the auto-selected item in place', async () => {
+test('opening selects nothing by default and switching tabs remembers the last selected entry per tab', async () => {
   installSiteManagerApiMocks();
   const user = userEvent.setup({ delay: null });
   const { props } = renderManager();
 
-  // Switch to Local Paths -> auto-selects local-1, edit and save -> must send id: 'local-1'.
+  // On open, the tree is shown on the left and nothing is auto-selected on the right.
+  expect(within(inspectorContainer()).getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
+  expect(rowById('folder-1').getAttribute('aria-selected')).toBe('false');
+  expect(rowById('site-1').getAttribute('aria-selected')).toBe('false');
+
+  // Select Production in Bookmarks, then switch to Local Paths -> empty until user selects.
+  await user.click(rowById('site-1'));
   await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeLocalPaths' }));
+  expect(
+    within(inspectorContainer()).getByText('siteManagerDialog.selectLocalPathHint'),
+  ).toBeTruthy();
+
+  // Select Workspace in Local Paths, edit and save -> must send id: 'local-1'.
+  await user.click(rowById('local-1'));
   const localName = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
     name: 'siteManagerDialog.fields.name',
   });
@@ -1550,7 +1589,7 @@ test('switching Servers <-> Local Paths preserves editingId so saving updates th
     expect.objectContaining({ id: 'local-1', kind: 'local', name: 'Workspace Updated' }),
   );
 
-  // Switch back to Servers -> auto-selects site-1, edit and save -> must send id: 'site-1' (not create duplicate).
+  // Switch back to Bookmarks -> restores Production (site-1) and saving updates it in place.
   await user.click(screen.getByRole('tab', { name: 'siteManagerDialog.scopeServers' }));
   const serverName = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
     name: 'siteManagerDialog.fields.name',
@@ -1569,6 +1608,7 @@ test('Duplicate guards unsaved inspector edits and deleting a parent folder reba
   installSiteManagerApiMocks();
   const user = userEvent.setup({ delay: null });
   const { props } = renderManager();
+  await user.click(rowById('site-1'));
 
   // Edit Production -> triggering Duplicate from tree context menu must ask before dropping edits.
   const nameInput = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
@@ -1598,6 +1638,7 @@ test('inline new-folder draft triggers dirty footer immediately and vault lock r
   installSiteManagerApiMocks();
   const user = userEvent.setup({ delay: null });
   renderManager();
+  await user.click(rowById('site-1'));
 
   // Typing an unconfirmed inline folder name marks inspector dirty right away.
   await user.click(
@@ -1609,7 +1650,7 @@ test('inline new-folder draft triggers dirty footer immediately and vault lock r
   await user.type(inlineFolder, 'Staging');
   expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'siteManagerDialog.discard' }));
-  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
   // Typing a replacement password marks inspector dirty; locking vault clears it and restores clean state.
   await user.click(
@@ -1627,7 +1668,7 @@ test('inline new-folder draft triggers dirty footer immediately and vault lock r
   ).toBeTruthy();
 
   locks.announce('user');
-  await waitFor(() => expect(document.querySelector('.bm-inspector-footer')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull());
   expect(
     within(inspectorContainer()).queryByText('siteManagerDialog.savedSecretReplaceHint'),
   ).toBeNull();
@@ -1691,16 +1732,19 @@ test('Ctrl+Click, Shift+Click, and Escape manage multi-selection, bulk move, and
   ];
   const { props } = renderManager({ entries: extraEntries });
 
-  // Initially Alpha is selected. Ctrl+Click Gamma selects {Alpha, Gamma}.
+  // Select Alpha first, then Ctrl+Click Gamma selects {Alpha, Gamma}.
+  await user.click(rowById('site-1'));
   expect(rowById('site-1').getAttribute('aria-selected')).toBe('true');
   fireEvent.click(rowById('site-3'), { ctrlKey: true });
   expect(rowById('site-1').getAttribute('aria-selected')).toBe('true');
   expect(rowById('site-2').getAttribute('aria-selected')).toBe('false');
   expect(rowById('site-3').getAttribute('aria-selected')).toBe('true');
 
-  // Right inspector shows multi-selection summary & bulk actions; footer stays hidden.
-  expect(within(inspectorContainer()).getByText('filePane.summarySelected')).toBeTruthy();
-  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  // Right inspector shows multi-selection summary & bulk actions; footer shows Close only.
+  expect(
+    within(inspectorContainer()).getByText('siteManagerDialog.folderInspector.bookmarks'),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
   // Escape collapses multi-selection without closing the dialog.
   rowById('site-3').focus();
@@ -1747,8 +1791,8 @@ test('clicking empty list space deselects, respects unsaved changes, and lets to
   // Select folder first so toolbar New Folder would otherwise target it.
   await user.click(folderHeaderById('folder-1'));
   expect(rowById('folder-1').getAttribute('aria-selected')).toBe('true');
-  // Untouched FolderInspector hides the inspector footer completely and shows single-line summary.
-  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  // Untouched FolderInspector shows Close in modal footer and single-line summary.
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
   expect(
     within(inspectorContainer()).getByText('siteManagerDialog.folderInspector.bookmarks'),
   ).toBeTruthy();
@@ -1762,12 +1806,12 @@ test('clicking empty list space deselects, respects unsaved changes, and lets to
   expect(rowById('folder-1').getAttribute('aria-selected')).toBe('false');
   expect(within(inspectorContainer()).getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
   expect(within(inspectorContainer()).queryByText('siteManager.emptyList')).toBeNull();
-  expect(document.querySelector('.bm-inspector-footer')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
 
   // With nothing selected, toolbar New Bookmark opens draft at root with a draft heading.
   await user.click(toolbarButton('add-item'));
   expect(within(inspectorContainer()).getByText('siteManagerDialog.titleNew')).toBeTruthy();
-  expect(document.querySelector('.bm-inspector-footer')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'common.save' })).toBeTruthy();
 
   // Dirty edit + click empty space prompts UnsavedChangesDialog instead of dropping edits.
   const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
@@ -1798,6 +1842,7 @@ test('zero-match search hides unrelated bookmark editor', async () => {
     },
   ];
   renderManager({ entries: keyEntries });
+  await user.click(rowById('site-key'));
 
   expect(within(inspectorContainer()).getByLabelText('siteManagerDialog.fields.name')).toBeTruthy();
 
@@ -1807,4 +1852,508 @@ test('zero-match search hides unrelated bookmark editor', async () => {
   await user.type(searchInput, 'no-such-bookmark');
   expect(screen.getByText('siteManagerDialog.noSearchResults')).toBeTruthy();
   expect(within(inspectorContainer()).queryByLabelText('siteManagerDialog.fields.name')).toBeNull();
+});
+
+test('inline rename of a dirty selected bookmark prompts before discarding or saving edits and duplicate ignores double-clicks while saving', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  let resolveDuplicate: ((_value: { ok: true; id: string }) => void) | null = null;
+  const onSave = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: true, id: 'site-1' })
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: true; id: string }>((resolve) => {
+          resolveDuplicate = resolve;
+        }),
+    );
+  renderManager({ onSave });
+  await user.click(rowById('site-1'));
+
+  // Dirty edit in inspector + F2 on the same selected row prompts UnsavedChangesDialog;
+  // choosing Save commits the new name and opens the inline rename input with that new name.
+  const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.fields.name',
+  );
+  await user.type(nameInput, ' Renamed');
+  const selectedRow = rowById('site-1');
+  selectedRow.focus();
+  fireEvent.keyDown(selectedRow, { key: 'F2' });
+  const unsaved = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+  await user.click(within(unsaved).getByRole('button', { name: 'common.save' }));
+
+  const renameInput = await within(selectedRow).findByRole<HTMLInputElement>('textbox', {
+    name: 'filePane.rename',
+  });
+  expect(renameInput.value).toBe('Production Renamed');
+  fireEvent.keyDown(renameInput, { key: 'Escape' });
+
+  // Double-clicking Duplicate while the first duplicate save is in flight only saves once.
+  const dupBtn = within(selectedRow).getByRole('button', { name: 'siteManagerDialog.duplicate' });
+  await user.click(dupBtn);
+  await user.click(dupBtn);
+  expect(onSave).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    resolveDuplicate?.({ ok: true, id: 'site-dup' });
+  });
+});
+
+test('reparenting a selected folder externally syncs FolderInspector without marking it dirty', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const initialEntries: ManagedSite[] = [
+    { id: 'folder-1', kind: 'folder', name: 'Parent', parentId: null },
+    { id: 'folder-2', kind: 'folder', name: 'Child', parentId: 'folder-1' },
+  ];
+  const { rerender, props } = renderManager({ entries: initialEntries });
+
+  await user.click(within(rowById('folder-2')).getByText('Child'));
+  expect(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.folderInspector.parentLabel',
+    }).textContent,
+  ).toContain('Parent');
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+
+  // Simulate DnD reparenting folder-2 to root: inspector must sync cleanly with no dirty prompt.
+  const movedEntries: ManagedSite[] = [
+    { id: 'folder-1', kind: 'folder', name: 'Parent', parentId: null },
+    { id: 'folder-2', kind: 'folder', name: 'Child', parentId: null },
+  ];
+  rerender(<SiteManagerDialog {...props} entries={movedEntries} />);
+
+  expect(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.folderInspector.parentLabel',
+    }).textContent,
+  ).toContain('siteManagerDialog.noFolder');
+  expect(screen.queryByRole('button', { name: 'common.save' })).toBeNull();
+});
+
+test('appearance icon/color picker and more menu render in document.body portals and restore focus on Escape', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  renderManager();
+  await user.click(rowById('site-1'));
+
+  const iconTrigger = within(inspectorContainer()).getByRole('button', {
+    name: 'siteManagerDialog.fields.icon',
+  });
+  await user.click(iconTrigger);
+  const iconDropdown = document.querySelector<HTMLElement>('.site-icon-dropdown');
+  expect(iconDropdown).not.toBeNull();
+  expect(iconDropdown!.parentElement).toBe(document.body);
+  expect(iconDropdown!.hasAttribute('inert')).toBe(false);
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(document.querySelector('.site-icon-dropdown')).toBeNull();
+  expect(document.activeElement).toBe(iconTrigger);
+
+  // Clicking outside closes the portaled color picker.
+  const colorTrigger = within(inspectorContainer()).getByRole('button', {
+    name: 'siteManagerDialog.fields.color',
+  });
+  await user.click(colorTrigger);
+  const colorDropdown = document.querySelector<HTMLElement>('.site-color-dropdown');
+  expect(colorDropdown?.parentElement).toBe(document.body);
+  fireEvent.mouseDown(inspectorContainer());
+  expect(document.querySelector('.site-color-dropdown')).toBeNull();
+
+  // More actions menu is also portaled to document.body.
+  await user.click(toolbarButton('more-actions'));
+  const moreDropdown = document.querySelector<HTMLElement>('.bm-more-dropdown');
+  expect(moreDropdown?.parentElement).toBe(document.body);
+});
+
+test('Enter submits SiteEditor (compact and master-detail) and FolderInspector, while inline new-folder Enter only confirms folder', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+
+  // 1) Compact save dialog: Enter in name input submits and closes.
+  const compactSave = vi.fn(async () => ({ ok: true }));
+  const compactClose = vi.fn();
+  const compact = renderManager({
+    initialForm: createPaneSiteForm({
+      kind: 'remote',
+      path: '/',
+      form: { ...createSiteForm(), protocol: 'sftp', host: 'compact.example.test', port: '22' },
+    }),
+    onSave: compactSave,
+    onClose: compactClose,
+  });
+  const compactName = screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name');
+  await user.type(compactName, '{Enter}');
+  expect(compactSave).toHaveBeenCalledOnce();
+  expect(compactClose).toHaveBeenCalledOnce();
+  compact.unmount();
+
+  // 2) Master-detail SiteEditor: inline folder Enter confirms folder only, form Enter saves.
+  const onSave = vi.fn(async () => ({ ok: true }));
+  const onSaveFolder = vi.fn(async () => ({ ok: true, id: 'folder-new' }));
+  renderManager({ onSave, onSaveFolder });
+  await user.click(rowById('site-1'));
+  await user.click(
+    within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.newFolder' }),
+  );
+  const inlineFolder = within(inspectorContainer()).getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.folderNamePlaceholder',
+  });
+  await user.type(inlineFolder, 'Deferred{Enter}');
+  expect(onSave).not.toHaveBeenCalled();
+  expect(
+    within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.fields.folder' })
+      .textContent,
+  ).toContain('Deferred');
+
+  const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.fields.name',
+  );
+  await user.type(nameInput, ' v2{Enter}');
+  await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'site-1', name: 'Production v2', parentId: 'folder-new' }),
+  );
+
+  // 3) FolderInspector: Enter submits folder rename.
+  await user.click(folderHeaderById('folder-1'));
+  const folderName = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.folderInspector.nameLabel',
+  );
+  await user.type(folderName, ' EU{Enter}');
+  await waitFor(() =>
+    expect(onSaveFolder).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'folder-1', name: 'Servers EU' }),
+    ),
+  );
+});
+
+test('compact save dialog Cancel prompts UnsavedChangesDialog when dirty, matching Esc/X', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const { props } = renderManager({
+    initialForm: createPaneSiteForm({
+      kind: 'remote',
+      path: '/',
+      form: { ...createSiteForm(), protocol: 'sftp', host: 'dirty.example.test', port: '22' },
+    }),
+  });
+  await user.type(
+    screen.getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name'),
+    ' Edited',
+  );
+  await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+  expect(props.onClose).not.toHaveBeenCalled();
+  const unsaved = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+  await user.click(within(unsaved).getByRole('button', { name: 'settings.discardChanges' }));
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
+
+test('vaultLocked retry preserves hasPassword: true after input clear and ignores stale context switches', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const retries: Array<() => void> = [];
+  const noPassSite: ManagedSite = {
+    id: 'site-nopass',
+    kind: 'site',
+    name: 'NoPass',
+    protocol: 'sftp',
+    host: 'nopass.example.test',
+    port: 22,
+    user: 'ops',
+    hasPassword: false,
+    parentId: null,
+  };
+  const otherSite: ManagedSite = {
+    id: 'site-other',
+    kind: 'site',
+    name: 'Other',
+    protocol: 'sftp',
+    host: 'other.example.test',
+    port: 22,
+    user: 'ops',
+    hasPassword: false,
+    parentId: null,
+  };
+  const onSave = vi
+    .fn()
+    .mockResolvedValueOnce({ ok: false, errorCode: 'vaultLocked' })
+    .mockResolvedValueOnce({ ok: true, id: 'site-nopass' })
+    .mockResolvedValueOnce({ ok: false, errorCode: 'vaultLocked' })
+    .mockResolvedValueOnce({ ok: true, id: 'site-nopass' });
+
+  renderManager({
+    entries: [noPassSite, otherSite],
+    onSave,
+    onVaultUnlockRequired: (retry) => retries.push(retry),
+  });
+  await user.click(rowById('site-nopass'));
+
+  // 1) Vault locks while saving a newly typed password -> retry still marks hasPassword: true.
+  const passwordInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'connectionBar.fields.password',
+  );
+  await user.type(passwordInput, 'top-secret');
+  await user.click(screen.getByRole('button', { name: 'common.save' }));
+  expect(retries).toHaveLength(1);
+
+  // Vault lock clears the DOM input before unlock finishes.
+  act(() => locks.announce('idle'));
+  expect(passwordInput.value).toBe('');
+
+  await act(async () => {
+    retries[0]!();
+  });
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(onSave).toHaveBeenNthCalledWith(2, expect.objectContaining({ password: 'top-secret' }));
+  expect(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.changeSavedPassword',
+    }),
+  ).toBeTruthy();
+
+  // 2) Stale retry after switching away does not clobber the newly selected item.
+  const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.fields.name',
+  );
+  await user.type(nameInput, ' Dirty');
+  await user.click(rowById('site-other'));
+  const unsaved = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+  await user.click(within(unsaved).getByRole('button', { name: 'common.save' }));
+  expect(retries).toHaveLength(2);
+
+  // While unlock is pending, user clicks site-other again and discards changes.
+  await user.click(rowById('site-other'));
+  const unsaved2 = screen.getByRole('dialog', { name: 'settings.unsavedChangesTitle' });
+  await user.click(within(unsaved2).getByRole('button', { name: 'settings.discardChanges' }));
+  expect(
+    within(inspectorContainer()).getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name')
+      .value,
+  ).toBe('Other');
+
+  // Retrying the old save must bail out without saving discarded edits or overwriting Other's form.
+  await act(async () => {
+    retries[1]!();
+  });
+  expect(onSave).toHaveBeenCalledTimes(3);
+  expect(
+    within(inspectorContainer()).getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name')
+      .value,
+  ).toBe('Other');
+});
+
+test('inline folder creation keeps focus on duplicate name error and Escape restores focus to tree or toolbar', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const { props } = renderManager();
+
+  const addFolderBtn = toolbarButton('add-folder');
+  await user.click(addFolderBtn);
+  const input = screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.folderNamePlaceholder',
+  });
+  await user.type(input, 'Servers{Enter}');
+  expect(props.onSaveFolder).not.toHaveBeenCalled();
+  expect(screen.getByText('siteManagerDialog.validation.duplicateFolderName')).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+
+  // Escape cancels, clears the duplicate error, and restores focus to the Add Folder toolbar button.
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(
+    screen.queryByRole('textbox', { name: 'siteManagerDialog.folderNamePlaceholder' }),
+  ).toBeNull();
+  expect(screen.queryByText('siteManagerDialog.validation.duplicateFolderName')).toBeNull();
+  expect(document.activeElement).toBe(addFolderBtn);
+
+  // F2 rename on folder-1 + Escape restores focus to folder-1 row.
+  const folderRow = rowById('folder-1');
+  folderRow.focus();
+  fireEvent.keyDown(folderRow, { key: 'F2' });
+  const renameInput = screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.folderNamePlaceholder',
+  });
+  fireEvent.keyDown(renameInput, { key: 'Escape' });
+  expect(document.activeElement).toBe(folderRow);
+});
+
+test('new bookmark omits maxConnectionsChanged hint and folder delete promotes colliding child folder with (2)', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+
+  // 1) New bookmark: enabling connection limit does not show maxConnectionsChanged note.
+  const collisionEntries: ManagedSite[] = [
+    { id: 'f-parent', kind: 'folder', name: 'Parent', parentId: null },
+    { id: 'f-root-same', kind: 'folder', name: 'Logs', parentId: null },
+    { id: 'f-child-same', kind: 'folder', name: 'Logs', parentId: 'f-parent' },
+  ];
+  renderManager({ entries: collisionEntries });
+  await user.click(toolbarButton('add-item'));
+  await user.click(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.fields.maxConnections',
+    }),
+  );
+  await user.click(
+    screen.getByRole('option', { name: 'siteManagerDialog.connectionLimit.limited' }),
+  );
+  expect(screen.queryByText('siteManagerDialog.maxConnectionsChanged')).toBeNull();
+
+  // Discard draft and delete Parent folder: child "Logs" promotes to root as "Logs (2)".
+  await user.click(screen.getByRole('button', { name: 'common.cancel' }));
+  await user.click(
+    within(folderHeaderById('f-parent')).getByRole('button', { name: 'paneMenu.delete' }),
+  );
+  const confirm = screen.getByRole('alertdialog');
+  await user.click(
+    within(confirm).getByRole('button', { name: 'siteManagerDialog.deleteFolderLabel' }),
+  );
+  await waitFor(() => expect(within(treeContainer()).getByText('Logs (2)')).toBeTruthy());
+});
+
+test('renaming an existing bookmark that already shares a destination with another does not prompt Duplicate Bookmark', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const sharedDestEntries: ManagedSite[] = [
+    {
+      id: 'dav-1',
+      kind: 'site',
+      name: 'WebDAV (TLS 1.2)',
+      protocol: 'webdav',
+      webdavUrl: 'https://127.0.0.1:6444',
+      user: 'user',
+      parentId: null,
+    },
+    {
+      id: 'dav-2',
+      kind: 'site',
+      name: 'WebDAV (TLS 1.3)',
+      protocol: 'webdav',
+      webdavUrl: 'https://127.0.0.1:6444',
+      user: 'user',
+      parentId: null,
+    },
+  ];
+  const { props } = renderManager({ entries: sharedDestEntries });
+  await user.click(rowById('dav-1'));
+  const nameInput = within(inspectorContainer()).getByLabelText<HTMLInputElement>(
+    'siteManagerDialog.fields.name',
+  );
+  await user.type(nameInput, '){Enter}');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  await waitFor(() =>
+    expect(props.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'dav-1', name: 'WebDAV (TLS 1.2))' }),
+    ),
+  );
+});
+
+test('SelectMenu labels associate with triggers, attached key/CA files display with clear buttons, and bulk delete uses btn-danger-reveal', async () => {
+  installSiteManagerApiMocks();
+  const user = userEvent.setup({ delay: null });
+  const entries: ManagedSite[] = [
+    { id: 'f1', kind: 'folder', name: 'Work', parentId: null },
+    {
+      id: 's-ftp',
+      kind: 'site',
+      name: 'FTP Server',
+      protocol: 'ftp',
+      host: 'ftp.example.com',
+      port: 21,
+      parentId: null,
+    },
+    {
+      id: 's-ftps',
+      kind: 'site',
+      name: 'FTPS Server',
+      protocol: 'ftps',
+      host: 'ftps.example.com',
+      port: 21,
+      caCertPath: 'C:\\certs\\company-ca.pem',
+      parentId: null,
+    },
+    {
+      id: 's-sftp',
+      kind: 'site',
+      name: 'SFTP Key',
+      protocol: 'sftp',
+      host: 'sftp.example.com',
+      port: 22,
+      useKeyAuth: true,
+      keyPath: '/home/dev/.ssh/id_ed25519',
+      parentId: null,
+    },
+  ];
+  renderManager({ entries });
+
+  // FolderInspector Parent folder label associates with SelectMenu trigger and exposes Delete.
+  await user.click(folderHeaderById('f1'));
+  const parentTrigger = within(inspectorContainer()).getByLabelText(
+    'siteManagerDialog.folderInspector.parentLabel',
+  );
+  expect(parentTrigger.tagName).toBe('BUTTON');
+  const folderDeleteBtn = within(inspectorContainer()).getByRole('button', {
+    name: 'paneMenu.delete',
+  });
+  expect(folderDeleteBtn.classList.contains('btn-danger-reveal')).toBe(true);
+  await user.click(folderDeleteBtn);
+  const folderConfirm = screen.getByRole('alertdialog');
+  await user.click(within(folderConfirm).getByRole('button', { name: 'common.cancel' }));
+
+  // SiteEditor FTP labels associate with Folder, Protocol, Encoding, and Connections triggers.
+  await user.click(rowById('s-ftp'));
+  const folderSelectTrigger = within(inspectorContainer()).getByLabelText(
+    'siteManagerDialog.fields.folder',
+  );
+  expect(folderSelectTrigger.tagName).toBe('BUTTON');
+  // Clicking the associated <label> opens the SelectMenu and clicking it again closes it cleanly.
+  const folderLabel = within(inspectorContainer()).getByText('siteManagerDialog.fields.folder');
+  await user.click(folderLabel);
+  expect(folderSelectTrigger.getAttribute('aria-expanded')).toBe('true');
+  await user.click(folderLabel);
+  expect(folderSelectTrigger.getAttribute('aria-expanded')).toBe('false');
+  expect(
+    within(inspectorContainer()).getByLabelText('siteManagerDialog.fields.protocol').tagName,
+  ).toBe('BUTTON');
+  expect(
+    within(inspectorContainer()).getByLabelText('siteManagerDialog.fields.encoding').tagName,
+  ).toBe('BUTTON');
+  expect(
+    within(inspectorContainer()).getByLabelText('siteManagerDialog.fields.maxConnections').tagName,
+  ).toBe('BUTTON');
+
+  // FTPS displays attached CA certificate basename with full path tooltip, clears it, and restores focus.
+  await user.click(rowById('s-ftps'));
+  const caFile = within(inspectorContainer()).getByText('company-ca.pem');
+  expect(caFile.getAttribute('data-tooltip')).toBe('C:\\certs\\company-ca.pem');
+  const caChooseBtn = within(inspectorContainer()).getByRole('button', {
+    name: 'siteManagerDialog.fields.caCertFile',
+  });
+  await user.click(
+    within(inspectorContainer()).getByRole('button', {
+      name: 'siteManagerDialog.removeCaCertFile',
+    }),
+  );
+  expect(within(inspectorContainer()).queryByText('company-ca.pem')).toBeNull();
+  expect(document.activeElement).toBe(caChooseBtn);
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.discard' }));
+
+  // SFTP displays attached key basename with full path tooltip, clears it, and restores focus.
+  await user.click(rowById('s-sftp'));
+  const keyFile = within(inspectorContainer()).getByText('id_ed25519');
+  expect(keyFile.getAttribute('data-tooltip')).toBe('/home/dev/.ssh/id_ed25519');
+  const keyChooseBtn = within(inspectorContainer()).getByRole('button', {
+    name: 'siteManagerDialog.fields.keyFile',
+  });
+  await user.click(
+    within(inspectorContainer()).getByRole('button', { name: 'siteManagerDialog.removeKeyFile' }),
+  );
+  expect(within(inspectorContainer()).queryByText('id_ed25519')).toBeNull();
+  expect(document.activeElement).toBe(keyChooseBtn);
+  await user.click(screen.getByRole('button', { name: 'siteManagerDialog.discard' }));
+
+  // Multi-select Delete button uses system .btn-danger-reveal.
+  fireEvent.click(rowById('s-ftps'), { ctrlKey: true });
+  const deleteBtn = within(inspectorContainer()).getByRole('button', { name: 'paneMenu.delete' });
+  expect(deleteBtn.classList.contains('btn-danger-reveal')).toBe(true);
+  expect(deleteBtn.classList.contains('bm-btn-danger')).toBe(false);
 });

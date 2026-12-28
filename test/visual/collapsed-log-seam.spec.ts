@@ -810,7 +810,7 @@ test('site manager error strip above modal footer stays 1px', async ({ page }) =
       ['.modal-header', 'modal header bottom'],
       ['.site-manage-toolbar', 'site-manage toolbar bottom'],
       ['.bm-scope-switch', 'scope switch top'],
-      ['.bm-inspector-footer', 'inspector footer top'],
+      ['.modal-footer', 'modal footer top'],
       ['.site-manager-error', 'site-manager error top'],
     ] as const) {
       const node = el.querySelector<HTMLElement>(sel);

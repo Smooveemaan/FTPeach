@@ -21,13 +21,25 @@ export default function useDismissableOverlay({
   useEffect(() => {
     if (!open) return undefined;
     const dismissOutside = (event: MouseEvent) => {
+      const target = event.target;
       if (
-        event.target instanceof Node &&
-        !rootRef.current?.contains(event.target) &&
-        !portalRef?.current?.contains(event.target)
+        !(target instanceof Node) ||
+        rootRef.current?.contains(target) ||
+        portalRef?.current?.contains(target)
       ) {
-        onDismiss();
+        return;
       }
+      // Clicking a <label htmlFor> associated with the trigger forwards a click to
+      // the trigger; let that click toggle the overlay instead of closing on mousedown
+      // and immediately reopening on click.
+      const restoreTarget = restoreFocusRef?.current;
+      if (
+        restoreTarget instanceof HTMLButtonElement &&
+        Array.from(restoreTarget.labels).some((labelEl) => labelEl.contains(target))
+      ) {
+        return;
+      }
+      onDismiss();
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;

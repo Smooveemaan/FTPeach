@@ -66,22 +66,28 @@ impl Store {
 
     // ---------- secrets ----------
 
-    pub(super) fn decrypt_secret(site: &JsonMap, field_enc: &str, field_plain: &str) -> String {
+    pub(super) fn decrypt_secret(
+        site: &JsonMap,
+        field_enc: &str,
+        field_plain: &str,
+    ) -> zeroize::Zeroizing<String> {
         if let Some(Value::String(enc)) = site.get(field_enc) {
             let decoded = base64::engine::general_purpose::STANDARD.decode(enc);
             if let Ok(bytes) = decoded
                 && let Ok(mut plain) = system_protection::unprotect(&bytes)
             {
-                let secret = String::from_utf8_lossy(&plain).into_owned();
+                let secret = zeroize::Zeroizing::new(String::from_utf8_lossy(&plain).into_owned());
                 plain.zeroize();
                 return secret;
             }
-            return String::new();
+            return zeroize::Zeroizing::new(String::new());
         }
-        site.get(field_plain)
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string()
+        zeroize::Zeroizing::new(
+            site.get(field_plain)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        )
     }
 
     pub(super) fn has_saved_secret(site: &JsonMap, field_enc: &str, field_plain: &str) -> bool {
@@ -190,7 +196,7 @@ impl Store {
         }
         if let Some(existing) = existing
             && existing.get(field_enc).is_some()
-            && Self::decrypt_secret(existing, field_enc, field_plain) == secret
+            && Self::decrypt_secret(existing, field_enc, field_plain).as_str() == secret
         {
             return (
                 Some((field_enc.to_string(), existing[field_enc].clone())),
@@ -208,9 +214,17 @@ impl Store {
             // The new secret cannot be protected, so it is not saved at all;
             // whatever was saved before stays, rather than being dropped.
             Err(_) => (
-                existing
-                    .and_then(|existing| existing.get(field_enc))
-                    .map(|value| (field_enc.to_string(), value.clone())),
+                existing.and_then(|existing| {
+                    existing
+                        .get(field_enc)
+                        .map(|value| (field_enc.to_string(), value.clone()))
+                        .or_else(|| {
+                            existing
+                                .get(field_plain)
+                                .filter(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+                                .map(|value| (field_plain.to_string(), value.clone()))
+                        })
+                }),
                 true,
             ),
         }

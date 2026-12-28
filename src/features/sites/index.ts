@@ -8,4 +8,5 @@ export {
   truncateMenuLabel,
 } from './bookmarkMenu.ts';
 export { entriesForManager } from './siteManagerModel.ts';
+export type { SiteManagerKind } from './siteManagerModel.ts';
 export type { SiteForm } from './siteForm.ts';

@@ -1,7 +1,6 @@
 import type { MutableRefObject } from 'react';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 
 import SiteTree from '../../../src/features/sites/SiteTree.tsx';
 import { useSiteDragController } from '../../../src/features/sites/useSiteDragController.ts';
@@ -10,7 +9,6 @@ import type { SiteDragControllerOptions } from '../../../src/features/sites/useS
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 
 type SiteDragController = ReturnType<typeof useSiteDragController>;
-type CollisionArgs = Parameters<SiteDragController['collisionDetection']>[0];
 
 interface HarnessProps extends SiteDragControllerOptions {
   apiRef: MutableRefObject<SiteDragController | null>;
@@ -37,16 +35,10 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       focusedRowId={null}
       onFocusRow={() => {}}
       onSelect={() => {}}
-      sensors={controller.sensors}
-      collisionDetection={controller.collisionDetection}
-      modifiers={controller.modifiers}
-      onDragStart={controller.handleDragStart}
-      onDragOver={controller.handleDragOver}
-      onDragEnd={controller.handleDragEnd}
-      onDragCancel={controller.handleDragCancel}
+      onRowPointerDown={controller.handleRowPointerDown}
       activeId={controller.activeId}
       activeEntry={controller.activeEntry}
-      activeRect={controller.activeRect}
+      overlayRect={controller.overlayRect}
       canCollapseSource={controller.canCollapseSource}
       localEntries={controller.localEntries}
       addingFolder={false}
@@ -65,6 +57,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       renameSiteName=""
       dropTargetFolderId={controller.dropTargetFolderId}
       dropTargetRoot={controller.dropTargetRoot}
+      rowShifts={controller.rowShifts}
       onRenameFolderNameChange={() => {}}
       onCommitRenameFolder={() => {}}
       onCancelRenameFolder={() => {}}
@@ -80,6 +73,7 @@ function Harness({ entries, onApplyLayout, apiRef }: HarnessProps) {
       onCreateInFolder={() => {}}
       onCreateSubfolderInFolder={() => {}}
       registerRowNode={controller.registerRowNode}
+      registerRootZoneNode={controller.registerRootZoneNode}
       t={(key) => key}
     />
   );
@@ -97,18 +91,11 @@ describe("SiteTree: an open folder's own last child during a live cross-containe
     const onApplyLayout = () => Promise.resolve({ ok: true });
     const apiRef: MutableRefObject<SiteDragController | null> = { current: null };
 
-    const { container, rerender } = render(
+    const { container } = render(
       <Harness entries={entries} onApplyLayout={onApplyLayout} apiRef={apiRef} />,
     );
-    const doRerender = () =>
-      rerender(<Harness entries={entries} onApplyLayout={onApplyLayout} apiRef={apiRef} />);
 
-    const findRowByName = (name: string) =>
-      [...container.querySelectorAll('.site-manage-row.is-site')].find(
-        (el) => el.querySelector('.site-name')?.textContent === name,
-      );
-
-    const c2Before = findRowByName('c2');
+    const c2Before = container.querySelector<HTMLElement>('[data-row-id="c2"]');
     if (!c2Before) throw new Error('Expected c2 row');
 
     const batchesOnC2: MutationBatch[] = [];
@@ -129,141 +116,88 @@ describe("SiteTree: an open folder's own last child during a live cross-containe
       attributeOldValue: true,
     });
 
-    // Mirrors real render order: folder header, then its children stacked,
-    // then a divider, then the ROOT zone's own rows (r-below, drag-site).
-    const layout = () => {
-      const controller = apiRef.current;
-      if (!controller) throw new Error('Drag controller was not installed');
+    const computeRects = () => {
+      const controller = apiRef.current!;
       const cs = controller.containers;
       let cursor = 0;
       const headerRect = rect(cursor, cursor + ROW_H);
       cursor = headerRect.bottom;
-      const childRects = new Map();
+      const siteRects = new Map<string, DOMRect>();
       for (const id of cs['open-a'] ?? []) {
         cursor += GAP;
-        childRects.set(id, rect(cursor, cursor + ROW_H));
+        siteRects.set(id, rect(cursor, cursor + ROW_H));
         cursor += ROW_H;
       }
+      const folderGroupRect = rect(headerRect.top, cursor);
       cursor += GAP;
-      const rootRects = new Map();
+      const rootTop = cursor;
       for (const id of cs[ROOT]) {
-        rootRects.set(id, rect(cursor, cursor + ROW_H));
+        siteRects.set(id, rect(cursor, cursor + ROW_H));
         cursor += ROW_H + GAP;
       }
-      return { headerRect, childRects, rootRects, rootZone: rect(headerRect.bottom, cursor) };
+      return { headerRect, folderGroupRect, siteRects, rootZone: rect(rootTop, cursor) };
     };
 
-    const headerEl = container.querySelector('.site-manage-row.is-folder');
-    if (!(headerEl instanceof HTMLElement)) throw new Error('Expected folder row');
-    headerEl.getBoundingClientRect = () => layout().headerRect;
+    const syncDomRects = () => {
+      const l = computeRects();
+      const folderGroup = container.querySelector<HTMLElement>('[data-row-id="open-a"]');
+      const folderHeader = folderGroup?.querySelector<HTMLElement>('.site-manage-row.is-folder');
+      const rootZone = container.querySelector<HTMLElement>('.site-manage-root-zone');
+      if (folderGroup) folderGroup.getBoundingClientRect = () => l.folderGroupRect;
+      if (folderHeader) folderHeader.getBoundingClientRect = () => l.headerRect;
+      if (rootZone) rootZone.getBoundingClientRect = () => l.rootZone;
+      for (const [id, r] of l.siteRects) {
+        const el = container.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
+        const shift = apiRef.current!.rowShifts.get(id) ?? 0;
+        if (el) el.getBoundingClientRect = () => rect(r.top + shift, r.bottom + shift);
+      }
+      return l;
+    };
 
-    const active = {
-      id: 'drag-site',
-      data: { current: { kind: 'site' } },
-      rect: { current: { initial: null, translated: null } },
-    } as unknown as DragStartEvent['active'];
-    const startRect = layout().rootRects.get('drag-site');
-    if (!startRect) throw new Error('Expected drag-site rect');
-    const startTop = startRect.top;
-    active.rect.current.initial = rect(startTop, startTop + ROW_H);
-    const controller = apiRef.current;
-    if (!controller) throw new Error('Drag controller was not installed');
+    const initialLayout = syncDomRects();
+    const dragRow = container.querySelector<HTMLElement>('[data-row-id="drag-site"]')!;
+    const startY = initialLayout.siteRects.get('drag-site')!.top + ROW_H / 2;
 
     act(() => {
-      controller.handleDragStart({
-        active,
-        activatorEvent: new MouseEvent('mousedown', { clientX: 50, clientY: startTop + ROW_H / 2 }),
-      } as DragStartEvent);
+      fireEvent.pointerDown(dragRow, { button: 0, pointerId: 1, clientX: 50, clientY: startY });
     });
-    doRerender();
 
-    const stepTo = async (top: number) => {
-      const l = layout();
-      const collisionRect = rect(top, top + ROW_H);
-      active.rect.current.translated = collisionRect;
-      const droppableRects = new Map([
-        [ROOT, l.rootZone],
-        ['open-a', l.headerRect],
-      ]);
-      const droppableContainers = [{ id: ROOT }, { id: 'open-a' }];
-      // The dragged row's own placeholder stays a droppable, as in dnd-kit.
-      for (const [id, r] of l.rootRects) {
-        droppableRects.set(id, r);
-        droppableContainers.push({ id });
-      }
-      for (const [id, r] of l.childRects) {
-        droppableRects.set(id, r);
-        droppableContainers.push({ id });
-      }
-      let collisions: ReturnType<SiteDragController['collisionDetection']> = [];
+    // Sweep upward pixel by pixel until drag-site enters open-a after c2 (lower half of c2).
+    let y = startY;
+    while (y >= 0 && !apiRef.current!.containers['open-a']?.includes('drag-site')) {
+      y -= 2;
+      syncDomRects();
+      currentLabel = `y=${y}`;
       act(() => {
-        collisions = controller.collisionDetection({
-          active,
-          collisionRect,
-          droppableRects,
-          droppableContainers,
-          pointerCoordinates: { x: 50, y: top + ROW_H / 2 },
-        } as unknown as CollisionArgs);
+        window.dispatchEvent(
+          new window.PointerEvent('pointermove', { pointerId: 1, clientX: 50, clientY: y }),
+        );
       });
-      const overId = collisions[0]?.id ?? null;
-      const overRect =
-        overId == null ? null : (droppableRects.get(String(overId)) ?? collisionRect);
-      act(() => {
-        controller.handleDragOver({
-          active,
-          over: overId == null ? null : { id: overId, rect: overRect },
-        } as unknown as DragOverEvent);
-      });
-      doRerender();
-      currentLabel = `top=${top} over=${overId}`;
-      await Promise.resolve();
-      await Promise.resolve();
-      return overId;
-    };
-
-    const overIds = [];
-    let landedOnC2 = false;
-    let top = startTop;
-    while (top >= -20 && !landedOnC2) {
-      const overId = await stepTo(top);
-      overIds.push(overId);
-      if (overId === 'c2') landedOnC2 = true;
-      else top -= 1;
     }
-    expect(landedOnC2).toBe(true);
+    expect(apiRef.current!.containers['open-a']).toEqual(['c1', 'c2', 'drag-site']);
 
-    // Over c2 the animation shows the site above it; ease back down until its
-    // own placeholder after c2 is under it, then hold a few frames before
-    // releasing, the way a real pointer settles before the button comes up.
-    while (overIds.at(-1) !== 'drag-site' && top <= startTop) {
-      top += 1;
-      overIds.push(await stepTo(top));
-    }
+    // Hold steady for 5 frames in c2's lower half, then drop: c2 must never be mutated.
     for (let i = 0; i < 5; i += 1) {
-      overIds.push(await stepTo(top));
+      syncDomRects();
+      act(() => {
+        window.dispatchEvent(
+          new window.PointerEvent('pointermove', { pointerId: 1, clientX: 50, clientY: y }),
+        );
+      });
     }
-
-    const lastOverId = overIds.at(-1);
-    currentLabel = `drop over=${lastOverId}`;
+    currentLabel = 'drop';
     act(() => {
-      controller.handleDragEnd({
-        active,
-        over:
-          lastOverId == null ? null : { id: lastOverId, rect: layout().childRects.get(lastOverId) },
-      } as unknown as DragEndEvent);
+      window.dispatchEvent(
+        new window.PointerEvent('pointerup', { pointerId: 1, clientX: 50, clientY: y }),
+      );
     });
-    doRerender();
     await act(async () => {
       await Promise.resolve();
-      await Promise.resolve();
     });
-    doRerender();
-    await Promise.resolve();
 
     observer.disconnect();
 
-    const c2After = findRowByName('c2');
-    expect(c2After).toBeTruthy();
+    const c2After = container.querySelector<HTMLElement>('[data-row-id="c2"]');
     expect(c2After).toBe(c2Before);
     expect(batchesOnC2).toEqual([]);
     expect(apiRef.current!.containers['open-a']).toEqual(['c1', 'c2', 'drag-site']);

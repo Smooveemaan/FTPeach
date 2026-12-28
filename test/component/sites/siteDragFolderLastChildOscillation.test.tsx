@@ -1,6 +1,6 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import type { DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 
 import { useSiteDragController } from '../../../src/features/sites/useSiteDragController.ts';
 import { ROOT } from '../../../src/features/sites/siteDragModel.ts';
@@ -9,14 +9,6 @@ import type { SiteContainers } from '../../../src/features/sites/siteDragModel.t
 
 type SiteDragController = ReturnType<typeof useSiteDragController>;
 type ControllerResult = { current: SiteDragController };
-type Active = DragStartEvent['active'];
-type CollisionArgs = Parameters<SiteDragController['collisionDetection']>[0];
-
-interface ComputedLayout {
-  headerRects: Map<string, DOMRect>;
-  childRectsByFolder: Map<string, Map<string, DOMRect>>;
-  bottom: number;
-}
 
 const ROW_H = 38;
 const GAP = 2;
@@ -29,119 +21,106 @@ function computeLayout(
   folderIds: readonly string[],
   expandedFolderIds: ReadonlySet<string>,
   containers: SiteContainers,
-): ComputedLayout {
+) {
   const headerRects = new Map<string, DOMRect>();
-  const childRectsByFolder = new Map<string, Map<string, DOMRect>>();
+  const groupRects = new Map<string, DOMRect>();
+  const siteRects = new Map<string, DOMRect>();
   let cursor = 0;
   for (const folderId of folderIds) {
     const header = rect(cursor, cursor + ROW_H);
     headerRects.set(folderId, header);
     cursor = header.bottom;
     if (expandedFolderIds.has(folderId)) {
-      const childIds = containers[folderId] || [];
-      const childRects = new Map<string, DOMRect>();
-      for (const id of childIds) {
+      for (const id of containers[folderId] || []) {
         cursor += GAP;
         const childRect = rect(cursor, cursor + ROW_H);
-        childRects.set(id, childRect);
+        siteRects.set(id, childRect);
         cursor = childRect.bottom;
       }
-      childRectsByFolder.set(folderId, childRects);
     }
+    groupRects.set(folderId, rect(header.top, cursor));
     cursor += GAP;
   }
-  return { headerRects, childRectsByFolder, bottom: cursor };
+  const rootTop = cursor;
+  for (const id of containers[ROOT]) {
+    const r = rect(cursor, cursor + ROW_H);
+    siteRects.set(id, r);
+    cursor = r.bottom + GAP;
+  }
+  return {
+    headerRects,
+    groupRects,
+    siteRects,
+    rootZone: rect(rootTop, Math.max(cursor, rootTop + 24)),
+  };
 }
 
-function registerLiveFolderNodes(
+function registerLiveScene(
   result: ControllerResult,
+  entries: readonly ManagedSite[],
   folderIds: readonly string[],
   expandedFolderIds: ReadonlySet<string>,
 ) {
   const getLayout = () => computeLayout(folderIds, expandedFolderIds, result.current.containers);
-  const lastRowOf = (folderId: string): DOMRect => {
-    const layout = getLayout();
-    const header = layout.headerRects.get(folderId);
-    const childRects = layout.childRectsByFolder.get(folderId);
-    const values = childRects ? [...childRects.values()] : [];
-    const lastRow = values.length > 0 ? values[values.length - 1] : header;
-    if (!lastRow) throw new Error(`Missing layout for ${folderId}`);
-    return lastRow;
-  };
   for (const folderId of folderIds) {
     act(() => {
       result.current.registerRowNode(folderId)({
-        getBoundingClientRect: () => {
-          const header = getLayout().headerRects.get(folderId);
-          if (!header) throw new Error(`Missing header for ${folderId}`);
-          return rect(header.top, lastRowOf(folderId).bottom);
-        },
+        getBoundingClientRect: () => getLayout().groupRects.get(folderId) ?? rect(0, 0),
         closest: () => null,
-        firstElementChild: { getBoundingClientRect: () => getLayout().headerRects.get(folderId) },
-        lastElementChild: { getBoundingClientRect: () => lastRowOf(folderId) },
+        firstElementChild: {
+          getBoundingClientRect: () => getLayout().headerRects.get(folderId) ?? rect(0, 0),
+        },
       } as unknown as HTMLElement);
     });
   }
+  for (const entry of entries) {
+    if (entry.kind === 'folder') continue;
+    act(() => {
+      result.current.registerRowNode(entry.id)({
+        getBoundingClientRect: () => {
+          const base = getLayout().siteRects.get(entry.id);
+          if (!base) return rect(0, 0);
+          const shift = result.current.rowShifts.get(entry.id) ?? 0;
+          return rect(base.top + shift, base.bottom + shift);
+        },
+        closest: () => null,
+      } as unknown as HTMLElement);
+    });
+  }
+  act(() => {
+    result.current.registerRootZoneNode({
+      getBoundingClientRect: () => getLayout().rootZone,
+    } as unknown as HTMLElement);
+  });
 }
 
-function stepDrag(
+function pointerDownRow(
   result: ControllerResult,
-  active: Active,
-  folderIds: readonly string[],
-  expandedFolderIds: ReadonlySet<string>,
-  top: number,
+  id: string,
+  kind: 'folder' | 'site',
+  clientY: number,
 ) {
-  const layout = computeLayout(folderIds, expandedFolderIds, result.current.containers);
-  const collisionRect = rect(top, top + ROW_H);
-  active.rect.current.translated = collisionRect;
+  act(() => {
+    result.current.handleRowPointerDown(
+      {
+        button: 0,
+        pointerId: 1,
+        clientX: 50,
+        clientY,
+        target: document.createElement('div'),
+      } as unknown as ReactPointerEvent<HTMLElement>,
+      id,
+      kind,
+    );
+  });
+}
 
-  const droppableRects = new Map([[ROOT, rect(10000, 10038)]]);
-  const droppableContainers = [{ id: ROOT }];
-  for (const folderId of folderIds) {
-    const headerRect = layout.headerRects.get(folderId);
-    if (!headerRect) throw new Error(`Missing header for ${folderId}`);
-    droppableRects.set(folderId, headerRect);
-    droppableContainers.push({ id: folderId });
-    const childRects = layout.childRectsByFolder.get(folderId);
-    if (childRects) {
-      for (const [siteId, siteRect] of childRects) {
-        droppableRects.set(siteId, siteRect);
-        droppableContainers.push({ id: siteId });
-      }
-    }
-  }
-
-  let collisions: ReturnType<SiteDragController['collisionDetection']> = [];
+function pointerMoveTo(clientY: number) {
   act(() => {
     window.dispatchEvent(
-      new window.PointerEvent('pointermove', { clientX: 50, clientY: top + 19 }),
+      new window.PointerEvent('pointermove', { pointerId: 1, clientX: 50, clientY }),
     );
-    collisions = result.current.collisionDetection({
-      active,
-      collisionRect,
-      droppableRects,
-      droppableContainers,
-      pointerCoordinates: { x: 50, y: top + 19 },
-    } as unknown as CollisionArgs);
   });
-
-  const overId = collisions[0]?.id ?? null;
-  const overRect = overId == null ? null : (droppableRects.get(String(overId)) ?? collisionRect);
-  act(() => {
-    result.current.handleDragOver({
-      active,
-      over: overId == null ? null : { id: overId, rect: overRect },
-    } as unknown as DragOverEvent);
-  });
-  return { overId, containers: result.current.containers };
-}
-
-function makeActive(id: string, initialTop: number): Active {
-  return {
-    id,
-    data: { current: { kind: 'site' } },
-    rect: { current: { initial: rect(initialTop, initialTop + ROW_H), translated: null } },
-  } as unknown as Active;
 }
 
 describe("useSiteDragController: holding the pointer still near an open folder's last child", () => {
@@ -155,35 +134,32 @@ describe("useSiteDragController: holding the pointer still near an open folder's
     const folderIds = ['open-a'];
     const expandedFolderIds = new Set(folderIds);
     const onApplyLayout = () => Promise.resolve({ ok: true });
-    const { result } = renderHook(() => useSiteDragController({ entries, onApplyLayout }));
-    registerLiveFolderNodes(result, folderIds, expandedFolderIds);
-
-    const active = makeActive('drag-site', 500);
-    act(() =>
-      result.current.handleDragStart({
-        active,
-        activatorEvent: new MouseEvent('mousedown', { clientX: 50, clientY: 519 }),
-      }),
+    const { result } = renderHook(() =>
+      useSiteDragController({ entries, expandedFolderIds, onApplyLayout }),
     );
+    registerLiveScene(result, entries, folderIds, expandedFolderIds);
 
-    let top = 400;
-    let landedAfterC2 = false;
-    while (top >= 0 && !landedAfterC2) {
-      const { overId, containers } = stepDrag(result, active, folderIds, expandedFolderIds, top);
-      if (overId === 'c2' && (containers['open-a'] ?? []).at(-1) === 'drag-site')
-        landedAfterC2 = true;
-      else top -= 1;
+    const startRect = computeLayout(
+      folderIds,
+      expandedFolderIds,
+      result.current.containers,
+    ).siteRects.get('drag-site')!;
+    pointerDownRow(result, 'drag-site', 'site', startRect.top + 19);
+
+    let y = startRect.top + 19;
+    while (y >= 0 && (result.current.containers['open-a'] ?? []).at(-1) !== 'drag-site') {
+      y -= 1;
+      pointerMoveTo(y);
     }
-    expect(landedAfterC2).toBe(true);
+    expect(result.current.containers['open-a']).toEqual(['c1', 'c2', 'drag-site']);
 
-    const snapshots = [];
+    const snapshots: string[] = [];
     for (let i = 0; i < 30; i += 1) {
-      const { containers } = stepDrag(result, active, folderIds, expandedFolderIds, top);
-      snapshots.push(JSON.stringify(containers['open-a']));
+      pointerMoveTo(y);
+      snapshots.push(JSON.stringify(result.current.containers['open-a']));
     }
 
-    const distinct = new Set(snapshots);
-    expect(distinct.size).toBe(1);
+    expect(new Set(snapshots).size).toBe(1);
     expect(JSON.parse(snapshots[0] ?? '')).toEqual(['c1', 'c2', 'drag-site']);
   });
 
@@ -198,88 +174,23 @@ describe("useSiteDragController: holding the pointer still near an open folder's
     const folderIds = ['open-a'];
     const expandedFolderIds = new Set(folderIds);
     const onApplyLayout = () => Promise.resolve({ ok: true });
-    const { result } = renderHook(() => useSiteDragController({ entries, onApplyLayout }));
-    registerLiveFolderNodes(result, folderIds, expandedFolderIds);
-
-    const rootLayout = () => {
-      const folderLayout = computeLayout(folderIds, expandedFolderIds, result.current.containers);
-      const rootIds = result.current.containers[ROOT];
-      const rootRects = new Map<string, DOMRect>();
-      let cursor = folderLayout.bottom;
-      for (const id of rootIds) {
-        cursor += GAP;
-        rootRects.set(id, rect(cursor, cursor + ROW_H));
-        cursor += ROW_H;
-      }
-      return { folderLayout, rootRects, rootZone: rect(folderLayout.bottom, cursor) };
-    };
-
-    const stepRealisticDrag = (active: Active, top: number) => {
-      const { folderLayout, rootRects, rootZone } = rootLayout();
-      const collisionRect = rect(top, top + ROW_H);
-      active.rect.current.translated = collisionRect;
-
-      const droppableRects = new Map([[ROOT, rootZone]]);
-      const droppableContainers = [{ id: ROOT }];
-      for (const [id, r] of rootRects) {
-        if (id === active.id) continue;
-        droppableRects.set(id, r);
-        droppableContainers.push({ id });
-      }
-      for (const folderId of folderIds) {
-        const headerRect = folderLayout.headerRects.get(folderId);
-        if (!headerRect) throw new Error(`Missing header for ${folderId}`);
-        droppableRects.set(folderId, headerRect);
-        droppableContainers.push({ id: folderId });
-        const childRects = folderLayout.childRectsByFolder.get(folderId);
-        if (childRects) {
-          for (const [siteId, siteRect] of childRects) {
-            droppableRects.set(siteId, siteRect);
-            droppableContainers.push({ id: siteId });
-          }
-        }
-      }
-
-      let collisions: ReturnType<SiteDragController['collisionDetection']> = [];
-      act(() => {
-        window.dispatchEvent(
-          new window.PointerEvent('pointermove', { clientX: 50, clientY: top + 19 }),
-        );
-        collisions = result.current.collisionDetection({
-          active,
-          collisionRect,
-          droppableRects,
-          droppableContainers,
-          pointerCoordinates: { x: 50, y: top + 19 },
-        } as unknown as CollisionArgs);
-      });
-      const overId = collisions[0]?.id ?? null;
-      const overRect =
-        overId == null ? null : (droppableRects.get(String(overId)) ?? collisionRect);
-      act(() => {
-        result.current.handleDragOver({
-          active,
-          over: overId == null ? null : { id: overId, rect: overRect },
-        } as unknown as DragOverEvent);
-      });
-      return { overId, containers: result.current.containers };
-    };
-
-    const startRect = rootLayout().rootRects.get('drag-site');
-    if (!startRect) throw new Error('Missing drag-site layout');
-    const startTop = startRect.top;
-    const active = makeActive('drag-site', startTop);
-    act(() =>
-      result.current.handleDragStart({
-        active,
-        activatorEvent: new MouseEvent('mousedown', { clientX: 50, clientY: startTop + 19 }),
-      }),
+    const { result } = renderHook(() =>
+      useSiteDragController({ entries, expandedFolderIds, onApplyLayout }),
     );
+    registerLiveScene(result, entries, folderIds, expandedFolderIds);
 
-    const membership = [];
-    for (let top = startTop; top >= -10; top -= 1) {
-      const { containers } = stepRealisticDrag(active, top);
-      membership.push((containers['open-a'] ?? []).includes('drag-site'));
+    const startRect = computeLayout(
+      folderIds,
+      expandedFolderIds,
+      result.current.containers,
+    ).siteRects.get('drag-site')!;
+    const startY = startRect.top + 19;
+    pointerDownRow(result, 'drag-site', 'site', startY);
+
+    const membership: boolean[] = [];
+    for (let y = startY; y >= 40; y -= 1) {
+      pointerMoveTo(y);
+      membership.push((result.current.containers['open-a'] ?? []).includes('drag-site'));
     }
 
     let transitions = 0;
@@ -287,8 +198,6 @@ describe("useSiteDragController: holding the pointer still near an open folder's
       if (membership[i] !== membership[i - 1]) transitions += 1;
     }
 
-    // A single clean pass into the folder flips membership exactly once.
-    // More than that means it flapped in/out somewhere along the sweep.
     expect(membership[0]).toBe(false);
     expect(membership.at(-1)).toBe(true);
     expect(transitions).toBe(1);

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  canSubmitSiteForm,
   createPaneSiteForm,
   createSiteForm,
   normalizeSiteForm,
@@ -11,15 +10,18 @@ import { siteManagerDialogReducer } from '../../../src/features/sites/useSiteMan
 import type { SiteManagerDialogState } from '../../../src/features/sites/useSiteManagerDialogState.ts';
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 
+const isValidSiteForm = (form: ReturnType<typeof createSiteForm>) =>
+  Object.keys(validateSiteForm(form)).length === 0;
+
 test('connection limit round trips and rejects values without a transfer slot', () => {
   const form = createSiteForm({ id: 'ftp', name: 'FTP', host: 'example.test', maxConnections: 5 });
   assert.equal(form.maxConnections, '5');
   assert.equal(normalizeSiteForm(form).maxConnections, 5);
   for (const maxConnections of ['', '0', '2', '5', '128']) {
-    assert.equal(canSubmitSiteForm({ ...form, maxConnections }), true);
+    assert.equal(isValidSiteForm({ ...form, maxConnections }), true);
   }
   for (const maxConnections of ['1', '-1', '129', '2.5', 'abc']) {
-    assert.equal(canSubmitSiteForm({ ...form, maxConnections }), false);
+    assert.equal(isValidSiteForm({ ...form, maxConnections }), false);
   }
   assert.equal(normalizeSiteForm({ ...form, maxConnections: '' }).maxConnections, 0);
 });
@@ -52,6 +54,17 @@ test('site form normalization trims persisted fields and preserves secret intent
   assert.equal(payload.parentId, 'folder-1');
   assert.equal(payload.password, '');
   assert.equal(payload.removePassword, false);
+});
+
+test('normalizeSiteForm emits null port for WebDAV instead of FTP port 21', () => {
+  const form = createSiteForm({
+    id: 'dav-1',
+    name: 'Cloud',
+    protocol: 'webdav',
+    webdavUrl: 'https://dav.example.test/files',
+  });
+  const payload = normalizeSiteForm(form, 'dav-1');
+  assert.equal(payload.port, null);
 });
 
 test('key authentication left over from SFTP does not drop another protocol’s password', () => {
@@ -110,27 +123,27 @@ test('a missing, null or empty host and user open the editor the same way', () =
     assert.deepEqual(form, forms[0]);
     assert.equal(form.host, '');
     assert.equal(form.user, '');
-    assert.equal(canSubmitSiteForm(form), false);
+    assert.equal(isValidSiteForm(form), false);
     assert.equal(normalizeSiteForm(form).host, '');
   }
 });
 
 test('site form validation switches its required address by protocol', () => {
-  assert.equal(canSubmitSiteForm({ ...createSiteForm(), name: 'FTP', host: 'example.test' }), true);
+  assert.equal(isValidSiteForm({ ...createSiteForm(), name: 'FTP', host: 'example.test' }), true);
   assert.equal(
-    canSubmitSiteForm({ ...createSiteForm(), name: 'DAV', protocol: 'webdav', host: 'ignored' }),
+    isValidSiteForm({ ...createSiteForm(), name: 'DAV', protocol: 'webdav', host: 'ignored' }),
     false,
   );
 });
 
 test('site form validation rejects ports outside the TCP range', () => {
   const valid = { ...createSiteForm(), name: 'FTP', host: 'example.test' };
-  assert.equal(canSubmitSiteForm({ ...valid, port: '' }), true);
-  assert.equal(canSubmitSiteForm({ ...valid, port: '1' }), true);
-  assert.equal(canSubmitSiteForm({ ...valid, port: '65535' }), true);
-  assert.equal(canSubmitSiteForm({ ...valid, port: '0' }), false);
-  assert.equal(canSubmitSiteForm({ ...valid, port: '65536' }), false);
-  assert.equal(canSubmitSiteForm({ ...valid, port: 'abc' }), false);
+  assert.equal(isValidSiteForm({ ...valid, port: '' }), true);
+  assert.equal(isValidSiteForm({ ...valid, port: '1' }), true);
+  assert.equal(isValidSiteForm({ ...valid, port: '65535' }), true);
+  assert.equal(isValidSiteForm({ ...valid, port: '0' }), false);
+  assert.equal(isValidSiteForm({ ...valid, port: '65536' }), false);
+  assert.equal(isValidSiteForm({ ...valid, port: 'abc' }), false);
 });
 
 test('validateSiteForm reports per-field validation keys for server and local bookmarks', () => {
@@ -162,7 +175,6 @@ test('validateSiteForm reports per-field validation keys for server and local bo
 
 test('site manager dialog reducer supports atomic modal transitions and functional updates', () => {
   const initialState: SiteManagerDialogState = {
-    editingId: null,
     form: createSiteForm(),
     error: 'old',
     errors: [{ id: 1, text: 'old' }],
@@ -176,17 +188,22 @@ test('site manager dialog reducer supports atomic modal transitions and function
     renamingSiteId: null,
     renameSiteName: '',
   };
-  const editing = siteManagerDialogReducer(initialState, {
+  const renaming = siteManagerDialogReducer(initialState, {
     type: 'patch',
-    value: { editingId: 'site-1', error: '' },
+    value: { renamingFolderId: 'folder-1', error: '' },
   });
-  assert.deepEqual(editing, { ...initialState, editingId: 'site-1', error: '', errors: [] });
+  assert.deepEqual(renaming, {
+    ...initialState,
+    renamingFolderId: 'folder-1',
+    error: '',
+    errors: [],
+  });
   assert.equal(
-    siteManagerDialogReducer(editing, {
+    siteManagerDialogReducer(renaming, {
       type: 'set',
-      key: 'editingId',
+      key: 'renamingFolderId',
       value: (id: string | null) => `${id}-copy`,
-    }).editingId,
-    'site-1-copy',
+    }).renamingFolderId,
+    'folder-1-copy',
   );
 });

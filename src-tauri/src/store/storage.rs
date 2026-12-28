@@ -144,6 +144,7 @@ pub(super) mod fault_injection {
     struct FaultSpec {
         stage: WriteStage,
         target: TargetKind,
+        file_prefix: Option<&'static str>,
         remaining: Option<usize>,
         make_error: fn() -> std::io::Error,
     }
@@ -168,12 +169,24 @@ pub(super) mod fault_injection {
         remaining: Option<usize>,
         make_error: fn() -> std::io::Error,
     ) -> FaultGuard {
+        arm_for_file(dir, None, stage, target, remaining, make_error)
+    }
+
+    pub(crate) fn arm_for_file(
+        dir: &Path,
+        file_prefix: Option<&'static str>,
+        stage: WriteStage,
+        target: TargetKind,
+        remaining: Option<usize>,
+        make_error: fn() -> std::io::Error,
+    ) -> FaultGuard {
         let key = dir.to_path_buf();
         registry().lock().unwrap().insert(
             key.clone(),
             FaultSpec {
                 stage,
                 target,
+                file_prefix,
                 remaining,
                 make_error,
             },
@@ -192,10 +205,13 @@ pub(super) mod fault_injection {
         if spec.stage != stage {
             return Ok(());
         }
-        let is_backup = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.contains(".last-good."));
+        let file_name = path.file_name().and_then(|name| name.to_str());
+        if let Some(prefix) = spec.file_prefix
+            && !file_name.is_some_and(|name| name.contains(prefix))
+        {
+            return Ok(());
+        }
+        let is_backup = file_name.is_some_and(|name| name.contains(".last-good."));
         let matches = match spec.target {
             TargetKind::Main => !is_backup,
             TargetKind::Backup => is_backup,

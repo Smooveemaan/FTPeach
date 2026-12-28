@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react';
-import type { DragStartEvent } from '@dnd-kit/core';
 import { useTranslation } from 'react-i18next';
 import Modal, { ModalFooterActions } from '../../components/Modal.tsx';
 import ConfirmDialog from '../../components/ConfirmDialog.tsx';
@@ -12,7 +12,7 @@ import NoticeText from '../../components/NoticeText.tsx';
 import Icon from '../../components/Icon.tsx';
 import { isolate } from '../../shared/bidi.ts';
 import { subscribeDevError } from '../../shared/devError.ts';
-import { commandResultError, friendlyError } from '../../shared/errorMessages.ts';
+import { commandResultError, errorMessage, friendlyError } from '../../shared/errorMessages.ts';
 import { handler, reportRejection } from '../../shared/asyncFailure.ts';
 import { portAfterProtocolChange } from '../../shared/siteContracts.ts';
 import type { ManagedSite, SiteProtocol } from '../../shared/siteContracts.ts';
@@ -46,11 +46,12 @@ import { useSiteManagerDialogState } from './useSiteManagerDialogState.ts';
 import type { SiteDeleteTarget } from './useSiteManagerDialogState.ts';
 import { useSiteManagerMutations } from './useSiteManagerMutations.ts';
 import { useSiteSecrets } from './useSiteSecrets.ts';
-import { canMoveEntriesToFolder, resolveEffectiveDragIds } from './siteDragModel.ts';
+import { resolveEffectiveDragIds } from './siteDragModel.ts';
+import { moveEntriesMenuItems } from './siteMenuItems.ts';
 import {
   buildVisibleTreeRows,
-  canCreateSubfolder,
   entriesForManager,
+  formatBranchSummary,
   hasDuplicateSiblingFolder,
   loadCollapsedFolderIds,
   loadSortMode,
@@ -82,9 +83,6 @@ export interface SiteManagerDialogProps {
 
 const NARROW_BREAKPOINT_PX = 680;
 
-const errorMessage = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
-
 const FIELD_ERROR_ORDER: readonly SiteFormErrorField[] = [
   'name',
   'localPath',
@@ -99,9 +97,8 @@ function isNarrowViewport(): boolean {
   return window.innerWidth / getInterfaceScale() <= NARROW_BREAKPOINT_PX;
 }
 
-function defaultSelectionFor(entries: readonly ManagedSite[]): string | null {
-  const firstItem = entries.find((entry) => entry.kind !== 'folder');
-  return firstItem?.id ?? entries[0]?.id ?? null;
+function scopeOfEntry(entry: ManagedSite): SiteManagerKind {
+  return entry.kind === 'local' || entry.managerScope === 'localPaths' ? 'localPaths' : 'bookmarks';
 }
 
 export default function SiteManagerDialog({
@@ -121,6 +118,9 @@ export default function SiteManagerDialog({
   const { t } = useTranslation();
   const formatLogTime = useLogTimeFormatter();
   const isCompactSave = Boolean(initialForm);
+  const siteFormId = useId();
+  const folderFormId = useId();
+  const addFolderButtonRef = useRef<HTMLButtonElement>(null);
 
   const [activeScope, setActiveScope] = useState<SiteManagerKind>(managerKind);
   useEffect(() => {
@@ -208,7 +208,6 @@ export default function SiteManagerDialog({
     addingFolder,
     addingFolderParentId,
     dismissError,
-    editingId,
     errors,
     form,
     newFolderName,
@@ -249,24 +248,18 @@ export default function SiteManagerDialog({
     searchInputRef.current?.blur();
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(() =>
-    isCompactSave ? '__new__' : defaultSelectionFor(displayEntries),
+    isCompactSave ? '__new__' : null,
   );
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => {
-    const initial = isCompactSave ? null : defaultSelectionFor(displayEntries);
-    return initial ? new Set([initial]) : new Set();
-  });
-  const selectionAnchorRef = useRef<string | null>(
-    isCompactSave ? null : defaultSelectionFor(displayEntries),
-  );
-  const [focusedRowId, setFocusedRowId] = useState<string | null>(() =>
-    isCompactSave ? null : defaultSelectionFor(displayEntries),
-  );
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const selectionAnchorRef = useRef<string | null>(null);
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const lastSelectedByScopeRef = useRef<Partial<Record<SiteManagerKind, string | null>>>({});
   const multiMoveMenu = useAnchoredMenu();
   const [editorResetSeq, setEditorResetSeq] = useState(0);
   const [autoFocusNewName, setAutoFocusNewName] = useState(isCompactSave);
   const [rsaKeySelected, setRsaKeySelected] = useState(false);
   const [pendingFolderName, setPendingFolderName] = useState('');
-  const folderDraftRef = useRef('');
+  const [inlineFolderDraft, setInlineFolderDraft] = useState('');
   const [fieldErrors, setFieldErrors] = useState<SiteFormErrors>({});
   const [focusFieldSignal, setFocusFieldSignal] = useState<{
     field: SiteFormErrorField;
@@ -274,6 +267,7 @@ export default function SiteManagerDialog({
   } | null>(null);
   const [, bumpSecretSeq] = useState(0);
   const [folderDraft, setFolderDraft] = useState<FolderDraft>({ name: '', parentId: null });
+  const folderBaselineRef = useRef<FolderDraft>({ name: '', parentId: null });
   const [folderFieldError, setFolderFieldError] = useState('');
   const [folderErrorFocusSeq, setFolderErrorFocusSeq] = useState(0);
   const [pendingDirtyAction, setPendingDirtyAction] = useState<(() => void) | null>(null);
@@ -281,7 +275,6 @@ export default function SiteManagerDialog({
   const pendingSelectIdRef = useRef<string | null>(null);
 
   const [notice, showNotice] = useStatusNotice();
-  const showingNotice = Boolean(notice);
   const folderCount = managedEntries.filter((entry) => entry.kind === 'folder').length;
   const [footerFitRef, footerFitLevel] = useFitLevel<HTMLDivElement>(1, `${notice?.id ?? ''}`);
   const [footerRef, footerTruncated] = useTruncated<HTMLDivElement>([notice?.id, footerFitLevel]);
@@ -289,38 +282,39 @@ export default function SiteManagerDialog({
   const [showImportOptions, setShowImportOptions] = useState(false);
   const moreMenu = useAnchoredMenu();
 
+  const onDragActivateRef = useRef<(id: string) => void>(() => {});
+
   const {
     activeDragIds,
     activeEntry,
     activeId,
-    activeRect,
+    overlayRect,
     canCollapseSource,
-    collisionDetection,
     containers,
     dragContentHeight,
-    dropIndicator,
     dropTargetFolderId,
     dropTargetRoot,
     entriesById,
-    handleDragCancel,
-    handleDragEnd,
-    handleDragOver,
-    handleDragStart,
+    rowShifts,
+    handleRowPointerDown,
     localEntries,
-    modifiers,
     moveEntryBy,
     reparentEntries,
     reparentEntry,
     registerRowNode,
-    sensors,
+    registerRootZoneNode,
+    registerOverlayNode,
     setLocalEntries,
   } = useSiteDragController({
     entries: displayEntries,
     manualEntries: managedEntries,
+    sortVisibleEntries:
+      sortMode === 'manual' ? undefined : (list) => sortManagedEntries(list, sortMode),
     managerScope: activeScope,
     reorderEnabled: sortMode === 'manual',
     selectedIds,
     expandedFolderIds,
+    onDragActivate: (id) => onDragActivateRef.current(id),
     onExpandFolder: expandFolder,
     onApplyLayout,
     onCommitSuccess: () => setError(''),
@@ -345,6 +339,25 @@ export default function SiteManagerDialog({
         : selectedEntry && selectedEntry.kind !== 'folder'
           ? selectedEntry.id
           : null;
+
+  // Monotonic generation for the active editor context so a deferred vault-unlock
+  // retry cannot overwrite a different item or fire stale navigation callbacks.
+  const editorContextRef = useRef({
+    editingId: activeSiteEditingId,
+    scope: activeScope,
+    generation: 0,
+  });
+  if (
+    editorContextRef.current.editingId !== activeSiteEditingId ||
+    editorContextRef.current.scope !== activeScope
+  ) {
+    editorContextRef.current = {
+      editingId: activeSiteEditingId,
+      scope: activeScope,
+      generation: editorContextRef.current.generation + 1,
+    };
+  }
+  const getContextGeneration = useCallback(() => editorContextRef.current.generation, []);
 
   const handleVaultLocked = useCallback(() => {
     setEditorResetSeq((seq) => seq + 1);
@@ -385,40 +398,38 @@ export default function SiteManagerDialog({
     if (initializedRef.current || isCompactSave) return;
     initializedRef.current = true;
     if (selectedEntry && selectedEntry.kind === 'folder') {
-      setFolderDraft({ name: selectedEntry.name, parentId: selectedEntry.parentId ?? null });
-      patch({ editingId: null });
+      const nextFolder = { name: selectedEntry.name, parentId: selectedEntry.parentId ?? null };
+      folderBaselineRef.current = nextFolder;
+      setFolderDraft(nextFolder);
     } else if (selectedEntry) {
       const next = createSiteForm(selectedEntry);
       editorBaselineRef.current = next;
-      patch({ editingId: selectedEntry.id, form: next });
+      patch({ form: next });
     }
   }, [isCompactSave, patch, selectedEntry]);
 
   const clearPendingFolder = useCallback(() => {
-    folderDraftRef.current = '';
+    setInlineFolderDraft('');
     setPendingFolderName('');
   }, []);
 
   const readPendingFolderName = useCallback(() => {
-    const liveDraft = folderDraftRef.current.trim();
+    const liveDraft = inlineFolderDraft.trim();
     if (liveDraft) return liveDraft;
     return form.parentId === PENDING_FOLDER_ID ? pendingFolderName : '';
-  }, [form.parentId, pendingFolderName]);
+  }, [form.parentId, inlineFolderDraft, pendingFolderName]);
 
   const siteDirty =
     activeSiteEditingId !== null &&
     (!siteFormsEqual(form, editorBaselineRef.current) ||
       secretsChanged() ||
-      Boolean(folderDraftRef.current.trim()) ||
+      Boolean(inlineFolderDraft.trim()) ||
       Boolean(pendingFolderName));
 
-  const folderDirty = useMemo(() => {
-    if (!selectedEntry || selectedEntry.kind !== 'folder') return false;
-    return (
-      folderDraft.name !== selectedEntry.name ||
-      (folderDraft.parentId ?? null) !== (selectedEntry.parentId ?? null)
-    );
-  }, [folderDraft, selectedEntry]);
+  const folderDirty =
+    selectedEntry?.kind === 'folder' &&
+    (folderDraft.name !== folderBaselineRef.current.name ||
+      (folderDraft.parentId ?? null) !== (folderBaselineRef.current.parentId ?? null));
 
   const isDirty = isCompactSave ? siteDirty : selectedIsFolder ? folderDirty : siteDirty;
 
@@ -435,15 +446,16 @@ export default function SiteManagerDialog({
       selectionAnchorRef.current = targetId;
       setFocusedRowId(targetId);
       if (target.kind === 'folder') {
-        setFolderDraft({ name: target.name, parentId: target.parentId ?? null });
+        const nextFolder = { name: target.name, parentId: target.parentId ?? null };
+        folderBaselineRef.current = nextFolder;
+        setFolderDraft(nextFolder);
         setFolderFieldError('');
-        patch({ editingId: null });
       } else {
         const next = createSiteForm(target);
         editorBaselineRef.current = next;
         resetSecrets();
         setEditorResetSeq((seq) => seq + 1);
-        patch({ editingId: target.id, form: next });
+        patch({ form: next });
       }
       return;
     }
@@ -466,10 +478,6 @@ export default function SiteManagerDialog({
           }
           return;
         }
-        // Wait one render when activeScope switched and localEntries hasn't synced yet.
-        if ([...selectedIds].some((id) => displayEntries.some((entry) => entry.id === id))) {
-          return;
-        }
         setSelectedIds(new Set());
         return;
       }
@@ -478,55 +486,40 @@ export default function SiteManagerDialog({
     if (selectedId === '__new__' || selectedId === null) return;
     const current = entriesById.get(selectedId);
     if (!current) {
-      // Wait one render when activeScope switched and useSiteDragController
-      // has not yet synchronized localEntries to the new displayEntries.
-      if (displayEntries.some((entry) => entry.id === selectedId)) return;
-      const fallbackId = defaultSelectionFor(displayEntries);
-      setSelectedId(fallbackId);
-      setSelectedIds((prev) => {
-        if (fallbackId == null) return prev.size === 0 ? prev : new Set();
-        return prev.size === 1 && prev.has(fallbackId) ? prev : new Set([fallbackId]);
-      });
-      selectionAnchorRef.current = fallbackId;
-      setFocusedRowId(fallbackId);
-      const fallback = fallbackId ? entriesById.get(fallbackId) : null;
-      if (fallback?.kind === 'folder') {
-        setFolderDraft({ name: fallback.name, parentId: fallback.parentId ?? null });
-        setFolderFieldError('');
-        patch({ editingId: null });
-      } else if (fallback) {
-        const next = createSiteForm(fallback);
-        editorBaselineRef.current = next;
-        resetSecrets();
-        setEditorResetSeq((seq) => seq + 1);
-        patch({ editingId: fallback.id, form: next });
-      } else {
-        setNarrowPane('tree');
-        patch({ editingId: null });
-      }
+      setSelectedId(null);
+      setSelectedIds((prev) => (prev.size === 0 ? prev : new Set()));
+      selectionAnchorRef.current = null;
+      setFocusedRowId(null);
+      setNarrowPane('tree');
       return;
     }
     // Sync clean inspector when entry changed externally (inline rename, DnD reparent, import).
     if (current.kind === 'folder') {
       if (!folderDirty) {
-        setFolderDraft({ name: current.name, parentId: current.parentId ?? null });
+        const nextFolder = { name: current.name, parentId: current.parentId ?? null };
+        if (
+          nextFolder.name !== folderBaselineRef.current.name ||
+          nextFolder.parentId !== folderBaselineRef.current.parentId
+        ) {
+          folderBaselineRef.current = nextFolder;
+          setFolderDraft(nextFolder);
+        }
       }
     } else if (!siteDirty) {
       const next = createSiteForm(current);
-      if (!siteFormsEqual(next, editorBaselineRef.current) || editingId !== current.id) {
+      if (!siteFormsEqual(next, editorBaselineRef.current)) {
         editorBaselineRef.current = next;
         resetSecrets();
         setEditorResetSeq((seq) => seq + 1);
-        patch({ editingId: current.id, form: next });
+        patch({ form: next });
       }
     }
   }, [
-    displayEntries,
-    editingId,
     entriesById,
     folderDirty,
     isCompactSave,
     isMultiSelected,
+    localEntries,
     patch,
     resetSecrets,
     selectedId,
@@ -553,6 +546,7 @@ export default function SiteManagerDialog({
 
   const selectEntryImmediate = useCallback(
     (entry: ManagedSite, openNarrowInspector = true) => {
+      pendingSelectIdRef.current = null;
       setRsaKeySelected(false);
       clearPendingFolder();
       setFieldErrors({});
@@ -563,13 +557,15 @@ export default function SiteManagerDialog({
       setSelectedIds(new Set([entry.id]));
       selectionAnchorRef.current = entry.id;
       setFocusedRowId(entry.id);
+      lastSelectedByScopeRef.current[scopeOfEntry(entry)] = entry.id;
       if (openNarrowInspector) setNarrowPane('inspector');
       if (entry.kind === 'folder') {
-        setFolderDraft({ name: entry.name, parentId: entry.parentId ?? null });
+        const nextFolder = { name: entry.name, parentId: entry.parentId ?? null };
+        folderBaselineRef.current = nextFolder;
+        setFolderDraft(nextFolder);
         patch({
           addingFolder: false,
           addingFolderParentId: null,
-          editingId: null,
           error: '',
           renamingFolderId: null,
           renamingSiteId: null,
@@ -581,7 +577,6 @@ export default function SiteManagerDialog({
         patch({
           addingFolder: false,
           addingFolderParentId: null,
-          editingId: entry.id,
           error: '',
           form: nextForm,
           renamingFolderId: null,
@@ -597,6 +592,7 @@ export default function SiteManagerDialog({
       parentId: string | null = null,
       kind: 'site' | 'local' = isLocalPathManager ? 'local' : 'site',
     ) => {
+      pendingSelectIdRef.current = null;
       const nextForm: SiteForm = { ...createSiteForm(), kind, parentId };
       setRsaKeySelected(false);
       clearPendingFolder();
@@ -613,7 +609,6 @@ export default function SiteManagerDialog({
       patch({
         addingFolder: false,
         addingFolderParentId: null,
-        editingId: '__new__',
         error: '',
         form: nextForm,
         renamingFolderId: null,
@@ -624,6 +619,10 @@ export default function SiteManagerDialog({
   );
 
   const discardCurrentChanges = useCallback(() => {
+    editorContextRef.current = {
+      ...editorContextRef.current,
+      generation: editorContextRef.current.generation + 1,
+    };
     clearPendingFolder();
     setFieldErrors({});
     setFolderFieldError('');
@@ -634,21 +633,24 @@ export default function SiteManagerDialog({
       return;
     }
     if (selectedId === '__new__') {
-      const fallbackId = defaultSelectionFor(displayEntries);
-      const fallback = fallbackId ? entriesById.get(fallbackId) : null;
+      const rememberedId = lastSelectedByScopeRef.current[activeScope] ?? null;
+      const fallback = rememberedId ? entriesById.get(rememberedId) : null;
       if (fallback) {
         selectEntryImmediate(fallback, false);
       } else {
         setSelectedId(null);
         setSelectedIds(new Set());
         selectionAnchorRef.current = null;
+        setFocusedRowId(null);
         setNarrowPane('tree');
-        patch({ editingId: null, error: '' });
+        patch({ error: '' });
       }
       return;
     }
     if (selectedEntry?.kind === 'folder') {
-      setFolderDraft({ name: selectedEntry.name, parentId: selectedEntry.parentId ?? null });
+      const nextFolder = { name: selectedEntry.name, parentId: selectedEntry.parentId ?? null };
+      folderBaselineRef.current = nextFolder;
+      setFolderDraft(nextFolder);
       setError('');
     } else if (selectedEntry) {
       const resetForm = createSiteForm(selectedEntry);
@@ -657,8 +659,8 @@ export default function SiteManagerDialog({
       patch({ form: resetForm, error: '' });
     }
   }, [
+    activeScope,
     clearPendingFolder,
-    displayEntries,
     entriesById,
     isCompactSave,
     onClose,
@@ -720,7 +722,6 @@ export default function SiteManagerDialog({
         patch({
           addingFolder: false,
           addingFolderParentId: null,
-          editingId: null,
           renamingFolderId: null,
           renamingSiteId: null,
         });
@@ -738,24 +739,33 @@ export default function SiteManagerDialog({
     ],
   );
 
+  const isSearching = searchQuery.trim().length > 0;
+  const visibleTreeRows = useMemo(
+    () => buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery),
+    [expandedFolderIds, localEntries, searchQuery],
+  );
+  const visibleRowIdSet = useMemo(
+    () => new Set(visibleTreeRows.map((row) => row.id)),
+    [visibleTreeRows],
+  );
+
   const extendSelectionRange = useCallback(
     (entry: ManagedSite) => {
       guardDirty(() => {
-        const visible = buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery);
-        const targetIndex = visible.findIndex((row) => row.id === entry.id);
+        const targetIndex = visibleTreeRows.findIndex((row) => row.id === entry.id);
         if (targetIndex < 0) {
           selectEntryImmediate(entry, false);
           return;
         }
         const anchorId = selectionAnchorRef.current ?? selectedId ?? focusedRowId;
-        let anchorIndex = anchorId ? visible.findIndex((row) => row.id === anchorId) : -1;
+        let anchorIndex = anchorId ? visibleTreeRows.findIndex((row) => row.id === anchorId) : -1;
         if (anchorIndex < 0) {
           anchorIndex = targetIndex;
           selectionAnchorRef.current = entry.id;
         }
         const [start, end] =
           anchorIndex <= targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
-        const rangeIds = visible.slice(start, end + 1).map((row) => row.id);
+        const rangeIds = visibleTreeRows.slice(start, end + 1).map((row) => row.id);
         if (rangeIds.length <= 1) {
           selectEntryImmediate(entry, false);
           return;
@@ -771,7 +781,6 @@ export default function SiteManagerDialog({
         patch({
           addingFolder: false,
           addingFolderParentId: null,
-          editingId: null,
           renamingFolderId: null,
           renamingSiteId: null,
         });
@@ -779,15 +788,13 @@ export default function SiteManagerDialog({
     },
     [
       clearPendingFolder,
-      expandedFolderIds,
       focusedRowId,
       guardDirty,
-      localEntries,
       patch,
       resetSecrets,
-      searchQuery,
       selectEntryImmediate,
       selectedId,
+      visibleTreeRows,
     ],
   );
 
@@ -812,10 +819,9 @@ export default function SiteManagerDialog({
 
   const selectAllVisible = useCallback(() => {
     guardDirty(() => {
-      const visible = buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery);
-      if (visible.length === 0) return;
-      if (visible.length === 1) {
-        selectEntryImmediate(visible[0]!.entry, false);
+      if (visibleTreeRows.length === 0) return;
+      if (visibleTreeRows.length === 1) {
+        selectEntryImmediate(visibleTreeRows[0]!.entry, false);
         return;
       }
       setRsaKeySelected(false);
@@ -823,29 +829,20 @@ export default function SiteManagerDialog({
       setFieldErrors({});
       setFolderFieldError('');
       resetSecrets();
-      setSelectedIds(new Set(visible.map((row) => row.id)));
-      setSelectedId(visible[0]!.id);
-      if (!selectionAnchorRef.current) selectionAnchorRef.current = visible[0]!.id;
+      setSelectedIds(new Set(visibleTreeRows.map((row) => row.id)));
+      setSelectedId(visibleTreeRows[0]!.id);
+      if (!selectionAnchorRef.current) selectionAnchorRef.current = visibleTreeRows[0]!.id;
       patch({
         addingFolder: false,
         addingFolderParentId: null,
-        editingId: null,
         renamingFolderId: null,
         renamingSiteId: null,
       });
     });
-  }, [
-    clearPendingFolder,
-    expandedFolderIds,
-    guardDirty,
-    localEntries,
-    patch,
-    resetSecrets,
-    searchQuery,
-    selectEntryImmediate,
-  ]);
+  }, [clearPendingFolder, guardDirty, patch, resetSecrets, selectEntryImmediate, visibleTreeRows]);
 
   const clearSelectionImmediate = useCallback(() => {
+    pendingSelectIdRef.current = null;
     setRsaKeySelected(false);
     clearPendingFolder();
     setFieldErrors({});
@@ -856,15 +853,15 @@ export default function SiteManagerDialog({
     setSelectedIds(new Set());
     selectionAnchorRef.current = null;
     setFocusedRowId(null);
+    lastSelectedByScopeRef.current[activeScope] = null;
     setNarrowPane('tree');
     patch({
       addingFolder: false,
       addingFolderParentId: null,
-      editingId: null,
       renamingFolderId: null,
       renamingSiteId: null,
     });
-  }, [clearPendingFolder, patch, resetSecrets]);
+  }, [activeScope, clearPendingFolder, patch, resetSecrets]);
 
   const handleClearSelection = useCallback(() => {
     if (addingFolder || renamingFolderId || renamingSiteId) return;
@@ -926,7 +923,9 @@ export default function SiteManagerDialog({
             : entry,
         ),
       );
-      setFolderDraft({ name: trimmed, parentId: folderDraft.parentId });
+      const nextFolder = { name: trimmed, parentId: folderDraft.parentId };
+      folderBaselineRef.current = nextFolder;
+      setFolderDraft(nextFolder);
       return true;
     } catch (cause) {
       setError(errorMessage(cause) || t('siteManagerDialog.saveFailed'));
@@ -948,7 +947,11 @@ export default function SiteManagerDialog({
   ]);
 
   const handleSiteSaved = useCallback(
-    (savedId: string | undefined, resolvedParentId: string | null) => {
+    (
+      savedId: string | undefined,
+      resolvedParentId: string | null,
+      submittedSecrets: { hasPassword: boolean; hasKeyPassphrase: boolean },
+    ) => {
       if (isCompactSave) {
         onClose();
         return;
@@ -958,13 +961,11 @@ export default function SiteManagerDialog({
         parentId: resolvedParentId,
         password: '',
         keyPassphrase: '',
-        hasPassword: form.removePassword
-          ? false
-          : form.hasPassword || Boolean(readSecrets().password),
+        hasPassword: form.removePassword ? false : form.hasPassword || submittedSecrets.hasPassword,
         removePassword: false,
         hasKeyPassphrase: form.removeKeyPassphrase
           ? false
-          : form.hasKeyPassphrase || Boolean(readSecrets().keyPassphrase),
+          : form.hasKeyPassphrase || submittedSecrets.hasKeyPassphrase,
         removeKeyPassphrase: false,
       };
       editorBaselineRef.current = nextBaseline;
@@ -977,20 +978,18 @@ export default function SiteManagerDialog({
           setSelectedIds(new Set([savedId]));
           selectionAnchorRef.current = savedId;
           setFocusedRowId(savedId);
-          patch({ editingId: savedId, form: nextBaseline });
+          patch({ form: nextBaseline });
         } else {
-          const fallbackId = defaultSelectionFor(displayEntries);
-          setSelectedId(fallbackId);
-          setSelectedIds(fallbackId ? new Set([fallbackId]) : new Set());
-          selectionAnchorRef.current = fallbackId;
-          setFocusedRowId(fallbackId);
-          patch({ editingId: fallbackId });
+          setSelectedId(null);
+          setSelectedIds(new Set());
+          selectionAnchorRef.current = null;
+          setFocusedRowId(null);
         }
       } else {
         patch({ form: nextBaseline });
       }
     },
-    [displayEntries, form, isCompactSave, onClose, patch, readSecrets, resetSecrets, selectedId],
+    [form, isCompactSave, onClose, patch, resetSecrets, selectedId],
   );
 
   const handleEntryDeleted = useCallback(
@@ -1007,6 +1006,9 @@ export default function SiteManagerDialog({
           if (editorBaselineRef.current.parentId === target.id) {
             editorBaselineRef.current = { ...editorBaselineRef.current, parentId: grandparentId };
           }
+          if (folderBaselineRef.current.parentId === target.id) {
+            folderBaselineRef.current = { ...folderBaselineRef.current, parentId: grandparentId };
+          }
           setForm((current) =>
             current.parentId === target.id ? { ...current, parentId: grandparentId } : current,
           );
@@ -1017,9 +1019,8 @@ export default function SiteManagerDialog({
         return;
       }
       if (selectedIds.size > 1) return;
-      const visible = buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery);
-      const index = visible.findIndex((row) => row.id === target.id);
-      const neighbor = visible[index + 1] ?? visible[index - 1] ?? null;
+      const index = visibleTreeRows.findIndex((row) => row.id === target.id);
+      const neighbor = visibleTreeRows[index + 1] ?? visibleTreeRows[index - 1] ?? null;
       if (neighbor) {
         selectEntryImmediate(neighbor.entry, false);
       } else {
@@ -1028,20 +1029,9 @@ export default function SiteManagerDialog({
         selectionAnchorRef.current = null;
         setFocusedRowId(null);
         setNarrowPane('tree');
-        patch({ editingId: null });
       }
     },
-    [
-      entriesById,
-      expandedFolderIds,
-      localEntries,
-      patch,
-      searchQuery,
-      selectEntryImmediate,
-      selectedId,
-      selectedIds.size,
-      setForm,
-    ],
+    [entriesById, selectEntryImmediate, selectedId, selectedIds.size, setForm, visibleTreeRows],
   );
 
   const handleFolderCreated = useCallback((folderId: string | undefined) => {
@@ -1059,7 +1049,8 @@ export default function SiteManagerDialog({
     pendingDuplicate,
     setPendingDuplicate,
   } = useSiteManagerMutations({
-    dialog: { ...dialog, editingId: activeSiteEditingId },
+    dialog,
+    editingId: activeSiteEditingId,
     entries: managedEntries,
     isLocalPathManager,
     readPendingFolderName,
@@ -1067,6 +1058,8 @@ export default function SiteManagerDialog({
     onValidationFailed: handleValidationFailed,
     readSecrets,
     saveFailedMessage: t('siteManagerDialog.saveFailed'),
+    duplicateFolderMessage: t('siteManagerDialog.validation.duplicateFolderName'),
+    getContextGeneration,
     onSave,
     onDelete,
     onSaveFolder,
@@ -1080,6 +1073,8 @@ export default function SiteManagerDialog({
   });
 
   const duplicateSite = async (site: ManagedSite) => {
+    if (saving) return;
+    setSaving(true);
     const copy = {
       ...createSiteForm(site),
       name: duplicateName(
@@ -1101,6 +1096,8 @@ export default function SiteManagerDialog({
       }
     } catch (cause) {
       setError(errorMessage(cause) || t('siteManagerDialog.saveFailed'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1217,11 +1214,7 @@ export default function SiteManagerDialog({
   };
 
   const startAddFolderFromToolbar = () => {
-    const targetParent =
-      selectedEntry?.kind === 'folder' && canCreateSubfolder(selectedEntry.id, entriesById)
-        ? selectedEntry.id
-        : null;
-    startAddFolder(targetParent);
+    startAddFolder(null);
   };
 
   const startAddBookmarkFromToolbar = () => {
@@ -1235,28 +1228,43 @@ export default function SiteManagerDialog({
   };
 
   const startRenameFolder = (folder: ManagedSite) => {
-    patch({
-      addingFolder: false,
-      addingFolderParentId: null,
-      renameFolderName: folder.name,
-      renamingFolderId: folder.id,
-      renamingSiteId: null,
-    });
+    const isCurrent = folder.id === selectedId;
+    const begin = () =>
+      patch({
+        addingFolder: false,
+        addingFolderParentId: null,
+        renameFolderName: isCurrent ? folderBaselineRef.current.name || folder.name : folder.name,
+        renamingFolderId: folder.id,
+        renamingSiteId: null,
+      });
+    if (isCurrent && isDirty) {
+      guardDirty(begin);
+      return;
+    }
+    begin();
   };
 
   const startRenameSite = (site: ManagedSite) => {
-    patch({
-      addingFolder: false,
-      addingFolderParentId: null,
-      renameSiteName: site.name,
-      renamingFolderId: null,
-      renamingSiteId: site.id,
-    });
+    const isCurrent = site.id === selectedId;
+    const begin = () =>
+      patch({
+        addingFolder: false,
+        addingFolderParentId: null,
+        renameSiteName: isCurrent ? editorBaselineRef.current.name.trim() || site.name : site.name,
+        renamingFolderId: null,
+        renamingSiteId: site.id,
+      });
+    if (isCurrent && isDirty) {
+      guardDirty(begin);
+      return;
+    }
+    begin();
   };
 
   const requestScopeChange = (nextScope: SiteManagerKind) => {
     if (nextScope === activeScope) return;
     guardDirty(() => {
+      pendingSelectIdRef.current = null;
       closeSearch();
       setActiveScope(nextScope);
       setNarrowPane('tree');
@@ -1264,18 +1272,18 @@ export default function SiteManagerDialog({
         entriesForManager(entries, nextScope),
         loadSortMode(nextScope),
       );
-      const nextFirstId = defaultSelectionFor(nextEntries);
-      const nextFirst = nextFirstId
-        ? (nextEntries.find((e) => e.id === nextFirstId) ?? null)
+      const rememberedId = lastSelectedByScopeRef.current[nextScope] ?? null;
+      const remembered = rememberedId
+        ? (nextEntries.find((e) => e.id === rememberedId) ?? null)
         : null;
-      if (nextFirst) {
-        selectEntryImmediate(nextFirst, false);
+      if (remembered) {
+        selectEntryImmediate(remembered, false);
       } else {
         setSelectedId(null);
         setSelectedIds(new Set());
         selectionAnchorRef.current = null;
         setFocusedRowId(null);
-        patch({ editingId: null, error: '' });
+        patch({ error: '' });
       }
     });
   };
@@ -1293,13 +1301,13 @@ export default function SiteManagerDialog({
     {
       id: 'expand-all',
       label: t('siteManagerDialog.expandAllFolders'),
-      disabled: folderCount === 0,
+      disabled: folderCount === 0 || isSearching,
       onClick: expandAllFolders,
     },
     {
       id: 'collapse-all',
       label: t('siteManagerDialog.collapseAllFolders'),
-      disabled: folderCount === 0,
+      disabled: folderCount === 0 || isSearching,
       onClick: collapseAllFolders,
     },
     { separator: true },
@@ -1320,7 +1328,8 @@ export default function SiteManagerDialog({
     folders: displayEntries.filter((entry) => entry.kind === 'folder'),
     pendingFolderName,
     onPendingFolderChange: setPendingFolderName,
-    folderDraftRef,
+    inlineFolderDraft,
+    onInlineFolderDraftChange: setInlineFolderDraft,
     fieldErrors,
     focusFieldSignal,
     onClearFieldError: clearFieldError,
@@ -1328,6 +1337,7 @@ export default function SiteManagerDialog({
     onField: handleField,
     onProtocolChange: handleProtocolChange,
     onChooseKeyFile: chooseKeyFile,
+    onClearKeyFile: () => setRsaKeySelected(false),
     onChooseCaCertFile: chooseCaCertFile,
     onChooseLocalPath: chooseLocalPath,
     onRevealSecret: revealSavedSecret,
@@ -1383,8 +1393,8 @@ export default function SiteManagerDialog({
           closeDisabled={saving}
           footer={
             <ModalFooterActions
-              onCancel={onClose}
-              onConfirm={handler(() => void handleSubmit())}
+              onCancel={requestClose}
+              confirmForm={siteFormId}
               confirmLabel={t('common.save')}
               cancelDisabled={saving}
               confirmDisabled={saving}
@@ -1393,7 +1403,14 @@ export default function SiteManagerDialog({
         >
           <div className="site-manage-editor-area">
             <div className="site-manage-editor-scroll">
-              <SiteEditor key={`compact-${editorResetSeq}`} {...sharedEditorProps} autoFocusName />
+              <SiteEditor
+                key={`compact-${editorResetSeq}`}
+                formId={siteFormId}
+                isNew
+                onSubmit={handler(() => void handleSubmit())}
+                {...sharedEditorProps}
+                autoFocusName
+              />
             </div>
             {errors.length > 0 && (
               <StatusStripMessage
@@ -1420,10 +1437,8 @@ export default function SiteManagerDialog({
               void handleSubmit(false, readSecrets());
             }}
             onDiscard={() => {
-              const next = pendingDirtyAction;
               setPendingDirtyAction(null);
               discardCurrentChanges();
-              next();
             }}
             onCancel={() => setPendingDirtyAction(null)}
           />
@@ -1445,35 +1460,37 @@ export default function SiteManagerDialog({
         isLocalPathManager ? 'siteManagerDialog.titleLocalPathList' : 'siteManagerDialog.titleList',
       );
 
-  const handleTreeDragStart = (event: DragStartEvent) => {
-    const dragId = String(event.active.id);
-    if (selectedIds.size > 1 && !selectedIds.has(dragId) && !isDirty) {
+  onDragActivateRef.current = (dragId: string) => {
+    if (!selectedIds.has(dragId) && !isDirty) {
       const dragged = entriesById.get(dragId);
       if (dragged) selectEntryImmediate(dragged, false);
     }
-    handleDragStart(event);
   };
 
   const hasNoSearchMatches =
-    searchQuery.trim().length > 0 &&
+    isSearching && !isDirty && selectedId !== '__new__' && visibleTreeRows.length === 0;
+  const selectedHiddenBySearch =
+    isSearching &&
     !isDirty &&
     selectedId !== '__new__' &&
-    buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery).length === 0;
+    (isMultiSelected
+      ? ![...selectedIds].some((id) => visibleRowIdSet.has(id))
+      : selectedId !== null && !visibleRowIdSet.has(selectedId));
 
   const showFooterActions = !isNarrow || narrowPane === 'inspector';
   const showingSiteEditor =
     !hasNoSearchMatches &&
+    !selectedHiddenBySearch &&
     !isMultiSelected &&
     (selectedId === '__new__' || Boolean(selectedEntry && selectedEntry.kind !== 'folder'));
   const showingFolderEditor =
     !hasNoSearchMatches &&
+    !selectedHiddenBySearch &&
     !isMultiSelected &&
     Boolean(selectedEntry && selectedEntry.kind === 'folder');
   const showDirtyActions =
     (showingSiteEditor && (selectedId === '__new__' || siteDirty)) ||
     (showingFolderEditor && folderDirty);
-  const showDirtyIndicator =
-    (showingSiteEditor && siteDirty) || (showingFolderEditor && folderDirty);
 
   const selectedListEntries = isMultiSelected
     ? [...selectedIds]
@@ -1486,41 +1503,23 @@ export default function SiteManagerDialog({
         selectedIds,
         [...selectedIds][0] ?? '',
         entriesById,
-        buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery).map((row) => row.id),
+        visibleTreeRows.map((row) => row.id),
       )
     : [];
   const multiFolderOptions = isMultiSelected ? orderedFolderOptions(localEntries) : [];
   const multiMoveItems: MenuItem[] = isMultiSelected
-    ? [
-        {
-          label: t('siteManagerDialog.noFolder'),
-          disabled: !canMoveEntriesToFolder(
-            multiEffectiveIds,
-            null,
-            localEntries,
-            entriesById,
-            containers,
-          ),
-          onClick: () => {
-            void reparentEntries(multiEffectiveIds, null);
-          },
+    ? moveEntriesMenuItems(
+        multiEffectiveIds,
+        multiFolderOptions,
+        localEntries,
+        entriesById,
+        containers,
+        t,
+        (targetFolderId) => {
+          if (targetFolderId) expandFolder(targetFolderId);
+          void reparentEntries(multiEffectiveIds, targetFolderId);
         },
-        ...(multiFolderOptions.length > 0 ? [{ separator: true }] : []),
-        ...multiFolderOptions.map((option) => ({
-          label: option.label,
-          disabled: !canMoveEntriesToFolder(
-            multiEffectiveIds,
-            option.id,
-            localEntries,
-            entriesById,
-            containers,
-          ),
-          onClick: () => {
-            expandFolder(option.id);
-            void reparentEntries(multiEffectiveIds, option.id);
-          },
-        })),
-      ]
+      )
     : [];
 
   const noticeStatusNode = (
@@ -1536,40 +1535,46 @@ export default function SiteManagerDialog({
     </div>
   );
 
-  const primaryActionNode =
-    showFooterActions && showDirtyActions ? (
-      <div className="bm-footer-btns">
+  const closeDisabled = !!pendingDelete || saving || activeId != null;
+
+  const modalFooterNode = (
+    <>
+      {notice && noticeStatusNode}
+      {showFooterActions && showDirtyActions ? (
+        <div className="bm-footer-btns">
+          <button
+            type="button"
+            className="btn"
+            data-action="discard-changes"
+            disabled={saving}
+            onClick={discardCurrentChanges}
+          >
+            {t(selectedId === '__new__' ? 'common.cancel' : 'siteManagerDialog.discard')}
+          </button>
+          <button
+            type="submit"
+            form={showingFolderEditor ? folderFormId : siteFormId}
+            className="btn btn-primary"
+            data-action="save-changes"
+            disabled={saving}
+          >
+            {t('common.save')}
+          </button>
+        </div>
+      ) : (
         <button
           type="button"
           className="btn"
-          data-action="discard-changes"
-          disabled={saving}
-          onClick={discardCurrentChanges}
+          data-action="close-manager"
+          onClick={requestClose}
+          disabled={closeDisabled}
         >
-          {t(selectedId === '__new__' ? 'common.cancel' : 'siteManagerDialog.discard')}
+          {t('common.close')}
         </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          data-action="save-changes"
-          disabled={saving}
-          onClick={handler(() => {
-            if (showingFolderEditor) {
-              void handleSaveFolderInspector();
-            } else {
-              pendingAfterDuplicateRef.current = null;
-              void handleSubmit();
-            }
-          })}
-        >
-          {t('common.save')}
-        </button>
-      </div>
-    ) : null;
+      )}
+    </>
+  );
 
-  const showInspectorFooter =
-    showFooterActions && Boolean(primaryActionNode || showDirtyIndicator || showingNotice);
-  const showNarrowTreeNotice = isNarrow && narrowPane === 'tree' && showingNotice;
   const errorStripNode =
     errors.length > 0 ? (
       <StatusStripMessage
@@ -1587,7 +1592,8 @@ export default function SiteManagerDialog({
         title={modalTitle}
         onClose={requestClose}
         className={`modal-site-manager${isNarrow ? ' is-narrow' : ''}`}
-        closeDisabled={!!pendingDelete || saving || activeId != null}
+        closeDisabled={closeDisabled}
+        footer={modalFooterNode}
       >
         <div className="bm-body" data-narrow-pane={narrowPane} data-scope={activeScope}>
           {/* Left column: Scope + Search & actions + Tree */}
@@ -1606,8 +1612,16 @@ export default function SiteManagerDialog({
                     type="button"
                     className={`btn btn-icon site-manage-search-toggle${searchOpen ? ' active' : ''}`}
                     data-action="toggle-search"
-                    data-tooltip={t('siteManagerDialog.searchPlaceholder')}
-                    aria-label={t('siteManagerDialog.searchPlaceholder')}
+                    data-tooltip={t(
+                      searchOpen
+                        ? 'siteManagerDialog.closeSearch'
+                        : 'siteManagerDialog.searchPlaceholder',
+                    )}
+                    aria-label={t(
+                      searchOpen
+                        ? 'siteManagerDialog.closeSearch'
+                        : 'siteManagerDialog.searchPlaceholder',
+                    )}
                     aria-pressed={searchOpen}
                     onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
                   >
@@ -1679,6 +1693,7 @@ export default function SiteManagerDialog({
                       <Icon name="starPlus" size={14} />
                     </button>
                     <button
+                      ref={addFolderButtonRef}
                       type="button"
                       className="btn btn-icon"
                       data-action="add-folder"
@@ -1704,21 +1719,24 @@ export default function SiteManagerDialog({
                       >
                         <Icon name="moreHorizontal" size={14} />
                       </button>
-                      {moreMenu.open && moreMenu.panelPos && (
-                        <div
-                          ref={moreMenu.panelRef}
-                          className="menu-dropdown bm-more-dropdown"
-                          style={{
-                            top: moreMenu.panelPos.top,
-                            insetInlineStart: moreMenu.panelPos.inlineStart,
-                          }}
-                        >
-                          <MenuItems
-                            items={moreMenuItems}
-                            onAction={() => moreMenu.setOpen(false)}
-                          />
-                        </div>
-                      )}
+                      {moreMenu.open &&
+                        moreMenu.panelPos &&
+                        createPortal(
+                          <div
+                            ref={moreMenu.panelRef}
+                            className="menu-dropdown menu-portal bm-more-dropdown"
+                            style={{
+                              top: moreMenu.panelPos.top,
+                              insetInlineStart: moreMenu.panelPos.inlineStart,
+                            }}
+                          >
+                            <MenuItems
+                              items={moreMenuItems}
+                              onAction={() => moreMenu.setOpen(false)}
+                            />
+                          </div>,
+                          document.body,
+                        )}
                     </div>
                   </div>
                 </div>
@@ -1726,7 +1744,9 @@ export default function SiteManagerDialog({
             </div>
 
             <SiteTree
+              visibleRows={visibleTreeRows}
               isLocalPathManager={isLocalPathManager}
+              isNarrow={isNarrow}
               showEmptyState={isNarrow && selectedId !== '__new__'}
               onEmptyAddItem={() => openNewDraftImmediate(null)}
               onEmptyImport={() => setShowImportOptions(true)}
@@ -1736,32 +1756,32 @@ export default function SiteManagerDialog({
               focusedRowId={focusedRowId}
               onFocusRow={setFocusedRowId}
               onSelect={handleTreeSelect}
+              onContextSelect={(entry) => {
+                if (!isDirty) selectEntryImmediate(entry, false);
+              }}
               onExtendRange={extendSelectionRange}
               onToggleSelect={toggleSelectEntry}
               onSelectAll={selectAllVisible}
               onClearSelection={handleClearSelection}
               onClearMultiSelection={collapseMultiSelection}
-              sensors={sensors}
-              collisionDetection={collisionDetection}
-              modifiers={modifiers}
-              onDragStart={handleTreeDragStart}
-              onDragOver={handleDragOver}
-              onDragEnd={handleDragEnd}
-              onDragCancel={handleDragCancel}
+              onRowPointerDown={handleRowPointerDown}
               activeId={activeId}
               activeDragIds={activeDragIds}
               activeEntry={activeEntry}
-              activeRect={activeRect}
+              overlayRect={overlayRect}
               canCollapseSource={canCollapseSource}
               localEntries={localEntries}
               addingFolder={addingFolder}
               addingFolderParentId={addingFolderParentId}
               newFolderName={newFolderName}
               onNewFolderNameChange={setNewFolderName}
-              onCommitAddFolder={handler(commitAddFolder)}
+              onCommitAddFolder={commitAddFolder}
               onCancelAddFolder={() => {
+                const hadParent = Boolean(addingFolderParentId);
                 setAddingFolder(false);
                 setAddingFolderParentId(null);
+                setError('');
+                if (!hadParent) addFolderButtonRef.current?.focus();
               }}
               containers={containers}
               dragContentHeight={dragContentHeight}
@@ -1771,15 +1791,21 @@ export default function SiteManagerDialog({
               renameFolderName={renameFolderName}
               renamingSiteId={renamingSiteId}
               renameSiteName={renameSiteName}
-              dropIndicator={dropIndicator}
               dropTargetFolderId={dropTargetFolderId}
               dropTargetRoot={dropTargetRoot}
+              rowShifts={rowShifts}
               onRenameFolderNameChange={setRenameFolderName}
-              onCommitRenameFolder={handler(commitRenameFolder)}
-              onCancelRenameFolder={() => setRenamingFolderId(null)}
+              onCommitRenameFolder={commitRenameFolder}
+              onCancelRenameFolder={() => {
+                setRenamingFolderId(null);
+                setError('');
+              }}
               onRenameSiteNameChange={setRenameSiteName}
-              onCommitRenameSite={handler(commitRenameSite)}
-              onCancelRenameSite={() => setRenamingSiteId(null)}
+              onCommitRenameSite={commitRenameSite}
+              onCancelRenameSite={() => {
+                setRenamingSiteId(null);
+                setError('');
+              }}
               onStartRenameSite={startRenameSite}
               onToggleFolder={toggleFolder}
               onStartRenameFolder={startRenameFolder}
@@ -1797,13 +1823,16 @@ export default function SiteManagerDialog({
               }}
               onCreateInFolder={(folderId) => guardDirty(() => openNewDraftImmediate(folderId))}
               onCreateSubfolderInFolder={(folderId) => startAddFolder(folderId)}
+              onCreateRootBookmark={() => guardDirty(() => openNewDraftImmediate(null))}
+              onCreateRootFolder={() => startAddFolder(null)}
               onMoveEntry={sortMode === 'manual' ? moveEntryBy : undefined}
               reorderEnabled={sortMode === 'manual'}
               registerRowNode={registerRowNode}
+              registerRootZoneNode={registerRootZoneNode}
+              registerOverlayNode={registerOverlayNode}
               t={t}
             />
 
-            {showNarrowTreeNotice && <div className="bm-narrow-notice">{noticeStatusNode}</div>}
             {showErrorInSidebar && errorStripNode}
 
             <div
@@ -1857,43 +1886,53 @@ export default function SiteManagerDialog({
             )}
             {hasNoSearchMatches ? (
               <div className="bm-empty-inspector" />
+            ) : selectedHiddenBySearch ? (
+              <div className="bm-empty-inspector">
+                <div className="bm-unselected-hint">
+                  {t(
+                    isLocalPathManager
+                      ? 'siteManagerDialog.selectLocalPathHint'
+                      : 'siteManagerDialog.selectItemHint',
+                  )}
+                </div>
+              </div>
             ) : isMultiSelected ? (
-              <div className="bm-inspector-scroll">
-                <div className="site-edit-form bm-multi-inspector">
-                  <div className="bm-multi-header">
-                    <div className="bm-multi-title">
-                      {t('filePane.summarySelected', {
-                        selected: selectedListEntries.length,
-                        total: localEntries.length,
-                      })}
-                    </div>
-                    {multiSelectedFolderCount > 0 && (
-                      <div className="bm-multi-sub">
-                        {t('filePane.summaryFolders', { count: multiSelectedFolderCount })}
-                      </div>
+              <div className="bm-empty-inspector bm-multi-inspector">
+                <div className="bm-multi-header">
+                  <div className="bm-empty-title bm-multi-title">
+                    {formatBranchSummary(
+                      multiSelectedFolderCount,
+                      selectedListEntries.length - multiSelectedFolderCount,
+                      isLocalPathManager,
+                      t,
                     )}
                   </div>
-                  <div className="folder-actions-row">
-                    <div className="bm-more-anchor" ref={multiMoveMenu.rootRef}>
-                      <button
-                        type="button"
-                        ref={multiMoveMenu.triggerRef}
-                        className={`btn${multiMoveMenu.open ? ' active' : ''}`}
-                        data-action="move-selected"
-                        disabled={
-                          saving || multiMoveItems.every((item) => item.disabled || item.separator)
-                        }
-                        aria-haspopup="menu"
-                        aria-expanded={multiMoveMenu.open}
-                        onClick={() => multiMoveMenu.setOpen((open) => !open)}
-                      >
-                        <Icon name="folder" size={14} />
-                        <span>{t('siteManagerDialog.moveToFolder')}</span>
-                      </button>
-                      {multiMoveMenu.open && multiMoveMenu.panelPos && (
+                </div>
+                <div className="bm-empty-actions bm-multi-actions">
+                  <div className="bm-more-anchor" ref={multiMoveMenu.rootRef}>
+                    <button
+                      type="button"
+                      ref={multiMoveMenu.triggerRef}
+                      className={`btn bm-dropdown-btn${multiMoveMenu.open ? ' active' : ''}`}
+                      data-action="move-selected"
+                      disabled={
+                        saving || multiMoveItems.every((item) => item.disabled || item.separator)
+                      }
+                      aria-haspopup="menu"
+                      aria-expanded={multiMoveMenu.open}
+                      onClick={() => multiMoveMenu.setOpen((open) => !open)}
+                    >
+                      <span>{t('siteManagerDialog.moveToFolder')}</span>
+                      <span className="bm-dropdown-caret" aria-hidden="true">
+                        <Icon name="chevronDown" size={11} />
+                      </span>
+                    </button>
+                    {multiMoveMenu.open &&
+                      multiMoveMenu.panelPos &&
+                      createPortal(
                         <div
                           ref={multiMoveMenu.panelRef}
-                          className="menu-dropdown bm-more-dropdown"
+                          className="menu-dropdown menu-portal bm-more-dropdown"
                           style={{
                             top: multiMoveMenu.panelPos.top,
                             insetInlineStart: multiMoveMenu.panelPos.inlineStart,
@@ -1903,38 +1942,37 @@ export default function SiteManagerDialog({
                             items={multiMoveItems}
                             onAction={() => multiMoveMenu.setOpen(false)}
                           />
-                        </div>
+                        </div>,
+                        document.body,
                       )}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn"
-                      data-action="delete-selected"
-                      disabled={saving}
-                      onClick={() =>
-                        setPendingDelete(
-                          selectedListEntries.map((entry) => ({
-                            kind: entry.kind === 'folder' ? 'folder' : 'site',
-                            id: entry.id,
-                            name: entry.name,
-                          })),
-                        )
-                      }
-                    >
-                      <Icon name="trash" size={14} />
-                      <span>{t('paneMenu.delete')}</span>
-                    </button>
                   </div>
-                  {multiSelectedFolderCount > 0 && (
-                    <p className="folder-safe-note">
-                      {t(
-                        isLocalPathManager
-                          ? 'siteManagerDialog.folderInspector.deleteLocalPathNote'
-                          : 'siteManagerDialog.folderInspector.deleteNote',
-                      )}
-                    </p>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-danger-reveal"
+                    data-action="delete-selected"
+                    disabled={saving}
+                    onClick={() =>
+                      setPendingDelete(
+                        selectedListEntries.map((entry) => ({
+                          kind: entry.kind === 'folder' ? 'folder' : 'site',
+                          id: entry.id,
+                          name: entry.name,
+                        })),
+                      )
+                    }
+                  >
+                    {t('paneMenu.delete')}
+                  </button>
                 </div>
+                {multiSelectedFolderCount > 0 && (
+                  <p className="folder-safe-note">
+                    {t(
+                      isLocalPathManager
+                        ? 'siteManagerDialog.folderInspector.deleteLocalPathNote'
+                        : 'siteManagerDialog.folderInspector.deleteNote',
+                    )}
+                  </p>
+                )}
               </div>
             ) : selectedId === '__new__' || (selectedEntry && selectedEntry.kind !== 'folder') ? (
               <div className="bm-inspector-scroll">
@@ -1948,13 +1986,25 @@ export default function SiteManagerDialog({
                   </div>
                 )}
                 <SiteEditor
-                  key={`${editingId ?? 'site'}-${editorResetSeq}`}
+                  key={`${activeSiteEditingId ?? 'site'}-${editorResetSeq}`}
+                  formId={siteFormId}
+                  isNew={selectedId === '__new__'}
+                  onSubmit={handler(() => {
+                    if (selectedId !== '__new__' && !siteDirty) return;
+                    pendingAfterDuplicateRef.current = null;
+                    void handleSubmit();
+                  })}
                   {...sharedEditorProps}
                   autoFocusName={autoFocusNewName}
                 />
               </div>
             ) : selectedEntry && selectedEntry.kind === 'folder' ? (
               <FolderInspector
+                formId={folderFormId}
+                onSubmit={handler(() => {
+                  if (!folderDirty) return;
+                  void handleSaveFolderInspector();
+                })}
                 folder={selectedEntry}
                 draft={folderDraft}
                 error={folderFieldError || undefined}
@@ -1969,6 +2019,7 @@ export default function SiteManagerDialog({
                 }}
                 onCreateItemHere={(folderId) => guardDirty(() => openNewDraftImmediate(folderId))}
                 onCreateSubfolderHere={(folderId) => startAddFolder(folderId)}
+                onRequestDelete={setPendingDelete}
                 t={t}
               />
             ) : localEntries.length === 0 ? (
@@ -2012,18 +2063,6 @@ export default function SiteManagerDialog({
               </div>
             )}
             {!showErrorInSidebar && errorStripNode}
-            {showInspectorFooter && (
-              <div className="bm-inspector-footer">
-                {!showingNotice && showDirtyIndicator && (
-                  <span className="bm-dirty-label">
-                    <span className="bm-dirty-dot" aria-hidden="true" />
-                    <span>{t('settings.unsavedChangesTitle')}</span>
-                  </span>
-                )}
-                {noticeStatusNode}
-                {primaryActionNode}
-              </div>
-            )}
           </section>
         </div>
       </Modal>

@@ -3,7 +3,16 @@ use super::*;
 impl Store {
     /// Saves a bookmark that moves no saved password to a new recipient.
     pub async fn save_site(&self, input: JsonMap) -> Result<SaveSiteOutcome> {
-        self.save_site_with_protector(input, None, Self::protect_secret)
+        self.save_site_inner(input, None, None, Self::protect_secret)
+            .await
+    }
+
+    pub(super) async fn save_site_with_vault_flags(
+        &self,
+        input: JsonMap,
+        vault_flags: (bool, bool),
+    ) -> Result<SaveSiteOutcome> {
+        self.save_site_inner(input, None, Some(vault_flags), Self::protect_secret)
             .await
     }
 
@@ -13,6 +22,19 @@ impl Store {
         &self,
         input: JsonMap,
         confirmed: Option<&SecretTransfer>,
+        protect: F,
+    ) -> Result<SaveSiteOutcome>
+    where
+        F: Fn(&[u8]) -> Result<Vec<u8>> + Copy,
+    {
+        self.save_site_inner(input, confirmed, None, protect).await
+    }
+
+    async fn save_site_inner<F>(
+        &self,
+        input: JsonMap,
+        confirmed: Option<&SecretTransfer>,
+        vault_flags: Option<(bool, bool)>,
         protect: F,
     ) -> Result<SaveSiteOutcome>
     where
@@ -34,15 +56,33 @@ impl Store {
         let (mut sites, previous): (Vec<JsonMap>, _) = self
             .read_json_for_write_with_previous(&path, Vec::new())
             .await?;
-        let id = input
+        let explicit_id = input
             .get("id")
             .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty());
+        let id = explicit_id
             .map(|s| s.to_string())
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let idx = sites
             .iter()
             .position(|s| s.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
+        if idx.is_none() && explicit_id.is_some() {
+            let other_path = if is_local {
+                self.sites_file()
+            } else {
+                self.local_paths_file()
+            };
+            let other: Vec<JsonMap> = self.read_json(&other_path, Vec::new()).await;
+            if other
+                .iter()
+                .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "Cannot reuse an ID from another bookmark scope",
+                ));
+            }
+        }
         let existing = idx.map(|i| sites[i].clone());
         if let Some(existing) = existing.as_ref()
             && existing.get("kind").and_then(Value::as_str) == Some("folder")
@@ -53,6 +93,20 @@ impl Store {
             ));
         }
         validate_parent(&sites, &id, None, parent_id.as_deref())?;
+
+        if is_local {
+            let record = site_record(&input, &id, parent_id, existing.as_ref())?;
+            match idx {
+                Some(i) => sites[i] = record,
+                None => sites.push(record),
+            }
+            self.write_json_with_previous(&path, &sites, previous)
+                .await?;
+            return Ok(SaveSiteOutcome {
+                id,
+                secret_not_persisted: false,
+            });
+        }
 
         let password = input.get("password").and_then(|v| v.as_str()).unwrap_or("");
         let key_passphrase = input
@@ -83,7 +137,9 @@ impl Store {
                 protect,
             )
         };
-        if !is_local {
+        // Vault saves already verified `ensure_confirmed_move` under `vault_updates`
+        // before mutating the vault and stripping/preserving legacy disk fields.
+        if vault_flags.is_none() {
             let new_password_failed = !password.is_empty() && password_not_persisted;
             ensure_confirmed_move(
                 existing.as_ref(),
@@ -95,29 +151,15 @@ impl Store {
         }
 
         let mut record = site_record(&input, &id, parent_id, existing.as_ref())?;
-        if is_local {
-            match idx {
-                Some(i) => sites[i] = record,
-                None => sites.push(record),
-            }
-            self.write_json_with_previous(&path, &sites, previous)
-                .await?;
-            return Ok(SaveSiteOutcome {
-                id,
-                secret_not_persisted: false,
-            });
-        }
         if let Some((field, value)) = pw_field {
             record.insert(field, value);
         }
         if let Some((field, value)) = kp_field {
             record.insert(field, value);
         }
-        if let Some(value) = input.get("hasPassword") {
-            record.insert("hasPassword".into(), value.clone());
-        }
-        if let Some(value) = input.get("hasKeyPassphrase") {
-            record.insert("hasKeyPassphrase".into(), value.clone());
+        if let Some((has_password, has_key_passphrase)) = vault_flags {
+            record.insert("hasPassword".into(), Value::Bool(has_password));
+            record.insert("hasKeyPassphrase".into(), Value::Bool(has_key_passphrase));
         }
 
         match idx {
@@ -189,15 +231,33 @@ impl Store {
         let (mut entries, previous): (Vec<JsonMap>, _) = self
             .read_json_for_write_with_previous(&path, Vec::new())
             .await?;
-        let id = input
+        let explicit_id = input
             .get("id")
             .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty());
+        let id = explicit_id
             .map(|s| s.to_string())
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let idx = entries
             .iter()
             .position(|e| e.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
+        if idx.is_none() && explicit_id.is_some() {
+            let other_path = if is_local_paths {
+                self.sites_file()
+            } else {
+                self.local_paths_file()
+            };
+            let other: Vec<JsonMap> = self.read_json(&other_path, Vec::new()).await;
+            if other
+                .iter()
+                .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "Cannot reuse an ID from another bookmark scope",
+                ));
+            }
+        }
         if let Some(i) = idx
             && entries[i].get("kind").and_then(Value::as_str) != Some("folder")
         {
@@ -292,52 +352,65 @@ impl Store {
         Ok(())
     }
 
-    /// Which manager file `layout`'s ids exactly cover.
-    async fn layout_target_file(
-        &self,
-        layout: &[SiteLayoutEntry],
-        manager_scope: Option<&str>,
-    ) -> Result<PathBuf> {
-        match manager_scope {
-            Some("bookmarks") => return Ok(self.sites_file()),
-            Some("localPaths") => return Ok(self.local_paths_file()),
-            Some(other) => {
-                anyhow::bail!(CommandError::new(
-                    ErrorCode::InvalidInput,
-                    format!("Unsupported manager scope: {other}"),
-                ));
-            }
-            None => {}
-        }
-        let ids: std::collections::HashSet<&str> = layout.iter().map(|e| e.id.as_str()).collect();
-        for path in [self.sites_file(), self.local_paths_file()] {
-            let current: Vec<JsonMap> = self.read_json_for_write(&path, Vec::new()).await?;
-            let covers_current = current.len() == layout.len()
-                && current.iter().all(|e| {
-                    e.get("id")
-                        .and_then(Value::as_str)
-                        .is_some_and(|id| ids.contains(id))
-                });
-            if covers_current {
-                return Ok(path);
-            }
-        }
-        // No exact match — fall back to sites_file() for a precise error below.
-        Ok(self.sites_file())
-    }
-
     pub async fn apply_layout(
         &self,
         layout: Vec<SiteLayoutEntry>,
         manager_scope: Option<&str>,
     ) -> Result<()> {
         self.ensure_storage_split().await?;
-        let path = self.layout_target_file(&layout, manager_scope).await?;
-        let lock = self.lock_for(&path).await;
-        let _guard = lock.lock().await;
-        let (current, previous): (Vec<JsonMap>, _) = self
-            .read_json_for_write_with_previous(&path, Vec::new())
-            .await?;
+        let candidate_paths: Vec<PathBuf> = match manager_scope {
+            Some("bookmarks") => vec![self.sites_file()],
+            Some("localPaths") => vec![self.local_paths_file()],
+            Some(other) => {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    format!("Unsupported manager scope: {other}"),
+                ));
+            }
+            None => vec![self.sites_file(), self.local_paths_file()],
+        };
+        let ids: std::collections::HashSet<&str> = layout.iter().map(|e| e.id.as_str()).collect();
+        let mut last_error: Option<anyhow::Error> = None;
+        for path in candidate_paths {
+            let lock = self.lock_for(&path).await;
+            let _guard = lock.lock().await;
+            let (current, previous): (Vec<JsonMap>, _) = self
+                .read_json_for_write_with_previous(&path, Vec::new())
+                .await?;
+            if manager_scope.is_none() {
+                let covers_current = current.len() == layout.len()
+                    && current.iter().all(|e| {
+                        e.get("id")
+                            .and_then(Value::as_str)
+                            .is_some_and(|id| ids.contains(id))
+                    });
+                if !covers_current {
+                    last_error = Some(anyhow::Error::new(CommandError::new(
+                        ErrorCode::InvalidInput,
+                        "Layout must include every saved entry exactly once",
+                    )));
+                    continue;
+                }
+            }
+            return self
+                .apply_layout_locked(&path, current, previous, &layout)
+                .await;
+        }
+        Err(last_error.unwrap_or_else(|| {
+            anyhow::Error::new(CommandError::new(
+                ErrorCode::InvalidInput,
+                "Layout must include every saved entry exactly once",
+            ))
+        }))
+    }
+
+    async fn apply_layout_locked(
+        &self,
+        path: &std::path::Path,
+        current: Vec<JsonMap>,
+        previous: crate::store::storage::ReadPrevious,
+        layout: &[SiteLayoutEntry],
+    ) -> Result<()> {
         let mut by_id: HashMap<String, JsonMap> = current
             .into_iter()
             .filter_map(|e| {
@@ -353,7 +426,7 @@ impl Store {
             ));
         }
         let mut seen = std::collections::HashSet::with_capacity(layout.len());
-        for item in &layout {
+        for item in layout {
             if !seen.insert(item.id.as_str()) {
                 anyhow::bail!(CommandError::new(
                     ErrorCode::InvalidInput,
@@ -368,7 +441,7 @@ impl Store {
             }
         }
 
-        validate_layout_hierarchy(&by_id, &layout)?;
+        validate_layout_hierarchy(&by_id, layout)?;
 
         let mut reordered = Vec::with_capacity(layout.len());
         for item in layout {
@@ -377,14 +450,15 @@ impl Store {
                 .expect("every layout id was validated against by_id above");
             let parent_value = item
                 .parent_id
+                .as_deref()
                 .filter(|s| !s.is_empty())
-                .map(Value::String)
+                .map(|s| Value::String(s.to_owned()))
                 .unwrap_or(Value::Null);
             record.insert("parentId".into(), parent_value);
             reordered.push(record);
         }
 
-        self.write_json_with_previous(&path, &reordered, previous)
+        self.write_json_with_previous(path, &reordered, previous)
             .await
     }
 }

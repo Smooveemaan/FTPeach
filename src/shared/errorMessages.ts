@@ -78,6 +78,10 @@ interface FriendlyErrorValue {
 
 export type FriendlyErrorInput = string | FriendlyErrorValue | null | undefined;
 
+export function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+}
+
 export function commandResultError(result: {
   error?: string | undefined;
   errorCode?: string | undefined;

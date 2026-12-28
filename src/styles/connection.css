@@ -695,3 +695,11 @@
   font-family: var(--font-mono);
   margin-inline-start: 4px;
 }
+
+.pane-source-wrap .connection-bar:has(> .conn-error) {
+  padding-bottom: 4px;
+}
+
+.pane-source-wrap .connection-bar > .conn-error {
+  margin-top: -2px;
+}

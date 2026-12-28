@@ -3,6 +3,7 @@
 
 import i18n from '../../i18n/index.ts';
 
+import { DEFAULT_PORTS } from '../../shared/siteContracts.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 
 export const SITE_ICONS = [
@@ -125,7 +126,9 @@ export const SITE_ENCODINGS: readonly {
 
 export function siteMeta(site: ManagedSite): string {
   if (site.kind === 'local') return site.localPath || '';
-  return site.protocol === 'webdav'
+  const protocol = site.protocol ?? 'ftp';
+  const port = site.port || DEFAULT_PORTS[protocol];
+  return protocol === 'webdav'
     ? `WEBDAV · ${site.user || i18n.t('common.noLoginUser')} · ${site.webdavUrl || ''}`
-    : `${(site.protocol ?? 'ftp').toUpperCase()} · ${site.user || i18n.t('common.anonymousUser')}@${site.host}:${site.port}`;
+    : `${protocol.toUpperCase()} · ${site.user || i18n.t('common.anonymousUser')}@${site.host}:${port}`;
 }

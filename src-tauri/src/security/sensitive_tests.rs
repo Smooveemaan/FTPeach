@@ -1175,3 +1175,162 @@ fn batch_delete_grant_binds_strictly_to_canonical_requested_list() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn portable_site_save_plan_normalizes_ca_cert_before_transfer_check() {
+    let portable_root =
+        std::env::temp_dir().join(format!("ftpeach-portable-plan-{}", uuid::Uuid::new_v4()));
+    let profile = portable_root.join("data");
+    std::fs::create_dir_all(&profile).unwrap();
+    let store = Store::new_at(profile.clone());
+    let vault = crate::security::vault::Vault::new(profile);
+    let cert_a_rel = std::path::Path::new("certs").join("ca-a.pem");
+    let cert_b_rel = std::path::Path::new("certs").join("ca-b.pem");
+    let cert_a_abs = portable_root.join(&cert_a_rel);
+    let cert_b_abs = portable_root.join(&cert_b_rel);
+
+    let saved = store
+        .save_site(
+            serde_json::from_value(serde_json::json!({
+                "name": "FTPS",
+                "protocol": "ftps",
+                "host": "files.example.test",
+                "port": 21,
+                "user": "alice",
+                "password": "secret",
+                "caCertPath": cert_a_rel.to_string_lossy(),
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Selecting the same certificate via its absolute portable path must not
+    // trigger a false secret-transfer confirmation.
+    let same_cert_request = serde_json::json!({
+        "id": saved.id,
+        "name": "FTPS Renamed",
+        "protocol": "ftps",
+        "host": "files.example.test",
+        "port": 21,
+        "user": "alice",
+        "password": false,
+        "caCertPath": cert_a_abs.to_string_lossy(),
+    })
+    .to_string();
+    let same_plan = plans::plan_site_save_with_portable_root(
+        &store,
+        &same_cert_request,
+        "en".into(),
+        Some(&portable_root),
+    )
+    .await
+    .unwrap();
+    assert!(!same_plan.required);
+
+    // Changing to another certificate inside the portable folder must produce a
+    // grant target and transfer that match `sites_save` after normalization.
+    let changed_cert_request = serde_json::json!({
+        "id": saved.id,
+        "name": "FTPS",
+        "protocol": "ftps",
+        "host": "files.example.test",
+        "port": 21,
+        "user": "alice",
+        "password": false,
+        "caCertPath": cert_b_abs.to_string_lossy(),
+    })
+    .to_string();
+    let changed_plan = plans::plan_site_save_with_portable_root(
+        &store,
+        &changed_cert_request,
+        "en".into(),
+        Some(&portable_root),
+    )
+    .await
+    .unwrap();
+    assert!(changed_plan.required);
+
+    let mut payload: crate::store::JsonMap = serde_json::from_value(serde_json::json!({
+        "id": saved.id,
+        "name": "FTPS",
+        "protocol": "ftps",
+        "host": "files.example.test",
+        "port": 21,
+        "user": "alice",
+        "password": "",
+        "caCertPath": cert_b_abs.to_string_lossy(),
+    }))
+    .unwrap();
+    crate::local_fs::portable::normalize_site_paths(&mut payload, Some(&portable_root));
+    let transfer = site_save_transfer_for(&store, &payload).await;
+    let state = AuthorizationState::default();
+    grant(
+        &state,
+        "tok",
+        Op::SitesSave,
+        &changed_plan.target,
+        Instant::now() + TOKEN_TTL,
+    );
+    consume_for_label(
+        "main",
+        &state,
+        "tok",
+        Op::SitesSave,
+        &crate::security::credential_scope::site_save_target(&payload, transfer.as_ref()),
+    )
+    .unwrap();
+    store
+        .save_site_with_vault(payload, transfer.as_ref(), &vault)
+        .await
+        .unwrap();
+
+    let listed = store.list_sites().await.unwrap();
+    assert_eq!(
+        listed[0]
+            .get("caCertPath")
+            .and_then(serde_json::Value::as_str),
+        Some(cert_b_rel.to_string_lossy().as_ref())
+    );
+
+    let _ = std::fs::remove_dir_all(portable_root);
+}
+
+#[tokio::test]
+async fn editing_legacy_webdav_with_port_21_to_null_port_does_not_prompt_secret_transfer() {
+    let root = std::env::temp_dir().join(format!("ftpeach-webdav-port-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+
+    let saved = store
+        .save_site(
+            serde_json::from_value(serde_json::json!({
+                "name": "Legacy DAV",
+                "protocol": "webdav",
+                "webdavUrl": "https://dav.example.test/files",
+                "port": 21,
+                "user": "alice",
+                "password": "secret",
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let request = serde_json::json!({
+        "id": saved.id,
+        "name": "Legacy DAV Renamed",
+        "protocol": "webdav",
+        "webdavUrl": "https://dav.example.test/files",
+        "port": null,
+        "user": "alice",
+        "password": false,
+    })
+    .to_string();
+    let plan = plans::plan_site_save_with_portable_root(&store, &request, "en".into(), None)
+        .await
+        .unwrap();
+    assert!(!plan.required);
+
+    let _ = std::fs::remove_dir_all(root);
+}

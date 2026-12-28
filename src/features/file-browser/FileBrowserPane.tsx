@@ -336,8 +336,12 @@ function FileBrowserPane({
             if (pane.connectionId) terminalStore.toggle(pane.connectionId);
           }}
           onConnectWithTerminal={actions.connect(id, { openTerminal: true })}
-          onOpenSiteManager={() => shell.dialogs.setShowSiteManagerDialog(id)}
-          onOpenLocalPathManager={() => shell.dialogs.setShowLocalPathManagerDialog(id)}
+          onOpenSiteManager={() =>
+            shell.dialogs.setSiteManagerDialog({ kind: 'bookmarks', paneId: id })
+          }
+          onOpenLocalPathManager={() =>
+            shell.dialogs.setSiteManagerDialog({ kind: 'localPaths', paneId: id })
+          }
         />
       }
       crumbs={browser.crumbsFor(pane)}
@@ -450,7 +454,9 @@ function FileBrowserPane({
             sites={sites.connectableSites}
             orderedSites={sites.orderedSites}
             onSiteConnect={(site) => browser.siteConnectPane(id, site)}
-            onOpenSiteManager={() => shell.dialogs.setShowSiteManagerDialog(id)}
+            onOpenSiteManager={() =>
+              shell.dialogs.setSiteManagerDialog({ kind: 'bookmarks', paneId: id })
+            }
           />
         ) : undefined
       }

@@ -1,6 +1,7 @@
 import { DEFAULT_PORTS } from '../../shared/siteContracts.ts';
 import { compareNaturalNames, naturalCollator } from '../../shared/naturalSort.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
+import type { Translate } from '../../shared/translate.ts';
 import { siteMeta } from './siteMeta.ts';
 
 export const MAX_FOLDER_DEPTH = 4;
@@ -282,31 +283,68 @@ export interface FolderPathOption {
   depth: number;
 }
 
+export interface GroupedSiteEntries {
+  entriesById: Map<string, ManagedSite>;
+  foldersByParent: Map<string | null, ManagedSite[]>;
+  sitesByParent: Map<string | null, ManagedSite[]>;
+}
+
+/** Groups folders and bookmarks by their valid parent folder id (orphans land at root `null`). */
+export function groupEntriesByParent(entries: readonly ManagedSite[]): GroupedSiteEntries {
+  const entriesById = new Map<string, ManagedSite>(entries.map((entry) => [entry.id, entry]));
+  const foldersByParent = new Map<string | null, ManagedSite[]>();
+  const sitesByParent = new Map<string | null, ManagedSite[]>();
+  for (const entry of entries) {
+    const pid =
+      entry.parentId &&
+      entry.parentId !== entry.id &&
+      entriesById.get(entry.parentId)?.kind === 'folder'
+        ? entry.parentId
+        : null;
+    const map = entry.kind === 'folder' ? foldersByParent : sitesByParent;
+    const list = map.get(pid);
+    if (list) list.push(entry);
+    else map.set(pid, [entry]);
+  }
+  return { entriesById, foldersByParent, sitesByParent };
+}
+
+/** Formats "N folders, M bookmarks/local paths" for folder and multi-select inspectors. */
+export function formatBranchSummary(
+  folderCount: number,
+  itemCount: number,
+  isLocalPathManager: boolean,
+  t: Translate,
+): string {
+  if (folderCount === 0 && itemCount === 0) return t('filePane.emptyFolder');
+  const itemKey = isLocalPathManager
+    ? 'siteManagerDialog.folderInspector.localPaths'
+    : 'siteManagerDialog.folderInspector.bookmarks';
+  if (folderCount === 0) return t(itemKey, { count: itemCount });
+  const foldersText = t('filePane.summaryFolders', { count: folderCount });
+  if (itemCount === 0) return foldersText;
+  return t('filePane.summaryFoldersAndFiles', {
+    folders: foldersText,
+    files: t(itemKey, { count: itemCount }),
+  });
+}
+
 /** Preorder folder path options, optionally excluding a folder, its subtree, and too-deep targets. */
 export function orderedFolderOptions(
   entries: readonly ManagedSite[],
   options: { excludeFolderId?: string | null; maxAllowedDepth?: number } = {},
 ): FolderPathOption[] {
   const { excludeFolderId = null, maxAllowedDepth = MAX_FOLDER_DEPTH } = options;
-  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+  const { entriesById, foldersByParent } = groupEntriesByParent(entries);
   const excluded = new Set<string>();
   if (excludeFolderId) {
     excluded.add(excludeFolderId);
     for (const id of descendantFolderIds(excludeFolderId, entries)) excluded.add(id);
   }
-  const byParent = new Map<string | null, ManagedSite[]>();
-  for (const entry of entries) {
-    if (entry.kind !== 'folder') continue;
-    const pid =
-      entry.parentId && entriesById.get(entry.parentId)?.kind === 'folder' ? entry.parentId : null;
-    const list = byParent.get(pid);
-    if (list) list.push(entry);
-    else byParent.set(pid, [entry]);
-  }
   const result: FolderPathOption[] = [];
   const visited = new Set<string>();
   const walk = (parentId: string | null, depth: number) => {
-    for (const folder of byParent.get(parentId) ?? []) {
+    for (const folder of foldersByParent.get(parentId) ?? []) {
       if (visited.has(folder.id) || excluded.has(folder.id)) continue;
       visited.add(folder.id);
       if (depth <= maxAllowedDepth) {
@@ -330,12 +368,12 @@ export function connectionIdentity(entry: SiteIdentityCandidate): string {
       .toLowerCase()}`;
   const address = entry.protocol === 'webdav' ? entry.webdavUrl : entry.host;
   // An empty port is the protocol's default, so 22 and none are the same SFTP server.
-  return [
-    entry.protocol,
-    address,
-    entry.port || (entry.protocol && DEFAULT_PORTS[entry.protocol]),
-    entry.user || '',
-  ]
+  // WebDAV takes its port from the URL, so any legacy stored port field is ignored.
+  const port =
+    entry.protocol === 'webdav'
+      ? ''
+      : entry.port || (entry.protocol && DEFAULT_PORTS[entry.protocol]);
+  return [entry.protocol, address, port, entry.user || '']
     .map((value) =>
       String(value || '')
         .trim()
@@ -364,16 +402,7 @@ export function sortManagedEntries(
   mode: SiteSortMode,
 ): readonly ManagedSite[] {
   if (mode === 'manual') return entries;
-  const folderIds = new Set(entries.filter((e) => e.kind === 'folder').map((e) => e.id));
-  const foldersByParent = new Map<string | null, ManagedSite[]>();
-  const itemsByParent = new Map<string | null, ManagedSite[]>();
-  for (const entry of entries) {
-    const parent = entry.parentId && folderIds.has(entry.parentId) ? entry.parentId : null;
-    const bucket = entry.kind === 'folder' ? foldersByParent : itemsByParent;
-    const siblings = bucket.get(parent);
-    if (siblings) siblings.push(entry);
-    else bucket.set(parent, [entry]);
-  }
+  const { foldersByParent, sitesByParent: itemsByParent } = groupEntriesByParent(entries);
   const collator = naturalCollator();
   const compareName = (left: ManagedSite, right: ManagedSite) =>
     compareNaturalNames(left.name, right.name, collator);
@@ -432,20 +461,9 @@ export function buildVisibleTreeRows(
   expandedFolderIds: ReadonlySet<string>,
   searchQuery = '',
 ): VisibleTreeRow[] {
-  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+  const { entriesById, foldersByParent, sitesByParent } = groupEntriesByParent(entries);
   const q = searchQuery.trim().toLowerCase();
   const isSearching = q.length > 0;
-
-  const foldersByParent = new Map<string | null, ManagedSite[]>();
-  const sitesByParent = new Map<string | null, ManagedSite[]>();
-  for (const entry of entries) {
-    const pid =
-      entry.parentId && entriesById.get(entry.parentId)?.kind === 'folder' ? entry.parentId : null;
-    const map = entry.kind === 'folder' ? foldersByParent : sitesByParent;
-    const list = map.get(pid);
-    if (list) list.push(entry);
-    else map.set(pid, [entry]);
-  }
 
   // Precompute branch bookmark counts bottom-up (cycle-safe).
   const branchCount = new Map<string, number>();
@@ -489,15 +507,27 @@ export function buildVisibleTreeRows(
     ancestorMatched: boolean,
     visiting = new Set<string>(),
   ): boolean => {
+    if (ancestorMatched) return true;
+    const cached = folderHasMatch.get(folder.id);
+    if (cached !== undefined) return cached;
     if (visiting.has(folder.id)) return false;
     visiting.add(folder.id);
-    const selfMatched = ancestorMatched || folderMatchesQuery(folder);
-    let ok = selfMatched;
-    for (const sub of foldersByParent.get(folder.id) ?? []) {
-      if (checkFolderMatch(sub, selfMatched, visiting)) ok = true;
+    let ok = folderMatchesQuery(folder);
+    if (!ok) {
+      for (const sub of foldersByParent.get(folder.id) ?? []) {
+        if (checkFolderMatch(sub, false, visiting)) {
+          ok = true;
+          break;
+        }
+      }
     }
-    for (const site of sitesByParent.get(folder.id) ?? []) {
-      if (matchSite(site, selfMatched).matched) ok = true;
+    if (!ok) {
+      for (const site of sitesByParent.get(folder.id) ?? []) {
+        if (matchSite(site, false).matched) {
+          ok = true;
+          break;
+        }
+      }
     }
     folderHasMatch.set(folder.id, ok);
     return ok;

@@ -336,11 +336,9 @@ impl Store {
                     "The saved proxy password could not be read",
                 ));
             }
-            Some(SensitiveString::from(Self::decrypt_secret(
-                settings,
-                "proxyPasswordEnc",
-                "proxyPasswordPlain",
-            )))
+            Some(SensitiveString::from(
+                Self::decrypt_secret(settings, "proxyPasswordEnc", "proxyPasswordPlain").as_str(),
+            ))
         };
         let username = settings.get("proxyUsername").and_then(Value::as_str);
         let lengths = [
@@ -392,7 +390,7 @@ impl Store {
                 "The saved proxy password could not be read",
             ));
         }
-        Ok(Some(secret))
+        Ok(Some(secret.to_string()))
     }
 
     /// Moves a DPAPI or plaintext proxy password into the vault. Runs on

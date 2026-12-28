@@ -72,6 +72,12 @@ pub async fn sites_reveal_secret(
         crate::security::sensitive::SensitiveOperation::SitesRevealSecret,
         &format!("{id}:{field}"),
     )?;
+    if !matches!(field.as_str(), "password" | "keyPassphrase") {
+        return Err(crate::ipc::CommandError::new(
+            crate::ipc::ErrorCode::InvalidInput,
+            "Unsupported secret field",
+        ));
+    }
     let result = if vault.is_configured() {
         vault.get_secret(&id, &field).await.map(|value| {
             value
@@ -98,16 +104,18 @@ pub async fn sites_save(
     vault: State<'_, Vault>,
     site: SavedSite,
 ) -> CommandResult<SiteSaved> {
-    let transfer = crate::security::sensitive::site_save_transfer_for(&store, &site.0).await;
+    let mut site = site.0;
+    // Normalize portable paths before computing the transfer and grant target
+    // so authorization matches the path saved and re-checked under the store lock.
+    crate::local_fs::portable::normalize_site_paths(&mut site, crate::local_fs::portable::root());
+    let transfer = crate::security::sensitive::site_save_transfer_for(&store, &site).await;
     crate::security::sensitive::consume(
         &window,
         &authorization,
         &authorization_token,
         crate::security::sensitive::SensitiveOperation::SitesSave,
-        &crate::security::credential_scope::site_save_target(&site.0, transfer.as_ref()),
+        &crate::security::credential_scope::site_save_target(&site, transfer.as_ref()),
     )?;
-    let mut site = site.0;
-    normalize_portable_site_paths(&mut site, crate::local_fs::portable::root());
     // The store checks the move again under its write lock, against the
     // bookmark and the password as they are when the save lands.
     if let Some(prefetch) = window.try_state::<StartupPrefetch>() {
@@ -120,18 +128,6 @@ pub async fn sites_save(
         id: saved.id,
         secret_not_persisted: saved.secret_not_persisted,
     })
-}
-
-/// Normalizes manually typed `keyPath` and `caCertPath` into paths relative to
-/// a portable copy so bookmarks travel when the portable folder moves.
-fn normalize_portable_site_paths(site: &mut JsonMap, portable_root: Option<&std::path::Path>) {
-    for key in ["keyPath", "caCertPath"] {
-        if let Some(serde_json::Value::String(path)) = site.get_mut(key)
-            && !path.is_empty()
-        {
-            *path = crate::local_fs::portable::stored_path(path, portable_root);
-        }
-    }
 }
 
 #[tauri::command]
@@ -210,7 +206,7 @@ mod tests {
             serde_json::Value::String(cert.to_string_lossy().into_owned()),
         );
 
-        normalize_portable_site_paths(&mut site, Some(&root));
+        crate::local_fs::portable::normalize_site_paths(&mut site, Some(&root));
         let expected_key = std::path::Path::new("keys").join("id_ed25519");
         let expected_cert = std::path::Path::new("certificates").join("ca.pem");
         assert_eq!(

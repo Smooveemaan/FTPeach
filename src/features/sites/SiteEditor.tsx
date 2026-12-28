@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   ChangeEvent,
   ChangeEventHandler,
@@ -36,6 +37,12 @@ type SecretField = 'password' | 'keyPassphrase';
 type SecretPresenceField = 'hasPassword' | 'hasKeyPassphrase';
 type SecretRemovalField = 'removePassword' | 'removeKeyPassphrase';
 
+function fileBaseName(filePath: string): string {
+  const trimmed = filePath.replace(/[\\/]+$/, '');
+  const idx = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  return (idx >= 0 ? trimmed.slice(idx + 1) : trimmed) || filePath;
+}
+
 /** Opens an appearance grid scrolled just far enough to show the chosen item,
  * plus the grid's end padding so rounding cannot clip the item's border.
  * Module-level so the ref stays stable and re-renders keep the user's scroll. */
@@ -72,11 +79,15 @@ function handleAppearanceGridKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) 
 }
 
 interface SiteEditorProps {
+  formId?: string | undefined;
+  isNew?: boolean;
+  onSubmit?: (() => void) | undefined;
   form: SiteForm;
   folders: readonly ManagedSite[];
   pendingFolderName: string;
   onPendingFolderChange: (name: string) => void;
-  folderDraftRef: RefObject<string>;
+  inlineFolderDraft: string;
+  onInlineFolderDraftChange: (name: string) => void;
   fieldErrors: SiteFormErrors;
   focusFieldSignal: { field: SiteFormErrorField; seq: number } | null;
   onClearFieldError: (field: SiteFormErrorField) => void;
@@ -84,6 +95,7 @@ interface SiteEditorProps {
   onField: (name: SiteTextField) => ChangeEventHandler<HTMLInputElement>;
   onProtocolChange: (protocol: SiteProtocol) => void;
   onChooseKeyFile: () => void | Promise<void>;
+  onClearKeyFile?: (() => void) | undefined;
   onChooseCaCertFile: () => void | Promise<void>;
   onChooseLocalPath: () => void | Promise<void>;
   onRevealSecret: (field: SecretField) => boolean | Promise<boolean>;
@@ -98,11 +110,15 @@ interface SiteEditorProps {
 }
 
 export default function SiteEditor({
+  formId,
+  isNew = false,
+  onSubmit,
   form,
   folders,
   pendingFolderName,
   onPendingFolderChange,
-  folderDraftRef,
+  inlineFolderDraft,
+  onInlineFolderDraftChange,
   fieldErrors,
   focusFieldSignal,
   onClearFieldError,
@@ -110,6 +126,7 @@ export default function SiteEditor({
   onField,
   onProtocolChange,
   onChooseKeyFile,
+  onClearKeyFile,
   onChooseCaCertFile,
   onChooseLocalPath,
   onRevealSecret,
@@ -128,7 +145,6 @@ export default function SiteEditor({
 
   const [appearanceMenu, setAppearanceMenu] = useState<AppearanceMenu | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
-  const [folderDraft, setFolderDraft] = useState('');
   const restoreFolderFocusRef = useRef<'select' | 'button' | null>(null);
   // A saved secret stays locked until its pencil is pressed, so a stray click
   // can't start overwriting it.
@@ -143,10 +159,13 @@ export default function SiteEditor({
     () => !!(form.remotePath || form.encoding || form.maxConnections),
   );
   const appearanceRef = useRef<HTMLDivElement | null>(null);
+  const appearancePortalRef = useRef<HTMLDivElement | null>(null);
   const iconTriggerRef = useRef<HTMLButtonElement | null>(null);
   const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const folderControlRef = useRef<HTMLDivElement | null>(null);
   const newFolderButtonRef = useRef<HTMLButtonElement | null>(null);
+  const caCertButtonRef = useRef<HTMLButtonElement | null>(null);
+  const keyFileButtonRef = useRef<HTMLButtonElement | null>(null);
   const advancedRef = useRef<HTMLDetailsElement | null>(null);
   const fieldRefs = useRef<Partial<Record<SiteFormErrorField, HTMLInputElement | null>>>({});
 
@@ -164,6 +183,7 @@ export default function SiteEditor({
   useDismissableOverlay({
     open: appearanceMenu !== null,
     rootRef: appearanceRef,
+    portalRef: appearancePortalRef,
     onDismiss: dismissAppearance,
     restoreFocusRef: appearanceMenu === 'icon' ? iconTriggerRef : colorTriggerRef,
   });
@@ -202,6 +222,8 @@ export default function SiteEditor({
       padding: 6,
       maxRows: 4,
       scrollbarWidth: 0,
+      portalRef: appearancePortalRef,
+      onScrollOut: dismissAppearance,
     },
   );
   const toggleAppearanceMenu = (type: AppearanceMenu) => {
@@ -209,16 +231,13 @@ export default function SiteEditor({
   };
 
   const startInlineFolder = () => {
-    folderDraftRef.current = '';
-    setFolderDraft('');
+    onInlineFolderDraftChange('');
     setCreatingFolder(true);
   };
 
   const confirmInlineFolder = () => {
-    const trimmed = folderDraft.trim();
-    folderDraftRef.current = '';
-    setFolderDraft('');
-    onSecretDraftChange?.();
+    const trimmed = inlineFolderDraft.trim();
+    onInlineFolderDraftChange('');
     if (!trimmed) {
       restoreFolderFocusRef.current = 'button';
       setCreatingFolder(false);
@@ -241,9 +260,7 @@ export default function SiteEditor({
   };
 
   const cancelInlineFolder = () => {
-    folderDraftRef.current = '';
-    setFolderDraft('');
-    onSecretDraftChange?.();
+    onInlineFolderDraftChange('');
     restoreFolderFocusRef.current = 'button';
     setCreatingFolder(false);
   };
@@ -375,11 +392,35 @@ export default function SiteEditor({
         <input
           type="checkbox"
           checked={checked}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault();
+          }}
           onChange={(event) => onChange(event.target.checked)}
         />
         <span>{t(label)}</span>
       </label>
       {extra}
+    </div>
+  );
+
+  const attachedFile = (
+    filePath: string,
+    removeLabelKey: string,
+    onRemove: () => void,
+  ): ReactNode => (
+    <div className="site-attached-file">
+      <span className="site-attached-file-name" data-tooltip={filePath} dir="auto">
+        {fileBaseName(filePath)}
+      </span>
+      <button
+        type="button"
+        className="btn btn-icon btn-ghost site-attached-file-clear"
+        aria-label={t(removeLabelKey)}
+        data-tooltip={t(removeLabelKey)}
+        onClick={onRemove}
+      >
+        <Icon name="x" size={12} />
+      </button>
     </div>
   );
 
@@ -446,7 +487,15 @@ export default function SiteEditor({
   ) => form[hasField] && !form[removeField] && editingSecret !== f;
 
   return (
-    <div className="site-edit-form">
+    <form
+      id={formId}
+      className="site-edit-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit?.();
+      }}
+    >
       <div className="site-field-group site-identity-section">
         <div className="settings-field site-name-field" ref={appearanceRef}>
           <label htmlFor={fieldId('name')}>{t('siteManagerDialog.fields.name')}</label>
@@ -498,86 +547,98 @@ export default function SiteEditor({
               </button>
             </div>
           </div>
-          {appearanceMenu === 'icon' && menuPos && (
-            <div
-              className="menu-dropdown site-appearance-dropdown site-icon-dropdown"
-              style={{ top: menuPos.top, left: menuPos.left }}
-            >
+          {appearanceMenu === 'icon' &&
+            menuPos &&
+            createPortal(
               <div
-                className="menu-items"
-                role="menu"
-                ref={revealCheckedItem}
-                onKeyDown={handleAppearanceGridKeyDown}
+                ref={appearancePortalRef}
+                className="menu-dropdown menu-portal site-appearance-dropdown site-icon-dropdown"
+                style={{ top: menuPos.top, left: menuPos.left }}
               >
-                {SITE_ICONS.map((name) => (
-                  <button
-                    type="button"
-                    key={name}
-                    role="menuitemradio"
-                    aria-checked={form.icon === name}
-                    aria-label={iconLabel(name)}
-                    className="menu-item"
-                    data-tooltip={iconLabel(name)}
-                    onClick={() => {
-                      setForm((current) => ({ ...current, icon: name }));
-                      setAppearanceMenu(null);
-                      iconTriggerRef.current?.focus();
-                    }}
-                  >
-                    <span className="menu-item-check">{form.icon === name ? '✓' : ''}</span>
-                    <span className="menu-item-icon">
-                      <Icon name={name as IconName} size={15} color={form.color || undefined} />
-                    </span>
-                    <span className="menu-item-label">{iconLabel(name)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {appearanceMenu === 'color' && menuPos && (
-            <div
-              className="menu-dropdown site-appearance-dropdown site-color-dropdown"
-              style={{ top: menuPos.top, left: menuPos.left }}
-            >
+                <div
+                  className="menu-items"
+                  role="menu"
+                  ref={revealCheckedItem}
+                  onKeyDown={handleAppearanceGridKeyDown}
+                >
+                  {SITE_ICONS.map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      role="menuitemradio"
+                      aria-checked={form.icon === name}
+                      aria-label={iconLabel(name)}
+                      className="menu-item"
+                      data-tooltip={iconLabel(name)}
+                      onClick={() => {
+                        setForm((current) => ({ ...current, icon: name }));
+                        setAppearanceMenu(null);
+                        iconTriggerRef.current?.focus();
+                      }}
+                    >
+                      <span className="menu-item-check">{form.icon === name ? '✓' : ''}</span>
+                      <span className="menu-item-icon">
+                        <Icon name={name as IconName} size={15} color={form.color || undefined} />
+                      </span>
+                      <span className="menu-item-label">{iconLabel(name)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>,
+              document.body,
+            )}
+          {appearanceMenu === 'color' &&
+            menuPos &&
+            createPortal(
               <div
-                className="menu-items"
-                role="menu"
-                ref={revealCheckedItem}
-                onKeyDown={handleAppearanceGridKeyDown}
+                ref={appearancePortalRef}
+                className="menu-dropdown menu-portal site-appearance-dropdown site-color-dropdown"
+                style={{ top: menuPos.top, left: menuPos.left }}
               >
-                {SITE_COLORS.map(({ key, value }) => (
-                  <button
-                    type="button"
-                    key={key}
-                    role="menuitemradio"
-                    aria-checked={form.color === value}
-                    aria-label={t(`siteManagerDialog.colors.${key}`)}
-                    className="menu-item"
-                    data-tooltip={t(`siteManagerDialog.colors.${key}`)}
-                    onClick={() => {
-                      setForm((current) => ({ ...current, color: value }));
-                      setAppearanceMenu(null);
-                      colorTriggerRef.current?.focus();
-                    }}
-                  >
-                    <span className="menu-item-check">{form.color === value ? '✓' : ''}</span>
-                    <span
-                      className={`site-appearance-color ${value ? '' : 'is-default'}`}
-                      style={value ? ({ '--swatch-color': value } as CSSProperties) : undefined}
-                    />
-                    <span className="menu-item-label">{t(`siteManagerDialog.colors.${key}`)}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+                <div
+                  className="menu-items"
+                  role="menu"
+                  ref={revealCheckedItem}
+                  onKeyDown={handleAppearanceGridKeyDown}
+                >
+                  {SITE_COLORS.map(({ key, value }) => (
+                    <button
+                      type="button"
+                      key={key}
+                      role="menuitemradio"
+                      aria-checked={form.color === value}
+                      aria-label={t(`siteManagerDialog.colors.${key}`)}
+                      className="menu-item"
+                      data-tooltip={t(`siteManagerDialog.colors.${key}`)}
+                      onClick={() => {
+                        setForm((current) => ({ ...current, color: value }));
+                        setAppearanceMenu(null);
+                        colorTriggerRef.current?.focus();
+                      }}
+                    >
+                      <span className="menu-item-check">{form.color === value ? '✓' : ''}</span>
+                      <span
+                        className={`site-appearance-color ${value ? '' : 'is-default'}`}
+                        style={value ? ({ '--swatch-color': value } as CSSProperties) : undefined}
+                      />
+                      <span className="menu-item-label">
+                        {t(`siteManagerDialog.colors.${key}`)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>,
+              document.body,
+            )}
         </div>
         {renderFieldError('name')}
         <div className="settings-field">
           {creatingFolder ? (
             <label htmlFor={fieldId('newFolder')}>{t('siteManagerDialog.fields.folder')}</label>
           ) : (
-            <span>{t('siteManagerDialog.fields.folder')}</span>
+            <label id={fieldId('folder-label')} htmlFor={fieldId('folder')}>
+              {t('siteManagerDialog.fields.folder')}
+            </label>
           )}
           <div className="site-folder-control" ref={folderControlRef}>
             {creatingFolder ? (
@@ -589,12 +650,8 @@ export default function SiteEditor({
                   autoFocus
                   placeholder={t('siteManagerDialog.folderNamePlaceholder')}
                   aria-label={t('siteManagerDialog.folderNamePlaceholder')}
-                  value={folderDraft}
-                  onChange={(event) => {
-                    folderDraftRef.current = event.target.value;
-                    setFolderDraft(event.target.value);
-                    onSecretDraftChange?.();
-                  }}
+                  value={inlineFolderDraft}
+                  onChange={(event) => onInlineFolderDraftChange(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault();
@@ -631,6 +688,8 @@ export default function SiteEditor({
             ) : (
               <>
                 <SelectMenu
+                  id={fieldId('folder')}
+                  labelledBy={fieldId('folder-label')}
                   label={t('siteManagerDialog.fields.folder')}
                   value={form.parentId ?? ''}
                   onChange={(value) => {
@@ -697,9 +756,16 @@ export default function SiteEditor({
       {form.kind !== 'local' && (
         <div className="site-field-group site-connection-fields site-section-divider">
           <div className="settings-field">
-            <span>{t('siteManagerDialog.fields.protocol')}</span>
+            <label id={fieldId('protocol-label')} htmlFor={fieldId('protocol')}>
+              {t('siteManagerDialog.fields.protocol')}
+            </label>
             <span className="settings-field-protocol">
-              <ProtocolSelect value={form.protocol} onChange={onProtocolChange} />
+              <ProtocolSelect
+                id={fieldId('protocol')}
+                labelledBy={fieldId('protocol-label')}
+                value={form.protocol}
+                onChange={onProtocolChange}
+              />
               {form.protocol === 'ftp' && (
                 <span
                   className="protocol-select-insecure"
@@ -819,6 +885,7 @@ export default function SiteEditor({
           !form.allowInvalidCert,
           (checked) => setForm((current) => ({ ...current, allowInvalidCert: !checked })),
           <button
+            ref={caCertButtonRef}
             type="button"
             className="btn btn-icon field-icon-btn"
             aria-label={t('siteManagerDialog.fields.caCertFile')}
@@ -829,6 +896,14 @@ export default function SiteEditor({
             <Icon name="badgeCheck" size={14} />
           </button>,
         )}
+      {form.kind !== 'local' &&
+        (form.protocol === 'ftps' || isWebdav) &&
+        !form.allowInvalidCert &&
+        form.caCertPath &&
+        attachedFile(form.caCertPath, 'siteManagerDialog.removeCaCertFile', () => {
+          setForm((current) => ({ ...current, caCertPath: '' }));
+          caCertButtonRef.current?.focus();
+        })}
       {form.kind !== 'local' &&
         isCleartextWebdav &&
         toggle('connectionBar.cleartextToggle.label', form.allowCleartextAuth, (checked) =>
@@ -850,6 +925,7 @@ export default function SiteEditor({
           },
           isKeyAuth && (
             <button
+              ref={keyFileButtonRef}
               type="button"
               className="btn btn-icon field-icon-btn"
               aria-label={t('siteManagerDialog.fields.keyFile')}
@@ -860,6 +936,14 @@ export default function SiteEditor({
             </button>
           ),
         )}
+      {form.kind !== 'local' &&
+        isKeyAuth &&
+        form.keyPath &&
+        attachedFile(form.keyPath, 'siteManagerDialog.removeKeyFile', () => {
+          onClearKeyFile?.();
+          setForm((current) => ({ ...current, keyPath: '' }));
+          keyFileButtonRef.current?.focus();
+        })}
       {form.kind !== 'local' && isKeyAuth && rsaKeySelected && (
         <p className="settings-hint site-field-hint" role="status">
           {t('connectionBar.rsaKeyWarning')}
@@ -890,8 +974,12 @@ export default function SiteEditor({
             {isFtp && (
               <>
                 <div className="settings-field">
-                  <span>{t('siteManagerDialog.fields.encoding')}</span>
+                  <label id={fieldId('encoding-label')} htmlFor={fieldId('encoding')}>
+                    {t('siteManagerDialog.fields.encoding')}
+                  </label>
                   <SelectMenu
+                    id={fieldId('encoding')}
+                    labelledBy={fieldId('encoding-label')}
                     label={t('siteManagerDialog.fields.encoding')}
                     value={form.encoding}
                     onChange={(value) => setForm((current) => ({ ...current, encoding: value }))}
@@ -915,9 +1003,13 @@ export default function SiteEditor({
               </>
             )}
             <div className="settings-field">
-              <span>{t('siteManagerDialog.fields.maxConnections')}</span>
+              <label id={fieldId('maxConnections-label')} htmlFor={fieldId('maxConnections')}>
+                {t('siteManagerDialog.fields.maxConnections')}
+              </label>
               <div className="site-connection-limit-control">
                 <SelectMenu
+                  id={fieldId('maxConnections')}
+                  labelledBy={fieldId('maxConnections-label')}
                   label={t('siteManagerDialog.fields.maxConnections')}
                   value={limitConnections ? 'limit' : ''}
                   onChange={(value) => {
@@ -975,7 +1067,7 @@ export default function SiteEditor({
                 {t('siteManagerDialog.maxConnectionsHint')}
               </p>
             )}
-            {form.maxConnections !== initialMaxConnections && (
+            {!isNew && form.maxConnections !== initialMaxConnections && (
               <p className="settings-hint site-field-hint site-field-note" role="status">
                 {t('siteManagerDialog.maxConnectionsChanged')}
               </p>
@@ -983,6 +1075,7 @@ export default function SiteEditor({
           </div>
         </details>
       )}
-    </div>
+      <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+    </form>
   );
 }

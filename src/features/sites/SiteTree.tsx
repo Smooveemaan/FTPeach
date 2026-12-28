@@ -1,7 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import { DndContext } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import ContextMenu from '../../components/ContextMenu.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import Icon from '../../components/Icon.tsx';
@@ -13,7 +11,7 @@ import {
   SortableSiteRow,
 } from './components/SiteTreeRows.tsx';
 import type { SiteTreeRowNodeRef } from './components/SiteTreeRows.tsx';
-import { canMoveEntriesToFolder, FOLDERS, resolveEffectiveDragIds, ROOT } from './siteDragModel.ts';
+import { FOLDERS, resolveEffectiveDragIds, ROOT } from './siteDragModel.ts';
 import {
   buildVisibleTreeRows,
   canCreateSubfolder,
@@ -22,7 +20,7 @@ import {
   orderedFolderOptions,
 } from './siteManagerModel.ts';
 import type { VisibleTreeRow } from './siteManagerModel.ts';
-import { siteMenuItems } from './siteMenuItems.ts';
+import { moveEntriesMenuItems, siteMenuItems } from './siteMenuItems.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { Translate } from '../../shared/translate.ts';
 import type { SiteDeleteTarget } from './useSiteManagerDialogState.ts';
@@ -38,12 +36,9 @@ interface TreeContextMenu {
 
 export interface SiteTreeProps extends Pick<
   SiteDragController,
-  | 'sensors'
-  | 'collisionDetection'
-  | 'modifiers'
   | 'activeId'
   | 'activeEntry'
-  | 'activeRect'
+  | 'overlayRect'
   | 'canCollapseSource'
   | 'localEntries'
   | 'containers'
@@ -51,10 +46,13 @@ export interface SiteTreeProps extends Pick<
   | 'entriesById'
   | 'dropTargetFolderId'
   | 'dropTargetRoot'
+  | 'rowShifts'
 > {
   activeDragIds?: readonly string[] | undefined;
-  dropIndicator?: SiteDragController['dropIndicator'] | undefined;
+  /** Precomputed visible rows from SiteManagerDialog to avoid duplicate tree walks. */
+  visibleRows?: readonly VisibleTreeRow[] | undefined;
   isLocalPathManager?: boolean;
+  isNarrow?: boolean;
   showEmptyState?: boolean;
   onEmptyAddItem?: () => void;
   onEmptyImport?: () => void;
@@ -64,20 +62,18 @@ export interface SiteTreeProps extends Pick<
   focusedRowId: string | null;
   onFocusRow: (id: string) => void;
   onSelect: (entry: ManagedSite, event?: MouseEvent<HTMLDivElement>) => void;
+  onContextSelect?: ((entry: ManagedSite) => void) | undefined;
   onExtendRange?: ((entry: ManagedSite) => void) | undefined;
   onToggleSelect?: ((entry: ManagedSite) => void) | undefined;
   onSelectAll?: (() => void) | undefined;
   onClearSelection?: (() => void) | undefined;
   onClearMultiSelection?: (() => void) | undefined;
-  onDragStart: SiteDragController['handleDragStart'];
-  onDragOver: SiteDragController['handleDragOver'];
-  onDragEnd: SiteDragController['handleDragEnd'];
-  onDragCancel: SiteDragController['handleDragCancel'];
+  onRowPointerDown: SiteDragController['handleRowPointerDown'];
   addingFolder: boolean;
   addingFolderParentId: string | null;
   newFolderName: string;
   onNewFolderNameChange: (name: string) => void;
-  onCommitAddFolder: () => void;
+  onCommitAddFolder: () => void | Promise<void>;
   onCancelAddFolder: () => void;
   expandedFolderIds: Set<string>;
   renamingFolderId: string | null;
@@ -85,10 +81,10 @@ export interface SiteTreeProps extends Pick<
   renamingSiteId: string | null;
   renameSiteName: string;
   onRenameFolderNameChange: (name: string) => void;
-  onCommitRenameFolder: (folder: ManagedSite) => void;
+  onCommitRenameFolder: (folder: ManagedSite) => void | Promise<void>;
   onCancelRenameFolder: () => void;
   onRenameSiteNameChange: (name: string) => void;
-  onCommitRenameSite: (site: ManagedSite) => void;
+  onCommitRenameSite: (site: ManagedSite) => void | Promise<void>;
   onCancelRenameSite: () => void;
   onStartRenameSite: (site: ManagedSite) => void;
   onToggleFolder: (id: string) => void;
@@ -102,15 +98,21 @@ export interface SiteTreeProps extends Pick<
     ((ids: readonly string[], targetFolderId: string | null) => void) | undefined;
   onCreateInFolder: (folderId: string) => void;
   onCreateSubfolderInFolder: (folderId: string) => void;
+  onCreateRootBookmark?: (() => void) | undefined;
+  onCreateRootFolder?: (() => void) | undefined;
   onMoveEntry?:
     ((id: string, kind: string | undefined, delta: number) => void | Promise<void>) | undefined;
   reorderEnabled?: boolean;
   registerRowNode: (id: string) => SiteTreeRowNodeRef;
+  registerRootZoneNode?: (node: HTMLElement | null) => void;
+  registerOverlayNode?: ((node: HTMLElement | null) => void) | undefined;
   t: Translate;
 }
 
 export default function SiteTree({
+  visibleRows: visibleRowsProp,
   isLocalPathManager = false,
+  isNarrow = false,
   showEmptyState = false,
   onEmptyAddItem,
   onEmptyImport,
@@ -120,22 +122,17 @@ export default function SiteTree({
   focusedRowId,
   onFocusRow,
   onSelect,
+  onContextSelect,
   onExtendRange,
   onToggleSelect,
   onSelectAll,
   onClearSelection,
   onClearMultiSelection,
-  sensors,
-  collisionDetection,
-  modifiers,
-  onDragStart,
-  onDragOver,
-  onDragEnd,
-  onDragCancel,
+  onRowPointerDown,
   activeId,
   activeDragIds = [],
   activeEntry,
-  activeRect,
+  overlayRect,
   canCollapseSource,
   localEntries,
   addingFolder,
@@ -152,9 +149,9 @@ export default function SiteTree({
   renameFolderName,
   renamingSiteId,
   renameSiteName,
-  dropIndicator = null,
   dropTargetFolderId,
   dropTargetRoot,
+  rowShifts,
   onRenameFolderNameChange,
   onCommitRenameFolder,
   onCancelRenameFolder,
@@ -172,22 +169,34 @@ export default function SiteTree({
   onMoveMultipleToFolder,
   onCreateInFolder,
   onCreateSubfolderInFolder,
+  onCreateRootBookmark,
+  onCreateRootFolder,
   onMoveEntry,
   reorderEnabled = true,
   registerRowNode,
+  registerRootZoneNode,
+  registerOverlayNode,
   t,
 }: SiteTreeProps) {
   const [contextMenu, setContextMenu] = useState<TreeContextMenu | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const suppressEmptyClickRef = useRef(false);
   const isSearching = searchQuery.trim().length > 0;
 
-  const visibleRows = useMemo(
-    () => buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery),
-    [expandedFolderIds, localEntries, searchQuery],
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [isLocalPathManager]);
+
+  const computedVisibleRows = useMemo(
+    () => visibleRowsProp ?? buildVisibleTreeRows(localEntries, expandedFolderIds, searchQuery),
+    [expandedFolderIds, localEntries, searchQuery, visibleRowsProp],
   );
+  const hasVisibleFolders = isSearching
+    ? computedVisibleRows.some((row) => row.kind === 'folder')
+    : addingFolder || containers[FOLDERS].length > 0;
   const visibleRowById = useMemo(
-    () => new Map<string, VisibleTreeRow>(visibleRows.map((row) => [row.id, row])),
-    [visibleRows],
+    () => new Map<string, VisibleTreeRow>(computedVisibleRows.map((row) => [row.id, row])),
+    [computedVisibleRows],
   );
   const folderOptions = useMemo(() => orderedFolderOptions(localEntries), [localEntries]);
 
@@ -195,12 +204,12 @@ export default function SiteTree({
   const activeTabStopId = useMemo(() => {
     if (focusedRowId && visibleRowById.has(focusedRowId)) return focusedRowId;
     if (selectedId && visibleRowById.has(selectedId)) return selectedId;
-    return visibleRows[0]?.id ?? null;
-  }, [focusedRowId, selectedId, visibleRowById, visibleRows]);
+    return computedVisibleRows[0]?.id ?? null;
+  }, [computedVisibleRows, focusedRowId, selectedId, visibleRowById]);
 
-  const { handleKeyDown, registerFocusNode } = useSiteTreeNavigation({
+  const { handleKeyDown, registerFocusNode, focusRowById } = useSiteTreeNavigation({
     activeId,
-    visibleRows,
+    visibleRows: computedVisibleRows,
     entriesById,
     selectedIds,
     onFocusRow,
@@ -226,41 +235,29 @@ export default function SiteTree({
     [activeDragIds],
   );
 
-  const openContextMenu = (e: MouseEvent, items: MenuItem[]) => {
+  const openContextMenu = (e: MouseEvent, items: MenuItem[], entry?: ManagedSite) => {
     e.preventDefault();
+    e.stopPropagation();
+    if (entry && !isRowSelected(entry.id)) {
+      onContextSelect?.(entry);
+    }
     setContextMenu({ x: e.clientX, y: e.clientY, items });
   };
 
   const multiSelectionMenuItems = (clickedId: string): MenuItem[] => {
-    const visibleOrder = visibleRows.map((row) => row.id);
+    const visibleOrder = computedVisibleRows.map((row) => row.id);
     const effectiveIds = resolveEffectiveDragIds(selectedIds, clickedId, entriesById, visibleOrder);
     const moveSubmenu: MenuItem[] | undefined =
       onMoveMultipleToFolder && (folderOptions.length > 0 || effectiveIds.length > 0)
-        ? [
-            {
-              label: t('siteManagerDialog.noFolder'),
-              disabled: !canMoveEntriesToFolder(
-                effectiveIds,
-                null,
-                localEntries,
-                entriesById,
-                containers,
-              ),
-              onClick: () => onMoveMultipleToFolder(effectiveIds, null),
-            },
-            ...(folderOptions.length > 0 ? [{ separator: true }] : []),
-            ...folderOptions.map((option) => ({
-              label: option.label,
-              disabled: !canMoveEntriesToFolder(
-                effectiveIds,
-                option.id,
-                localEntries,
-                entriesById,
-                containers,
-              ),
-              onClick: () => onMoveMultipleToFolder(effectiveIds, option.id),
-            })),
-          ]
+        ? moveEntriesMenuItems(
+            effectiveIds,
+            folderOptions,
+            localEntries,
+            entriesById,
+            containers,
+            t,
+            (targetFolderId) => onMoveMultipleToFolder(effectiveIds, targetFolderId),
+          )
         : undefined;
 
     const deleteTargets: SiteDeleteTarget[] = [];
@@ -349,13 +346,15 @@ export default function SiteTree({
         value={newFolderName}
         onChange={onNewFolderNameChange}
         onCommit={onCommitAddFolder}
-        onCancel={onCancelAddFolder}
+        onCancel={() => {
+          onCancelAddFolder();
+          if (addingFolderParentId) focusRowById(addingFolderParentId);
+        }}
       />
     </div>
   );
 
-  const allowLiveTransform =
-    reorderEnabled && !isSearching && dropTargetFolderId == null && activeDragIds.length <= 1;
+  const allowLiveTransform = reorderEnabled && !isSearching && activeEntry?.kind !== 'folder';
 
   const renderSiteRow = (site: ManagedSite, depth: number, matchDetail?: string) => {
     const selected = isRowSelected(site.id);
@@ -363,6 +362,7 @@ export default function SiteTree({
       isMultiSelected && selected
         ? multiSelectionMenuItems(site.id)
         : siteMenuItems(site, t, siteActions, folderOptions);
+    const shiftY = allowLiveTransform ? (rowShifts.get(site.id) ?? 0) : 0;
     return (
       <SortableSiteRow
         key={site.id}
@@ -371,11 +371,14 @@ export default function SiteTree({
         selected={selected}
         tabIndex={activeTabStopId === site.id ? 0 : -1}
         matchDetail={matchDetail}
-        reorderEnabled={allowLiveTransform}
+        isDragging={activeId === site.id}
+        shiftY={shiftY}
         dragDisabled={isSearching}
-        isMultiDragMember={Boolean(multiDragSet?.has(site.id))}
-        dropIndicatorPosition={dropIndicator?.rowId === site.id ? dropIndicator.position : null}
+        isMultiDragMember={
+          !reorderEnabled && (activeId === site.id || Boolean(multiDragSet?.has(site.id)))
+        }
         t={t}
+        onPointerDown={(event) => onRowPointerDown(event, site.id, 'site')}
         onSelect={onSelect}
         onFocusRow={onFocusRow}
         onConnect={onConnect}
@@ -385,8 +388,11 @@ export default function SiteTree({
         renameSiteName={renameSiteName}
         onRenameNameChange={onRenameSiteNameChange}
         onCommitRename={() => onCommitRenameSite(site)}
-        onCancelRename={onCancelRenameSite}
-        onContextMenu={(e) => openContextMenu(e, items)}
+        onCancelRename={() => {
+          onCancelRenameSite();
+          focusRowById(site.id);
+        }}
+        onContextMenu={(e) => openContextMenu(e, items, site)}
         collapseDraggingSource={Boolean(dropTargetFolderId) && canCollapseSource}
         registerNode={registerRowNode(site.id)}
         focusRef={registerFocusNode(site.id)}
@@ -420,9 +426,6 @@ export default function SiteTree({
       else childSites.push(entry);
     }
 
-    const childFolderIds = childFolders.map((sub) => sub.id);
-    const childSiteIds = childSites.map((site) => site.id);
-
     return (
       <SortableFolderRow
         key={folder.id}
@@ -434,19 +437,24 @@ export default function SiteTree({
         hasChildren={hasChildren}
         branchItemCount={stats.totalItems}
         isRenaming={isRenaming}
+        isDragging={activeId === folder.id}
         isDropTarget={dropTargetFolderId === folder.id}
-        isMultiDragMember={Boolean(multiDragSet?.has(folder.id))}
-        dropIndicatorPosition={dropIndicator?.rowId === folder.id ? dropIndicator.position : null}
-        reorderEnabled={allowLiveTransform}
+        isMultiDragMember={
+          !reorderEnabled && (activeId === folder.id || Boolean(multiDragSet?.has(folder.id)))
+        }
         renameFolderName={renameFolderName}
         onRenameChange={onRenameFolderNameChange}
         onCommitRename={() => onCommitRenameFolder(folder)}
-        onCancelRename={onCancelRenameFolder}
+        onCancelRename={() => {
+          onCancelRenameFolder();
+          focusRowById(folder.id);
+        }}
+        onPointerDown={(event) => onRowPointerDown(event, folder.id, 'folder')}
         onSelect={onSelect}
         onFocusRow={onFocusRow}
         onToggle={() => onToggleFolder(folder.id)}
         onRequestDelete={onRequestDelete}
-        onContextMenu={(e) => openContextMenu(e, items)}
+        onContextMenu={(e) => openContextMenu(e, items, folder)}
         registerNode={registerRowNode(folder.id)}
         focusRef={registerFocusNode(folder.id)}
         t={t}
@@ -454,12 +462,8 @@ export default function SiteTree({
         {expanded && (
           <>
             {addingHere && renderNewFolderRow(depth + 1)}
-            <SortableContext items={childFolderIds} strategy={verticalListSortingStrategy}>
-              {childFolders.map((sub) => renderFolderGroup(sub, depth + 1, visited))}
-            </SortableContext>
-            <SortableContext items={childSiteIds} strategy={verticalListSortingStrategy}>
-              {childSites.map((site) => renderSiteRow(site, depth + 1))}
-            </SortableContext>
+            {childFolders.map((sub) => renderFolderGroup(sub, depth + 1, visited))}
+            {childSites.map((site) => renderSiteRow(site, depth + 1))}
           </>
         )}
       </SortableFolderRow>
@@ -468,7 +472,7 @@ export default function SiteTree({
 
   // Search view keeps folder hierarchy intact without drag-and-drop mutation.
   const renderSearchTree = () => {
-    if (visibleRows.length === 0) {
+    if (computedVisibleRows.length === 0) {
       return (
         <div className="site-manager-empty">
           <span>
@@ -481,7 +485,7 @@ export default function SiteTree({
         </div>
       );
     }
-    return visibleRows.map((row) => {
+    return computedVisibleRows.map((row) => {
       if (row.kind === 'folder') {
         const folder = row.entry;
         const selected = isRowSelected(folder.id);
@@ -498,7 +502,6 @@ export default function SiteTree({
             role="treeitem"
             aria-label={folder.name}
             aria-level={row.depth + 1}
-            aria-expanded={row.hasChildren ? row.expanded : undefined}
             aria-selected={selected}
             tabIndex={activeTabStopId === folder.id ? 0 : -1}
             data-row-id={folder.id}
@@ -510,7 +513,7 @@ export default function SiteTree({
               if (e.target instanceof Element && e.target.closest('button, input')) return;
               onSelect(folder, e);
             }}
-            onContextMenu={(e) => openContextMenu(e, items)}
+            onContextMenu={(e) => openContextMenu(e, items, folder)}
           >
             {renamingFolderId === folder.id ? (
               <>
@@ -529,7 +532,10 @@ export default function SiteTree({
                   value={renameFolderName}
                   onChange={onRenameFolderNameChange}
                   onCommit={() => onCommitRenameFolder(folder)}
-                  onCancel={onCancelRenameFolder}
+                  onCancel={() => {
+                    onCancelRenameFolder();
+                    focusRowById(folder.id);
+                  }}
                 />
               </>
             ) : (
@@ -555,20 +561,12 @@ export default function SiteTree({
   };
 
   return (
-    <DndContext
-      autoScroll={false}
-      sensors={sensors}
-      collisionDetection={collisionDetection}
-      modifiers={modifiers}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragEnd={onDragEnd}
-      onDragCancel={onDragCancel}
-    >
+    <>
       <div
-        className={`site-manage-list${activeId ? ' is-dragging' : ''}${
-          isMultiSelected ? ' is-multi-select' : ''
-        }`}
+        ref={listRef}
+        className={`site-manage-list${hasVisibleFolders ? ' has-folders' : ''}${
+          activeId ? ' is-dragging' : ''
+        }${isMultiSelected ? ' is-multi-select' : ''}`}
         onPointerDown={(e) => {
           // Clicking empty space while an inline rename/add input is focused should
           // only commit or cancel that input, not also clear the current selection.
@@ -591,6 +589,32 @@ export default function SiteTree({
             return;
           }
           onClearSelection();
+        }}
+        onContextMenu={(e) => {
+          if (
+            e.target instanceof Element &&
+            e.target.closest('[role="treeitem"], .site-manage-row, button, input')
+          ) {
+            return;
+          }
+          const rootItems: MenuItem[] = [];
+          if (onCreateRootBookmark) {
+            rootItems.push({
+              label: t(
+                isLocalPathManager
+                  ? 'siteManagerDialog.addLocalBookmark'
+                  : 'siteManagerDialog.addBookmark',
+              ),
+              onClick: onCreateRootBookmark,
+            });
+          }
+          if (onCreateRootFolder) {
+            rootItems.push({
+              label: t('siteManagerDialog.newFolder'),
+              onClick: onCreateRootFolder,
+            });
+          }
+          if (rootItems.length > 0) openContextMenu(e, rootItems);
         }}
       >
         <div
@@ -647,17 +671,13 @@ export default function SiteTree({
                 </div>
               )}
               {addingFolder && addingFolderParentId === null && renderNewFolderRow(0)}
-              <SortableContext items={containers[FOLDERS]} strategy={verticalListSortingStrategy}>
-                {containers[FOLDERS].map((id) => entriesById.get(id))
-                  .filter((folder): folder is ManagedSite => folder != null)
-                  .map((folder) => renderFolderGroup(folder, 0))}
-              </SortableContext>
-              <RootDropZone isDropTarget={dropTargetRoot}>
-                <SortableContext items={containers[ROOT]} strategy={verticalListSortingStrategy}>
-                  {containers[ROOT].map((id) => entriesById.get(id))
-                    .filter((site): site is ManagedSite => site != null)
-                    .map((site) => renderSiteRow(site, 0))}
-                </SortableContext>
+              {containers[FOLDERS].map((id) => entriesById.get(id))
+                .filter((folder): folder is ManagedSite => folder != null)
+                .map((folder) => renderFolderGroup(folder, 0))}
+              <RootDropZone isDropTarget={dropTargetRoot} registerNode={registerRootZoneNode}>
+                {containers[ROOT].map((id) => entriesById.get(id))
+                  .filter((site): site is ManagedSite => site != null)
+                  .map((site) => renderSiteRow(site, 0))}
               </RootDropZone>
             </>
           )}
@@ -669,8 +689,11 @@ export default function SiteTree({
         activeFolderHasChildren={
           activeEntry?.kind === 'folder' ? (containers[activeEntry.id]?.length ?? 0) > 0 : false
         }
+        hasFolders={hasVisibleFolders}
+        isNarrow={isNarrow}
         dragCount={activeDragIds.length}
-        activeRect={activeRect}
+        overlayRect={overlayRect}
+        registerNode={registerOverlayNode}
       />
       {contextMenu && (
         <ContextMenu
@@ -680,6 +703,6 @@ export default function SiteTree({
           onClose={() => setContextMenu(null)}
         />
       )}
-    </DndContext>
+    </>
   );
 }

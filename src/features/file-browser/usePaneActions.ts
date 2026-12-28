@@ -50,8 +50,9 @@ export interface FileBrowserShell {
     setMoveToTarget: (target: { id: PaneId; names: string[]; folders: string[] }) => unknown;
     setChmodTarget: (target: { id: PaneId; entry: FileEntry; mode: string }) => unknown;
     setFolderPropertiesTarget: (target: FolderPropertiesTarget | null) => unknown;
-    setShowSiteManagerDialog: (id: PaneId) => unknown;
-    setShowLocalPathManagerDialog: (id: PaneId) => unknown;
+    setSiteManagerDialog: (
+      request: { kind: 'bookmarks' | 'localPaths'; paneId?: PaneId } | null,
+    ) => unknown;
     requestConfirm?: (
       message: string,
       onConfirm: () => unknown,

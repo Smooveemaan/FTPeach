@@ -5,15 +5,17 @@ import {
   buildLayoutFromContainers,
   buildSiteContainers,
   canMoveEntriesToFolder,
+  computeRowShifts,
   computeVisibleSiteOrder,
   findEntryContainer,
   FOLDERS,
-  moveEntriesBlockRelative,
   moveEntriesIntoFolder,
   moveEntryIntoFolder,
   moveSiteToContainerEnd,
   moveSiteRelative,
   resolveEffectiveDragIds,
+  resolveFolderDragOutcome,
+  resolveSiteDragOutcome,
   ROOT,
   siteContainersMatch,
 } from '../../../src/features/sites/siteDragModel.ts';
@@ -207,9 +209,126 @@ test('multi-item drag helpers deduplicate descendants, reject pairwise duplicate
   const movedIntoF3 = moveEntriesIntoFolder(containers, ['s1', 'f1-dup', 's2'], 'f3');
   assert.deepEqual(movedIntoF3.f3, ['f1-dup', 's1', 's2']);
   assert.deepEqual(movedIntoF3.f1, []);
+});
 
-  // Block-relative insert splices sites from multiple containers contiguously after r1.
-  const blockMoved = moveEntriesBlockRelative(containers, ['s1', 's2', 'r2'], ROOT, 'r1', true);
-  assert.deepEqual(blockMoved[ROOT], ['r1', 's1', 's2', 'r2']);
-  assert.deepEqual(blockMoved.f1, ['f1-dup']);
+test('computeRowShifts offsets only siblings between active and target index', () => {
+  const list = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(
+    [...computeRowShifts(list, 'a', 'c', 28)],
+    [
+      ['b', -28],
+      ['c', -28],
+    ],
+  );
+  assert.deepEqual(
+    [...computeRowShifts(list, 'd', 'b', 28)],
+    [
+      ['b', 28],
+      ['c', 28],
+    ],
+  );
+  assert.deepEqual([...computeRowShifts(list, 'b', 'b', 28)], []);
+});
+
+test('resolveSiteDragOutcome and resolveFolderDragOutcome pick folder headers, midpoints, and edge swaps cleanly', () => {
+  const cs = buildSiteContainers([
+    { id: 'f1', kind: 'folder', name: 'F1', parentId: null },
+    { id: 'f2', kind: 'folder', name: 'F2', parentId: null },
+    { id: 's1', kind: 'site', name: 'S1', parentId: null },
+    { id: 's2', kind: 'site', name: 'S2', parentId: null },
+  ]);
+  const rects = {
+    folders: new Map([
+      [
+        'f1',
+        {
+          group: { top: 0, bottom: 28, height: 28 },
+          header: { top: 0, bottom: 28, height: 28 },
+        },
+      ],
+      [
+        'f2',
+        {
+          group: { top: 28, bottom: 56, height: 28 },
+          header: { top: 28, bottom: 56, height: 28 },
+        },
+      ],
+    ]),
+    sites: new Map([
+      ['s1', { top: 56, bottom: 84, height: 28 }],
+      ['s2', { top: 84, bottom: 112, height: 28 }],
+    ]),
+    rootZone: { top: 56, bottom: 140, height: 84 },
+  };
+
+  // Site dragging over f2 header wins over nearby site rows.
+  assert.deepEqual(
+    resolveSiteDragOutcome({
+      dragId: 's1',
+      pointerY: 42,
+      containers: cs,
+      rects,
+      reorderEnabled: true,
+      canTargetFolder: () => true,
+      canTargetRoot: false,
+      pointerAtRootEnd: false,
+    }),
+    { kind: 'folder', folderId: 'f2' },
+  );
+
+  // Same-container site drag stays on s1 until crossing s2's midpoint (98).
+  assert.deepEqual(
+    resolveSiteDragOutcome({
+      dragId: 's1',
+      pointerY: 92,
+      containers: cs,
+      rects,
+      reorderEnabled: true,
+      canTargetFolder: () => true,
+      canTargetRoot: false,
+      pointerAtRootEnd: false,
+    }),
+    { kind: 'site', siteId: 's1', container: ROOT, insertAfter: false },
+  );
+  assert.deepEqual(
+    resolveSiteDragOutcome({
+      dragId: 's1',
+      pointerY: 100,
+      containers: cs,
+      rects,
+      reorderEnabled: true,
+      canTargetFolder: () => true,
+      canTargetRoot: false,
+      pointerAtRootEnd: false,
+    }),
+    { kind: 'site', siteId: 's2', container: ROOT, insertAfter: false },
+  );
+
+  // Folder dragging over f1's middle nests; crossing f1's top 6px edge swaps.
+  assert.deepEqual(
+    resolveFolderDragOutcome({
+      dragId: 'f2',
+      pointerY: 14,
+      containers: cs,
+      rects,
+      reorderEnabled: true,
+      canTargetFolder: (id) => id === 'f1',
+      canTargetRoot: false,
+      pointerAtRootEnd: false,
+    }),
+    { kind: 'nest', folderId: 'f1' },
+  );
+  assert.deepEqual(
+    resolveFolderDragOutcome({
+      dragId: 'f2',
+      pointerY: 4,
+      containers: cs,
+      rects,
+      reorderEnabled: true,
+      canTargetFolder: (id) => id === 'f1',
+      canTargetRoot: false,
+      pointerAtRootEnd: false,
+    }),
+    { kind: 'swap', siblingId: 'f1' },
+  );
 });

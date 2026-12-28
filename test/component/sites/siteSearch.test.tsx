@@ -191,3 +191,77 @@ test('every site icon maps to a unique aria-label translation key', () => {
   );
   expect(new Set(keys).size).toBe(SITE_ICONS.length);
 });
+
+test('in-tree search hides filtered-out selection, updates toggle label, omits aria-expanded on flat search folders, and disables expand/collapse all', async () => {
+  const user = userEvent.setup({ delay: null });
+  const entries: ManagedSite[] = [
+    { id: 'f-clients', kind: 'folder', name: 'Clients', parentId: null },
+    {
+      id: 's1',
+      kind: 'site',
+      name: 'Main App',
+      protocol: 'sftp',
+      host: 'eu-prod.example.test',
+      port: 22,
+      user: 'deploy',
+      parentId: 'f-clients',
+    },
+    {
+      id: 's2',
+      kind: 'site',
+      name: 'Docs Bucket',
+      protocol: 'webdav',
+      webdavUrl: 'https://docs.example.test/dav',
+      user: 'reader',
+      parentId: null,
+    },
+  ];
+  const { container } = render(<SiteManagerDialog {...baseProps(entries)} />);
+  const inspector = () => within(container.querySelector<HTMLElement>('.bm-inspector')!);
+
+  // Select s1 explicitly before filtering.
+  await user.click(container.querySelector<HTMLElement>('[role="treeitem"][data-row-id="s1"]')!);
+  expect(inspector().getByLabelText<HTMLInputElement>('siteManagerDialog.fields.name').value).toBe(
+    'Main App',
+  );
+
+  // Opening search updates the toggle button's accessible label to closeSearch.
+  const toggle = container.querySelector<HTMLButtonElement>('button[data-action="toggle-search"]')!;
+  expect(toggle.getAttribute('aria-label')).toBe('siteManagerDialog.searchPlaceholder');
+  await user.click(toggle);
+  expect(toggle.getAttribute('aria-label')).toBe('siteManagerDialog.closeSearch');
+  expect(toggle.getAttribute('data-tooltip')).toBe('siteManagerDialog.closeSearch');
+
+  // Filtering to Docs Bucket hides s1 in the tree and replaces the inspector with the neutral hint.
+  const search = screen.getByRole<HTMLInputElement>('textbox', {
+    name: 'siteManagerDialog.searchPlaceholder',
+  });
+  await user.type(search, 'Docs Bucket');
+  expect(inspector().queryByLabelText('siteManagerDialog.fields.name')).toBeNull();
+  expect(inspector().getByText('siteManagerDialog.selectItemHint')).toBeTruthy();
+
+  // Filtering to Main App shows Clients folder without contradictory aria-expanded.
+  await user.clear(search);
+  await user.type(search, 'Main App');
+  const folderRow = container.querySelector<HTMLElement>(
+    '[role="treeitem"][data-row-id="f-clients"]',
+  )!;
+  expect(folderRow.hasAttribute('aria-expanded')).toBe(false);
+
+  // Expand all / Collapse all are disabled while searchQuery is active.
+  const moreBtn = container.querySelector<HTMLButtonElement>('button[data-action="more-actions"]')!;
+  await user.click(moreBtn);
+  const expandAll = screen.getByRole<HTMLButtonElement>('menuitem', {
+    name: 'siteManagerDialog.expandAllFolders',
+  });
+  const collapseAll = screen.getByRole<HTMLButtonElement>('menuitem', {
+    name: 'siteManagerDialog.collapseAllFolders',
+  });
+  expect(expandAll.disabled).toBe(true);
+  expect(collapseAll.disabled).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+
+  // Clicking the search toggle closes search and restores its label.
+  await user.click(toggle);
+  expect(toggle.getAttribute('aria-label')).toBe('siteManagerDialog.searchPlaceholder');
+});

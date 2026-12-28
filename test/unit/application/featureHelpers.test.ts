@@ -13,17 +13,13 @@ import {
   dialogReducer,
   INITIAL_DIALOG_STATE,
 } from '../../../src/app/useAppDialogs.ts';
-import {
-  buildPaneSitePayload,
-  orderConnectableSites,
-} from '../../../src/features/sites/useSites.ts';
+import { orderConnectableSites } from '../../../src/features/sites/useSites.ts';
 import {
   moveToFolders,
   permissionStringToOctal,
 } from '../../../src/features/file-browser/usePaneActions.ts';
 import type { ManagedSite } from '../../../src/shared/siteContracts.ts';
 
-type PaneSiteSource = Parameters<typeof buildPaneSitePayload>[1];
 type ConnectionTab = Parameters<typeof collectLiveConnectionIds>[0][number];
 type ConnectionPane = ConnectionTab['panes']['a'];
 
@@ -53,162 +49,14 @@ test('orderConnectableSites filters folders and keeps MRU sites first while pres
   );
 });
 
-test('buildPaneSitePayload reuses a matching site and resolves the default SFTP port', () => {
-  const pane: PaneSiteSource = {
-    path: '/home/user',
-    form: {
-      protocol: 'sftp',
-      host: 'example.com',
-      port: '',
-      user: 'me',
-      password: 'secret',
-      webdavUrl: '',
-      allowInvalidCert: false,
-      allowCleartextAuth: false,
-      caCertPath: '',
-      useKeyAuth: false,
-      keyPath: '',
-      keyPassphrase: '',
-    },
-  };
-  const payload = buildPaneSitePayload('Renamed', pane, [
-    { id: 'saved', name: 'Saved', protocol: 'sftp', host: 'example.com', port: 22, user: 'me' },
-  ]);
-
-  assert.equal(payload.id, 'saved');
-  assert.equal(payload.port, 22);
-  assert.equal(payload.remotePath, '/home/user');
-});
-
-test('buildPaneSitePayload does not overwrite a site on a different port', () => {
-  const pane: PaneSiteSource = {
-    path: '/',
-    form: {
-      protocol: 'ftp',
-      host: 'example.com',
-      port: '2121',
-      user: 'me',
-      password: 'secret',
-      webdavUrl: '',
-      allowInvalidCert: false,
-      allowCleartextAuth: false,
-      caCertPath: '',
-      useKeyAuth: false,
-      keyPath: '',
-      keyPassphrase: '',
-    },
-  };
-  const payload = buildPaneSitePayload('Test instance', pane, [
-    {
-      id: 'production',
-      name: 'Production',
-      protocol: 'ftp',
-      host: 'example.com',
-      port: 21,
-      user: 'me',
-    },
-  ]);
-
-  assert.equal(payload.id, undefined);
-  assert.equal(payload.port, 2121);
-});
-
-test('buildPaneSitePayload falls back to the protocol default port for unparsable input', () => {
-  const pane: PaneSiteSource = {
-    path: '/',
-    form: {
-      protocol: 'ftp',
-      host: 'example.com',
-      port: '21x',
-      user: 'me',
-      password: 'secret',
-      webdavUrl: '',
-      allowInvalidCert: false,
-      allowCleartextAuth: false,
-      caCertPath: '',
-      useKeyAuth: false,
-      keyPath: '',
-      keyPassphrase: '',
-    },
-  };
-  const payload = buildPaneSitePayload('Test instance', pane, []);
-
-  assert.equal(payload.port, 21);
-});
-
-test('buildPaneSitePayload keeps WebDAV port null when empty and reuses matching WebDAV site', () => {
-  const pane: PaneSiteSource = {
-    path: '/docs',
-    form: {
-      protocol: 'webdav',
-      host: '',
-      port: '',
-      user: 'alice',
-      password: 'secret',
-      webdavUrl: 'https://dav.example.test/files',
-      allowInvalidCert: false,
-      allowCleartextAuth: false,
-      caCertPath: '',
-      useKeyAuth: false,
-      keyPath: '',
-      keyPassphrase: '',
-    },
-  };
-  const payload = buildPaneSitePayload('Cloud', pane, [
-    {
-      id: 'dav-saved',
-      name: 'Saved Cloud',
-      protocol: 'webdav',
-      host: '',
-      port: null,
-      webdavUrl: 'https://dav.example.test/files',
-      user: 'alice',
-    },
-  ]);
-
-  assert.equal(payload.id, 'dav-saved');
-  assert.equal(payload.port, null);
-
-  // Whitespace or zero port falls back to defaultPort and still matches existing sites with port: null.
-  const ftpPayload = buildPaneSitePayload(
-    'New Name',
-    {
-      path: '/',
-      form: { ...pane.form, protocol: 'ftp', host: 'ftp.example.test', port: '   ', webdavUrl: '' },
-    },
-    [
-      {
-        id: 'ftp-saved',
-        name: 'Old Name',
-        protocol: 'ftp',
-        host: 'ftp.example.test',
-        port: null,
-        user: 'alice',
-      },
-    ],
-  );
-  assert.equal(ftpPayload.id, 'ftp-saved');
-  assert.equal(ftpPayload.port, 21);
-
-  const zeroPortPayload = buildPaneSitePayload(
-    'Zero Port',
-    {
-      path: '/',
-      form: { ...pane.form, protocol: 'sftp', host: 'ssh.example.test', port: '0', webdavUrl: '' },
-    },
-    [],
-  );
-  assert.equal(zeroPortPayload.port, 22);
-});
-
 test('every dialog counts as open for global shortcuts; the drive menu does not', () => {
   assert.equal(anyDialogOpen(INITIAL_DIALOG_STATE), false);
   const opened: Partial<typeof INITIAL_DIALOG_STATE>[] = [
     { showSettings: true },
     { showAbout: true },
-    { showSiteManagerDialog: true },
-    { showSiteManagerDialog: 'a' },
-    { showLocalPathManagerDialog: true },
+    { siteManagerDialog: { kind: 'bookmarks' } },
+    { siteManagerDialog: { kind: 'bookmarks', paneId: 'a' } },
+    { siteManagerDialog: { kind: 'localPaths' } },
     { showExportSettings: true },
     { showImportSettings: true },
     { newFolderTarget: 'a' },

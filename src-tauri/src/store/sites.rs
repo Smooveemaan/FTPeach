@@ -62,6 +62,8 @@ pub(crate) fn validate_site_input(input: &JsonMap) -> Result<()> {
         ("removePassword", Value::is_boolean),
         ("removeKeyPassphrase", Value::is_boolean),
         ("openTerminalOnConnect", Value::is_boolean),
+        ("icon", Value::is_string),
+        ("color", Value::is_string),
     ] {
         if input
             .get(key)
@@ -73,6 +75,16 @@ pub(crate) fn validate_site_input(input: &JsonMap) -> Result<()> {
             ));
         }
     }
+    for key in ["icon", "color"] {
+        if let Some(value) = input.get(key).and_then(Value::as_str)
+            && value.chars().count() > MAX_SITE_STRING_LEN
+        {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                format!("{key} is too long"),
+            ));
+        }
+    }
 
     if input.get("kind").and_then(Value::as_str) == Some("local") {
         let local_path = input
@@ -80,10 +92,13 @@ pub(crate) fn validate_site_input(input: &JsonMap) -> Result<()> {
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim();
-        if local_path.is_empty() || local_path.chars().count() > MAX_SITE_STRING_LEN {
+        if local_path.is_empty()
+            || local_path.chars().count() > MAX_SITE_STRING_LEN
+            || !std::path::Path::new(local_path).is_absolute()
+        {
             anyhow::bail!(CommandError::new(
                 ErrorCode::InvalidInput,
-                "A valid local folder path is required",
+                "A valid absolute local folder path is required",
             ));
         }
         return Ok(());
@@ -114,6 +129,15 @@ pub(crate) fn validate_site_input(input: &JsonMap) -> Result<()> {
             anyhow::bail!(CommandError::new(
                 ErrorCode::InvalidInput,
                 "WebDAV URL is too long",
+            ));
+        }
+        let valid_url = reqwest::Url::parse(webdav_url).ok().is_some_and(|url| {
+            matches!(url.scheme(), "http" | "https") && url.host_str().is_some()
+        });
+        if !valid_url {
+            anyhow::bail!(CommandError::new(
+                ErrorCode::InvalidInput,
+                "WebDAV URL must be an absolute HTTP(S) URL",
             ));
         }
     } else {
@@ -183,16 +207,6 @@ pub(crate) fn validate_site_input(input: &JsonMap) -> Result<()> {
     ] {
         if let Some(value) = input.get(key).and_then(Value::as_str)
             && value.len() > limit
-        {
-            anyhow::bail!(CommandError::new(
-                ErrorCode::InvalidInput,
-                format!("{key} is too long"),
-            ));
-        }
-    }
-    for key in ["icon", "color"] {
-        if let Some(value) = input.get(key).and_then(Value::as_str)
-            && value.chars().count() > MAX_SITE_STRING_LEN
         {
             anyhow::bail!(CommandError::new(
                 ErrorCode::InvalidInput,

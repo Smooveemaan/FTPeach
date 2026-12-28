@@ -3175,8 +3175,7 @@ async fn vault_migration_keeps_unreadable_secrets_incomplete_and_refuses_empty_p
             },
         )
         .await
-        .err()
-        .unwrap();
+        .unwrap_err();
     assert_eq!(
         crate::ipc::CommandError::from_anyhow(&proxy_err).code,
         crate::ipc::ErrorCode::SavedSecretUnreadable,
@@ -3201,6 +3200,503 @@ async fn vault_migration_marks_complete_when_no_legacy_secrets_exist() {
         migration.get("status").and_then(Value::as_str),
         Some("complete"),
     );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn vault_save_preserves_unreadable_legacy_secret_without_false_has_password() {
+    use base64::Engine;
+
+    let root = std::env::temp_dir().join(format!("ftpeach-legacy-edit-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    let unreadable = base64::engine::general_purpose::STANDARD.encode(b"not-a-valid-dpapi-blob");
+    store
+        .write_json(
+            &root.join("sites.json"),
+            &json!([{
+                "id": "s1",
+                "name": "Legacy",
+                "protocol": "sftp",
+                "host": "legacy.example.test",
+                "port": 22,
+                "user": "alice",
+                "enc": unreadable,
+            }]),
+        )
+        .await
+        .unwrap();
+
+    // Editing metadata without touching the password must keep the legacy `enc`
+    // intact and must not claim the password is stored in the vault.
+    store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "id": "s1",
+                "name": "Legacy Renamed",
+                "protocol": "sftp",
+                "host": "legacy.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "",
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+
+    let raw: Vec<JsonMap> = store.read_json(&root.join("sites.json"), Vec::new()).await;
+    assert_eq!(
+        raw[0].get("enc").and_then(Value::as_str),
+        Some(unreadable.as_str())
+    );
+    assert_eq!(raw[0].get("hasPassword"), Some(&json!(false)));
+    let err = store.saved_server("s1", &vault).await.err().unwrap();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&err).code,
+        crate::ipc::ErrorCode::SavedSecretUnreadable
+    );
+
+    // Explicitly removing the password clears the legacy `enc` so connecting
+    // no longer reports an unreadable secret.
+    store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "id": "s1",
+                "name": "Legacy Renamed",
+                "protocol": "sftp",
+                "host": "legacy.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "",
+                "removePassword": true,
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+    let raw: Vec<JsonMap> = store.read_json(&root.join("sites.json"), Vec::new()).await;
+    assert!(raw[0].get("enc").is_none());
+    let (_, creds) = store.saved_server("s1", &vault).await.unwrap();
+    assert!(creds.password.is_empty());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn dpapi_save_ignores_client_supplied_has_password_flags() {
+    let root = std::env::temp_dir().join(format!("ftpeach-dpapi-flags-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+
+    let saved = store
+        .save_site(
+            serde_json::from_value(json!({
+                "name": "Server",
+                "protocol": "sftp",
+                "host": "srv.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "secret",
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    store
+        .save_site(
+            serde_json::from_value(json!({
+                "id": saved.id,
+                "name": "Server",
+                "protocol": "sftp",
+                "host": "srv.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "",
+                "removePassword": true,
+                "hasPassword": true,
+                "hasKeyPassphrase": true,
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let raw: Vec<JsonMap> = store.read_json(&root.join("sites.json"), Vec::new()).await;
+    assert!(raw[0].get("enc").is_none());
+    assert!(raw[0].get("hasPassword").is_none());
+    assert!(raw[0].get("hasKeyPassphrase").is_none());
+
+    let listed = store.list_sites().await.unwrap();
+    assert_eq!(listed[0].get("hasPassword"), Some(&json!(false)));
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn vault_migration_write_failure_does_not_overwrite_sites_with_stale_backup() {
+    use super::storage::fault_injection::{self, TargetKind, WriteStage};
+
+    let root = std::env::temp_dir().join(format!("ftpeach-stale-bak-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    // Seed a stale pre-stronghold backup from an earlier run.
+    store
+        .write_json(
+            &root.join("sites.pre-stronghold.bak"),
+            &json!([{
+                "id": "stale",
+                "name": "Stale Only",
+                "protocol": "ftp",
+                "host": "old.example.test",
+                "port": 21,
+            }]),
+        )
+        .await
+        .unwrap();
+
+    // Live sites.json has a newer bookmark plus a migratable DPAPI bookmark.
+    store
+        .save_site(
+            serde_json::from_value(json!({
+                "id": "fresh",
+                "name": "Fresh Bookmark",
+                "protocol": "sftp",
+                "host": "new.example.test",
+                "port": 22,
+                "user": "bob",
+                "password": "secret",
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Fail only the first write to sites.json (leaving any hypothetical second
+    // rollback write free to succeed) so a regression that restores the stale
+    // backup would overwrite `fresh`.
+    let sites_path = root.join("sites.json");
+    let guard = fault_injection::arm_for_file(
+        &root,
+        Some("sites."),
+        WriteStage::Create,
+        TargetKind::Main,
+        Some(1),
+        || std::io::Error::new(std::io::ErrorKind::StorageFull, "disk full"),
+    );
+    let err = store.migrate_secrets_to_vault(&vault).await.unwrap_err();
+    drop(guard);
+    assert!(err.to_string().contains("committing Stronghold migration"));
+
+    let raw: Vec<JsonMap> = store.read_json(&sites_path, Vec::new()).await;
+    assert!(
+        raw.iter()
+            .any(|site| site.get("id").and_then(Value::as_str) == Some("fresh")),
+        "failed migration write must not overwrite live sites.json with stale backup"
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn sharing_violation_on_local_paths_fails_list_but_allows_server_save() {
+    let root = std::env::temp_dir().join(format!("ftpeach-sites-lock-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    let server = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "name": "Server",
+                "protocol": "sftp",
+                "host": "srv.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "secret",
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+    store
+        .save_site(
+            serde_json::from_value(json!({
+                "kind": "local",
+                "name": "Docs",
+                "localPath": root.to_string_lossy(),
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Locking local-paths.json must fail list_sites (instead of silently dropping
+    // local paths) while still allowing server bookmark saves in sites.json.
+    let local_lock = lock_exclusively(&root.join("local-paths.json"));
+    let list_err = store.list_sites().await.unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&list_err).code,
+        crate::ipc::ErrorCode::FileInUse
+    );
+    store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "id": server.id,
+                "name": "Server Updated",
+                "protocol": "sftp",
+                "host": "srv.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "",
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+    // Deleting a server bookmark must also succeed while local-paths.json is locked.
+    let temp_server = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "name": "Temp Server",
+                "protocol": "ftp",
+                "host": "tmp.example.test",
+                "port": 21,
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .unwrap();
+    store
+        .delete_site_with_vault(temp_server.id, &vault)
+        .await
+        .unwrap();
+    drop(local_lock);
+
+    // Locking sites.json must fail save_site_with_vault with FileInUse instead
+    // of falling back to an empty list.
+    let sites_lock = lock_exclusively(&root.join("sites.json"));
+    let save_err = store
+        .save_site_with_vault(
+            serde_json::from_value(json!({
+                "id": server.id,
+                "name": "Server Blocked",
+                "protocol": "sftp",
+                "host": "srv.example.test",
+                "port": 22,
+                "user": "alice",
+                "password": "",
+            }))
+            .unwrap(),
+            None,
+            &vault,
+        )
+        .await
+        .err()
+        .expect("locked sites.json must fail save_site_with_vault");
+    drop(sites_lock);
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&save_err).code,
+        crate::ipc::ErrorCode::FileInUse
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn save_site_rejects_relative_local_path_non_http_webdav_and_invalid_appearance_fields() {
+    let root = std::env::temp_dir().join(format!("ftpeach-site-val-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+
+    let too_long = "x".repeat(5000);
+    let abs_path = root.to_string_lossy().into_owned();
+    let invalid_cases = [
+        json!({"kind": "local", "name": "Rel", "localPath": "relative/dir"}),
+        json!({"kind": "local", "name": "BadIcon", "localPath": abs_path, "icon": 123}),
+        json!({"kind": "local", "name": "LongColor", "localPath": abs_path, "color": too_long}),
+        json!({"name": "BadDav", "protocol": "webdav", "webdavUrl": "ftp://dav.example.test/"}),
+        json!({"name": "NoHostDav", "protocol": "webdav", "webdavUrl": "https://"}),
+        json!({"name": "BadColor", "protocol": "ftp", "host": "ftp.example.test", "color": true}),
+    ];
+    for payload in invalid_cases {
+        let err = store
+            .save_site(serde_json::from_value(payload.clone()).unwrap())
+            .await
+            .err()
+            .unwrap_or_else(|| panic!("expected rejection for {payload}"));
+        assert_eq!(
+            crate::ipc::CommandError::from_anyhow(&err).code,
+            crate::ipc::ErrorCode::InvalidInput,
+            "payload={payload}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn save_site_and_folder_reject_cross_scope_id_reuse() {
+    let root = std::env::temp_dir().join(format!("ftpeach-cross-scope-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+
+    let server = store
+        .save_site(
+            serde_json::from_value(json!({
+                "name": "Server",
+                "protocol": "ftp",
+                "host": "srv.example.test",
+                "port": 21,
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let local_err = store
+        .save_site(
+            serde_json::from_value(json!({
+                "id": server.id,
+                "kind": "local",
+                "name": "Local Hijack",
+                "localPath": root.to_string_lossy(),
+            }))
+            .unwrap(),
+        )
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&local_err).code,
+        crate::ipc::ErrorCode::InvalidInput
+    );
+
+    let local_folder_id = store
+        .save_folder(
+            serde_json::from_value(json!({
+                "name": "Projects",
+                "managerScope": "localPaths",
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let folder_err = store
+        .save_folder(
+            serde_json::from_value(json!({
+                "id": local_folder_id,
+                "name": "Projects Renamed",
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&folder_err).code,
+        crate::ipc::ErrorCode::InvalidInput
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn encrypt_secret_failure_preserves_existing_legacy_plaintext_secret() {
+    let root = std::env::temp_dir().join(format!("ftpeach-plain-keep-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    store
+        .write_json(
+            &root.join("sites.json"),
+            &json!([{
+                "id": "s1",
+                "name": "Legacy Plain",
+                "protocol": "ftp",
+                "host": "ftp.example.test",
+                "port": 21,
+                "user": "alice",
+                "plain": "old-plain-secret",
+            }]),
+        )
+        .await
+        .unwrap();
+
+    let outcome = store
+        .save_site_with_protector(
+            serde_json::from_value(json!({
+                "id": "s1",
+                "name": "Legacy Plain",
+                "protocol": "ftp",
+                "host": "ftp.example.test",
+                "port": 21,
+                "user": "alice",
+                "password": "new-password",
+            }))
+            .unwrap(),
+            None,
+            |_| Err(anyhow::anyhow!("DPAPI unavailable")),
+        )
+        .await
+        .unwrap();
+    assert!(outcome.secret_not_persisted);
+
+    let raw: Vec<JsonMap> = store.read_json(&root.join("sites.json"), Vec::new()).await;
+    assert_eq!(
+        raw[0].get("plain").and_then(Value::as_str),
+        Some("old-plain-secret")
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn delete_site_with_vault_is_idempotent_when_locked_and_rejects_folder_before_vault() {
+    let root = std::env::temp_dir().join(format!("ftpeach-del-vault-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let store = Store::new_at(root.clone());
+    let vault = Vault::new(root.clone());
+    vault.setup("correct horse battery staple").await.unwrap();
+
+    let folder_id = store
+        .save_folder(serde_json::from_value(json!({ "name": "Work" })).unwrap())
+        .await
+        .unwrap();
+
+    // Deleting a folder id via delete_site_with_vault returns InvalidInput.
+    let folder_err = store
+        .delete_site_with_vault(folder_id, &vault)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::ipc::CommandError::from_anyhow(&folder_err).code,
+        crate::ipc::ErrorCode::InvalidInput
+    );
+
+    // Deleting a non-existent id while the vault is locked succeeds idempotently.
+    vault.lock().await;
+    store
+        .delete_site_with_vault("does-not-exist".into(), &vault)
+        .await
+        .unwrap();
 
     let _ = std::fs::remove_dir_all(root);
 }

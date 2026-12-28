@@ -392,3 +392,40 @@ async fn system_storage_import_omits_vault_secret_flags_and_allows_password_remo
     assert!(!raw_after.contains("\"enc\""));
     assert!(!raw_after.contains("\"hasPassword\""));
 }
+
+#[tokio::test]
+async fn import_deduplicates_legacy_secure_ftp_and_string_port() {
+    let target = Profile::new(false).await;
+    target
+        .store
+        .write_json(
+            &target.root.join("sites.json"),
+            &json!([{
+                "id": "legacy-ftps",
+                "name": "Existing FTPS",
+                "protocol": "ftp",
+                "secure": true,
+                "host": "ftps.example.test",
+                "port": "21",
+                "user": "alice",
+            }]),
+        )
+        .await
+        .unwrap();
+
+    let incoming = json!({
+        "id": "imported-ftps",
+        "name": "Imported FTPS",
+        "protocol": "ftps",
+        "host": "ftps.example.test",
+        "port": 21,
+        "user": "alice",
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let outcome = target.import(&[incoming], Default::default()).await;
+    assert_eq!(outcome.added, 0);
+    assert_eq!(outcome.skipped, 1);
+    assert_eq!(target.sites().await.len(), 1);
+}

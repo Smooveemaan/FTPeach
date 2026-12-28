@@ -95,10 +95,8 @@ type DialogControls = Pick<
   | 'setShowAbout'
   | 'showSaveSite'
   | 'setShowSaveSite'
-  | 'showSiteManagerDialog'
-  | 'setShowSiteManagerDialog'
-  | 'showLocalPathManagerDialog'
-  | 'setShowLocalPathManagerDialog'
+  | 'siteManagerDialog'
+  | 'setSiteManagerDialog'
   | 'showExportSettings'
   | 'setShowExportSettings'
   | 'showImportSettings'
@@ -301,9 +299,9 @@ export default function AppDialogs({ model }: AppDialogsProps) {
         {dialogs.showAbout && (
           <AboutDialog appApi={api.app} onClose={() => dialogs.setShowAbout(false)} />
         )}
-        {dialogs.showSiteManagerDialog && (
+        {dialogs.siteManagerDialog && (
           <SiteManagerDialog
-            managerKind="bookmarks"
+            managerKind={dialogs.siteManagerDialog.kind}
             entries={siteActions.sites}
             onSave={siteActions.save}
             onDelete={siteActions.delete}
@@ -312,39 +310,14 @@ export default function AppDialogs({ model }: AppDialogsProps) {
             onDeleteFolder={siteActions.deleteFolder}
             settingsTransfer={settings.transfer}
             onConnect={(site) => {
-              const targetPaneId =
-                dialogs.showSiteManagerDialog === true ? undefined : dialogs.showSiteManagerDialog;
-              dialogs.setShowSiteManagerDialog(false);
-              siteActions.connect(site, targetPaneId || undefined);
+              const targetPaneId = dialogs.siteManagerDialog?.paneId;
+              dialogs.setSiteManagerDialog(null);
+              siteActions.connect(site, targetPaneId);
             }}
             onVaultUnlockRequired={(retry) =>
               dialogs.setVaultUnlockRetries((current) => [...current, retry])
             }
-            onClose={() => dialogs.setShowSiteManagerDialog(false)}
-          />
-        )}
-        {dialogs.showLocalPathManagerDialog && (
-          <SiteManagerDialog
-            managerKind="localPaths"
-            entries={siteActions.sites}
-            onSave={siteActions.save}
-            onDelete={siteActions.delete}
-            onApplyLayout={siteActions.applyLayout}
-            onSaveFolder={siteActions.saveFolder}
-            onDeleteFolder={siteActions.deleteFolder}
-            settingsTransfer={settings.transfer}
-            onConnect={(path) => {
-              const targetPaneId =
-                dialogs.showLocalPathManagerDialog === true
-                  ? undefined
-                  : dialogs.showLocalPathManagerDialog;
-              dialogs.setShowLocalPathManagerDialog(false);
-              siteActions.connect(path, targetPaneId || undefined);
-            }}
-            onVaultUnlockRequired={(retry) =>
-              dialogs.setVaultUnlockRetries((current) => [...current, retry])
-            }
-            onClose={() => dialogs.setShowLocalPathManagerDialog(false)}
+            onClose={() => dialogs.setSiteManagerDialog(null)}
           />
         )}
         {dialogs.showExportSettings && (
@@ -424,11 +397,7 @@ export default function AppDialogs({ model }: AppDialogsProps) {
             managerKind={dialogs.showSaveSite.kind === 'local' ? 'localPaths' : 'bookmarks'}
             initialForm={dialogs.showSaveSite}
             entries={siteActions.sites}
-            onSave={async (payload) => {
-              const result = await siteActions.saveFromPane(payload);
-              if (result?.ok) dialogs.setShowSaveSite(false);
-              return result;
-            }}
+            onSave={siteActions.saveFromPane}
             onDelete={siteActions.delete}
             onApplyLayout={siteActions.applyLayout}
             onSaveFolder={siteActions.saveFolder}

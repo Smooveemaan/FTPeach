@@ -116,25 +116,33 @@ async fn import_sites(store: &Store, sites: Vec<serde_json::Value>) -> SitesImpo
     }
 }
 
-#[tokio::test]
-async fn bookmark_import_remaps_folders_and_strips_secrets() {
-    let dir = std::env::temp_dir().join(format!("ftpeach-import-test-{}", uuid::Uuid::new_v4()));
-    let store = Store::new_at(dir.clone());
-    let sites = vec![
+fn find_entry_by_kind<'a>(entries: &'a [Value], kind: &str) -> &'a Value {
+    entries.iter().find(|entry| entry["kind"] == kind).unwrap()
+}
+
+fn sample_imported_entries(site_entry: Value) -> Vec<Value> {
+    vec![
         serde_json::json!({"id":"old-bookmark-folder","kind":"folder","name":"Imported"}),
         serde_json::json!({
             "id":"old-local-folder","kind":"folder","name":"Imported",
             "managerScope":"localPaths"
         }),
-        serde_json::json!({
-            "id":"old-site","kind":"site","name":"Server","protocol":"ftp",
-            "host":"example.test","parentId":"old-bookmark-folder","password":"secret"
-        }),
+        site_entry,
         serde_json::json!({
             "id":"old-local","kind":"local","name":"Work","localPath":"C:\\Work",
             "parentId":"old-local-folder"
         }),
-    ];
+    ]
+}
+
+#[tokio::test]
+async fn bookmark_import_remaps_folders_and_strips_secrets() {
+    let dir = std::env::temp_dir().join(format!("ftpeach-import-test-{}", uuid::Uuid::new_v4()));
+    let store = Store::new_at(dir.clone());
+    let sites = sample_imported_entries(serde_json::json!({
+        "id":"old-site","kind":"site","name":"Server","protocol":"ftp",
+        "host":"example.test","parentId":"old-bookmark-folder","password":"secret"
+    }));
 
     let outcome = import_sites(&store, sites).await;
     assert_eq!(outcome.added, 4);
@@ -153,14 +161,8 @@ async fn bookmark_import_remaps_folders_and_strips_secrets() {
         .find(|entry| entry.get("managerScope").and_then(Value::as_str) == Some("localPaths"))
         .and_then(|entry| entry["id"].as_str())
         .unwrap();
-    let site = imported
-        .iter()
-        .find(|entry| entry["kind"] == "site")
-        .unwrap();
-    let local = imported
-        .iter()
-        .find(|entry| entry["kind"] == "local")
-        .unwrap();
+    let site = find_entry_by_kind(&imported, "site");
+    let local = find_entry_by_kind(&imported, "local");
     assert_eq!(site["parentId"].as_str(), Some(bookmark_folder_id));
     assert_eq!(local["parentId"].as_str(), Some(local_folder_id));
     assert!(site.get("password").is_none());
@@ -190,19 +192,11 @@ async fn legacy_folder_shared_across_both_kinds_falls_back_the_mismatched_child_
     assert_eq!(outcome.added, 3);
     assert_eq!(outcome.skipped, 0);
     let imported = store.list_sites().await.unwrap();
-    let folder_id = imported
-        .iter()
-        .find(|entry| entry["kind"] == "folder")
-        .and_then(|entry| entry["id"].as_str())
+    let folder_id = find_entry_by_kind(&imported, "folder")["id"]
+        .as_str()
         .unwrap();
-    let site = imported
-        .iter()
-        .find(|entry| entry["kind"] == "site")
-        .unwrap();
-    let local = imported
-        .iter()
-        .find(|entry| entry["kind"] == "local")
-        .unwrap();
+    let site = find_entry_by_kind(&imported, "site");
+    let local = find_entry_by_kind(&imported, "local");
     assert_eq!(site["parentId"].as_str(), Some(folder_id));
     assert_eq!(local["parentId"], serde_json::Value::Null);
 
@@ -214,21 +208,10 @@ async fn reimporting_the_same_bookmarks_skips_exact_duplicates() {
     let dir = std::env::temp_dir().join(format!("ftpeach-import-test-{}", uuid::Uuid::new_v4()));
     let store = Store::new_at(dir.clone());
     let sites = || {
-        vec![
-            serde_json::json!({"id":"old-bookmark-folder","kind":"folder","name":"Imported"}),
-            serde_json::json!({
-                "id":"old-local-folder","kind":"folder","name":"Imported",
-                "managerScope":"localPaths"
-            }),
-            serde_json::json!({
-                "id":"old-site","kind":"site","name":"Server","protocol":"ftp",
-                "host":"Example.test","port":21,"user":"me","parentId":"old-bookmark-folder"
-            }),
-            serde_json::json!({
-                "id":"old-local","kind":"local","name":"Work","localPath":"C:\\Work",
-                "parentId":"old-local-folder"
-            }),
-        ]
+        sample_imported_entries(serde_json::json!({
+            "id":"old-site","kind":"site","name":"Server","protocol":"ftp",
+            "host":"Example.test","port":21,"user":"me","parentId":"old-bookmark-folder"
+        }))
     };
 
     let first = import_sites(&store, sites()).await;

@@ -1064,18 +1064,19 @@ async fn save_folder_rejects_missing_or_blank_name() {
     let _ = tokio::fs::remove_dir_all(dir).await;
 }
 
+fn mk_folder(name: &str, parent_id: Option<&str>) -> JsonMap {
+    let mut f = JsonMap::new();
+    f.insert("name".into(), Value::String(name.into()));
+    if let Some(pid) = parent_id {
+        f.insert("parentId".into(), Value::String(pid.into()));
+    }
+    f
+}
+
 #[tokio::test]
 async fn save_folder_validates_nesting_depth_cycles_and_sibling_uniqueness() {
     let dir = std::env::temp_dir().join(format!("ftpeach-store-test-{}", uuid::Uuid::new_v4()));
     let store = Store::new_at(dir.clone());
-    let mk_folder = |name: &str, parent_id: Option<&str>| -> JsonMap {
-        let mut f = JsonMap::new();
-        f.insert("name".into(), Value::String(name.into()));
-        if let Some(pid) = parent_id {
-            f.insert("parentId".into(), Value::String(pid.into()));
-        }
-        f
-    };
 
     // Missing parent is rejected.
     assert!(
@@ -1152,14 +1153,6 @@ async fn save_folder_validates_nesting_depth_cycles_and_sibling_uniqueness() {
 async fn delete_folder_promotes_subfolders_and_resolves_name_collisions() {
     let dir = std::env::temp_dir().join(format!("ftpeach-store-test-{}", uuid::Uuid::new_v4()));
     let store = Store::new_at(dir.clone());
-    let mk_folder = |name: &str, parent_id: Option<&str>| -> JsonMap {
-        let mut f = JsonMap::new();
-        f.insert("name".into(), Value::String(name.into()));
-        if let Some(pid) = parent_id {
-            f.insert("parentId".into(), Value::String(pid.into()));
-        }
-        f
-    };
 
     // Root already has "Prod" and "Prod (2)", plus "Clients".
     let root_prod = store.save_folder(mk_folder("Prod", None)).await.unwrap();

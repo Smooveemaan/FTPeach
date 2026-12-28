@@ -3057,21 +3057,24 @@ async fn ftp_precision_mdtm_download_and_mfmt_upload_and_unsupported_log_once() 
     }
 
     let expected: Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
+    let ftp_cfg = |port: u16| {
+        crate::protocol::config::ConnectionConfig::for_test(
+            serde_json::json!({
+                "protocol": "ftp",
+                "host": "127.0.0.1",
+                "port": port,
+                "user": "u",
+                "password": "p",
+            })
+            .as_object()
+            .unwrap(),
+        )
+        .unwrap()
+    };
 
     // 1. Server with MLSD + MFMT + MDTM
     let (port, mfmt_commands, server) = spawn_mtime_ftp_server(true).await;
-    let cfg = crate::protocol::config::ConnectionConfig::for_test(
-        serde_json::json!({
-            "protocol": "ftp",
-            "host": "127.0.0.1",
-            "port": port,
-            "user": "u",
-            "password": "p",
-        })
-        .as_object()
-        .unwrap(),
-    )
-    .unwrap();
+    let cfg = ftp_cfg(port);
     let mut backend = FtpBackend::new();
     backend.connect(&cfg).await.unwrap();
     let entries = backend.list("/").await.unwrap();
@@ -3107,18 +3110,7 @@ async fn ftp_precision_mdtm_download_and_mfmt_upload_and_unsupported_log_once() 
 
     // 2. Server without MLSD or MFMT: coarse LIST precision, mfmtUnsupported logged strictly once per session.
     let (port, _, server) = spawn_mtime_ftp_server(false).await;
-    let cfg = crate::protocol::config::ConnectionConfig::for_test(
-        serde_json::json!({
-            "protocol": "ftp",
-            "host": "127.0.0.1",
-            "port": port,
-            "user": "u",
-            "password": "p",
-        })
-        .as_object()
-        .unwrap(),
-    )
-    .unwrap();
+    let cfg = ftp_cfg(port);
     let shared = SharedFtpSession::default();
     let logged_keys: Arc<std::sync::Mutex<Vec<&'static str>>> = Arc::default();
     let sink_keys = logged_keys.clone();

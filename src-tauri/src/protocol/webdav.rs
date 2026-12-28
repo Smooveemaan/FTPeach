@@ -342,27 +342,15 @@ impl WebDavBackend {
             let expected_length = body_len.or(remote_size);
             let written: BackendResult<u64> = async {
                 let mut file = download.open_at(0).await?;
-                let mut transferred = 0u64;
-                let mut res = res;
-                while let Some(chunk) = res.chunk().await.context("reading from server")? {
-                    transfer_file::validate_resume_offset(
-                        transferred
-                            .checked_add(chunk.len() as u64)
-                            .context("WebDAV size overflow")?,
-                        expected_length,
-                    )?;
-                    file.write_all(&chunk).await.context("writing local file")?;
-                    crate::transfer::rate_limiter::acquire_paced(chunk.len() as u64, |slice| {
-                        transferred += slice;
-                        progress(ProgressInfo::Progress {
-                            bytes: transferred,
-                            total: expected_length.unwrap_or(0),
-                        });
-                    })
-                    .await;
-                }
-                file.flush().await.context("flushing local file")?;
-                Ok(transferred)
+                Self::stream_download_response(
+                    res,
+                    &mut file,
+                    0,
+                    expected_length,
+                    expected_length.unwrap_or(0),
+                    progress,
+                )
+                .await
             }
             .await;
             let written = transfer_file::unless_changed(written, &source, || async {
@@ -440,27 +428,15 @@ impl WebDavBackend {
             if let (Some(expected), Some(advertised)) = (expected_length, remote_size) {
                 transfer_file::validate_length(expected, Some(advertised))?;
             }
-            let mut transferred = effective_start;
-            let mut res = res;
-            while let Some(chunk) = res.chunk().await.context("reading from server")? {
-                transfer_file::validate_resume_offset(
-                    transferred
-                        .checked_add(chunk.len() as u64)
-                        .context("WebDAV size overflow")?,
-                    expected_length,
-                )?;
-                file.write_all(&chunk).await.context("writing local file")?;
-                crate::transfer::rate_limiter::acquire_paced(chunk.len() as u64, |slice| {
-                    transferred += slice;
-                    progress(ProgressInfo::Progress {
-                        bytes: transferred,
-                        total: remote_size.unwrap_or(0),
-                    });
-                })
-                .await;
-            }
-            file.flush().await.context("flushing local file")?;
-            Ok(transferred)
+            Self::stream_download_response(
+                res,
+                &mut file,
+                effective_start,
+                expected_length,
+                remote_size.unwrap_or(0),
+                progress,
+            )
+            .await
         }
         .await;
         let written = transfer_file::unless_changed(written, &source, || async {
@@ -468,6 +444,36 @@ impl WebDavBackend {
         })
         .await;
         download.finish(written, expected_length).await
+    }
+
+    async fn stream_download_response(
+        mut res: reqwest::Response,
+        file: &mut transfer_file::DownloadWriter,
+        start: u64,
+        expected_length: Option<u64>,
+        progress_total: u64,
+        progress: &ProgressSink,
+    ) -> BackendResult<u64> {
+        let mut transferred = start;
+        while let Some(chunk) = res.chunk().await.context("reading from server")? {
+            transfer_file::validate_resume_offset(
+                transferred
+                    .checked_add(chunk.len() as u64)
+                    .context("WebDAV size overflow")?,
+                expected_length,
+            )?;
+            file.write_all(&chunk).await.context("writing local file")?;
+            crate::transfer::rate_limiter::acquire_paced(chunk.len() as u64, |slice| {
+                transferred += slice;
+                progress(ProgressInfo::Progress {
+                    bytes: transferred,
+                    total: progress_total,
+                });
+            })
+            .await;
+        }
+        file.flush().await.context("flushing local file")?;
+        Ok(transferred)
     }
 
     fn build_proxy(cfg: &super::transport::ProxyConfig) -> BackendResult<reqwest::Proxy> {

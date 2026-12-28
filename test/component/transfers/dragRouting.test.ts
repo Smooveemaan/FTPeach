@@ -230,6 +230,7 @@ test('OS drop routing preserves distinct source paths when two dropped files sha
     '/dst',
     10,
     'create',
+    false,
   );
   expect(runUpload).toHaveBeenNthCalledWith(
     2,
@@ -240,6 +241,7 @@ test('OS drop routing preserves distinct source paths when two dropped files sha
     '/dst',
     20,
     'create',
+    false,
   );
 });
 

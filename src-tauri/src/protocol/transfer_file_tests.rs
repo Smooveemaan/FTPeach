@@ -856,31 +856,36 @@ async fn stopped_download_with_sidecar_discards_partial_without_orphans() {
 async fn download_commit_preserves_modification_time_and_respects_setting() {
     let expected: jiff::Timestamp = "2024-03-15T10:20:30Z".parse().unwrap();
 
-    // Enabled: destination receives the remote modification time before atomic rename.
-    let (root, destination) = scratch();
-    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
-        .scope(true, async {
-            let download = DownloadTarget::reserve(&destination)
-                .await
-                .unwrap()
-                .prepare(
-                    false,
-                    identity(Some(4), Some("v1")),
-                    test_origin(),
-                    Some(expected),
-                )
-                .await
-                .unwrap()
+    async fn run_commit(preserve: bool, expected: jiff::Timestamp) -> jiff::Timestamp {
+        let (root, destination) = scratch();
+        crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
+            .scope(preserve, async {
+                let download = DownloadTarget::reserve(&destination)
+                    .await
+                    .unwrap()
+                    .prepare(
+                        false,
+                        identity(Some(4), Some("v1")),
+                        test_origin(),
+                        Some(expected),
+                    )
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let written = write(&download, 0, b"data").await;
+                finish(download, written, Some(4)).await.unwrap();
+            })
+            .await;
+        let actual =
+            jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
                 .unwrap();
-            let written = write(&download, 0, b"data").await;
-            finish(download, written, Some(4)).await.unwrap();
-        })
-        .await;
-    let actual =
-        jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
-            .unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        actual
+    }
+
+    // Enabled: destination receives the remote modification time before atomic rename.
+    let actual = run_commit(true, expected).await;
     assert!((actual.as_second() - expected.as_second()).abs() <= 1);
-    std::fs::remove_dir_all(root).unwrap();
 
     // Complete partial resumed via commit_if_complete also preserves modification time.
     let (root, destination) = scratch();
@@ -902,33 +907,11 @@ async fn download_commit_preserves_modification_time_and_respects_setting() {
     std::fs::remove_dir_all(root).unwrap();
 
     // Disabled: destination keeps its current write time rather than the remote timestamp.
-    let (root, destination) = scratch();
-    crate::protocol::PRESERVE_TIMESTAMPS_OVERRIDE
-        .scope(false, async {
-            let download = DownloadTarget::reserve(&destination)
-                .await
-                .unwrap()
-                .prepare(
-                    false,
-                    identity(Some(4), Some("v1")),
-                    test_origin(),
-                    Some(expected),
-                )
-                .await
-                .unwrap()
-                .unwrap();
-            let written = write(&download, 0, b"data").await;
-            finish(download, written, Some(4)).await.unwrap();
-        })
-        .await;
-    let actual =
-        jiff::Timestamp::try_from(std::fs::metadata(&destination).unwrap().modified().unwrap())
-            .unwrap();
+    let actual = run_commit(false, expected).await;
     assert!(
         (actual.as_second() - expected.as_second()).abs() > 3600,
         "disabled preserveTimestamps must not stamp historical mtime: {actual}"
     );
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]

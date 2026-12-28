@@ -30,6 +30,42 @@ impl Store {
         self.save_site_inner(input, confirmed, None, protect).await
     }
 
+    async fn resolve_entry_id_and_index(
+        &self,
+        entries: &[JsonMap],
+        input: &JsonMap,
+        is_local_scope: bool,
+    ) -> Result<(String, Option<usize>)> {
+        let explicit_id = input
+            .get("id")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty());
+        let id = explicit_id
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let idx = entries
+            .iter()
+            .position(|entry| entry.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
+        if idx.is_none() && explicit_id.is_some() {
+            let other_path = if is_local_scope {
+                self.sites_file()
+            } else {
+                self.local_paths_file()
+            };
+            let other: Vec<JsonMap> = self.read_json(&other_path, Vec::new()).await;
+            if other
+                .iter()
+                .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
+            {
+                anyhow::bail!(CommandError::new(
+                    ErrorCode::InvalidInput,
+                    "Cannot reuse an ID from another bookmark scope",
+                ));
+            }
+        }
+        Ok((id, idx))
+    }
+
     async fn save_site_inner<F>(
         &self,
         input: JsonMap,
@@ -56,33 +92,9 @@ impl Store {
         let (mut sites, previous): (Vec<JsonMap>, _) = self
             .read_json_for_write_with_previous(&path, Vec::new())
             .await?;
-        let explicit_id = input
-            .get("id")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty());
-        let id = explicit_id
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let idx = sites
-            .iter()
-            .position(|s| s.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
-        if idx.is_none() && explicit_id.is_some() {
-            let other_path = if is_local {
-                self.sites_file()
-            } else {
-                self.local_paths_file()
-            };
-            let other: Vec<JsonMap> = self.read_json(&other_path, Vec::new()).await;
-            if other
-                .iter()
-                .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
-            {
-                anyhow::bail!(CommandError::new(
-                    ErrorCode::InvalidInput,
-                    "Cannot reuse an ID from another bookmark scope",
-                ));
-            }
-        }
+        let (id, idx) = self
+            .resolve_entry_id_and_index(&sites, &input, is_local)
+            .await?;
         let existing = idx.map(|i| sites[i].clone());
         if let Some(existing) = existing.as_ref()
             && existing.get("kind").and_then(Value::as_str) == Some("folder")
@@ -231,33 +243,9 @@ impl Store {
         let (mut entries, previous): (Vec<JsonMap>, _) = self
             .read_json_for_write_with_previous(&path, Vec::new())
             .await?;
-        let explicit_id = input
-            .get("id")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty());
-        let id = explicit_id
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let idx = entries
-            .iter()
-            .position(|e| e.get("id").and_then(|v| v.as_str()) == Some(id.as_str()));
-        if idx.is_none() && explicit_id.is_some() {
-            let other_path = if is_local_paths {
-                self.sites_file()
-            } else {
-                self.local_paths_file()
-            };
-            let other: Vec<JsonMap> = self.read_json(&other_path, Vec::new()).await;
-            if other
-                .iter()
-                .any(|entry| entry.get("id").and_then(Value::as_str) == Some(id.as_str()))
-            {
-                anyhow::bail!(CommandError::new(
-                    ErrorCode::InvalidInput,
-                    "Cannot reuse an ID from another bookmark scope",
-                ));
-            }
-        }
+        let (id, idx) = self
+            .resolve_entry_id_and_index(&entries, &input, is_local_paths)
+            .await?;
         if let Some(i) = idx
             && entries[i].get("kind").and_then(Value::as_str) != Some("folder")
         {

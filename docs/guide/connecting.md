@@ -57,26 +57,24 @@ and help with SSH errors.
 ## Save a connection you will use again
 
 A bookmark saves you from entering the same details every time. Open **Bookmarks >
-Manage Bookmarks**, choose **New Bookmark**, give it a recognizable **Name**,
-fill in the connection details and choose **Save**. Use the bookmark's edit
-button when its address or account details change.
+Manage Bookmarks**, choose **New Bookmark** (the star with a plus), give it a
+recognizable **Name**, fill in the connection details and choose **Save**.
+Select any bookmark in the list to view or edit its details on the right, then
+choose **Save** when its address or account details change. You can organize
+bookmarks into folders, including nested folders, and drag items to reorder them.
 
-[![Manage Bookmarks with three bookmarks and its search and action toolbar.](../../site/images/guide/bookmarks.png)](../../site/images/guide/bookmarks.png)
+[![Manage Bookmarks showing the bookmark list on the left and the selected bookmark's connection details on the right.](../../site/images/guide/bookmarks.png)](../../site/images/guide/bookmarks.png)
 
-The bookmark manager keeps your bookmarks together. The star with a plus
-opens **New Bookmark**; hover over a row to find its edit action.
-
-[![Edit Bookmark showing its name, SFTP address, account and default folder.](../../site/images/guide/bookmark-editor.png)](../../site/images/guide/bookmark-editor.png)
-
-An existing bookmark's editor.
+The bookmark manager keeps your folders and bookmarks on the left and shows the
+selected item's details on the right.
 
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::creates and edits a bookmark in the inspector -->
 <!-- verified-by: pr test/unit/application/menus.test.ts::menu commands bind current tab, pane and theme and both copy refresh callbacks -->
 
-Click a bookmark row, or focus it and press `Enter` / `Return`, to connect. Search can find
-bookmarks by name, host, user or folder, and numbered bookmarks sort naturally
-(`server2` before `server10`). Use names that distinguish production
-and test servers before you start copying files.
+Double-click a bookmark row, or focus it and press `Enter` / `Return`, to
+connect. Search can find bookmarks by name, host, user or folder, and numbered
+bookmarks sort naturally (`server2` before `server10`). Use names that
+distinguish production and test servers before you start copying files.
 
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::single-click selects a row into inspector; double-click connects -->
 <!-- verified-by: pr test/component/sites/siteManager.test.tsx::Enter connects a focused site row and toggles a focused folder row -->

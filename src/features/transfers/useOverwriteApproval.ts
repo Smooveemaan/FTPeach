@@ -24,6 +24,20 @@ import {
   transferNameKey,
 } from './nameConflict.ts';
 
+function resolveOverwriteIfNewerAction(
+  sourceDetails: ConflictFileDetails | undefined,
+  destinationDetails: ConflictFileDetails | undefined,
+): { decision: NameConflictDecision | undefined; uncertainTimestamp: boolean } {
+  const evaluation = evaluateOverwritePolicy('overwriteIfNewer', sourceDetails, destinationDetails);
+  if (evaluation.decision === 'overwrite') {
+    return { decision: { action: 'overwrite' }, uncertainTimestamp: false };
+  }
+  if (evaluation.decision === 'skip') {
+    return { decision: { action: 'skip' }, uncertainTimestamp: false };
+  }
+  return { decision: undefined, uncertainTimestamp: true };
+}
+
 export interface ConflictEndpoint {
   kind: 'local' | 'remote';
   path: string;
@@ -427,6 +441,7 @@ export function useOverwriteApproval(
 
       const reusableAction = batch?.applyToAll;
       let resolvedDecision: NameConflictDecision | undefined;
+
       if (reusableAction) {
         if (reusableAction === 'overwrite' && isDirectory && !canMerge) {
           resolvedDecision = undefined;
@@ -437,17 +452,9 @@ export function useOverwriteApproval(
             resolvedDecision = undefined;
           } else {
             await ensureTargetDetails(true);
-            const evaluation = evaluateOverwritePolicy(
-              'overwriteIfNewer',
-              sourceDetails,
-              destinationDetails,
-            );
-            if (evaluation.decision === 'overwrite') resolvedDecision = { action: 'overwrite' };
-            else if (evaluation.decision === 'skip') resolvedDecision = { action: 'skip' };
-            else {
-              uncertainTimestamp = true;
-              resolvedDecision = undefined;
-            }
+            const resolved = resolveOverwriteIfNewerAction(sourceDetails, destinationDetails);
+            resolvedDecision = resolved.decision;
+            uncertainTimestamp = resolved.uncertainTimestamp;
           }
         } else if (reusableAction === 'resume') {
           if (!isDirectory && destinationEndpoint) {
@@ -874,17 +881,9 @@ export function useOverwriteApproval(
               resolvedDecision = undefined;
             } else {
               await ensureFileDetails(true);
-              const evaluation = evaluateOverwritePolicy(
-                'overwriteIfNewer',
-                sourceDetails,
-                destinationDetails,
-              );
-              if (evaluation.decision === 'overwrite') resolvedDecision = { action: 'overwrite' };
-              else if (evaluation.decision === 'skip') resolvedDecision = { action: 'skip' };
-              else {
-                uncertainTimestamp = true;
-                resolvedDecision = undefined;
-              }
+              const resolved = resolveOverwriteIfNewerAction(sourceDetails, destinationDetails);
+              resolvedDecision = resolved.decision;
+              uncertainTimestamp = resolved.uncertainTimestamp;
             }
           } else if (applyToAll === 'resume') {
             if (kind === 'file') {

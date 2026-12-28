@@ -97,6 +97,32 @@ pub async fn vault_status(vault: State<'_, Vault>) -> CommandResult<VaultStatusA
     })
 }
 
+async fn run_vault_open<F, Fut>(
+    app: &tauri::AppHandle,
+    vault: &Vault,
+    guard: &VaultGuard,
+    store: &Store,
+    auto_lock: &AutoLock,
+    op: F,
+) -> CommandResult<()>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<()>>,
+{
+    let result = VaultAttempt {
+        vault,
+        guard,
+        store,
+        auto_lock,
+    }
+    .run(op)
+    .await;
+    if result.is_ok() {
+        crate::security::sensitive::announce_unlocked(app);
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn vault_setup(
     app: tauri::AppHandle,
@@ -106,19 +132,11 @@ pub async fn vault_setup(
     auto_lock: State<'_, AutoLock>,
     master_password: SensitiveString,
 ) -> CommandResult<()> {
-    let result = VaultAttempt {
-        vault: &vault,
-        guard: &guard,
-        store: &store,
-        auto_lock: &auto_lock,
-    }
-    .run(|| async { vault.setup(master_password.expose()).await })
-    .await;
     // A vault that was just set up is open.
-    if result.is_ok() {
-        crate::security::sensitive::announce_unlocked(&app);
-    }
-    result
+    run_vault_open(&app, &vault, &guard, &store, &auto_lock, || async {
+        vault.setup(master_password.expose()).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -130,18 +148,10 @@ pub async fn vault_unlock(
     auto_lock: State<'_, AutoLock>,
     master_password: SensitiveString,
 ) -> CommandResult<()> {
-    let result = VaultAttempt {
-        vault: &vault,
-        guard: &guard,
-        store: &store,
-        auto_lock: &auto_lock,
-    }
-    .run(|| async { vault.unlock(master_password.expose()).await })
-    .await;
-    if result.is_ok() {
-        crate::security::sensitive::announce_unlocked(&app);
-    }
-    result
+    run_vault_open(&app, &vault, &guard, &store, &auto_lock, || async {
+        vault.unlock(master_password.expose()).await
+    })
+    .await
 }
 
 /// Locks at once; already locked, it locks and announces again, which every

@@ -2506,29 +2506,44 @@ async fn parallel_copy_runs_multiple_files_concurrently_and_handles_single_worke
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[tokio::test]
-async fn parallel_stop_rolls_back_multiple_in_flight_partials_and_completed_files() {
-    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+async fn run_parallel_cancel_download(
+    root: &std::path::Path,
+    files: HashMap<String, Vec<u8>>,
+    cancel_intent: CancelIntent,
+) -> (
+    Arc<SessionService>,
+    String,
+    RecursiveTransferIntent,
+    RecursiveTransferReport,
+) {
     let barrier = Arc::new(tokio::sync::Barrier::new(3));
     let hold = Arc::new(tokio::sync::Notify::new());
     let server = Arc::new(Server {
         dirs: vec!["/src".into()],
-        files: HashMap::from([
-            ("/src/a.bin".into(), vec![b'a'; 4096]),
-            ("/src/b.bin".into(), vec![b'b'; 4096]),
-        ]),
+        files,
         download_barrier: Some(barrier.clone()),
         download_hold: Some(hold),
         ..Server::default()
     });
     let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
-    let intent = remote_download_intent(connection_id, &root, false);
+    let intent = remote_download_intent(connection_id.clone(), root, false);
     let walk_id = intent.id.clone();
     let progress = ProgressEmitter::for_tests(|_| {});
-    let (report, ()) = tokio::join!(run(&sessions, Some(&progress), intent), async {
+    let (report, ()) = tokio::join!(run(&sessions, Some(&progress), intent.clone()), async {
         barrier.wait().await;
-        cancel(&walk_id, CancelIntent::Stop);
+        cancel(&walk_id, cancel_intent);
     });
+    (sessions, connection_id, intent, report)
+}
+
+#[tokio::test]
+async fn parallel_stop_rolls_back_multiple_in_flight_partials_and_completed_files() {
+    let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
+    let files = HashMap::from([
+        ("/src/a.bin".into(), vec![b'a'; 4096]),
+        ("/src/b.bin".into(), vec![b'b'; 4096]),
+    ]);
+    let (_, _, _, report) = run_parallel_cancel_download(&root, files, CancelIntent::Stop).await;
     assert!(!report.ok);
     assert!(!report.paused);
     assert!(
@@ -2541,36 +2556,18 @@ async fn parallel_stop_rolls_back_multiple_in_flight_partials_and_completed_file
 #[tokio::test]
 async fn parallel_pause_and_resume_completes_all_in_flight_files() {
     let root = std::env::temp_dir().join(format!("ftpeach-recursive-{}", uuid::Uuid::new_v4()));
-    let barrier = Arc::new(tokio::sync::Barrier::new(3));
-    let hold = Arc::new(tokio::sync::Notify::new());
-    let server = Arc::new(Server {
-        dirs: vec!["/src".into()],
-        files: [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')]
-            .into_iter()
-            .map(|(n, b)| (format!("/src/{n}"), vec![b; 4096]))
-            .collect(),
-        download_barrier: Some(barrier.clone()),
-        download_hold: Some(hold),
-        ..Server::default()
-    });
-    let (sessions, connection_id) = serve_pool(&server, 2, Arc::default()).await;
-    let intent = remote_download_intent(connection_id.clone(), &root, false);
-    let walk_id = intent.id.clone();
-    let progress = ProgressEmitter::for_tests(|_| {});
-    let (paused_report, ()) =
-        tokio::join!(run(&sessions, Some(&progress), intent.clone()), async {
-            barrier.wait().await;
-            cancel(&walk_id, CancelIntent::Pause);
-        });
+    let files: HashMap<String, Vec<u8>> = [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')]
+        .into_iter()
+        .map(|(n, b)| (format!("/src/{n}"), vec![b; 4096]))
+        .collect();
+    let (sessions, connection_id, intent, paused_report) =
+        run_parallel_cancel_download(&root, files.clone(), CancelIntent::Pause).await;
     assert!(paused_report.paused, "{:?}", paused_report.errors);
 
     // Replace server with an unblocked one holding the same files to verify resume.
     let resumed_server = Arc::new(Server {
         dirs: vec!["/src".into()],
-        files: [("a.bin", b'a'), ("b.bin", b'b'), ("c.bin", b'c')]
-            .into_iter()
-            .map(|(n, b)| (format!("/src/{n}"), vec![b; 4096]))
-            .collect(),
+        files,
         ..Server::default()
     });
     install_pool(

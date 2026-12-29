@@ -75,8 +75,8 @@
   overflow: hidden;
   min-width: var(--select-trigger-width, 0px);
   max-width: calc(var(--app-viewport-w, 100vw) - 16px);
-  /* Above overlay scrollbars (.app-scrollbar is 2500). */
-  z-index: 2600;
+  /* Below overlay scrollbars (.app-scrollbar is 2500) so long menus stay draggable. */
+  z-index: 400;
 }
 .menu-dropdown.select-menu-portal > .menu-items {
   min-height: 0;
@@ -89,8 +89,8 @@
    clamped to the viewport. */
 .context-menu {
   position: fixed;
-  /* Above overlay scrollbars (.app-scrollbar is 2500). */
-  z-index: 2600;
+  /* Below overlay scrollbars (.app-scrollbar is 2500) so long menus stay draggable. */
+  z-index: 400;
 }
 
 /* Reserve the menu's intrinsic width, including its check slot and padding,

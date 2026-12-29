@@ -116,7 +116,10 @@ async fn import_sites(store: &Store, sites: Vec<serde_json::Value>) -> SitesImpo
     }
 }
 
-fn find_entry_by_kind<'a>(entries: &'a [Value], kind: &str) -> &'a Value {
+fn find_entry_by_kind<'a>(
+    entries: &'a [serde_json::Map<String, Value>],
+    kind: &str,
+) -> &'a serde_json::Map<String, Value> {
     entries.iter().find(|entry| entry["kind"] == kind).unwrap()
 }
 

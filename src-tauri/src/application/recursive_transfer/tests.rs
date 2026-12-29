@@ -2510,12 +2510,7 @@ async fn run_parallel_cancel_download(
     root: &std::path::Path,
     files: HashMap<String, Vec<u8>>,
     cancel_intent: CancelIntent,
-) -> (
-    Arc<SessionService>,
-    String,
-    RecursiveTransferIntent,
-    RecursiveTransferReport,
-) {
+) -> (Sessions, String, Intent, Report) {
     let barrier = Arc::new(tokio::sync::Barrier::new(3));
     let hold = Arc::new(tokio::sync::Notify::new());
     let server = Arc::new(Server {
@@ -2579,6 +2574,7 @@ async fn parallel_pause_and_resume_completes_all_in_flight_files() {
     )
     .await;
 
+    let progress = ProgressEmitter::for_tests(|_| {});
     let final_report = run(&sessions, Some(&progress), resumed(&intent)).await;
     assert!(final_report.ok, "{:?}", final_report.errors);
     assert_eq!(final_report.completed, 3);

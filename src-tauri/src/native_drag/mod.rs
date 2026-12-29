@@ -31,6 +31,7 @@ pub struct DragOutFile {
     #[serde(default)]
     pub is_directory: bool,
     #[serde(default)]
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub modified_at: Option<String>,
 }
 

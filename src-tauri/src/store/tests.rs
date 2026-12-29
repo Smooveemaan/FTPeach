@@ -907,10 +907,15 @@ async fn kind_mismatched_save_and_delete_operations_are_rejected() {
 async fn local_folder_bookmark_round_trips_without_connection_fields() {
     let dir = std::env::temp_dir().join(format!("ftpeach-store-test-{}", uuid::Uuid::new_v4()));
     let store = Store::new_at(dir.clone());
+    let sample_path = if cfg!(windows) {
+        r"C:\Work"
+    } else {
+        "/tmp/work"
+    };
     let mut local = JsonMap::new();
     local.insert("kind".into(), Value::String("local".into()));
     local.insert("name".into(), Value::String("Work".into()));
-    local.insert("localPath".into(), Value::String(r"C:\Work".into()));
+    local.insert("localPath".into(), Value::String(sample_path.into()));
 
     let saved = store.save_site(local).await.unwrap();
     let entries = store.list_sites().await.unwrap();
@@ -925,7 +930,7 @@ async fn local_folder_bookmark_round_trips_without_connection_fields() {
     );
     assert_eq!(
         entries[0].get("localPath").and_then(Value::as_str),
-        Some(r"C:\Work")
+        Some(sample_path)
     );
     assert!(entries[0].get("protocol").is_none());
 

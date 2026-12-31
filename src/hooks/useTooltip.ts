@@ -3,6 +3,9 @@ import { useEffect } from 'react';
 const EDGE_MARGIN = 8;
 const GAP = 8;
 const SHOW_DELAY = 500;
+// Brief grace window after leaving a visible tooltip so moving across a small
+// gap to an adjacent toolbar button switches instantaneously without re-fading.
+const WARM_SWITCH_WINDOW = 300;
 const FLASH_DURATION = 2200;
 const MAX_TOOLTIP_WIDTH = 400;
 
@@ -103,14 +106,17 @@ let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let dismissCleanup: (() => void) | null = null;
 let cancelPendingShow: (() => void) | null = null;
 
-function hideNow() {
+function hideNow(clearInstant = true) {
   if (hideTimer != null) clearTimeout(hideTimer);
   hideTimer = null;
   if (dismissCleanup) {
     dismissCleanup();
     dismissCleanup = null;
   }
-  if (tooltipEl) tooltipEl.classList.remove('visible');
+  if (tooltipEl) {
+    tooltipEl.classList.remove('visible');
+    if (clearInstant) tooltipEl.classList.remove('instant');
+  }
 }
 
 export function flashTooltip(anchorEl: HTMLElement, text: string, duration = FLASH_DURATION) {
@@ -121,8 +127,10 @@ export function flashTooltip(anchorEl: HTMLElement, text: string, duration = FLA
     dismissCleanup();
     dismissCleanup = null;
   }
+  const el = ensureTooltipEl();
+  el.classList.toggle('instant', el.classList.contains('visible'));
   position(anchorEl, text, true);
-  ensureTooltipEl().classList.add('visible');
+  el.classList.add('visible');
   hideTimer = setTimeout(hideNow, duration);
 
   const onPointerDown = () => hideNow();
@@ -172,6 +180,8 @@ export function useTooltip(): void {
     // null on focusin so a focused anchor falls back to dead-center.
     let hoverX: number | null = null;
     let blurredAnchor: HTMLElement | null = null;
+    let hoverVisible = false;
+    let warmUntil = 0;
 
     const observer = new MutationObserver(() => {
       if (!current) return;
@@ -213,34 +223,63 @@ export function useTooltip(): void {
       stopObserving();
     };
 
-    const hide = () => {
+    const hide = (preserveWarm = false) => {
+      if (preserveWarm && hoverVisible) {
+        warmUntil = Date.now() + WARM_SWITCH_WINDOW;
+      } else if (!preserveWarm) {
+        warmUntil = 0;
+      }
+      hoverVisible = false;
       clearPending();
-      hideNow();
+      hideNow(!preserveWarm);
     };
 
-    cancelPendingShow = clearPending;
+    cancelPendingShow = () => {
+      hoverVisible = false;
+      warmUntil = 0;
+      clearPending();
+    };
 
     const isDragging = () => document.body.classList.contains('resize-active');
 
+    const showForAnchor = (anchor: HTMLElement, instant: boolean) => {
+      if (isDragging()) {
+        hide();
+        return;
+      }
+      const text = anchor.getAttribute('data-tooltip');
+      if (!text || !anchor.isConnected || isSuppressed(anchor)) {
+        hide();
+        return;
+      }
+      if (hideTimer != null) clearTimeout(hideTimer); // don't let a pending flashTooltip() hide us right after we show
+      const el = ensureTooltipEl();
+      // Set or clear `.instant` before `position()` flushes layout so cold
+      // entrances always transition from opacity 0 over 90ms ease-out, while
+      // warm switches snap at 0ms without re-fading.
+      el.classList.toggle('instant', instant);
+      position(anchor, text, !!anchor.closest('[data-tooltip-below]'), hoverX);
+      el.classList.add('visible');
+      hoverVisible = true;
+    };
+
     const schedule = (anchor: HTMLElement, pointerX: number | null) => {
+      const warm = hoverVisible || Date.now() <= warmUntil;
+      if (warm) {
+        clearPending();
+        current = anchor;
+        hoverX = pointerX;
+        startObserving();
+        showForAnchor(anchor, true);
+        return;
+      }
       hide();
       current = anchor;
       hoverX = pointerX;
       startObserving();
       showTimer = setTimeout(() => {
         showTimer = null;
-        if (isDragging()) {
-          clearPending();
-          return;
-        }
-        const text = anchor.getAttribute('data-tooltip');
-        if (!text || !anchor.isConnected || isSuppressed(anchor)) {
-          clearPending();
-          return;
-        }
-        if (hideTimer != null) clearTimeout(hideTimer); // don't let a pending flashTooltip() hide us right after we show
-        position(anchor, text, !!anchor.closest('[data-tooltip-below]'), hoverX);
-        ensureTooltipEl().classList.add('visible');
+        showForAnchor(anchor, false);
       }, SHOW_DELAY);
     };
 
@@ -261,7 +300,7 @@ export function useTooltip(): void {
           ? findDisabledAnchor(event)
           : null);
       if (!anchor || isSuppressed(anchor)) {
-        if (event.type === 'mouseover' && current?.matches(':disabled')) hide();
+        if (event.type === 'mouseover' && current?.matches(':disabled')) hide(true);
         return;
       }
       if (event.type === 'focusin' && anchor === blurredAnchor) {
@@ -292,13 +331,13 @@ export function useTooltip(): void {
           schedule(disabledAnchor, event.clientX);
         }
       } else if (current?.matches(':disabled')) {
-        hide();
+        hide(true);
       }
     };
 
     const leave = (event: MouseEvent | FocusEvent) => {
       if (current?.matches(':disabled')) {
-        if (event.type === 'mouseout' && event.relatedTarget == null) hide();
+        if (event.type === 'mouseout' && event.relatedTarget == null) hide(true);
         return;
       }
       const anchor =
@@ -308,7 +347,7 @@ export function useTooltip(): void {
       if (!anchor || anchor !== current) return;
       const related = event.relatedTarget;
       if (related instanceof Node && anchor.contains(related)) return;
-      hide();
+      hide(true);
     };
 
     const onPointerDown = () => hide();
@@ -322,6 +361,7 @@ export function useTooltip(): void {
     };
 
     const onWindowBlur = () => {
+      warmUntil = 0;
       blurredAnchor = document.activeElement?.closest<HTMLElement>('[data-tooltip]') ?? null;
     };
     const onWindowFocus = () => {

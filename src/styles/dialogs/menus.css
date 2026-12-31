@@ -44,6 +44,50 @@
   color: var(--text-primary);
 }
 
+@keyframes menu-popover-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes menu-popover-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes menu-submenu-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes menu-submenu-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 .menu-dropdown,
 .context-menu {
   background: var(--bg-panel);
@@ -51,6 +95,28 @@
   border-radius: var(--radius-md);
   box-shadow: var(--popover-shadow);
   padding: 4px;
+}
+
+.menu-dropdown:not(.select-menu-sizer):not([data-measuring]),
+.context-menu:not(.context-submenu) {
+  transform-origin: top left;
+  animation: menu-popover-in-down 110ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[dir='rtl'] .menu-dropdown:not(.select-menu-sizer):not([data-measuring]),
+[dir='rtl'] .context-menu:not(.context-submenu) {
+  transform-origin: top right;
+}
+
+.menu-dropdown.open-above:not(.select-menu-sizer):not([data-measuring]),
+.context-menu.open-above:not(.context-submenu) {
+  transform-origin: bottom left;
+  animation-name: menu-popover-in-up;
+}
+
+[dir='rtl'] .menu-dropdown.open-above:not(.select-menu-sizer):not([data-measuring]),
+[dir='rtl'] .context-menu.open-above:not(.context-submenu) {
+  transform-origin: bottom right;
 }
 
 .menu-dropdown {
@@ -241,4 +307,19 @@
 .context-submenu {
   position: fixed;
   z-index: 450;
+  transform-origin: top left;
+  animation: menu-submenu-in-right 110ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.context-submenu.open-left {
+  transform-origin: top right;
+  animation-name: menu-submenu-in-left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-dropdown:not(.select-menu-sizer):not([data-measuring]),
+  .context-menu:not(.context-submenu),
+  .context-submenu {
+    animation: none;
+  }
 }

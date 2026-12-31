@@ -485,3 +485,77 @@ test('MutationObserver stays disconnected while idle and connects only while a t
     disconnect.mockRestore();
   }
 });
+
+test('switching to an adjacent tooltip while open updates immediately without re-fading and cools after leaving or dismissing', () => {
+  function AdjacentHarness() {
+    useTooltip();
+    return (
+      <div>
+        <button data-tooltip="First">first</button>
+        <button data-tooltip="Second">second</button>
+        <button data-tooltip="Third">third</button>
+        <button data-tooltip="">empty</button>
+        <button>plain</button>
+      </div>
+    );
+  }
+  render(<AdjacentHarness />);
+  const first = screen.getByRole('button', { name: 'first' });
+  const second = screen.getByRole('button', { name: 'second' });
+  const third = screen.getByRole('button', { name: 'third' });
+  const empty = screen.getByRole('button', { name: 'empty' });
+  const plain = screen.getByRole('button', { name: 'plain' });
+
+  // Cold first appearance waits SHOW_DELAY and fades in (no `.instant`).
+  fireEvent.mouseOver(first, { clientX: 110 });
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(true);
+  expect(bubble().textContent).toBe('First');
+  expect(bubble().classList.contains('instant')).toBe(false);
+
+  // Moving to an adjacent button switches instantaneously (0ms delay, `.instant` set).
+  fireEvent.mouseOut(first, { relatedTarget: second });
+  fireEvent.mouseOver(second, { clientX: 150 });
+  expect(visible()).toBe(true);
+  expect(bubble().textContent).toBe('Second');
+  expect(bubble().classList.contains('instant')).toBe(true);
+
+  // Crossing a small gap (< 300ms) to a third button stays instant.
+  fireEvent.mouseOut(second, { relatedTarget: plain });
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+  fireEvent.mouseOver(third, { clientX: 180 });
+  expect(visible()).toBe(true);
+  expect(bubble().textContent).toBe('Third');
+  expect(bubble().classList.contains('instant')).toBe(true);
+
+  // Moving onto an empty tooltip anchor while warm hides instead of keeping stale text.
+  fireEvent.mouseOver(empty, { clientX: 200 });
+  expect(visible()).toBe(false);
+
+  // After cooling down past the grace window, the next hover waits 500ms and fades in again.
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
+  fireEvent.mouseOver(first, { clientX: 110 });
+  expect(visible()).toBe(false);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(true);
+  expect(bubble().classList.contains('instant')).toBe(false);
+
+  // Explicit Escape dismiss clears the warm window immediately.
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(visible()).toBe(false);
+  fireEvent.mouseOver(second, { clientX: 150 });
+  expect(visible()).toBe(false);
+  act(() => {
+    vi.advanceTimersByTime(500);
+  });
+  expect(visible()).toBe(true);
+  expect(bubble().classList.contains('instant')).toBe(false);
+});

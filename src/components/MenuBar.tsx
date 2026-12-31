@@ -257,6 +257,7 @@ export default function MenuBar({ menus }: MenuBarProps) {
             <div
               className="menu-dropdown"
               ref={panelRef}
+              data-measuring={panelPos ? undefined : ''}
               style={
                 panelPos
                   ? {

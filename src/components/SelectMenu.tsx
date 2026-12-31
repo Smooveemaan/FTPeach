@@ -243,6 +243,7 @@ export default function SelectMenu<T extends string | number>({
           <div
             ref={dropdownRef}
             className={`menu-dropdown select-menu-portal ${dropdownClassName}${portalPos?.openAbove ? ' open-above' : ''}`}
+            data-measuring={portalPos ? undefined : ''}
             style={portalStyle}
             onClick={(event) => event.preventDefault()}
           >

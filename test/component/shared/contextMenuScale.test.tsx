@@ -95,14 +95,17 @@ describe('ContextMenu scale-aware positioning', () => {
   test('a button menu without room below opens upward from the button', () => {
     setViewport(1000, 800);
     render(<ContextMenu x={100} y={782} aboveY={756} items={ITEMS} onClose={() => {}} />);
-    const style = menuElement().style;
-    expect(style.top).toBe('');
-    expect(style.bottom).toBe(`${800 - 756}px`);
+    const menu = menuElement();
+    expect(menu.classList.contains('open-above')).toBe(true);
+    expect(menu.style.top).toBe('');
+    expect(menu.style.bottom).toBe(`${800 - 756}px`);
   });
 
   test('a button menu with room below still opens downward', () => {
     setViewport(1000, 800);
     render(<ContextMenu x={100} y={120} aboveY={94} items={ITEMS} onClose={() => {}} />);
-    expect(menuElement().style.top).toBe('120px');
+    const menu = menuElement();
+    expect(menu.classList.contains('open-above')).toBe(false);
+    expect(menu.style.top).toBe('120px');
   });
 });

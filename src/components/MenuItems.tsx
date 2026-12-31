@@ -160,9 +160,11 @@ export default function MenuItems({
     }
   };
 
-  const getSubmenuStyle = (index: number): CSSProperties => {
+  const getSubmenuPlacement = (index: number): { style: CSSProperties; openLeft: boolean } => {
     const el = itemRefs.current[index];
-    if (!el || typeof window === 'undefined') return { position: 'fixed', zIndex: 450 };
+    if (!el || typeof window === 'undefined') {
+      return { style: { position: 'fixed', zIndex: 450 }, openLeft: rtl };
+    }
     const rect = el.getBoundingClientRect();
     const scale = getInterfaceScale();
     const minWidth = 220;
@@ -176,24 +178,26 @@ export default function MenuItems({
     const menuWidth = Math.min(Math.max(minWidth, measured?.width ?? 0), viewportWidth);
     const estimatedHeight = measured?.height || submenuItems.length * 28 + 12;
     const fitsOnRight = localRight + menuWidth <= viewportWidth;
-    const left = rtl
-      ? localLeft - menuWidth >= 0
-        ? localLeft - menuWidth
-        : Math.min(localRight, Math.max(0, viewportWidth - menuWidth))
-      : fitsOnRight
-        ? localRight - 2
-        : Math.max(0, localLeft - menuWidth);
+    const openLeft = rtl ? localLeft - menuWidth >= 0 : !fitsOnRight;
+    const left = openLeft
+      ? Math.max(0, localLeft - menuWidth)
+      : rtl
+        ? Math.min(localRight, Math.max(0, viewportWidth - menuWidth))
+        : localRight - 2;
     const top = Math.max(0, Math.min(localTop - 4, viewportHeight - estimatedHeight));
     return {
-      position: 'fixed',
-      left: `${left}px`,
-      top: `${top}px`,
-      minWidth: `${minWidth}px`,
-      width: 'max-content',
-      maxWidth: `${viewportWidth}px`,
-      maxHeight: `${viewportHeight}px`,
-      overflowY: 'auto',
-      zIndex: 450,
+      openLeft,
+      style: {
+        position: 'fixed',
+        left: `${left}px`,
+        top: `${top}px`,
+        minWidth: `${minWidth}px`,
+        width: 'max-content',
+        maxWidth: `${viewportWidth}px`,
+        maxHeight: `${viewportHeight}px`,
+        overflowY: 'auto',
+        zIndex: 450,
+      },
     };
   };
 
@@ -256,19 +260,28 @@ export default function MenuItems({
             </span>
           )}
         </button>
-        {hasSubmenu && isOpen && (
-          <div ref={submenuRef} className="context-menu context-submenu" style={getSubmenuStyle(i)}>
-            <MenuItems
-              items={item.submenu!}
-              onAction={onAction}
-              onCloseSubmenu={() => {
-                setActiveSubmenu(null);
-                focusMenuItem(itemRefs.current[i]);
-              }}
-              onNextMenu={onNextMenu}
-            />
-          </div>
-        )}
+        {hasSubmenu &&
+          isOpen &&
+          (() => {
+            const { style, openLeft } = getSubmenuPlacement(i);
+            return (
+              <div
+                ref={submenuRef}
+                className={`context-menu context-submenu${openLeft ? ' open-left' : ''}`}
+                style={style}
+              >
+                <MenuItems
+                  items={item.submenu!}
+                  onAction={onAction}
+                  onCloseSubmenu={() => {
+                    setActiveSubmenu(null);
+                    focusMenuItem(itemRefs.current[i]);
+                  }}
+                  onNextMenu={onNextMenu}
+                />
+              </div>
+            );
+          })()}
       </div>
     );
   };

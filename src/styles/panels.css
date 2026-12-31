@@ -495,7 +495,7 @@
   opacity: 0;
   pointer-events: none;
   z-index: 500;
-  transition: opacity 100ms ease;
+  transition: none;
 }
 [data-theme='light'] .floating-tooltip {
   background: var(--bg-panel);
@@ -503,6 +503,15 @@
 }
 .floating-tooltip.visible {
   opacity: 1;
+  transition: opacity 90ms ease-out;
+}
+.floating-tooltip.visible.instant {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-tooltip.visible {
+    transition: none;
+  }
 }
 
 /* While any split/section resizer is dragged, underlying controls must not

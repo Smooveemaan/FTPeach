@@ -96,8 +96,9 @@
   opacity: 0;
 }
 
-body:has(.modal-overlay) .title-bar::after {
+body:has(.modal-overlay:not(.modal-overlay-transparent)) .title-bar::after {
   opacity: 1;
+  animation: modal-overlay-in 120ms ease-out;
 }
 
 .title-bar .wordmark {
@@ -133,6 +134,7 @@ body:has(.modal-overlay) .title-bar::after {
   animation: lamp-flash 0.8s ease;
 }
 @media (prefers-reduced-motion: reduce) {
+  body:has(.modal-overlay:not(.modal-overlay-transparent)) .title-bar::after,
   .line-pulse.lit {
     animation: none;
   }

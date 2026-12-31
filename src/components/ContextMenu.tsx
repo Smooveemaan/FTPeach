@@ -90,7 +90,7 @@ export default function ContextMenu({
 
   return createPortal(
     <div
-      className={`context-menu ${className}`.trim()}
+      className={`context-menu${openAbove ? ' open-above' : ''}${className ? ` ${className}` : ''}`}
       style={style}
       ref={ref}
       onKeyDown={(event) => {

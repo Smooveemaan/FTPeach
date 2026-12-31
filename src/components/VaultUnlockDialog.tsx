@@ -128,8 +128,7 @@ export default function VaultUnlockDialog({
     return (
       <div
         ref={biometricOverlayRef}
-        className="modal-overlay"
-        style={{ background: 'transparent' }}
+        className="modal-overlay modal-overlay-transparent"
         role="presentation"
         aria-busy="true"
       />

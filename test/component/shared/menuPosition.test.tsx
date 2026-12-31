@@ -465,6 +465,7 @@ describe('SelectMenu portal positioning and keyboard interaction', () => {
 
     fireEvent.click(trigger);
     const dropdown = document.body.querySelector<HTMLElement>('.select-menu-portal')!;
+    expect(dropdown.hasAttribute('data-measuring')).toBe(false);
     // spaceBelow = 200 - 66 - 2 - 8 = 124px -> clamped to 124px.
     expect(dropdown.style.maxHeight).toBe('124px');
 
@@ -474,5 +475,52 @@ describe('SelectMenu portal positioning and keyboard interaction', () => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(dropdown.style.maxHeight).toBe('184px');
+  });
+});
+
+describe('submenu direction class', () => {
+  test('adds open-left when a submenu flips to the left of its parent item', () => {
+    vi.stubGlobal('innerWidth', 500);
+    vi.stubGlobal('innerHeight', 400);
+    render(
+      <MenuItems
+        items={[
+          {
+            id: 'parent',
+            label: 'Move to',
+            submenu: [{ id: 'child', label: 'Inbox', onClick: vi.fn() }],
+          },
+          { id: 'other', label: 'Rename', onClick: vi.fn() },
+        ]}
+        onAction={vi.fn()}
+      />,
+    );
+    const parentBtn = screen.getByRole('menuitem', { name: 'Move to' });
+    const otherBtn = screen.getByRole('menuitem', { name: 'Rename' });
+    const rectSpy = vi.spyOn(parentBtn, 'getBoundingClientRect').mockReturnValue({
+      left: 340,
+      right: 480,
+      top: 40,
+      bottom: 68,
+      width: 140,
+      height: 28,
+    } as DOMRect);
+    fireEvent.mouseEnter(parentBtn.parentElement!);
+    const flipped = document.querySelector<HTMLElement>('.context-submenu')!;
+    expect(flipped.classList.contains('open-left')).toBe(true);
+
+    // Close and reopen where room exists on the right: open-left is omitted.
+    fireEvent.mouseEnter(otherBtn.parentElement!);
+    rectSpy.mockReturnValue({
+      left: 40,
+      right: 180,
+      top: 40,
+      bottom: 68,
+      width: 140,
+      height: 28,
+    } as DOMRect);
+    fireEvent.mouseEnter(parentBtn.parentElement!);
+    const rightSubmenu = document.querySelector<HTMLElement>('.context-submenu')!;
+    expect(rightSubmenu.classList.contains('open-left')).toBe(false);
   });
 });

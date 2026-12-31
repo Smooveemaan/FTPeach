@@ -247,3 +247,168 @@ test('MOT-02: folder submenu escapes parent dropdown overflow and stays clickabl
   expect(hit.escapesHorizontally).toBe(true);
   expect(hit.clickable).toBe(true);
 });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`MOT-04: switching tabs stays 0ms while closing a tab FLIPs neighbors (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/test/visual/visual.html');
+    const addBtn = page.locator('.tab-strip-add');
+    await expect(addBtn).toBeVisible();
+
+    // Add a 3rd tab so closing the middle tab shifts the trailing tab and "+" button.
+    await addBtn.click();
+    await expect(page.locator('.tab-strip-item')).toHaveCount(3);
+
+    // Switching active tab must trigger zero animations (Frequency Law: 0ms).
+    await page.locator('.tab-strip-item').first().click();
+    const switchAnims = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('.tab-strip-item, .tab-strip-add')).flatMap((el) =>
+          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
+        ).length,
+    );
+    expect(switchAnims).toBe(0);
+
+    // Close the first tab via its close button and inspect WAAPI FLIP animations.
+    const firstTab = page.locator('.tab-strip-item').first();
+    await firstTab.hover();
+    await firstTab.locator('.tab-strip-close').click();
+    await expect(page.locator('.tab-strip-item')).toHaveCount(2);
+
+    const closeFlips = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('.tab-strip-item, .tab-strip-add')).flatMap((el) =>
+          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
+        ).length,
+    );
+    if (reducedMotion === 'reduce') {
+      expect(closeFlips).toBe(0);
+    } else {
+      expect(closeFlips).toBeGreaterThan(0);
+    }
+  });
+
+  test(`MOT-05 & MOT-06: bookmark folders, advanced details, and search bars honor ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/test/visual/visual.html?folderAudit');
+
+    // MOT-06: File pane inline filter bar sweeps in on open.
+    await page.locator('.pane[data-side="a"] .pane-search-toggle').click();
+    const paneFilter = page.locator('.pane[data-side="a"] .pane-filter');
+    await expect(paneFilter).toBeVisible();
+    const filterAnim = await paneFilter.evaluate((el) => getComputedStyle(el).animationName);
+    expect(filterAnim).toBe(reducedMotion === 'reduce' ? 'none' : 'toolbar-search-in');
+
+    // Open SiteManager via cross-platform pane header button.
+    await page.getByRole('button', { name: 'Manage Bookmarks…' }).click();
+    await expect(page.locator('.modal-site-manager')).toBeVisible();
+
+    // MOT-05: Expand the Archive folder and verify height reveal (0 in reduced motion).
+    const folderChevron = page.locator('.site-manage-folder-group .site-manage-chevron').first();
+    await expect(folderChevron).toBeVisible();
+    // Collapse first if already expanded, then expand cleanly.
+    if ((await folderChevron.getAttribute('aria-expanded')) === 'true') {
+      await folderChevron.click();
+    }
+    await folderChevron.click();
+    const folderAnims = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('.site-manage-folder-children')).flatMap((el) =>
+          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
+        ).length,
+    );
+    if (reducedMotion === 'reduce') {
+      expect(folderAnims).toBe(0);
+    } else {
+      expect(folderAnims).toBeGreaterThan(0);
+    }
+
+    // Switching scope (Servers -> Local Paths) must NOT animate folder expansion.
+    await page.locator('.bm-scope-tab[data-scope="localPaths"]').click();
+    const scopeSwitchAnims = await page.evaluate(
+      () =>
+        Array.from(
+          document.querySelectorAll('.site-manage-folder-children, [data-row-id]'),
+        ).flatMap((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation))).length,
+    );
+    expect(scopeSwitchAnims).toBe(0);
+
+    // Switch back to Servers, select a site, and expand <details class="site-advanced">.
+    await page.locator('.bm-scope-tab[data-scope="bookmarks"]').click();
+    await page.locator('.site-manage-row.is-site').first().click();
+    const advancedSummary = page.locator('.site-advanced > summary');
+    await expect(advancedSummary).toBeVisible();
+    const details = page.locator('.site-advanced');
+    if (await details.evaluate((el: HTMLDetailsElement) => el.open)) {
+      await advancedSummary.click();
+    }
+    await advancedSummary.click();
+    const detailsAnims = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('.site-advanced-body')).flatMap((el) =>
+          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
+        ).length,
+    );
+    if (reducedMotion === 'reduce') {
+      expect(detailsAnims).toBe(0);
+    } else {
+      expect(detailsAnims).toBeGreaterThan(0);
+    }
+
+    // MOT-06: Bookmark search input animates open.
+    await page.locator('.site-manage-search-toggle').click();
+    const bmSearchAnim = await page
+      .locator('.site-manage-search')
+      .evaluate((el) => getComputedStyle(el).animationName);
+    expect(bmSearchAnim).toBe(reducedMotion === 'reduce' ? 'none' : 'toolbar-search-in');
+  });
+
+  test(`MOT-07: bottom dock panels do not animate on load and slide cleanly on open/close (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/test/visual/visual.html');
+    await expect(page.locator('.transfer-queue')).toBeVisible();
+
+    // No startup entrance animation on the initially mounted transfer queue.
+    const loadAnims = await page
+      .locator('.transfer-queue')
+      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    expect(loadAnims).toBe(0);
+
+    // Toggle Log panel open via ViewToolbar button: slides in without opacity dimming.
+    const logToggle = page.getByRole('button', { name: 'Show/hide log' });
+    await logToggle.click();
+    const logPanel = page.locator('.log-panel');
+    await expect(logPanel).toBeVisible();
+    const openState = await logPanel.evaluate((el) => ({
+      count: el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length,
+      opacity: getComputedStyle(el).opacity,
+    }));
+    expect(openState.opacity).toBe('1');
+    if (reducedMotion === 'reduce') {
+      expect(openState.count).toBe(0);
+    } else {
+      expect(openState.count).toBeGreaterThan(0);
+    }
+
+    // Wait for open animation to settle, then toggle Log off: slides out smoothly and unmounts.
+    await logPanel.evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))),
+    );
+    await logToggle.click();
+    if (reducedMotion === 'reduce') {
+      await expect(logPanel).toHaveCount(0);
+    } else {
+      const closeAnims = await logPanel.evaluate(
+        (el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length,
+      );
+      expect(closeAnims).toBeGreaterThan(0);
+      await expect(logPanel).toHaveCount(0);
+    }
+  });
+}

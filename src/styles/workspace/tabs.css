@@ -575,6 +575,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
   .status-strip-error.is-closing {
     animation: none;
   }
+  .tab-strip-close,
   .status-strip-resizer::after {
     transition: none;
   }

@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
 import en from '../../src/i18n/locales/en.json' with { type: 'json' };
 import ru from '../../src/i18n/locales/ru.json' with { type: 'json' };
+
+async function waitForAnimations(locator: Locator) {
+  await locator.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+  );
+}
 
 async function openHarness(page: Page, language?: string) {
   await page.goto(
@@ -96,6 +102,7 @@ for (const log of [false, true]) {
     if (log) {
       await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
       await expect(resizers).toHaveCount(2);
+      await waitForAnimations(page.locator('.log-panel'));
     }
     const box = (await resizers.first().boundingBox())!;
     await page.mouse.move(box.x + 200, box.y + box.height / 2);
@@ -215,6 +222,7 @@ test('site manager list errors animate upward inside the inspector column withou
   await openBookmarks(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await waitForAnimations(dialog);
   await dialog.locator('.site-manage-row.is-site').first().click();
   const body = dialog.locator('.bm-body');
   const inspector = dialog.locator('.bm-inspector');
@@ -297,6 +305,7 @@ test('site manager error strip stacks errors, keeps scrollbar behind buttons, an
   await openBookmarks(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await waitForAnimations(dialog);
   const beforeDialog = (await dialog.boundingBox())!;
 
   await page.evaluate(() => {
@@ -512,6 +521,7 @@ test('settings dialog docks stacked save errors above the footer without resizin
   await page.locator('.view-toolbar-settings').click();
   const dialog = page.locator('.modal-settings');
   await expect(dialog).toBeVisible();
+  await waitForAnimations(dialog);
   const footer = dialog.locator('.modal-footer');
   const layout = dialog.locator('.settings-layout');
   const beforeDialog = (await dialog.boundingBox())!;
@@ -1016,6 +1026,8 @@ test('import settings places the password toggle on step one and keeps a single-
 test('double-clicking pane and section resizers resets them to default size', async ({ page }) => {
   await openHarness(page);
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+  await expect(page.locator('.log-panel')).toBeVisible();
+  await waitForAnimations(page.locator('.log-panel'));
 
   const paneResizer = page.locator('.pane-resizer').first();
   const initialPaneX = (await paneResizer.boundingBox())!.x;
@@ -1053,6 +1065,8 @@ test('status bar stays anchored synchronously when shell compresses below sectio
   await page.setViewportSize({ width: 1280, height: 900 });
   await openHarness(page);
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+  await expect(page.locator('.log-panel')).toBeVisible();
+  await waitForAnimations(page.locator('.log-panel'));
 
   const initial = await page.evaluate(() => {
     const transfers = document.querySelector<HTMLElement>('.transfer-queue')!;

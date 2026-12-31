@@ -16,6 +16,9 @@ test('Move to is sized to its folder names, within the window', async ({ page })
     .click();
   const modal = page.locator('.modal-move-to');
   await expect(modal).toBeVisible();
+  await modal.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+  );
   const width = async () => (await modal.boundingBox())!.width;
   // Two short names take less than the 420 pixels the dialog used to be.
   expect(await width()).toBeGreaterThanOrEqual(220);

@@ -15,6 +15,7 @@ import Icon from '../../components/Icon.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 import type { StatusStripTransitionPhase } from '../../components/StatusStripMessage.tsx';
+import { animateDockReveal, cancelElementAnimation } from '../../shared/motion.ts';
 import { prefersReducedMotion } from '../../shared/reducedMotion.ts';
 import TruncatedText from '../../components/TruncatedText.tsx';
 
@@ -286,6 +287,32 @@ function FilePane({
     }),
     dependencies: [],
   });
+  const hasTerminalSlot = Boolean(terminalSlot);
+  const terminalSlotRef = useRef<HTMLDivElement | null>(null);
+  const prevTerminalMotionRef = useRef({ has: hasTerminalSlot, mode: terminalMode });
+
+  useLayoutEffect(() => {
+    const prev = prevTerminalMotionRef.current;
+    prevTerminalMotionRef.current = { has: hasTerminalSlot, mode: terminalMode };
+    const slot = terminalSlotRef.current;
+    const body = slot?.querySelector<HTMLElement>('.terminal-panel-body');
+    if (resizingTerminal) {
+      cancelElementAnimation(slot);
+      cancelElementAnimation(body);
+      return;
+    }
+    if (!prev.has && hasTerminalSlot) {
+      animateDockReveal(slot, 160);
+    } else if (
+      prev.has &&
+      hasTerminalSlot &&
+      prev.mode === 'collapsed' &&
+      terminalMode === 'split'
+    ) {
+      animateDockReveal(body, 160);
+    }
+  }, [hasTerminalSlot, terminalMode, resizingTerminal]);
+
   const { t } = useTranslation();
   const columnLabels = useMemo<Record<ColumnKey, string>>(
     () => ({
@@ -902,6 +929,7 @@ function FilePane({
                 />
                 <div
                   key="terminal-slot"
+                  ref={terminalSlotRef}
                   className={`pane-terminal-slot is-${terminalMode}`}
                   style={
                     terminalMode === 'split' ? { flex: `${terminalSplitRatio} 1 0%` } : undefined

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   ChangeEvent,
@@ -27,6 +27,7 @@ import { normalizeFolderName, orderedFolderOptions } from './siteManagerModel.ts
 import type { Translate } from '../../shared/translate.ts';
 import useDismissableOverlay from '../../hooks/useDismissableOverlay.ts';
 import { handler } from '../../shared/asyncFailure.ts';
+import { animateHeightReveal } from '../../shared/motion.ts';
 
 type AppearanceMenu = 'icon' | 'color';
 const APPEARANCE_GRID_COLUMNS = 6;
@@ -167,7 +168,17 @@ export default function SiteEditor({
   const caCertButtonRef = useRef<HTMLButtonElement | null>(null);
   const keyFileButtonRef = useRef<HTMLButtonElement | null>(null);
   const advancedRef = useRef<HTMLDetailsElement | null>(null);
+  const advancedBodyRef = useRef<HTMLDivElement | null>(null);
+  const prevAdvancedOpenRef = useRef(advancedOpen);
   const fieldRefs = useRef<Partial<Record<SiteFormErrorField, HTMLInputElement | null>>>({});
+
+  useLayoutEffect(() => {
+    const wasOpen = prevAdvancedOpenRef.current;
+    prevAdvancedOpenRef.current = advancedOpen;
+    if (!wasOpen && advancedOpen) {
+      animateHeightReveal(advancedBodyRef.current, 150);
+    }
+  }, [advancedOpen]);
 
   const isWebdav = form.protocol === 'webdav';
   // Only an http:// address can leak the password, so the choice is offered
@@ -965,7 +976,7 @@ export default function SiteEditor({
             <Icon name="chevronDown" size={13} />
             {t('siteManagerDialog.advancedSettings')}
           </summary>
-          <div className="site-advanced-body">
+          <div ref={advancedBodyRef} className="site-advanced-body">
             {field('siteManagerDialog.fields.remotePath', 'remotePath', {
               placeholder: t('siteManagerDialog.remotePathPlaceholder'),
               spellCheck: false,

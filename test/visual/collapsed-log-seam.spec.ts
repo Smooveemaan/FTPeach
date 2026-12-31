@@ -270,7 +270,18 @@ async function triggerMenuAction(page: Page, menuId: string, actionId: string) {
   }
 }
 
+async function waitForDockAnimations(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      Array.from(document.querySelectorAll('.transfer-queue, .log-panel')).flatMap((el) =>
+        el.getAnimations().map((animation) => animation.finished.catch(() => {})),
+      ),
+    ),
+  );
+}
+
 async function dragResizerTo(page: Page, selector: string, targetY: number) {
+  await waitForDockAnimations(page);
   const resizer = page.locator(selector);
   const box = (await resizer.boundingBox())!;
   await page.mouse.move(box.x + Math.min(200, box.width / 2), box.y + box.height / 2);
@@ -505,6 +516,7 @@ test('collapsed log keeps a single seam, centered header buttons, and no footer 
 
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
   await expect(page.locator('.log-panel')).toBeVisible();
+  await waitForDockAnimations(page);
 
   const expanded = await page.evaluate(() => {
     const measureButtons = (selector: string) => {
@@ -637,6 +649,7 @@ test('stacked and collapsed panel combinations never produce double-pixel seams'
   // 5. Show Transfers, hide Log -> collapsed Transfers + AppErrorBar + StatusBar.
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleTransferQueue}"]`).first().click();
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+  await expect(page.locator('.log-panel')).toHaveCount(0);
   await dragResizerTo(page, '.section-resizer:has(+ .transfer-queue)', viewportHeight);
   await assertNoDoubleBorderSeams(
     page,
@@ -704,6 +717,7 @@ test('in-pane terminal, pane error, vertical split, and narrow side-by-side seam
   // Hide both Transfers & Log -> collapsed terminal sits directly above AppErrorBar + StatusBar.
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleTransferQueue}"]`).first().click();
   await page.locator(`[data-tooltip="${en.viewToolbar.toggleLog}"]`).first().click();
+  await expect(page.locator('.transfer-queue, .log-panel')).toHaveCount(0);
   await assertNoDoubleBorderSeams(
     page,
     'pane error + collapsed terminal directly above app error + status bar',
@@ -860,7 +874,11 @@ test.describe('125% Windows DPI scaling', () => {
     const helpMenu = page.locator('.menu-bar-trigger[data-menu="help"]');
     if (await helpMenu.isVisible()) {
       await helpMenu.click();
-      await expect(page.locator('.menu-bar .menu-dropdown')).toBeVisible();
+      const dropdownLocator = page.locator('.menu-bar .menu-dropdown');
+      await expect(dropdownLocator).toBeVisible();
+      await dropdownLocator.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+      );
       const clearance = await page.evaluate(() => {
         const bar = document.querySelector<HTMLElement>('.menu-bar')!.getBoundingClientRect();
         const dropdown = document

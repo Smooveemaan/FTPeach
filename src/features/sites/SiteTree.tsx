@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import ContextMenu from '../../components/ContextMenu.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import Icon from '../../components/Icon.tsx';
+import { getInterfaceScale } from '../../platform/interfaceScale.ts';
+import { animateFlipOffset, animateHeightReveal } from '../../shared/motion.ts';
 import { FolderRowActions, FolderRowBody, RowRenameInput } from './components/SiteRowBody.tsx';
 import {
   RootDropZone,
@@ -179,9 +181,81 @@ export default function SiteTree({
   t,
 }: SiteTreeProps) {
   const [contextMenu, setContextMenu] = useState<TreeContextMenu | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const prevTreeMotionRef = useRef<{
+    initialized: boolean;
+    scope: boolean;
+    searching: boolean;
+    expanded: Set<string>;
+    rowTops: Map<string, number>;
+  }>({
+    initialized: false,
+    scope: isLocalPathManager,
+    searching: false,
+    expanded: new Set(),
+    rowTops: new Map(),
+  });
   const listRef = useRef<HTMLDivElement>(null);
   const suppressEmptyClickRef = useRef(false);
   const isSearching = searchQuery.trim().length > 0;
+  const expandedKey = useMemo(() => [...expandedFolderIds].sort().join('\0'), [expandedFolderIds]);
+
+  useLayoutEffect(() => {
+    const root = contentRef.current;
+    const prev = prevTreeMotionRef.current;
+    const nextExpanded = new Set(expandedFolderIds);
+    const nextTops = new Map<string, number>();
+
+    if (root && !isSearching && !activeId) {
+      const rows = root.querySelectorAll<HTMLElement>('[data-row-id]');
+      const sameContext = prev.initialized && prev.scope === isLocalPathManager && !prev.searching;
+      const newlyExpanded: string[] = [];
+      let collapsedAny = false;
+      if (sameContext) {
+        for (const id of nextExpanded) {
+          if (!prev.expanded.has(id)) newlyExpanded.push(id);
+        }
+        for (const id of prev.expanded) {
+          if (!nextExpanded.has(id)) {
+            collapsedAny = true;
+            break;
+          }
+        }
+      }
+
+      const scale = getInterfaceScale();
+      for (const row of rows) {
+        const id = row.dataset.rowId;
+        if (!id) continue;
+        const top = row.getBoundingClientRect().top;
+        nextTops.set(id, top);
+        if (collapsedAny && newlyExpanded.length === 0) {
+          const prevTop = prev.rowTops.get(id);
+          if (prevTop !== undefined) {
+            animateFlipOffset(row, 'y', (prevTop - top) / scale, 150);
+          }
+        }
+      }
+
+      for (const id of newlyExpanded) {
+        for (const row of rows) {
+          if (row.dataset.rowId !== id) continue;
+          const group = row.querySelector<HTMLElement>(':scope > .site-manage-folder-children');
+          animateHeightReveal(group, 150);
+          break;
+        }
+      }
+    }
+
+    prevTreeMotionRef.current = {
+      initialized: true,
+      scope: isLocalPathManager,
+      searching: isSearching,
+      expanded: nextExpanded,
+      rowTops: nextTops,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedKey, isLocalPathManager, isSearching, activeId]);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
@@ -618,6 +692,7 @@ export default function SiteTree({
         }}
       >
         <div
+          ref={contentRef}
           className="site-manage-content"
           role="tree"
           aria-multiselectable="true"

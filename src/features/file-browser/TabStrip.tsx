@@ -16,6 +16,8 @@ import { CSS } from '@dnd-kit/utilities';
 import Icon from '../../components/Icon.tsx';
 import type { IconName } from '../../components/Icon.tsx';
 import { getInterfaceScale } from '../../platform/interfaceScale.ts';
+import { animateFlipOffset } from '../../shared/motion.ts';
+import { prefersReducedMotion } from '../../shared/reducedMotion.ts';
 import type { ManagedSite } from '../../shared/siteContracts.ts';
 import type { PaneId, PaneStatus } from '../../shared/paneContracts.ts';
 import type { Translate } from '../../shared/translate.ts';
@@ -147,10 +149,12 @@ function SortableTab({
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
     id,
     disabled: !!disabled || !!dragLocked,
-    transition: {
-      duration: 220,
-      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-    },
+    transition: prefersReducedMotion()
+      ? null
+      : {
+          duration: 150,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
   });
   const scale = getInterfaceScale();
   const localTransform = transform && {
@@ -231,6 +235,9 @@ export default function TabStrip({
   const labelRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const prevTabRectsRef = useRef<Map<string, number>>(new Map());
+  const prevTabIdsRef = useRef<string[]>([]);
   const [containerWidth, setContainerWidth] = useState(0);
   const [panning, setPanning] = useState(false);
   const [editing, setEditing] = useState<EditingTab | null>(null);
@@ -351,6 +358,46 @@ export default function TabStrip({
       return { tabWidth: Math.min(perTab, MAX_TAB_WIDTH), overflow: false };
     return { tabWidth: MIN_TAB_WIDTH, overflow: true };
   }, [needsShrink, containerWidth, tabs.length]);
+
+  const tabOrderKey = tabs.map((tab) => tab.id).join('\0');
+  useLayoutEffect(() => {
+    const nextIds = tabs.map((tab) => tab.id);
+    const prevIds = prevTabIdsRef.current;
+    const prevRects = prevTabRectsRef.current;
+    const scale = getInterfaceScale();
+    const shouldFlip = prevIds.length > nextIds.length && nextIds.length > 0;
+    const nextRects = new Map<string, number>();
+
+    nextIds.forEach((id, index) => {
+      const node = tabRefs.current[index];
+      if (!node) return;
+      const left = node.getBoundingClientRect().left;
+      nextRects.set(id, left);
+      if (shouldFlip) {
+        const prevLeft = prevRects.get(id);
+        if (prevLeft !== undefined) {
+          animateFlipOffset(node, 'x', (prevLeft - left) / scale, 140);
+        }
+      }
+    });
+
+    const addBtn = addBtnRef.current;
+    if (addBtn) {
+      const left = addBtn.getBoundingClientRect().left;
+      nextRects.set('__add__', left);
+      if (shouldFlip) {
+        const prevLeft = prevRects.get('__add__');
+        if (prevLeft !== undefined) {
+          animateFlipOffset(addBtn, 'x', (prevLeft - left) / scale, 140);
+        }
+      }
+    }
+
+    prevTabIdsRef.current = nextIds;
+    prevTabRectsRef.current = nextRects;
+    // Keyed by tab ID order so switching activeTabId stays strictly 0ms.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabOrderKey]);
 
   const [truncated, setTruncated] = useState<boolean[]>([]);
   useLayoutEffect(() => {
@@ -607,6 +654,7 @@ export default function TabStrip({
         </DndContext>
       </div>
       <button
+        ref={addBtnRef}
         type="button"
         className="tab-strip-add"
         onClick={onNew}

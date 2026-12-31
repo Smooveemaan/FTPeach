@@ -141,6 +141,28 @@
 
 /* ---------- Inline-expanded toolbar search (pane filter + bookmark search) ---------- */
 
+@keyframes toolbar-search-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes toolbar-search-in-rtl {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 .pane-titlebar.search-open .pane-filter,
 .site-manage-toolbar.search-open .site-manage-search {
   position: relative;
@@ -154,4 +176,17 @@
   border-end-start-radius: 0;
   border-start-end-radius: var(--control-radius);
   border-end-end-radius: var(--control-radius);
+  animation: toolbar-search-in 130ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[dir='rtl'] .pane-titlebar.search-open .pane-filter,
+[dir='rtl'] .site-manage-toolbar.search-open .site-manage-search {
+  animation-name: toolbar-search-in-rtl;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-titlebar.search-open .pane-filter,
+  .site-manage-toolbar.search-open .site-manage-search {
+    animation: none;
+  }
 }

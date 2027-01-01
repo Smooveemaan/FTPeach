@@ -15,7 +15,11 @@ import Icon from '../../components/Icon.tsx';
 import type { MenuItem } from '../../components/MenuItems.tsx';
 import StatusStripMessage from '../../components/StatusStripMessage.tsx';
 import type { StatusStripTransitionPhase } from '../../components/StatusStripMessage.tsx';
-import { animateDockReveal, cancelElementAnimation } from '../../shared/motion.ts';
+import {
+  animateDockReveal,
+  animateRowHighlight,
+  cancelElementAnimation,
+} from '../../shared/motion.ts';
 import { prefersReducedMotion } from '../../shared/reducedMotion.ts';
 import TruncatedText from '../../components/TruncatedText.tsx';
 
@@ -489,6 +493,39 @@ function FilePane({
     listRef,
     side,
   });
+
+  const prevPathRef = useRef<string>(currentFullPath);
+  const returnRevealNameRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = currentFullPath;
+    if (!prevPath || prevPath === currentFullPath) return;
+    const normPrev = prevPath.replace(/[\\/]+$/, '');
+    const normCurr = currentFullPath.replace(/[\\/]+$/, '');
+    const prefix = normCurr ? `${normCurr}/` : '/';
+    const winPrefix = normCurr ? `${normCurr}\\` : '';
+    let childName: string | null = null;
+    if (normPrev.startsWith(prefix)) {
+      const rest = normPrev.slice(prefix.length);
+      if (rest && !rest.includes('/') && !rest.includes('\\')) childName = rest;
+    } else if (winPrefix && normPrev.startsWith(winPrefix)) {
+      const rest = normPrev.slice(winPrefix.length);
+      if (rest && !rest.includes('/') && !rest.includes('\\')) childName = rest;
+    }
+    returnRevealNameRef.current = childName;
+  }, [currentFullPath]);
+
+  useLayoutEffect(() => {
+    const targetName = returnRevealNameRef.current;
+    if (!targetName || disconnected || loading) return;
+    if (!sorted.some((entry) => entry.name === targetName)) return;
+    returnRevealNameRef.current = null;
+    const listEl = paneRef.current?.querySelector<HTMLElement>(`.pane-list[data-side="${side}"]`);
+    const rowEl = listEl?.querySelector<HTMLElement>(`.row[data-name="${CSS.escape(targetName)}"]`);
+    if (rowEl && !rowEl.classList.contains('selected')) {
+      animateRowHighlight(rowEl, 500);
+    }
+  }, [disconnected, loading, side, sorted]);
 
   // Chromium/WebView2's native `dblclick` pairing can silently fail to fire
   // when both clicks land at the exact same screen coordinates (observed

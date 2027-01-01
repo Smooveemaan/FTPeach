@@ -552,17 +552,24 @@ interface IconProps {
   size?: number | undefined;
   color?: string | undefined;
   strokeWidth?: number | undefined;
+  className?: string | undefined;
 }
 
 // An icon beside a long label keeps its size; the label gives way instead.
 const NO_SHRINK = { flexShrink: 0 } as const;
 
-export default function Icon({ name, size = 14, color, strokeWidth }: IconProps) {
+export default function Icon({ name, size = 14, color, strokeWidth, className }: IconProps) {
+  const resolvedClass =
+    name === 'windowClose'
+      ? className
+        ? `icon-window-close ${className}`
+        : 'icon-window-close'
+      : className;
   const fillIcon = name in FILL_ICONS ? FILL_ICONS[name as keyof typeof FILL_ICONS] : undefined;
   if (fillIcon) {
     return (
       <svg
-        className={name === 'windowClose' ? 'icon-window-close' : undefined}
+        className={resolvedClass}
         xmlns="http://www.w3.org/2000/svg"
         width={size}
         height={size}
@@ -580,7 +587,7 @@ export default function Icon({ name, size = 14, color, strokeWidth }: IconProps)
   if (!content) return null;
   return (
     <svg
-      className={name === 'windowClose' ? 'icon-window-close' : undefined}
+      className={resolvedClass}
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}

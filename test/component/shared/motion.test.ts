@@ -4,6 +4,9 @@ import {
   animateDockSlide,
   animateFlipOffset,
   animateHeightReveal,
+  animateIconSpin,
+  animateRowCollapse,
+  animateRowHighlight,
   cancelElementAnimation,
 } from '../../../src/shared/motion.ts';
 
@@ -188,6 +191,53 @@ describe('motion WAAPI helpers', () => {
     const immediateFinish = vi.fn();
     animateDockSlide(el, 'out', { duration: 160, onFinish: immediateFinish });
     expect(immediateFinish).toHaveBeenCalledTimes(1);
+    expect(anims).toHaveLength(4);
+  });
+
+  test('Stage 3 helpers (spin, row collapse, row highlight) honor reduced motion', () => {
+    stubReducedMotion(false);
+    const el = document.createElement('div');
+    el.getBoundingClientRect = () => ({ height: 34 }) as DOMRect;
+    const anims = attachMockAnimate(el);
+
+    animateIconSpin(el, 300);
+    expect(anims[0]!.keyframes).toEqual([
+      { transform: 'rotate(0deg)' },
+      { transform: 'rotate(360deg)' },
+    ]);
+
+    const onRemoved = vi.fn();
+    animateRowCollapse(el, 130, onRemoved);
+    expect(el.style.pointerEvents).toBe('none');
+    expect(anims[1]!.keyframes).toEqual([
+      { height: '34px', minHeight: '0px', marginBottom: '0px', opacity: 1 },
+      { height: '0px', minHeight: '0px', marginBottom: '0px', opacity: 0 },
+    ]);
+    anims[1]!.finish();
+    expect(onRemoved).toHaveBeenCalledTimes(1);
+    expect(el.style.pointerEvents).toBe('');
+
+    const onHeaderCollapsed = vi.fn();
+    animateRowCollapse(el, 110, onHeaderCollapsed, { fade: false });
+    expect(anims[2]!.keyframes).toEqual([
+      { height: '34px', minHeight: '0px', marginBottom: '0px' },
+      { height: '0px', minHeight: '0px', marginBottom: '0px' },
+    ]);
+    anims[2]!.finish();
+    expect(onHeaderCollapsed).toHaveBeenCalledTimes(1);
+
+    animateRowHighlight(el, 500);
+    expect(anims[3]!.keyframes).toEqual([
+      { backgroundColor: 'var(--accent-primary-dim)' },
+      { backgroundColor: 'transparent' },
+    ]);
+
+    stubReducedMotion(true);
+    const reducedRemove = vi.fn();
+    animateIconSpin(el, 300);
+    animateRowCollapse(el, 130, reducedRemove);
+    animateRowHighlight(el, 500);
+    expect(reducedRemove).toHaveBeenCalledTimes(1);
     expect(anims).toHaveLength(4);
   });
 });

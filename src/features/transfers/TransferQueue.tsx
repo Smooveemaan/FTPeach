@@ -33,6 +33,8 @@ import { useTruncated } from '../../hooks/useTruncated.ts';
 import { useColumnDragReorder } from '../../hooks/useColumnDragReorder.ts';
 import { useColumnResize } from '../../hooks/useColumnResize.ts';
 import { getInterfaceScale } from '../../platform/interfaceScale.ts';
+import { animateRowCollapse, cancelElementAnimation } from '../../shared/motion.ts';
+import { prefersReducedMotion } from '../../shared/reducedMotion.ts';
 import {
   getTransferRow,
   transferForAttempt,
@@ -426,7 +428,22 @@ function TransferQueue({
   }, [sortRevision, sortSpeedTick, sort, connectionLabel, t, collator, speedTracker]);
   const colHeaderRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const removingIdsRef = useRef<Set<string>>(new Set());
+  const [removingRows, setRemovingRows] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [scrollTop, setScrollTop] = useState(0);
+
+  useLayoutEffect(() => {
+    if (items.some((item) => !removingIdsRef.current.has(item.id))) {
+      cancelElementAnimation(colHeaderRef.current);
+    }
+  }, [items]);
+
+  useEffect(
+    () => () => {
+      cancelElementAnimation(colHeaderRef.current);
+    },
+    [],
+  );
   const [viewportHeight, setViewportHeight] = useState(height ?? 300);
   const rowHeight = compactRows ? (narrow ? 22 : 24) : narrow ? 32 : 38;
   const [focusRequest, setFocusRequest] = useState<{
@@ -836,6 +853,44 @@ function TransferQueue({
     }));
   }, [isCollapsed, items, onFailedRevealed, revealFailedToken, rowHeight, virtual]);
 
+  const handleRemoveRow = useCallback(
+    (id: string) => {
+      if (!onRemove || removingIdsRef.current.has(id)) return;
+      if (items.length > 30 || prefersReducedMotion()) {
+        onRemove(id);
+        return;
+      }
+      const row = listRef.current?.querySelector<HTMLElement>(
+        `[data-transfer-id="${CSS.escape(id)}"]`,
+      );
+      if (!row || typeof row.animate !== 'function') {
+        onRemove(id);
+        return;
+      }
+      removingIdsRef.current.add(id);
+      const isCurrentlyAlt = row.classList.contains('is-alt');
+      setRemovingRows((prev) => {
+        const next = new Map(prev);
+        next.set(id, isCurrentlyAlt);
+        return next;
+      });
+      if (items.every((item) => removingIdsRef.current.has(item.id)) && colHeaderRef.current) {
+        animateRowCollapse(colHeaderRef.current, 130, undefined, { fade: false });
+      }
+      animateRowCollapse(row, 130, () => {
+        removingIdsRef.current.delete(id);
+        setRemovingRows((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Map(prev);
+          next.delete(id);
+          return next;
+        });
+        onRemove(id);
+      });
+    },
+    [items, onRemove],
+  );
+
   return (
     <div
       className={`transfer-queue${narrow ? ' narrow' : ''}${compactRows ? ' compact' : ''}`}
@@ -998,7 +1053,7 @@ function TransferQueue({
         </div>
       )}
       <div
-        className="transfer-list"
+        className={`transfer-list${removingRows.size > 0 ? ' is-removing-row' : ''}`}
         ref={listRef}
         onScroll={handleListScroll}
         tabIndex={isCollapsed ? -1 : 0}
@@ -1067,27 +1122,33 @@ function TransferQueue({
           <div aria-hidden="true" style={{ height: start * rowHeight }} />
         )}
         {!isCollapsed &&
-          items
-            .slice(start, end)
-            .map((item, index) => (
-              <TransferItemRow
-                key={item.id}
-                item={item}
-                compact={compactRows}
-                rowHeight={virtual ? rowHeight : undefined}
-                rowIndex={start + index}
-                connectionLabel={connectionLabel}
-                columnOrder={visibleReorderableKeys}
-                gridTemplateColumns={gridTemplateColumns}
-                minWidth={minRowWidth}
-                subscribeSpeed={speedTracker.subscribe}
-                getSpeed={speedTracker.getSpeed}
-                onRetry={onRetry}
-                onPause={onPause}
-                onStop={onStop}
-                onRemove={onRemove}
-              />
-            ))}
+          (() => {
+            let liveIndex = start;
+            return items.slice(start, end).map((item, index) => {
+              const collapsingAlt = removingRows.get(item.id);
+              const alt = collapsingAlt !== undefined ? collapsingAlt : liveIndex++ % 2 === 1;
+              return (
+                <TransferItemRow
+                  key={item.id}
+                  item={item}
+                  compact={compactRows}
+                  rowHeight={virtual ? rowHeight : undefined}
+                  rowIndex={start + index}
+                  alt={alt}
+                  connectionLabel={connectionLabel}
+                  columnOrder={visibleReorderableKeys}
+                  gridTemplateColumns={gridTemplateColumns}
+                  minWidth={minRowWidth}
+                  subscribeSpeed={speedTracker.subscribe}
+                  getSpeed={speedTracker.getSpeed}
+                  onRetry={onRetry}
+                  onPause={onPause}
+                  onStop={onStop}
+                  onRemove={onRemove ? handleRemoveRow : undefined}
+                />
+              );
+            });
+          })()}
         {!isCollapsed && virtual && (
           <div aria-hidden="true" style={{ height: (items.length - end) * rowHeight }} />
         )}

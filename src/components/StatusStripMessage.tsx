@@ -255,6 +255,8 @@ export default function StatusStripMessage({
   // Remember expanded height per error item so paging away and back restores it.
   const [expandedHeightsById, setExpandedHeightsById] = useState<Record<number, number>>({});
   const [resizing, setResizing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
 
   const headItem = resolvedItems[0];
   const [lastHead, setLastHead] = useState<{ id: number; text: string } | null>(() =>
@@ -303,6 +305,19 @@ export default function StatusStripMessage({
       : null;
   const activeCopyText = activeTime ? `${activeTime} ${activeText}` : activeText;
   const activeItemKey = `${activeItemId}:${activeText}`;
+  useEffect(() => {
+    setCopied(false);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, [activeItemKey]);
   const hasActionButtons = Boolean(activeItem?.actions && activeItem.actions.length > 0);
   const activeActionsKey =
     activeItem?.actions?.map((action) => `${action.id}:${action.label}`).join('|') ?? '';
@@ -925,6 +940,12 @@ export default function StatusStripMessage({
             void clipboard.writeText(activeCopyText).then(
               () => {
                 if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copiedTooltip'));
+                setCopied(true);
+                if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+                copiedTimerRef.current = window.setTimeout(() => {
+                  copiedTimerRef.current = null;
+                  setCopied(false);
+                }, 1200);
               },
               () => {
                 if (anchor.isConnected) flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
@@ -932,7 +953,11 @@ export default function StatusStripMessage({
             );
           }}
         >
-          <Icon name="copy" size={12} />
+          <Icon
+            name={copied ? 'check' : 'copy'}
+            size={12}
+            className={copied ? 'icon-confirm-in' : undefined}
+          />
         </button>
         <button
           type="button"

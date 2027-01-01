@@ -155,7 +155,21 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
      shouldn't read as one. .error below is the only state that uses red. */
   background: var(--text-faint);
 }
-.tab-strip-dot.connecting { color: var(--status-warning); background: var(--status-warning-fill); }
+@keyframes connecting-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.tab-strip-dot.connecting {
+  color: var(--status-warning);
+  background: var(--status-warning-fill);
+  animation: connecting-pulse 1.4s ease-in-out infinite;
+}
 .tab-strip-dot.connected { color: var(--status-success); background: var(--status-success-fill); }
 .tab-strip-dot.error { color: var(--status-error); background: var(--status-error-fill); }
 
@@ -571,6 +585,7 @@ body:has(.modal-overlay) .view-toolbar-settings:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tab-strip-dot.connecting,
   .status-strip-error.is-opening,
   .status-strip-error.is-closing {
     animation: none;

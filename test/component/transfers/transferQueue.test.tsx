@@ -829,7 +829,7 @@ test('header overall progress starts calmly at 0% before bytes arrive and remoun
     expect(track()?.getAttribute('aria-valuenow')).toBe('0');
     expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('0%');
     expect(fill()?.classList.contains('is-indeterminate')).toBe(false);
-    expect(fill()?.style.width).toBe('0%');
+    expect(fill()?.style.transform).toBe('scaleX(0)');
     const initialFill = fill();
 
     // Once the scan reports total size, progress stays at 0% on the same determinate bar.
@@ -838,7 +838,7 @@ test('header overall progress starts calmly at 0% before bytes arrive and remoun
     });
     expect(track()?.getAttribute('aria-valuenow')).toBe('0');
     expect(fill()).toBe(initialFill);
-    expect(fill()?.style.width).toBe('0%');
+    expect(fill()?.style.transform).toBe('scaleX(0)');
 
     // Streaming bytes with unknown size switches to indeterminate; learning total afterwards remounts the fill cleanly.
     act(() => {
@@ -855,7 +855,7 @@ test('header overall progress starts calmly at 0% before bytes arrive and remoun
     const determinateFill = fill();
     expect(determinateFill).not.toBe(indeterminateFill);
     expect(determinateFill?.classList.contains('is-indeterminate')).toBe(false);
-    expect(determinateFill?.style.width).toBe('20%');
+    expect(determinateFill?.style.transform).toBe('scaleX(0.2)');
     expect(container.querySelector('.transfer-overall-pct')?.textContent).toBe('20%');
   } finally {
     unmount();

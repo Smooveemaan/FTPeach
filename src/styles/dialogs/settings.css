@@ -706,6 +706,30 @@
 
 /* Theme/conflict/proxy pill switch — shares .btn-group seam geometry and the
    toolbar's soft active tint (.btn-icon.active) instead of a solid fill. */
+.settings-segmented {
+  position: relative;
+}
+.settings-segmented-slider {
+  display: none;
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: var(--btn-active-bg);
+}
+.settings-segmented.is-sliding {
+  background: var(--btn-bg);
+  border-radius: var(--radius-sm);
+}
+.settings-segmented.is-sliding > .settings-segmented-slider {
+  display: block;
+}
+.settings-segmented.is-sliding > button.btn {
+  background: transparent;
+  z-index: 1;
+}
 .settings-segmented > button.btn {
   padding: 0 12px;
   font-weight: 500;

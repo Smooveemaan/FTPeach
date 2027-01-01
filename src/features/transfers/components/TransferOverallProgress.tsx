@@ -112,7 +112,11 @@ function TransferOverallProgress({
           <div
             key={displayPercent === null ? 'indeterminate' : 'determinate'}
             className={`p-fill ${fillStatusClass}${displayPercent === null ? ' is-indeterminate' : ''}`}
-            style={displayPercent === null ? undefined : { width: `${displayPercent}%` }}
+            style={
+              displayPercent === null
+                ? undefined
+                : { transform: `scaleX(${Math.max(0, Math.min(1, displayPercent / 100))})` }
+            }
           />
         </div>
         {displayPercent !== null && <span className="transfer-overall-pct">{displayPercent}%</span>}

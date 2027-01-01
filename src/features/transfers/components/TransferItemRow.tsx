@@ -36,6 +36,7 @@ interface TransferItemRowProps {
   compact?: boolean | undefined;
   rowHeight?: number | undefined;
   rowIndex?: number | undefined;
+  alt?: boolean | undefined;
   /** The name a connection's server goes by, including one already closed. */
   connectionLabel: (connectionId: string) => string;
   columnOrder: readonly ReorderableColumnKey[];
@@ -71,6 +72,7 @@ function TransferItemRow({
   compact = false,
   rowHeight,
   rowIndex,
+  alt,
   connectionLabel,
   columnOrder,
   gridTemplateColumns,
@@ -242,7 +244,7 @@ function TransferItemRow({
             >
               <div
                 className={`p-fill status-${waitingForServer ? 'queued' : item.status}`}
-                style={{ width: `${percent ?? 0}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, (percent ?? 0) / 100))})` }}
               />
             </div>
             <span className="p-pct">{percent}%</span>
@@ -289,12 +291,15 @@ function TransferItemRow({
     }
   };
 
+  const isAlt = alt ?? (rowIndex !== undefined && rowIndex % 2 === 1);
+
   return (
     <div
-      className={`transfer-item transfer-cols${rowIndex !== undefined && rowIndex % 2 === 1 ? ' is-alt' : ''}`}
+      className={`transfer-item transfer-cols${isAlt ? ' is-alt' : ''}`}
       style={{ gridTemplateColumns, minWidth, height: rowHeight, boxSizing: 'border-box' }}
       role="group"
       tabIndex={-1}
+      data-transfer-id={item.id}
       data-transfer-index={rowIndex}
       aria-label={`${isolate(item.name)}: ${statusLabel}${percent == null ? '' : `, ${percent}%`}${compact && subText ? ` — ${subText}` : ''}`}
     >

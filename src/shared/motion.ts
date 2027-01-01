@@ -147,3 +147,64 @@ export function animateDockSlide(
     if (finished) onFinish?.();
   });
 }
+
+export function animateIconSpin(element: Element | null | undefined, duration = 300): void {
+  if (!element || prefersReducedMotion() || typeof element.animate !== 'function') return;
+  const target = element as HTMLElement;
+  cancelElementAnimation(target);
+  const animation = target.animate(
+    [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+    { duration, easing: FLIP_EASING },
+  );
+  track(target, animation);
+}
+
+export function animateRowCollapse(
+  element: HTMLElement | null | undefined,
+  duration = 130,
+  onFinish?: () => void,
+  options: { fade?: boolean } = {},
+): void {
+  const { fade = true } = options;
+  if (!element || prefersReducedMotion() || typeof element.animate !== 'function') {
+    onFinish?.();
+    return;
+  }
+  const height = element.getBoundingClientRect().height;
+  cancelElementAnimation(element);
+  if (height <= 0) {
+    onFinish?.();
+    return;
+  }
+  const prevOverflow = element.style.overflow;
+  const prevPointerEvents = element.style.pointerEvents;
+  const marginBottom = getComputedStyle(element).marginBottom || '0px';
+  element.style.overflow = 'hidden';
+  element.style.pointerEvents = 'none';
+  const from: Keyframe = { height: `${height}px`, minHeight: '0px', marginBottom };
+  const to: Keyframe = { height: '0px', minHeight: '0px', marginBottom: '0px' };
+  if (fade) {
+    from.opacity = 1;
+    to.opacity = 0;
+  }
+  const animation = element.animate([from, to], {
+    duration,
+    easing: REVEAL_EASING,
+    fill: 'forwards',
+  });
+  track(element, animation, (finished) => {
+    element.style.overflow = prevOverflow;
+    element.style.pointerEvents = prevPointerEvents;
+    if (finished) onFinish?.();
+  });
+}
+
+export function animateRowHighlight(element: HTMLElement | null | undefined, duration = 500): void {
+  if (!element || prefersReducedMotion() || typeof element.animate !== 'function') return;
+  cancelElementAnimation(element);
+  const animation = element.animate(
+    [{ backgroundColor: 'var(--accent-primary-dim)' }, { backgroundColor: 'transparent' }],
+    { duration, easing: 'ease-out' },
+  );
+  track(element, animation);
+}

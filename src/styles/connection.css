@@ -234,7 +234,10 @@
   color: var(--accent-primary);
   cursor: pointer;
   position: relative;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 90ms ease-out,
+    border-color 90ms ease-out,
+    color 90ms ease-out;
 }
 
 .secure-toggle input[type='checkbox']:focus-visible:where(html[data-keyboard-navigation] *),
@@ -481,6 +484,9 @@
   color: var(--status-warning);
   background: var(--status-warning-dim);
 }
+.connect-toggle-btn.state-connecting svg {
+  animation: connecting-pulse 1.4s ease-in-out infinite;
+}
 .connect-toggle-btn.state-connecting:hover:not(:disabled) {
   border-color: var(--status-warning);
   color: var(--status-warning);
@@ -529,11 +535,11 @@
 .btn-group > button.btn-icon + button.btn-icon {
   min-width: calc(var(--control-height) - 1px);
 }
-.btn-group > button:first-child {
+.btn-group > button:first-of-type {
   border-start-start-radius: var(--radius-sm);
   border-end-start-radius: var(--radius-sm);
 }
-.btn-group > button:last-child {
+.btn-group > button:last-of-type {
   border-start-end-radius: var(--radius-sm);
   border-end-end-radius: var(--radius-sm);
 }
@@ -702,4 +708,14 @@
 
 .pane-source-wrap .connection-bar > .conn-error {
   margin-top: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-toggle-btn.state-connecting svg {
+    animation: none;
+  }
+  .secure-toggle input[type='checkbox'],
+  .site-edit-form .settings-field input[type='checkbox'] {
+    transition: none;
+  }
 }

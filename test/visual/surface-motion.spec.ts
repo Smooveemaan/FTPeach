@@ -411,4 +411,71 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await expect(logPanel).toHaveCount(0);
     }
   });
+
+  test(`MOT-08..MOT-15: progress scaleX, refresh spin, segmented slider, and checkboxes honor ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/test/visual/visual.html');
+    await expect(page.locator('.transfer-queue')).toBeVisible();
+
+    // MOT-08: Determinate transfer progress bar uses transform transition (none in reduce).
+    const progressFill = page.locator('.transfer-item .p-fill:not(.is-indeterminate)').first();
+    await expect(progressFill).toBeAttached();
+    const fillTransition = await progressFill.evaluate((el) => ({
+      prop: getComputedStyle(el).transitionProperty,
+      duration: getComputedStyle(el).transitionDuration,
+      transform: (el as HTMLElement).style.transform,
+    }));
+    expect(fillTransition.transform).toMatch(/^scaleX\(/);
+    if (reducedMotion === 'reduce') {
+      expect(fillTransition.duration).toBe('0s');
+    } else {
+      expect(fillTransition.prop).toContain('transform');
+    }
+
+    // MOT-09: Clicking Refresh rotates its SVG once (0 animations in reduce).
+    const refreshBtn = page.locator('[data-action="refresh-panes"]');
+    await expect(refreshBtn).toBeVisible();
+    await refreshBtn.click();
+    const refreshAnims = await refreshBtn
+      .locator('svg')
+      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    if (reducedMotion === 'reduce') {
+      expect(refreshAnims).toBe(0);
+    } else {
+      expect(refreshAnims).toBeGreaterThan(0);
+    }
+
+    // MOT-11 & MOT-15: SegmentedControl slides indicator on switch; checkboxes honor reduce.
+    await page.locator('.view-toolbar-settings').click();
+    const settingsModal = page.locator('.modal-settings');
+    await expect(settingsModal).toBeVisible();
+    await settingsModal.evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))),
+    );
+
+    const checkbox = settingsModal.locator('.secure-toggle input[type="checkbox"]').first();
+    await expect(checkbox).toBeVisible();
+    const cbDuration = await checkbox.evaluate((el) => getComputedStyle(el).transitionDuration);
+    if (reducedMotion === 'reduce') {
+      expect(cbDuration).toBe('0s');
+    } else {
+      expect(cbDuration).toContain('0.09s');
+    }
+
+    await settingsModal.locator('.settings-nav-item[data-category="interface"]').click();
+    const segGroup = settingsModal.locator('.settings-segmented').first();
+    await expect(segGroup).toBeVisible();
+    const inactiveRadio = segGroup.locator('button[role="radio"][aria-checked="false"]').first();
+    await inactiveRadio.click();
+    const sliderAnims = await segGroup
+      .locator('.settings-segmented-slider')
+      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    if (reducedMotion === 'reduce') {
+      expect(sliderAnims).toBe(0);
+    } else {
+      expect(sliderAnims).toBeGreaterThan(0);
+    }
+  });
 }

@@ -329,6 +329,15 @@ export default function LogPanel({
     connectionStateKey,
   ].join('\u0003');
 
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
+
   const handleCopy = async (e: MouseEvent<HTMLButtonElement>) => {
     // React nulls currentTarget once the handler yields, so grab it before the await.
     const anchor = e.currentTarget;
@@ -337,6 +346,12 @@ export default function LogPanel({
         formatLines(visibleLines, showConnectionTags, getLabel, formatTime, t),
       );
       flashTooltip(anchor, t('logPanel.copiedTooltip'));
+      setCopied(true);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        setCopied(false);
+      }, 1200);
     } catch {
       flashTooltip(anchor, t('logPanel.copyFailedTooltip'));
     }
@@ -525,7 +540,11 @@ export default function LogPanel({
                 onClick={handler(handleCopy)}
                 disabled={visibleLines.length === 0}
               >
-                <Icon name="copy" size={12} />
+                <Icon
+                  name={copied ? 'check' : 'copy'}
+                  size={12}
+                  className={copied ? 'icon-confirm-in' : undefined}
+                />
               </button>
               <button
                 type="button"

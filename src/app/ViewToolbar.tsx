@@ -8,6 +8,7 @@ import { effectiveBinding } from '../shortcuts/resolve.ts';
 import { formatBinding } from '../shortcuts/bindings.ts';
 import type { ShortcutOverrides } from '../shortcuts/resolve.ts';
 import type { MenuItem } from '../components/MenuItems.tsx';
+import { animateIconSpin } from '../shared/motion.ts';
 import { preloadSettingsDialog } from './AppDialogs.tsx';
 
 type PaneOrientation = 'horizontal' | 'vertical';
@@ -253,7 +254,10 @@ export default function ViewToolbar({
           data-action="refresh-panes"
           data-tooltip={refreshPanesTooltip}
           aria-label={refreshPanesTooltip}
-          onClick={refreshBothPanes}
+          onClick={(event) => {
+            animateIconSpin(event.currentTarget.querySelector('svg'), 300);
+            refreshBothPanes();
+          }}
         >
           <Icon name="refresh" />
         </button>

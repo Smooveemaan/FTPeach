@@ -179,6 +179,9 @@
   .vault-unlock-group .settings-hint.vault-unlock-error {
     animation: none;
   }
+  .security-mode-option input[type='radio'] {
+    transition: none;
+  }
 }
 
 /* The standalone unlock prompt mirrors the lock control from Security
@@ -241,7 +244,10 @@
   background: var(--btn-bg);
   color: var(--accent-primary);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 90ms ease-out,
+    border-color 90ms ease-out,
+    color 90ms ease-out;
 }
 
 .security-mode-option input[type='radio']:disabled {

@@ -1382,7 +1382,7 @@ mod tofu_tests {
 
     #[tokio::test]
     async fn tofu_pins_matches_and_fails_closed_on_mismatch() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let (store, dir) = test_store();
 
         let key_a = random_host_key();

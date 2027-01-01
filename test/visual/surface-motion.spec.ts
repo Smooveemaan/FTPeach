@@ -1,4 +1,36 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+type WaapiWindow = Window & { __waapiStarted?: Element[] };
+
+async function installWaapiRecorder(page: Page) {
+  await page.addInitScript(() => {
+    const started: Element[] = [];
+    (window as WaapiWindow).__waapiStarted = started;
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) {
+      const anim = orig.call(this, keyframes, options);
+      started.push(this);
+      return anim;
+    };
+  });
+}
+
+async function clearWaapiRecorder(page: Page) {
+  await page.evaluate(() => {
+    const started = (window as WaapiWindow).__waapiStarted;
+    if (started) started.length = 0;
+  });
+}
+
+async function countStartedWaapi(page: Page, selector: string): Promise<number> {
+  return page.evaluate((sel) => {
+    const started = (window as WaapiWindow).__waapiStarted ?? [];
+    return started.filter((el) => el.matches(sel)).length;
+  }, selector);
+}
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`MOT-01: modal entrance animates with ${reducedMotion} without blocking focus or Escape`, async ({
@@ -252,6 +284,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`MOT-04: switching tabs stays 0ms while closing a tab FLIPs neighbors (${reducedMotion})`, async ({
     page,
   }) => {
+    await installWaapiRecorder(page);
     await page.emulateMedia({ reducedMotion });
     await page.goto('/test/visual/visual.html');
     const addBtn = page.locator('.tab-strip-add');
@@ -262,27 +295,19 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(page.locator('.tab-strip-item')).toHaveCount(3);
 
     // Switching active tab must trigger zero animations (Frequency Law: 0ms).
+    await clearWaapiRecorder(page);
     await page.locator('.tab-strip-item').first().click();
-    const switchAnims = await page.evaluate(
-      () =>
-        Array.from(document.querySelectorAll('.tab-strip-item, .tab-strip-add')).flatMap((el) =>
-          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
-        ).length,
-    );
+    const switchAnims = await countStartedWaapi(page, '.tab-strip-item, .tab-strip-add');
     expect(switchAnims).toBe(0);
 
     // Close the first tab via its close button and inspect WAAPI FLIP animations.
     const firstTab = page.locator('.tab-strip-item').first();
     await firstTab.hover();
+    await clearWaapiRecorder(page);
     await firstTab.locator('.tab-strip-close').click();
     await expect(page.locator('.tab-strip-item')).toHaveCount(2);
 
-    const closeFlips = await page.evaluate(
-      () =>
-        Array.from(document.querySelectorAll('.tab-strip-item, .tab-strip-add')).flatMap((el) =>
-          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
-        ).length,
-    );
+    const closeFlips = await countStartedWaapi(page, '.tab-strip-item, .tab-strip-add');
     if (reducedMotion === 'reduce') {
       expect(closeFlips).toBe(0);
     } else {
@@ -293,6 +318,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`MOT-05 & MOT-06: bookmark folders, advanced details, and search bars honor ${reducedMotion}`, async ({
     page,
   }) => {
+    await installWaapiRecorder(page);
     await page.emulateMedia({ reducedMotion });
     await page.goto('/test/visual/visual.html?folderAudit');
 
@@ -314,13 +340,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     if ((await folderChevron.getAttribute('aria-expanded')) === 'true') {
       await folderChevron.click();
     }
+    await clearWaapiRecorder(page);
     await folderChevron.click();
-    const folderAnims = await page.evaluate(
-      () =>
-        Array.from(document.querySelectorAll('.site-manage-folder-children')).flatMap((el) =>
-          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
-        ).length,
-    );
+    const folderAnims = await countStartedWaapi(page, '.site-manage-folder-children');
     if (reducedMotion === 'reduce') {
       expect(folderAnims).toBe(0);
     } else {
@@ -328,12 +350,11 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     }
 
     // Switching scope (Servers -> Local Paths) must NOT animate folder expansion.
+    await clearWaapiRecorder(page);
     await page.locator('.bm-scope-tab[data-scope="localPaths"]').click();
-    const scopeSwitchAnims = await page.evaluate(
-      () =>
-        Array.from(
-          document.querySelectorAll('.site-manage-folder-children, [data-row-id]'),
-        ).flatMap((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation))).length,
+    const scopeSwitchAnims = await countStartedWaapi(
+      page,
+      '.site-manage-folder-children, [data-row-id]',
     );
     expect(scopeSwitchAnims).toBe(0);
 
@@ -343,16 +364,22 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const advancedSummary = page.locator('.site-advanced > summary');
     await expect(advancedSummary).toBeVisible();
     const details = page.locator('.site-advanced');
-    if (await details.evaluate((el: HTMLDetailsElement) => el.open)) {
+    const toggleDetailsAndWait = async () => {
+      const toggled = details.evaluate(
+        (el) =>
+          new Promise<void>((resolve) =>
+            el.addEventListener('toggle', () => resolve(), { once: true }),
+          ),
+      );
       await advancedSummary.click();
+      await toggled;
+    };
+    if (await details.evaluate((el: HTMLDetailsElement) => el.open)) {
+      await toggleDetailsAndWait();
     }
-    await advancedSummary.click();
-    const detailsAnims = await page.evaluate(
-      () =>
-        Array.from(document.querySelectorAll('.site-advanced-body')).flatMap((el) =>
-          el.getAnimations().filter((a) => !(a instanceof CSSAnimation)),
-        ).length,
-    );
+    await clearWaapiRecorder(page);
+    await toggleDetailsAndWait();
+    const detailsAnims = await countStartedWaapi(page, '.site-advanced-body');
     if (reducedMotion === 'reduce') {
       expect(detailsAnims).toBe(0);
     } else {
@@ -370,51 +397,49 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`MOT-07: bottom dock panels do not animate on load and slide cleanly on open/close (${reducedMotion})`, async ({
     page,
   }) => {
+    await installWaapiRecorder(page);
     await page.emulateMedia({ reducedMotion });
     await page.goto('/test/visual/visual.html');
     await expect(page.locator('.transfer-queue')).toBeVisible();
 
     // No startup entrance animation on the initially mounted transfer queue.
-    const loadAnims = await page
-      .locator('.transfer-queue')
-      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    const loadAnims = await countStartedWaapi(page, '.transfer-queue');
     expect(loadAnims).toBe(0);
 
     // Toggle Log panel open via ViewToolbar button: slides in without opacity dimming.
     const logToggle = page.getByRole('button', { name: 'Show/hide log' });
+    await clearWaapiRecorder(page);
     await logToggle.click();
     const logPanel = page.locator('.log-panel');
     await expect(logPanel).toBeVisible();
-    const openState = await logPanel.evaluate((el) => ({
-      count: el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length,
-      opacity: getComputedStyle(el).opacity,
-    }));
-    expect(openState.opacity).toBe('1');
+    const openOpacity = await logPanel.evaluate((el) => getComputedStyle(el).opacity);
+    const openAnims = await countStartedWaapi(page, '.log-panel');
+    expect(openOpacity).toBe('1');
     if (reducedMotion === 'reduce') {
-      expect(openState.count).toBe(0);
+      expect(openAnims).toBe(0);
     } else {
-      expect(openState.count).toBeGreaterThan(0);
+      expect(openAnims).toBeGreaterThan(0);
     }
 
     // Wait for open animation to settle, then toggle Log off: slides out smoothly and unmounts.
     await logPanel.evaluate((el) =>
       Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))),
     );
+    await clearWaapiRecorder(page);
     await logToggle.click();
+    await expect(logPanel).toHaveCount(0);
+    const closeAnims = await countStartedWaapi(page, '.log-panel');
     if (reducedMotion === 'reduce') {
-      await expect(logPanel).toHaveCount(0);
+      expect(closeAnims).toBe(0);
     } else {
-      const closeAnims = await logPanel.evaluate(
-        (el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length,
-      );
       expect(closeAnims).toBeGreaterThan(0);
-      await expect(logPanel).toHaveCount(0);
     }
   });
 
   test(`MOT-08..MOT-15: progress scaleX, refresh spin, segmented slider, and checkboxes honor ${reducedMotion}`, async ({
     page,
   }) => {
+    await installWaapiRecorder(page);
     await page.emulateMedia({ reducedMotion });
     await page.goto('/test/visual/visual.html');
     await expect(page.locator('.transfer-queue')).toBeVisible();
@@ -437,10 +462,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     // MOT-09: Clicking Refresh rotates its SVG once (0 animations in reduce).
     const refreshBtn = page.locator('[data-action="refresh-panes"]');
     await expect(refreshBtn).toBeVisible();
+    await clearWaapiRecorder(page);
     await refreshBtn.click();
-    const refreshAnims = await refreshBtn
-      .locator('svg')
-      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    const refreshAnims = await countStartedWaapi(page, '[data-action="refresh-panes"] svg');
     if (reducedMotion === 'reduce') {
       expect(refreshAnims).toBe(0);
     } else {
@@ -467,11 +491,16 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await settingsModal.locator('.settings-nav-item[data-category="interface"]').click();
     const segGroup = settingsModal.locator('.settings-segmented').first();
     await expect(segGroup).toBeVisible();
-    const inactiveRadio = segGroup.locator('button[role="radio"][aria-checked="false"]').first();
+    const radios = segGroup.locator('button[role="radio"]');
+    const inactiveIndex = await radios.evaluateAll((els) =>
+      els.findIndex((el) => el.getAttribute('aria-checked') === 'false'),
+    );
+    expect(inactiveIndex).toBeGreaterThanOrEqual(0);
+    const inactiveRadio = radios.nth(inactiveIndex);
+    await clearWaapiRecorder(page);
     await inactiveRadio.click();
-    const sliderAnims = await segGroup
-      .locator('.settings-segmented-slider')
-      .evaluate((el) => el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).length);
+    await expect(inactiveRadio).toHaveAttribute('aria-checked', 'true');
+    const sliderAnims = await countStartedWaapi(page, '.settings-segmented-slider');
     if (reducedMotion === 'reduce') {
       expect(sliderAnims).toBe(0);
     } else {

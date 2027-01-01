@@ -84,11 +84,7 @@ function persistedTabsEqual(raw: PersistedTabsState, serialized: PersistedTabsSt
       const a = actual.panes?.[id];
       const e = expected.panes?.[id];
       if (!a || !e) return false;
-      return (
-        a.kind === e.kind &&
-        (a.path ?? '') === (e.path ?? '') &&
-        (a.siteId ?? undefined) === (e.siteId ?? undefined)
-      );
+      return a.kind === e.kind && (a.path ?? '') === (e.path ?? '') && a.siteId === e.siteId;
     });
   });
 }

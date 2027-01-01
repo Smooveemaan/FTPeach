@@ -512,7 +512,7 @@ export function usePaneActions({
     const rect = anchor.getBoundingClientRect();
     const drives = await api.fsLocal.drives();
     const currentRoot = currentLocalRoot(
-      panes[id].path || '',
+      panes[id].path,
       drives.map((drive) => drive.path),
     );
     setDriveMenu({

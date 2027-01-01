@@ -429,7 +429,7 @@ export default function SiteManagerDialog({
   const folderDirty =
     selectedEntry?.kind === 'folder' &&
     (folderDraft.name !== folderBaselineRef.current.name ||
-      (folderDraft.parentId ?? null) !== (folderBaselineRef.current.parentId ?? null));
+      folderDraft.parentId !== folderBaselineRef.current.parentId);
 
   const isDirty = isCompactSave ? siteDirty : selectedIsFolder ? folderDirty : siteDirty;
 

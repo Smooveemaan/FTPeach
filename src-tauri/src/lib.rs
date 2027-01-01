@@ -65,7 +65,7 @@ pub fn run() {
     // shared WebView2 profile.
     #[cfg(windows)]
     runtime::updater::wait_for_replaced_parent();
-    rustls::crypto::ring::default_provider()
+    protocol::tls_crypto_provider()
         .install_default()
         .expect("installing the default rustls CryptoProvider should only run once, at startup");
 

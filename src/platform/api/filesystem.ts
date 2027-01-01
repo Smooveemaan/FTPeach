@@ -82,7 +82,7 @@ function onOsDragDrop(callback: (payload: OsDragDropPayload) => void) {
       const position = 'position' in payload ? payload.position : null;
       const paths = 'paths' in payload ? payload.paths : null;
       const point = position ? { x: position.x / ratio, y: position.y / ratio } : null;
-      callback({ type: payload.type, paths: paths || null, point });
+      callback({ type: payload.type, paths, point });
     })
     .then((fn) => {
       if (cancelled) fn();

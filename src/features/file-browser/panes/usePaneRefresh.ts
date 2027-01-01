@@ -140,7 +140,7 @@ export function usePaneRefresh({
           ? latestRef.current.tabs.find((t) => t.id === tabId)?.panes[id]
           : panes[id]);
       if (!pane) return;
-      const localTargetPath = targetPath || defaultLocalPath || '';
+      const localTargetPath = targetPath || defaultLocalPath;
       const resolvedPath = pane.kind === 'local' ? localTargetPath : targetPath || '/';
       const refreshKey = `${pane.kind}:${pane.connectionId || ''}:${resolvedPath}`;
       const slotKey = `${tabId}:${id}`;

@@ -103,7 +103,7 @@ mod local_integration_tests {
 
     #[tokio::test]
     async fn explicit_ftps_connects_with_tls12_and_tls13() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let decode = |value| {
                 base64::engine::general_purpose::STANDARD
@@ -154,10 +154,14 @@ mod local_integration_tests {
         let key = rustls_pki_types::PrivateKeyDer::Pkcs8(
             rustls_pki_types::PrivatePkcs8KeyDer::from(key_der),
         );
-        let tls = rustls::ServerConfig::builder_with_protocol_versions(&[version])
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap();
+        let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+            crate::protocol::tls_crypto_provider(),
+        ))
+        .with_protocol_versions(&[version])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .unwrap();
         let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(tls));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -645,7 +649,7 @@ mod local_integration_tests {
 
     #[tokio::test]
     async fn no_replace_rename_refuses_a_taken_target_and_moves_onto_a_free_one() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         for size_supported in [true, false] {
             let files = TestServer::holding(&["/staged.part", "/taken.txt"], size_supported);
             let (port, server) = spawn_ftp_server(files.clone()).await;
@@ -672,7 +676,7 @@ mod local_integration_tests {
 
     #[tokio::test]
     async fn a_server_that_ignores_case_lets_a_name_change_only_its_case() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let files = TestServer::holding(&["/ignore-case", "/a.txt", "/b.txt", "/B.txt"], true);
         let (port, server) = spawn_ftp_server(files.clone()).await;
         let mut backend = FtpBackend::new();
@@ -694,7 +698,7 @@ mod local_integration_tests {
 
     #[tokio::test]
     async fn local_server_supports_connect_list_disconnect_and_reconnect() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let (port, server) = spawn_ftp_server(TestServer::holding(&["/hello.txt"], true)).await;
         let config = local_config(port);
         let mut backend = FtpBackend::new();
@@ -717,7 +721,7 @@ mod local_integration_tests {
 
     #[tokio::test]
     async fn local_ftps_server_rejects_bad_certificate_unless_explicitly_allowed() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let (port, server) = spawn_ftps_server().await;
         let make_config = |allow_invalid_cert| {
             let map = json!({
@@ -758,7 +762,7 @@ mod local_integration_tests {
     /// never for a connection that checks or that has no TLS at all.
     #[tokio::test]
     async fn an_unchecked_ftps_certificate_is_warned_about_once_and_only_over_tls() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let warnings = |port: u16, secure: bool, allow_invalid_cert: bool| async move {
             let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
             let sink = lines.clone();
@@ -832,7 +836,7 @@ nfhou3BTAtiYqzFm/Rh6t9+2OLA=
 
     #[tokio::test]
     async fn local_ftps_server_accepts_a_matching_custom_ca_and_rejects_a_mismatched_one() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let decode = |value| {
             base64::engine::general_purpose::STANDARD
                 .decode(value)
@@ -985,7 +989,7 @@ nfhou3BTAtiYqzFm/Rh6t9+2OLA=
     }
 
     pub(super) fn flooding_tls() -> tokio_rustls::TlsAcceptor {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let decode = |value| {
             base64::engine::general_purpose::STANDARD
                 .decode(value)
@@ -995,10 +999,14 @@ nfhou3BTAtiYqzFm/Rh6t9+2OLA=
         let key = rustls_pki_types::PrivateKeyDer::Pkcs8(
             rustls_pki_types::PrivatePkcs8KeyDer::from(decode(TEST_KEY_DER)),
         );
-        let tls = rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS12])
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap();
+        let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+            crate::protocol::tls_crypto_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS12])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .unwrap();
         tokio_rustls::TlsAcceptor::from(Arc::new(tls))
     }
 
@@ -1944,7 +1952,7 @@ mod recursive_stop_tests {
                 Box::new(FtpBackend::new())
             }
         }
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let mut browse = backend(&config);
         browse.connect(&config).await.unwrap();
         let factory_config = config.clone();
@@ -2228,7 +2236,7 @@ mod recursive_stop_tests {
 
     #[tokio::test]
     async fn a_folder_holding_only_hidden_files_is_listed_and_removed_whole() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let disk = disk(|disk| {
             disk.dirs.insert("/1".to_string());
             disk.files
@@ -2256,7 +2264,7 @@ mod recursive_stop_tests {
     /// at a time.
     #[tokio::test]
     async fn a_folder_bigger_than_one_listing_is_removed_whole() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let disk = disk(|disk| {
             disk.listing_cap = Some(2);
             disk.dirs.insert("/1".to_string());
@@ -2276,7 +2284,7 @@ mod recursive_stop_tests {
 
     #[tokio::test]
     async fn a_server_that_turns_mlsd_away_is_listed_by_list() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = crate::protocol::tls_crypto_provider().install_default();
         let disk = disk(|disk| {
             disk.refuses_mlsd = true;
             disk.dirs.insert("/1".to_string());
@@ -2462,7 +2470,9 @@ async fn upload_shutdown_error_still_reads_server_disk_full_reply() {
         .await
         .unwrap();
     let client_tls = Arc::new(
-        ClientConfig::builder()
+        ClientConfig::builder_with_provider(Arc::new(crate::protocol::tls_crypto_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoCertVerification))
             .with_no_client_auth(),

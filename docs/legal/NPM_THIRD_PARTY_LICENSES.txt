@@ -2,7 +2,7 @@ FTPeach npm runtime dependency licenses
 ========================================
 
 Generated from package-lock.json. Do not edit manually.
-package-lock.json SHA-256: 024e51a7783618c4060d7a52033a8a0685ce32bdae2d71fc4d72fd57207c5717
+package-lock.json SHA-256: dab4a9f02e1b21f800a8d724889f408714181a4db6024847ba58591bbbebbdf7
 
 @dnd-kit/accessibility 3.1.1
 ============================
@@ -124,7 +124,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-@fontsource-variable/inter 5.3.0
+@fontsource-variable/inter 5.3.2
 ================================
 Declared license: OFL-1.1
 Source: git+https://github.com/fontsource/font-files.git
@@ -226,7 +226,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
-@fontsource-variable/jetbrains-mono 5.3.0
+@fontsource-variable/jetbrains-mono 5.3.1
 =========================================
 Declared license: OFL-1.1
 Source: git+https://github.com/fontsource/font-files.git
@@ -626,7 +626,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-i18next 27.2.10
+i18next 27.2.17
 ===============
 Declared license: MIT
 Source: https://github.com/i18next/i18next.git
@@ -716,7 +716,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-react-i18next 18.0.3
+react-i18next 18.0.5
 ====================
 Declared license: MIT
 Source: https://github.com/i18next/react-i18next.git
@@ -746,7 +746,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-react-window 2.5.4
+react-window 2.5.7
 ==================
 Declared license: MIT
 Source: https://github.com/bvaughn/react-window.git

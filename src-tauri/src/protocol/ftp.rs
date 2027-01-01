@@ -351,8 +351,12 @@ impl FtpBackend {
         allow_invalid_cert: bool,
         ca_cert_path: Option<&str>,
     ) -> AnyhowResult<ClientConfig> {
+        let builder =
+            ClientConfig::builder_with_provider(Arc::new(crate::protocol::tls_crypto_provider()))
+                .with_safe_default_protocol_versions()
+                .context("configuring TLS protocol versions")?;
         if allow_invalid_cert {
-            Ok(ClientConfig::builder()
+            Ok(builder
                 .dangerous()
                 .with_custom_certificate_verifier(Arc::new(NoCertVerification))
                 .with_no_client_auth())
@@ -370,7 +374,7 @@ impl FtpBackend {
                         .with_context(|| format!("invalid CA certificate \"{path}\""))?;
                 }
             }
-            Ok(ClientConfig::builder()
+            Ok(builder
                 .with_root_certificates(root_store)
                 .with_no_client_auth())
         }

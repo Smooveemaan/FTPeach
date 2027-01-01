@@ -77,7 +77,7 @@ export function serializePaneTabs(tabs: TabState[], activeTabId: string): Persis
     activeTabId,
     tabs: tabs.map((tab) => ({
       id: tab.id,
-      name: tab.name || '',
+      name: tab.name,
       syncBrowsing: !!tab.syncBrowsing,
       panes: {
         a: serializePane(tab.panes.a),

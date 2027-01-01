@@ -38,6 +38,14 @@ use tokio::io::{AsyncRead, AsyncWrite};
 static PRESERVE_TIMESTAMPS: AtomicBool = AtomicBool::new(true);
 tokio::task_local! { pub static PRESERVE_TIMESTAMPS_OVERRIDE: bool; }
 
+/// Shared rustls CryptoProvider. Kept on `ring` alongside `suppaftp`,
+/// `tokio-rustls` and `russh`; rustls 0.23.49 deprecated `ring::default_provider`
+/// only for lacking post-quantum key exchange.
+#[allow(deprecated)]
+pub(crate) fn tls_crypto_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// Controls whether transfers preserve the source file's modification time.
 pub fn set_preserve_timestamps(enabled: bool) {
     PRESERVE_TIMESTAMPS.store(enabled, Ordering::Release);

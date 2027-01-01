@@ -154,15 +154,14 @@ export function createPaneSessionLifecycle({
       errorMessage: '',
       errorOrigin: undefined,
       siteId: null,
-      path: targetPath || '',
-      volumeId: staysLocal && previousPath === (targetPath || '') ? pane.volumeId : undefined,
-      ancestorVolumes:
-        staysLocal && previousPath === (targetPath || '') ? pane.ancestorVolumes : undefined,
-      ...(!staysLocal || previousPath !== (targetPath || '')
+      path: targetPath,
+      volumeId: staysLocal && previousPath === targetPath ? pane.volumeId : undefined,
+      ancestorVolumes: staysLocal && previousPath === targetPath ? pane.ancestorVolumes : undefined,
+      ...(!staysLocal || previousPath !== targetPath
         ? { selected: new Set<string>(), filterText: '' }
         : {}),
       history:
-        staysLocal && previousPath && previousPath !== (targetPath || '')
+        staysLocal && previousPath && previousPath !== targetPath
           ? [...pane.history, previousPath]
           : [],
       future: [],
@@ -262,7 +261,7 @@ export function createPaneSessionLifecycle({
       if (res.ok) {
         // Rows a closed connection to the same server and account left can
         // be retried over this one; normalize default ports so "" and "21" match.
-        const normalizedPort = f.port.trim() || DEFAULT_PORTS[f.protocol] || '';
+        const normalizedPort = f.port.trim() || DEFAULT_PORTS[f.protocol];
         adoptClosedConnections(
           connectionId,
           JSON.stringify([f.protocol, f.host.toLowerCase(), normalizedPort, f.webdavUrl, f.user]),

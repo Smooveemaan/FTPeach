@@ -710,10 +710,12 @@
   position: relative;
 }
 .settings-segmented-slider {
-  display: none;
+  visibility: hidden;
   position: absolute;
   top: 1px;
   bottom: 1px;
+  left: 1px;
+  width: 0;
   z-index: 0;
   pointer-events: none;
   border-radius: calc(var(--radius-sm) - 1px);
@@ -724,7 +726,7 @@
   border-radius: var(--radius-sm);
 }
 .settings-segmented.is-sliding > .settings-segmented-slider {
-  display: block;
+  visibility: visible;
 }
 .settings-segmented.is-sliding > button.btn {
   background: transparent;
